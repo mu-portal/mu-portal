@@ -1,5 +1,6 @@
 //! `DraftStore` on files of the test. Each open store is one running client.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::os::unix::fs::PermissionsExt as _;
@@ -10,7 +11,10 @@ use std::thread;
 
 use mu_client::WorldId;
 use mu_config::layout::BlockName;
-use mu_drafts::{DRAFTS_FILE, Draft, DraftId, DraftStore, DraftsError, LOCKS_DIR};
+use mu_drafts::{
+    DRAFTS_FILE, Draft, DraftHolder, DraftId, DraftStore, DraftsError, LOCKS_DIR, ListedDraft,
+    TakeError,
+};
 use mu_identity::private_file::PrivateFileError;
 use proptest::prelude::*;
 use tempfile::TempDir;
@@ -48,6 +52,22 @@ fn put(store: &DraftStore, name: &str, text: &str, changed_ms: i64) -> DraftId {
 fn take(store: &mut DraftStore, name: &str) -> Option<String> {
     let draft = store.take(world(), &editor(name)).unwrap();
     draft.map(|draft| draft.text)
+}
+
+/// Pulls the draft `id` into the editor `editor`, which held the draft `leave`.
+fn pull(
+    store: &mut DraftStore,
+    id: DraftId,
+    leave: Option<DraftId>,
+    now_ms: i64,
+) -> Result<Draft, TakeError> {
+    store.pull(id, world(), &editor("editor"), leave, now_ms)
+}
+
+/// The text and the holder of each draft, as `store` lists them.
+fn listed(store: &mut DraftStore) -> Vec<(String, DraftHolder)> {
+    let drafts = store.list().unwrap();
+    drafts.into_iter().map(|it| (it.text, it.holder)).collect()
 }
 
 /// The error of an open of the drafts in `dir`, which must not change the bytes of the file.
@@ -326,4 +346,326 @@ fn a_draft_with_a_wrong_id_gets_no_holder() {
         dir.path(),
         "UPDATE drafts SET holder = 'none' WHERE holder IS NULL",
     );
+}
+
+#[test]
+fn a_list_holds_each_draft_with_its_place_and_its_holder() {
+    let dir = data_dir();
+    let ended = DraftStore::open(dir.path()).unwrap();
+    put(&ended, "notes", "free", 3);
+    drop(ended);
+    let another = DraftStore::open(dir.path()).unwrap();
+    put(&another, "editor", "held", 1);
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let id = DraftId::generate();
+    let other = WorldId::parse(OTHER_WORLD).unwrap();
+    store.put(id, other, &editor("say"), "own\ntwo", 2).unwrap();
+
+    let drafts = store.list().unwrap();
+    assert_eq!(
+        drafts[1],
+        ListedDraft {
+            id,
+            world: other,
+            editor: editor("say"),
+            text: "own\ntwo".to_owned(),
+            changed_ms: 2,
+            holder: DraftHolder::ThisClient,
+        }
+    );
+    assert_eq!(
+        listed(&mut store),
+        [
+            ("free".to_owned(), DraftHolder::Nobody),
+            ("own\ntwo".to_owned(), DraftHolder::ThisClient),
+            ("held".to_owned(), DraftHolder::Another),
+        ]
+    );
+}
+
+#[test]
+fn a_list_of_a_file_of_the_format_1() {
+    let dir = data_dir();
+    let path = dir.path().join(DRAFTS_FILE);
+    fs::write(&path, include_bytes!("data/drafts-format-1.db")).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let drafts = store.list().unwrap();
+    assert_eq!(drafts.len(), 1);
+    let draft = pull(&mut store, drafts[0].id, None, 1).unwrap();
+    assert_eq!(draft.text, "one\ntwo");
+}
+
+#[test]
+fn a_list_of_drafts_with_one_time_starts_with_the_higher_id() {
+    let dir = data_dir();
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let mut ids = [(); 3].map(|()| put(&store, "editor", "one", 1));
+    ids.sort_by_key(ToString::to_string);
+    ids.reverse();
+    let drafts = store.list().unwrap();
+    assert_eq!(drafts.iter().map(|it| it.id).collect::<Vec<_>>(), ids);
+}
+
+#[test]
+fn a_draft_with_a_wrong_place_fails_the_list() {
+    let dir = data_dir();
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    put(&store, "editor", "one", 1);
+    change(dir.path(), "UPDATE drafts SET editor = 'No Name'");
+    let error = store.list().unwrap_err();
+    assert!(matches!(error, DraftsError::WrongEditor(_)), "{error}");
+    change(dir.path(), "UPDATE drafts SET world_id = 'wrong'");
+    let error = store.list().unwrap_err();
+    assert!(matches!(error, DraftsError::WrongId(_)), "{error}");
+}
+
+#[test]
+fn a_pull_moves_a_free_draft_and_keeps_its_id() {
+    let dir = data_dir();
+    let ended = DraftStore::open(dir.path()).unwrap();
+    let id = DraftId::generate();
+    let other = WorldId::parse(OTHER_WORLD).unwrap();
+    ended.put(id, other, &editor("notes"), "one", 5).unwrap();
+    drop(ended);
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let text = "one".to_owned();
+    assert_eq!(pull(&mut store, id, None, 7).unwrap(), Draft { id, text });
+    let draft = store.list().unwrap().remove(0);
+    assert_eq!((draft.id, draft.world), (id, world()));
+    assert_eq!((draft.editor, draft.changed_ms), (editor("editor"), 7));
+    assert_eq!(draft.holder, DraftHolder::ThisClient);
+}
+
+#[test]
+fn a_pull_frees_the_draft_that_the_editor_held() {
+    let dir = data_dir();
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let moved = put(&store, "notes", "two", 1);
+    let leave = put(&store, "editor", "one", 2);
+    pull(&mut store, moved, Some(leave), 3).unwrap();
+    assert_eq!(
+        listed(&mut store),
+        [
+            ("two".to_owned(), DraftHolder::ThisClient),
+            ("one".to_owned(), DraftHolder::Nobody),
+        ]
+    );
+}
+
+/// The draft that the next client takes after `store` pulled `id` at `now_ms` and saved it again
+/// at `saved_ms`.
+fn taken_after_a_pull(
+    dir: &Path,
+    mut store: DraftStore,
+    [id, leave]: [DraftId; 2],
+    [now_ms, saved_ms]: [i64; 2],
+) -> DraftId {
+    pull(&mut store, id, Some(leave), now_ms).unwrap();
+    store
+        .put(id, world(), &editor("editor"), "two", saved_ms)
+        .unwrap();
+    drop(store);
+    let mut next = DraftStore::open(dir).unwrap();
+    next.take(world(), &editor("editor")).unwrap().unwrap().id
+}
+
+#[test]
+fn a_pulled_draft_is_the_newest_after_a_clock_that_went_back() {
+    let dir = data_dir();
+    let store = DraftStore::open(dir.path()).unwrap();
+    let ids = [
+        put(&store, "notes", "two", 1),
+        put(&store, "editor", "one", 100),
+    ];
+    assert_eq!(taken_after_a_pull(dir.path(), store, ids, [50, 40]), ids[0]);
+}
+
+#[test]
+fn a_pulled_draft_is_newer_than_a_draft_of_the_same_millisecond() {
+    let dir = data_dir();
+    let store = DraftStore::open(dir.path()).unwrap();
+    let mut ids = [DraftId::generate(), DraftId::generate()];
+    ids.sort_by_key(ToString::to_string);
+    let [id, leave] = ids;
+    store.put(id, world(), &editor("notes"), "two", 1).unwrap();
+    store
+        .put(leave, world(), &editor("editor"), "one", 5)
+        .unwrap();
+    assert_eq!(taken_after_a_pull(dir.path(), store, ids, [5, 5]), id);
+}
+
+#[test]
+fn a_pull_and_a_remove_leave_a_held_draft() {
+    let dir = data_dir();
+    let mut holder = DraftStore::open(dir.path()).unwrap();
+    let id = put(&holder, "editor", "one", 1);
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let before = holder.list().unwrap();
+    let error = pull(&mut store, id, None, 2).unwrap_err();
+    assert!(matches!(error, TakeError::InUse), "{error}");
+    let error = store.remove(id).unwrap_err();
+    assert!(matches!(error, TakeError::InUse), "{error}");
+    assert_eq!(holder.list().unwrap(), before);
+}
+
+#[test]
+fn a_pull_that_fails_changes_nothing() {
+    let dir = data_dir();
+    let another = DraftStore::open(dir.path()).unwrap();
+    let held = put(&another, "editor", "held", 1);
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let own = put(&store, "editor", "one", 2);
+    let moved = put(&store, "notes", "two", 3);
+    let gone = DraftId::generate();
+    let before = store.list().unwrap();
+    for (id, leave) in [(held, own), (gone, own), (moved, held), (moved, gone)] {
+        let error = pull(&mut store, id, Some(leave), 4).unwrap_err();
+        let is_right = match error {
+            TakeError::InUse => id == held,
+            TakeError::Gone => id == gone,
+            TakeError::Failed(DraftsError::NotHeld(_)) => id == moved,
+            TakeError::Failed(_) => false,
+        };
+        assert!(is_right, "{id} {leave}");
+        assert_eq!(store.list().unwrap(), before);
+    }
+}
+
+#[test]
+fn a_remove_takes_a_free_draft_and_a_draft_of_this_client() {
+    let dir = data_dir();
+    let ended = DraftStore::open(dir.path()).unwrap();
+    let free = put(&ended, "editor", "one", 1);
+    drop(ended);
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let own = put(&store, "editor", "two", 2);
+    put(&store, "editor", "three", 3);
+    store.remove(free).unwrap();
+    store.remove(own).unwrap();
+    assert!(matches!(store.remove(own), Err(TakeError::Gone)));
+    assert_eq!(
+        listed(&mut store),
+        [("three".to_owned(), DraftHolder::ThisClient)]
+    );
+}
+
+#[test]
+fn two_stores_never_pull_one_draft() {
+    let dir = data_dir();
+    let mut stores = [(); 2].map(|()| DraftStore::open(dir.path()).unwrap());
+    for run in 0..50 {
+        let seed = DraftStore::open(dir.path()).unwrap();
+        let id = put(&seed, "editor", "one", run);
+        drop(seed);
+        let start = Barrier::new(2);
+        let pulled = thread::scope(|scope| {
+            let pulls = stores.each_mut().map(|store| {
+                scope.spawn(|| {
+                    start.wait();
+                    pull(store, id, None, run)
+                })
+            });
+            pulls.map(|pull| pull.join().unwrap())
+        });
+        let in_use = |it: &Result<_, _>| matches!(it, Err(TakeError::InUse));
+        assert_eq!(
+            pulled.iter().filter(|it| it.is_ok()).count(),
+            1,
+            "run {run}"
+        );
+        assert_eq!(
+            pulled.iter().filter(|it| in_use(it)).count(),
+            1,
+            "run {run}"
+        );
+    }
+}
+
+/// A step of one of two clients. A number picks a draft out of the known ones.
+#[derive(Clone, Debug)]
+enum Step {
+    New(String),
+    Put(usize, String),
+    Pull(usize, Option<usize>),
+    Remove(usize),
+    End(usize),
+}
+
+fn step() -> impl Strategy<Value = Step> {
+    let draft = 0..6_usize;
+    prop_oneof![
+        "[a-z]{1,3}".prop_map(Step::New),
+        (draft.clone(), "[a-z]{1,3}").prop_map(|(at, text)| Step::Put(at, text)),
+        (draft.clone(), proptest::option::of(draft.clone()))
+            .prop_map(|(at, leave)| Step::Pull(at, leave)),
+        draft.clone().prop_map(Step::Remove),
+        draft.prop_map(Step::End),
+    ]
+}
+
+/// Runs `step` on `store`, and makes the change of the file that it must make in `texts`.
+fn run(
+    store: &mut DraftStore,
+    step: Step,
+    now_ms: i64,
+    ids: &mut Vec<DraftId>,
+    texts: &mut BTreeMap<String, String>,
+) {
+    let known = |at: usize| ids.get(at % ids.len().max(1)).copied();
+    match step {
+        Step::New(text) => {
+            let id = put(store, "editor", &text, now_ms);
+            texts.insert(id.to_string(), text);
+            ids.push(id);
+        }
+        Step::Put(at, text) => {
+            let Some(id) = known(at) else { return };
+            if store
+                .put(id, world(), &editor("notes"), &text, now_ms)
+                .is_ok()
+            {
+                texts.insert(id.to_string(), text);
+            }
+        }
+        Step::Pull(at, leave) => {
+            let Some(id) = known(at) else { return };
+            if let Ok(draft) = pull(store, id, leave.and_then(known), now_ms) {
+                assert_eq!(texts.get(&id.to_string()), Some(&draft.text));
+            }
+        }
+        Step::Remove(at) => {
+            let Some(id) = known(at) else { return };
+            if store.remove(id).is_ok() {
+                assert!(texts.remove(&id.to_string()).is_some());
+            }
+        }
+        Step::End(at) => {
+            let Some(id) = known(at) else { return };
+            if store.end(id).unwrap() {
+                assert!(texts.remove(&id.to_string()).is_some());
+            }
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    #[test]
+    fn no_step_loses_another_text(
+        steps in proptest::collection::vec((0..2_usize, step()), 1..30),
+    ) {
+        let dir = data_dir();
+        let mut stores = [(); 2].map(|()| DraftStore::open(dir.path()).unwrap());
+        let mut ids = Vec::new();
+        let mut texts = BTreeMap::new();
+        for (now_ms, (client, step)) in (0..).zip(steps) {
+            run(&mut stores[client], step, now_ms, &mut ids, &mut texts);
+            let drafts = stores[0].list().unwrap();
+            let found: BTreeMap<_, _> =
+                drafts.into_iter().map(|it| (it.id.to_string(), it.text)).collect();
+            prop_assert_eq!(&found, &texts);
+        }
+    }
 }

@@ -14,7 +14,7 @@ use mu_client::WorldId;
 use mu_config::layout::BlockName;
 use mu_config::lock::{FileLock, LockError, lock_file};
 use mu_identity::private_file::{self, Kind, PrivateFileError, PrivatePathError};
-use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension as _, Transaction, TransactionBehavior, params};
 use rusqlite_migration::M;
 use thiserror::Error;
 use ulid::Ulid;
@@ -71,6 +71,48 @@ pub struct Draft {
     pub text: String,
 }
 
+/// Which running client holds a draft.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DraftHolder {
+    /// No running client. Each client can take the draft.
+    Nobody,
+    /// The client that asks.
+    ThisClient,
+    /// Another running client.
+    Another,
+}
+
+/// A draft of the list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedDraft {
+    /// The id.
+    pub id: DraftId,
+    /// The world.
+    pub world: WorldId,
+    /// The name of the editor.
+    pub editor: BlockName,
+    /// The text.
+    pub text: String,
+    /// The time of the last change, in milliseconds since the Unix epoch.
+    pub changed_ms: i64,
+    /// Who holds the draft.
+    pub holder: DraftHolder,
+}
+
+/// Why a client cannot get or remove a draft that the list showed. The file did not change.
+#[derive(Debug, Error)]
+pub enum TakeError {
+    /// Another running client holds the draft.
+    #[error("another client uses this draft")]
+    InUse,
+    /// The file does not hold the draft any more.
+    #[error("this draft is gone")]
+    Gone,
+    /// The file did not work.
+    #[error(transparent)]
+    Failed(#[from] DraftsError),
+}
+
 /// Why the store cannot open or change the drafts. The file keeps its bytes.
 #[derive(Debug, Error)]
 pub enum DraftsError {
@@ -99,9 +141,15 @@ pub enum DraftsError {
     /// Another running client holds the draft.
     #[error("{}: another client holds the draft", .0.display())]
     Held(PathBuf),
+    /// This client does not hold the draft that it wants to leave.
+    #[error("{}: this client does not hold the draft of the editor", .0.display())]
+    NotHeld(PathBuf),
     /// The file holds an id that this build does not write.
     #[error("{} holds a draft with a wrong id", .0.display())]
     WrongId(PathBuf),
+    /// The file holds a name of an editor that this build does not write.
+    #[error("{} holds a draft with a wrong name of its editor", .0.display())]
+    WrongEditor(PathBuf),
 }
 
 /// The open file, for one running client. The functions block.
@@ -165,16 +213,118 @@ impl DraftStore {
                 |row| row.get("text"),
             )
             .map_err(&sqlite)?;
-        let id = Ulid::from_string(&id).map_err(|_| DraftsError::WrongId(self.path.clone()))?;
+        let id = parse_id(&id, &self.path)?;
         transaction.commit().map_err(&sqlite)?;
-        Ok(Some(Draft {
-            id: DraftId(id),
-            text,
-        }))
+        Ok(Some(Draft { id, text }))
+    }
+
+    /// Reads each draft, the newest first. Of two drafts with one time, the higher id is first.
+    ///
+    /// # Errors
+    ///
+    /// A [`DraftsError`] that names the path.
+    pub fn list(&mut self) -> Result<Vec<ListedDraft>, DraftsError> {
+        let sqlite = at(&self.path);
+        // No other client makes or checks a lock file during this transaction.
+        let transaction = exclusive(&mut self.conn, &self.path)?;
+        let mut statement = transaction
+            .prepare(
+                "SELECT id, world_id, editor, text, changed_ms, holder FROM drafts
+                 ORDER BY changed_ms DESC, id DESC",
+            )
+            .map_err(&sqlite)?;
+        let mut rows = statement.query([]).map_err(&sqlite)?;
+        let mut drafts = Vec::new();
+        while let Some(row) = rows.next().map_err(&sqlite)? {
+            let id: String = row.get("id").map_err(&sqlite)?;
+            let world: String = row.get("world_id").map_err(&sqlite)?;
+            let editor: String = row.get("editor").map_err(&sqlite)?;
+            let holder: Option<String> = row.get("holder").map_err(&sqlite)?;
+            drafts.push(ListedDraft {
+                id: parse_id(&id, &self.path)?,
+                world: WorldId::parse(&world)
+                    .ok_or_else(|| DraftsError::WrongId(self.path.clone()))?,
+                editor: BlockName::new(&editor)
+                    .map_err(|_| DraftsError::WrongEditor(self.path.clone()))?,
+                text: row.get("text").map_err(&sqlite)?,
+                changed_ms: row.get("changed_ms").map_err(&sqlite)?,
+                holder: self.locks.holder(holder.as_deref())?,
+            });
+        }
+        Ok(drafts)
+    }
+
+    /// Gives the draft `id` to the editor `editor` of `world` of this client, and frees the draft
+    /// `leave`, which this editor held. The draft is then the newest one of that world and
+    /// editor, also if the clock at `now_ms` went back.
+    ///
+    /// # Errors
+    ///
+    /// A [`TakeError`]. The file then keeps each draft as it was.
+    pub fn pull(
+        &mut self,
+        id: DraftId,
+        world: WorldId,
+        editor: &BlockName,
+        leave: Option<DraftId>,
+        now_ms: i64,
+    ) -> Result<Draft, TakeError> {
+        let sqlite = at(&self.path);
+        let transaction = exclusive(&mut self.conn, &self.path)?;
+        check_holder(&transaction, &self.path, &self.locks, id)?;
+        if let Some(leave) = leave {
+            let freed = transaction
+                .execute(
+                    "UPDATE drafts SET holder = NULL WHERE id = ?1 AND holder = ?2",
+                    params![leave.to_string(), self.locks.own],
+                )
+                .map_err(&sqlite)?;
+            if freed == 0 {
+                return Err(DraftsError::NotHeld(self.path.clone()).into());
+            }
+        }
+        let text = transaction
+            .query_row(
+                "UPDATE drafts
+                 SET world_id = ?2, editor = ?3, holder = ?4,
+                     changed_ms = MAX(?5, (
+                         SELECT COALESCE(MAX(changed_ms) + 1, ?5) FROM drafts
+                         WHERE world_id = ?2 AND editor = ?3 AND id <> ?1
+                     ))
+                 WHERE id = ?1 RETURNING text",
+                params![
+                    id.to_string(),
+                    world.to_string(),
+                    editor.as_ref(),
+                    self.locks.own,
+                    now_ms,
+                ],
+                |row| row.get("text"),
+            )
+            .map_err(&sqlite)?;
+        transaction.commit().map_err(&sqlite)?;
+        Ok(Draft { id, text })
+    }
+
+    /// Removes the draft `id`, which no client or this client holds.
+    ///
+    /// # Errors
+    ///
+    /// A [`TakeError`]. The file then keeps each draft as it was.
+    pub fn remove(&mut self, id: DraftId) -> Result<(), TakeError> {
+        let sqlite = at(&self.path);
+        let transaction = exclusive(&mut self.conn, &self.path)?;
+        check_holder(&transaction, &self.path, &self.locks, id)?;
+        transaction
+            .execute("DELETE FROM drafts WHERE id = ?1", [id.to_string()])
+            .map_err(&sqlite)?;
+        transaction.commit().map_err(&sqlite)?;
+        Ok(())
     }
 
     /// Stores `text` as the draft `id` of the editor `editor` of `world`. `changed_ms` is in
-    /// milliseconds since the Unix epoch. This client holds the draft.
+    /// milliseconds since the Unix epoch. A draft keeps a later time that it has. This client
+    /// holds the draft.
     ///
     /// # Errors
     ///
@@ -194,7 +344,8 @@ impl DraftStore {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                  ON CONFLICT (id) DO UPDATE
                  SET world_id = excluded.world_id, editor = excluded.editor,
-                     text = excluded.text, changed_ms = excluded.changed_ms
+                     text = excluded.text,
+                     changed_ms = MAX(drafts.changed_ms, excluded.changed_ms)
                  WHERE holder = excluded.holder",
                 params![
                     id.to_string(),
@@ -248,15 +399,39 @@ fn newest_free(
         .map_err(&sqlite)?;
     while let Some(row) = rows.next().map_err(&sqlite)? {
         let holder: Option<String> = row.get("holder").map_err(&sqlite)?;
-        let is_free = match holder {
-            None => true,
-            Some(holder) => !locks.runs(&holder)?,
-        };
-        if is_free {
+        if locks.holder(holder.as_deref())? == DraftHolder::Nobody {
             return row.get("id").map(Some).map_err(&sqlite);
         }
     }
     Ok(None)
+}
+
+/// Refuses the draft `id` if the file does not hold it or another running client does.
+fn check_holder(
+    transaction: &Transaction<'_>,
+    path: &Path,
+    locks: &Locks,
+    id: DraftId,
+) -> Result<(), TakeError> {
+    let holder: Option<String> = transaction
+        .query_row(
+            "SELECT holder FROM drafts WHERE id = ?1",
+            [id.to_string()],
+            |row| row.get("holder"),
+        )
+        .optional()
+        .map_err(at(path))?
+        .ok_or(TakeError::Gone)?;
+    match locks.holder(holder.as_deref())? {
+        DraftHolder::Nobody | DraftHolder::ThisClient => Ok(()),
+        DraftHolder::Another => Err(TakeError::InUse),
+    }
+}
+
+fn parse_id(id: &str, path: &Path) -> Result<DraftId, DraftsError> {
+    Ulid::from_string(id)
+        .map(DraftId)
+        .map_err(|_| DraftsError::WrongId(path.to_owned()))
 }
 
 fn exclusive<'a>(conn: &'a mut Connection, path: &Path) -> Result<Transaction<'a>, DraftsError> {
@@ -315,6 +490,15 @@ impl Locks {
             }
         }
         Ok(ended)
+    }
+
+    /// Who holds a draft whose row names the run `run`.
+    fn holder(&self, run: Option<&str>) -> Result<DraftHolder, DraftsError> {
+        Ok(match run {
+            Some(run) if run == self.own => DraftHolder::ThisClient,
+            Some(run) if self.runs(run)? => DraftHolder::Another,
+            _ => DraftHolder::Nobody,
+        })
     }
 
     /// Whether the client of the run `run` runs. A run with no lock file ended, and so did a run
