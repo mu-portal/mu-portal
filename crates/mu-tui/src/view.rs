@@ -1,6 +1,7 @@
 //! [`view`]: draws the model. The solver of `mu-config` gives the rectangle of each pane of the
 //! layout, and one function draws each kind of block.
 
+use mu_config::KeyContext;
 use mu_config::layout::{Area, BLOCKS, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
 use ratatui::Frame;
@@ -19,8 +20,9 @@ use crate::geometry::{
     solved_now, tab_cells, title_cells, world_tab_cells,
 };
 use crate::history_search::{self, Search};
-use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
+use crate::model::{MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text, style_of};
+use crate::question::{TITLE, keys_row};
 use crate::search_view::SearchView;
 use crate::text_row::ELLIPSIS;
 use crate::width::Profile;
@@ -114,8 +116,9 @@ fn movable(model: &Model, border: &Border) -> bool {
 /// Draws `model` on `frame`. A pane render can store what it drew in its state. The terminal
 /// cursor goes to the insertion point of the editor with the input focus. On a screen under the
 /// minimum, the frame holds only one row and no cursor. While the journal loads, a bigger screen
-/// holds only its box. `Model::resize` takes the size of the frame first. On the first frame under
-/// the minimum, it ends what that row cannot show.
+/// holds only its box. While a quit waits for its answer, the frame has no cursor.
+/// `Model::resize` takes the size of the frame first. On the first frame under the minimum, it ends
+/// what that row cannot show.
 pub fn view(model: &mut Model, frame: &mut Frame) {
     let area = frame.area();
     model.resize(area.width, area.height);
@@ -165,6 +168,9 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     }
     drop_covered(model, &solved, area);
     draw_modal(model, frame);
+    if model.asks_to_leave {
+        draw_question(model, frame);
+    }
 }
 
 /// Takes each pane that the search view covers, also in part, out of the panes that show their
@@ -187,22 +193,22 @@ fn drop_covered(model: &mut Model, solved: &Solved, screen: Rect) {
     model.at_newest.retain(|pane| !covered.contains(pane));
 }
 
-/// The one row of a screen under the minimum: the short hint of a quit that a key armed, a
-/// short warning of a quit that a run with no key armed while lines wait to be sent, or else the
-/// size that the client needs. The frame sets no cursor, so the cursor hides.
+/// The question of a quit in its short form, while the quit waits for its answer.
+fn short_question(model: &Model) -> Option<String> {
+    let keymap = model.keys.keymap(KeyContext::Confirm);
+    model.asks_to_leave.then(|| model.losses().short(keymap))
+}
+
+/// The one row of a screen under the minimum: the short question of a quit, or else the size that
+/// the client needs. The frame sets no cursor, so the cursor hides.
 fn draw_too_small(model: &Model, frame: &mut Frame) {
     let area = frame.area();
-    let waiting = model.waiting_lines();
-    let text = if let Some(hint) = model.quit_hint(HintForm::Row) {
-        hint
-    } else if model.keys.armed_by_command() && waiting > 0 {
-        format!("{waiting} unsent; quit again drops them")
-    } else {
+    let text = short_question(model).unwrap_or_else(|| {
         format!(
             "need {}x{}, have {}x{}",
             MIN_COLUMNS, MIN_ROWS, area.width, area.height
         )
-    };
+    });
     let row = Rect {
         height: area.height.min(1),
         ..area
@@ -214,23 +220,23 @@ fn draw_too_small(model: &Model, frame: &mut Frame) {
 const LOAD_BOX: (u16, u16) = (44, 5);
 
 /// The box of `load` in the middle of an empty screen: the bar, the count, and the
-/// short hint of an armed quit or else `disconnected` with its cause. The box grows with that
+/// short question of a quit or else `disconnected` with its cause. The box grows with that
 /// text up to the height of the screen, and marks a text that it cuts. The frame sets no cursor,
 /// so the cursor hides.
 fn draw_load(model: &Model, load: LoadInfo, frame: &mut Frame) {
     let (columns, rows) = LOAD_BOX;
-    let hint = model.quit_hint(HintForm::Row).or_else(|| {
+    let state = short_question(model).or_else(|| {
         let cause = model.seen.lost.as_deref()?;
         Some(format!(
             "disconnected: {}",
             cause.replace(char::is_control, " ")
         ))
     });
-    let hint = hint.unwrap_or_default();
+    let text = state.unwrap_or_default();
     // The frame and the padding take 2 columns each.
     let width = frame.area().width.min(columns).saturating_sub(4);
     let mut wrapped = Vec::new();
-    wrap(&hint, width, &model.caps.profile, &mut wrapped);
+    wrap(&text, width, &model.caps.profile, &mut wrapped);
     // The last part takes each row that the rest of the box leaves on the screen.
     let most = usize::from(frame.area().height.saturating_sub(rows - 1));
     let is_cut = wrapped.len() > most;
@@ -261,21 +267,21 @@ fn draw_load(model: &Model, load: LoadInfo, frame: &mut Frame) {
         .filled_style(styles.1)
         .unfilled_style(styles.0);
     frame.render_widget(gauge, bar);
-    let text = Paragraph::new(format!("{} of {} events", load.read, load.all))
+    let events = Paragraph::new(format!("{} of {} events", load.read, load.all))
         .style(model.part(Part::Modal));
-    frame.render_widget(text, count);
+    frame.render_widget(events, count);
     let mut lines: Vec<Line> = wrapped
         .iter()
-        .map(|row| Line::from(&hint[row.start..row.end]))
+        .map(|row| Line::from(&text[row.start..row.end]))
         .collect();
     if is_cut && let (Some(row), Some(line)) = (wrapped.last(), lines.last_mut()) {
         let profile = &model.caps.profile;
         let room = usize::from(width.saturating_sub(1));
-        let (kept, _) = profile.cut(&hint[row.start..row.end], room, false);
+        let (kept, _) = profile.cut(&text[row.start..row.end], room, false);
         *line = Line::from(format!("{kept}{ELLIPSIS}"));
     }
-    let text = Paragraph::new(lines).style(model.part(Part::NoticeWarning));
-    frame.render_widget(text, state);
+    let lines = Paragraph::new(lines).style(model.part(Part::NoticeWarning));
+    frame.render_widget(lines, state);
 }
 
 /// The part of `load` that the core read, from 0 to 1.
@@ -422,6 +428,40 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     if column < filter_row.right() {
         frame.set_cursor_position((column, filter_row.y));
     }
+}
+
+/// The confirm box of a quit, in the middle of the screen over the backdrop of a modal: a row for
+/// each loss, and the row of the keys. The box is as wide as its longest row, and a row that does
+/// not fit on the screen goes on in the next one. The box sets no cursor.
+fn draw_question(model: &Model, frame: &mut Frame) {
+    let screen = frame.area();
+    crate::modal::lay_backdrop(frame.buffer_mut(), model.added(Part::ModalBackdrop));
+    let profile = &model.caps.profile;
+    let (text, warning) = (model.part(Part::Modal), model.part(Part::NoticeWarning));
+    let keys = keys_row(model.keys.keymap(KeyContext::Confirm));
+    let losses = model.losses().rows().into_iter().map(|row| (row, warning));
+    let rows: Vec<(String, Style)> = losses.chain([(keys, text)]).collect();
+    let widest = rows.iter().map(|(row, _)| row.as_str()).chain([TITLE]);
+    let widest = widest.map(|row| profile.width_of(row)).max().unwrap_or(0);
+    // The frame and the padding take 2 columns each.
+    let width = u16::try_from(widest)
+        .unwrap_or(u16::MAX)
+        .min(screen.width.saturating_sub(4));
+    let mut lines = Vec::new();
+    let mut wrapped = Vec::new();
+    for (row, style) in &rows {
+        wrap(row, width, profile, &mut wrapped);
+        let parts = wrapped.iter().map(|part| &row[part.start..part.end]);
+        lines.extend(parts.map(|part| Line::styled(part, *style)));
+    }
+    let height = u16::try_from(lines.len()).unwrap_or(u16::MAX);
+    let area = screen.centered(
+        Constraint::Length(width.saturating_add(4)),
+        Constraint::Length(height.saturating_add(2)),
+    );
+    let styles = (model.part(Part::ModalFrame), model.part(Part::ModalTitle));
+    let inner = list_frame(frame, area, TITLE, (0, 0, 0), styles);
+    frame.render_widget(Paragraph::new(lines).style(text), padded(inner));
 }
 
 /// Clears `area` and draws the frame of a modal in it: rounded, in the style `border`, with the
@@ -844,7 +884,7 @@ fn is_world_pane(model: &Model, pane: &Placed) -> bool {
     front(model, pane).is_some_and(|block| block.name == model.seen.world_block)
 }
 
-/// The alert bar: the hint or the notice that `Model::alert_bar` gives, over the top row of the
+/// The alert bar: the notice that `Model::alert_bar` gives, over the top row of the
 /// lines of the pane of the world, in the style of its level with `reverse` added. The alert bar
 /// moves no pane. With no pane of the world on the screen, it does not draw.
 fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
@@ -858,7 +898,7 @@ fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
         height: content(pane).height.min(1),
         ..content(pane)
     };
-    let text = model.led(level, &text);
+    let text = model.led(level, text);
     let text = model
         .caps
         .profile
@@ -1103,10 +1143,12 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
 const TEXT_MIN: u16 = 12;
 
 /// Draws the text line of arrange mode after the label of the last row, and at the right of it
-/// the reason of a refused text, or the streams of a line of `show`. The terminal cursor goes to the line.
+/// the reason of a refused text, or the streams of a line of `show`. The terminal cursor goes to
+/// the line, but not while a quit waits for its answer.
 fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
     let warning = model.part(Part::NoticeWarning);
     let plain = model.part(Part::ArrangeRow);
+    let has_cursor = !model.asks_to_leave;
     let (width, height) = model.screen.unwrap_or_default();
     let Some(y) = height.checked_sub(1) else {
         return;
@@ -1140,7 +1182,7 @@ fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
         .min(room);
     let area = Rect::new(x, y, for_line, 1);
     frame.render_stateful_widget(Editor, area, &mut line.editor);
-    if let Some(cursor) = line.editor.cursor() {
+    if has_cursor && let Some(cursor) = line.editor.cursor() {
         frame.set_cursor_position(cursor);
     }
     let at = x.saturating_add(for_line).saturating_add(2);
@@ -1326,6 +1368,7 @@ fn draw_editor(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         return;
     };
     let has_input = model.input_block() == name;
+    let has_cursor = has_input && !model.asks_to_leave;
     let ghost = if has_input { ghost_text(model) } else { None };
     let style = model.part(Part::CompletionGhost);
     let state = model.editor_of(model.seen.focus, &name);
@@ -1334,7 +1377,7 @@ fn draw_editor(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         state.draw_ghost(frame.buffer_mut(), back, &text, style);
     }
     // The editor with the input focus takes the keys, so the terminal cursor is its cursor.
-    if has_input && let Some(cursor) = state.cursor() {
+    if has_cursor && let Some(cursor) = state.cursor() {
         frame.set_cursor_position(cursor);
     }
 }

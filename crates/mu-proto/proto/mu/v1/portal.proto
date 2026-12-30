@@ -461,6 +461,8 @@ message GetClientConfigResponse {
   bool game_blink = 21;
   // Which kinds of time divider the client shows.
   TimeDividers time_dividers = 22;
+  // Each key of the confirm context, by its canonical name, and what it runs.
+  repeated Binding confirm_bindings = 23;
 }
 
 // The table `[seen]` of a client: when a line on its screen counts as seen.

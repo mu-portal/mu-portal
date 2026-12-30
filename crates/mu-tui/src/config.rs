@@ -6,27 +6,30 @@ use std::collections::BTreeMap;
 use mu_config::KeyContext;
 use mu_config::theme::Theme;
 
-use crate::keymap::Keymap;
+use crate::keymap::{Keymap, first_key};
 use crate::model::{Ended, Level, Model};
-use crate::registry::EntryId;
+use crate::question::ANSWERS;
 
 /// The entries that leave arrange mode.
 const LEAVES: [&str; 3] = ["arrange-save", "arrange-cancel", "client-quit"];
 
-/// True if a key or a wheel step of `keymap` runs an entry that leaves arrange mode.
-fn leaves(keymap: &Keymap) -> bool {
-    LEAVES
-        .iter()
-        .filter_map(|name| EntryId::named(name))
-        .any(|entry| !keymap.keys_of(entry).is_empty() || !keymap.wheel_of(entry).is_empty())
-}
-
-/// The warning of an arrange keymap that no key and no wheel step leaves.
-fn no_leave_key() -> String {
-    format!(
-        "keys.arrange binds no key to {}, {} or {}, so arrange mode uses its default keys",
-        LEAVES[0], LEAVES[1], LEAVES[2]
-    )
+/// Why `keymap` cannot be the keymap of `context`, or none. It refuses an arrange keymap in which
+/// no key and no wheel step leaves the mode, and a confirm keymap with no key for one of the two
+/// answers.
+fn refusal(context: KeyContext, keymap: &Keymap) -> Option<String> {
+    let is_bound = |name: &&'static str| first_key(keymap, name).is_some();
+    match context {
+        KeyContext::Arrange if !LEAVES.iter().any(is_bound) => Some(format!(
+            "keys.arrange binds no key to {}, {} or {}, so arrange mode uses its default keys",
+            LEAVES[0], LEAVES[1], LEAVES[2]
+        )),
+        KeyContext::Confirm if !ANSWERS.iter().all(is_bound) => Some(format!(
+            "keys.confirm binds no key to {} or no key to {}, so the box of a quit uses its \
+             default keys",
+            ANSWERS[0], ANSWERS[1]
+        )),
+        _ => None,
+    }
 }
 
 impl Model {
@@ -35,15 +38,15 @@ impl Model {
     /// - The keymap of each key context takes its bindings if they pass
     ///   [`mu_config::check_keys`]. Else that keymap stays, and a notice names the bad binding.
     ///   The keymap of the panes first loses each default that clashes with a shadowed key.
-    /// - If no key and no wheel step of the arrange keymap runs an entry that leaves the mode,
-    ///   arrange mode takes its default keys, and a warning names the table and the entries.
+    /// - A keymap that [`refusal`] refuses gives place to the default keys of its context, and a
+    ///   warning names the table and the entries.
     /// - The theme takes its theme if [`Theme::from_reply`] reads it. Else the theme stays, and a
     ///   notice names the bad field.
     ///
     /// Each pane then draws its lines again, with the kinds of time divider of the configuration.
     pub(crate) fn configure(&mut self) {
         let mut errors = Vec::new();
-        let mut refused = false;
+        let mut refused = Vec::new();
         let configuration = &self.seen.configuration;
         self.keys.end_sequence();
         let mut shadowed = Vec::new();
@@ -56,12 +59,7 @@ impl Model {
                 )),
             }
         }
-        for context in [
-            KeyContext::Panes,
-            KeyContext::Modal,
-            KeyContext::Completion,
-            KeyContext::Arrange,
-        ] {
+        for context in KeyContext::ALL {
             let keys: BTreeMap<String, String> = configuration
                 .bindings
                 .iter()
@@ -76,12 +74,10 @@ impl Model {
                         &[]
                     };
                     let keymap = Keymap::with_bindings(context, shadowed, &bindings);
-                    if context == KeyContext::Arrange && !leaves(&keymap) {
-                        self.keys.set_keymap(context, Keymap::arrange());
-                        refused = true;
-                    } else {
-                        self.keys.set_keymap(context, keymap);
-                    }
+                    let why = refusal(context, &keymap);
+                    let keymap = why.as_ref().map_or(keymap, |_| Keymap::default_of(context));
+                    self.keys.set_keymap(context, keymap);
+                    refused.extend(why);
                 }
                 Err(error) => errors.push(format!(
                     "the server sent the bad binding {}: {error}",
@@ -101,8 +97,8 @@ impl Model {
         for error in errors {
             self.say(Level::Error, &error, true);
         }
-        if refused {
-            self.say(Level::Warning, &no_leave_key(), true);
+        for why in refused {
+            self.say(Level::Warning, &why, true);
         }
     }
 

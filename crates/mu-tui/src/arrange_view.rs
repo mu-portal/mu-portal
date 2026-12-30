@@ -10,11 +10,10 @@ use mu_config::theme::Part;
 use unicode_width::UnicodeWidthStr;
 
 use crate::arrange::{
-    Arrange, Drop, Pick, Slot, addable, drop_area, edge_cells, first_key, mark_of, neighbor,
-    pick_key, shown,
+    Arrange, Drop, Pick, Slot, addable, drop_area, edge_cells, mark_of, neighbor, pick_key, shown,
 };
 use crate::geometry::{content, title_cells_of};
-use crate::keymap::Keymap;
+use crate::keymap::{Keymap, first_key};
 use crate::model::Model;
 use crate::update::ArrangeAct;
 

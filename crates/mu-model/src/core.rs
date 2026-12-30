@@ -334,8 +334,8 @@ impl Core {
 
     /// Saves `text`, the unsent text of the editor `editor` of `world`, as the draft `id`, or as a
     /// new draft for none. Gives the id for the next save. An empty text ends the draft and gives
-    /// none. A text over 1 MiB saves nothing and gives `id`. The snapshot counts the saves that did
-    /// not end.
+    /// none. A text over 1 MiB saves nothing and gives `id`. In a client whose saves cannot work, it
+    /// gets an id as each other text does. The snapshot counts the saves that did not end.
     #[must_use]
     pub fn save_draft(
         &self,
@@ -376,8 +376,9 @@ impl Core {
     }
 
     /// Why a draft is not saved, or none if each one is: a failed save is left, a save did not end,
-    /// or this client has no file and an editor holds a text. With a file, a text over
-    /// [`DRAFT_MAX`](crate::DRAFT_MAX) is not in it, because the core does not write it.
+    /// or this client has no file, or a file that did not open, and an editor holds a text. With an
+    /// open file, a text over [`DRAFT_MAX`](crate::DRAFT_MAX) is not in it, because the core does
+    /// not write it.
     #[must_use]
     pub fn unsaved_draft(&self) -> Option<String> {
         self.shared.state().drafts.unsaved()

@@ -89,11 +89,9 @@ async fn editor_shows(client: &PtyClient, lines: &[&str]) {
         .await;
 }
 
-/// Presses Ctrl+C two times, and waits for the end of the client with the status 0.
+/// Quits with Ctrl+C and Enter, and waits for the end of the client with the status 0.
 async fn quit(mut client: PtyClient) {
-    client.send(b"\x03\x03");
-    let status = client.exit_within(BOUND).await.expect("the client exits");
-    assert!(status.success(), "{status:?}");
+    client.quit().await;
 }
 
 #[tokio::test]
@@ -115,9 +113,10 @@ async fn a_quit_at_once_after_a_key() {
     let session = Session::with_worlds(TWO_WORLDS).await;
     let data = Data::new();
     let mut client = data.loaded_client(&session).await;
-    client.send(b"one\x03\x03");
-    let status = client.exit_within(BOUND).await.expect("the client exits");
-    assert!(status.success(), "{status:?}");
+    client.send(b"one\x03");
+    client.wait_question().await;
+    client.send(b"\r");
+    client.ends_well().await;
     assert_eq!(data.texts(), ["one"]);
     let client = data.loaded_client(&session).await;
     editor_shows(&client, &["one"]).await;
@@ -166,9 +165,10 @@ async fn a_draft_follows_a_renamed_world() {
     let session = idle_server(&config).await;
     let data = Data::new();
     let mut client = data.client(&session.server, "alpha/aria").await;
-    client.send(b"one\x03\x03");
-    let status = client.exit_within(BOUND).await.expect("the client exits");
-    assert!(status.success(), "{status:?}");
+    client.send(b"one\x03");
+    client.wait_question().await;
+    client.send(b"\r");
+    client.ends_well().await;
     let url = server_url(session.server.socket());
     let verb = [
         "world",
@@ -236,6 +236,22 @@ fn make_private_file(path: &Path, text: &str) {
 /// The start of the line on stderr that a quit writes for a draft that is not saved.
 const NOT_SAVED: &str = "mu client: warning: the drafts are not saved: ";
 
+/// Quits with Ctrl+C and Enter. The question tells that an unsaved draft is lost if `is_lost`.
+async fn quit_with_a_draft(client: &mut PtyClient, is_lost: bool) {
+    const LOST: &str = "unsaved drafts are lost";
+    client.send(b"\x03");
+    client.wait_question().await;
+    if is_lost {
+        // A save can still run when the question opens, and the row shows after it failed.
+        wait_text(client, LOST).await;
+    }
+    let rows = client.rows();
+    let tells = rows.iter().any(|row| row.contains(LOST));
+    assert_eq!(tells, is_lost, "{rows:#?}");
+    client.send(b"\r");
+    client.ends_well().await;
+}
+
 #[tokio::test]
 async fn a_quit_with_a_file_that_is_no_database() {
     let session = Session::with_worlds(TWO_WORLDS).await;
@@ -247,31 +263,41 @@ async fn a_quit_with_a_file_that_is_no_database() {
         wait_text(&client, "the drafts are not saved").await;
         client.send(text.as_bytes());
         editor_shows(&client, &[text]).await;
-        client.send(b"\x03\x03");
-        let status = client.exit_within(BOUND).await.expect("the client exits");
-        assert!(status.success(), "{status:?}");
+        quit_with_a_draft(&mut client, is_named).await;
         let output = String::from_utf8_lossy(&client.output()).into_owned();
         assert_eq!(output.contains(NOT_SAVED), is_named, "{text:?}: {output:?}");
     }
+}
+
+/// A client that finds no place for the file of the drafts.
+fn client_with_no_data(session: &Session) -> PtyClient {
+    PtyClient::start_args(
+        session.server.socket(),
+        session.server.dir().path(),
+        Answers::Default,
+        &[],
+        &[("XDG_DATA_HOME", None), ("HOME", None)],
+    )
+}
+
+#[tokio::test]
+async fn a_quit_command_with_no_data_directory() {
+    let session = Session::with_worlds(TWO_WORLDS).await;
+    let mut client = client_with_no_data(&session);
+    client.wait_greeting().await;
+    client.send(b"/client-quit\r");
+    client.ends_well().await;
 }
 
 #[tokio::test]
 async fn a_quit_with_no_data_directory() {
     let session = Session::with_worlds(TWO_WORLDS).await;
     for (text, is_named) in [("one", true), ("", false)] {
-        let mut client = PtyClient::start_args(
-            session.server.socket(),
-            session.server.dir().path(),
-            Answers::Default,
-            &[],
-            &[("XDG_DATA_HOME", None), ("HOME", None)],
-        );
+        let mut client = client_with_no_data(&session);
         client.wait_greeting().await;
         client.send(text.as_bytes());
         editor_shows(&client, &[text]).await;
-        client.send(b"\x03\x03");
-        let status = client.exit_within(BOUND).await.expect("the client exits");
-        assert!(status.success(), "{status:?}");
+        quit_with_a_draft(&mut client, is_named).await;
         let output = String::from_utf8_lossy(&client.output()).into_owned();
         let line = format!("{NOT_SAVED}this client has no file for the drafts");
         assert_eq!(output.contains(&line), is_named, "{text:?}: {output:?}");
@@ -372,9 +398,7 @@ async fn a_quit_while_the_file_takes_no_write() {
     holder.execute_batch("BEGIN EXCLUSIVE").unwrap();
     client.send(b"x");
     editor_shows(&client, &["onex"]).await;
-    client.send(b"\x03\x03");
-    let status = client.exit_within(BOUND).await.expect("the client exits");
-    assert!(status.success(), "{status:?}");
+    client.quit().await;
     let output = String::from_utf8_lossy(&client.output()).into_owned();
     let warning = format!("{NOT_SAVED}the last save did not end");
     assert!(output.trim_end().ends_with(&warning), "{output:?}");

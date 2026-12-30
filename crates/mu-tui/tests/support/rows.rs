@@ -4,7 +4,7 @@
 use mu_config::layout::BlockName;
 use mu_model::{
     Draft, DraftAnswer, DraftHolder, DraftId, DraftRefusal, DraftStep, Input, ListedDraft, Port,
-    ReadError, WorldId,
+    ReadError, UnsavedDrafts, WorldId,
 };
 use mu_tui::save_last;
 
@@ -38,8 +38,8 @@ pub struct Rows {
     pub lists: usize,
     /// Whether the file takes no write.
     pub fails: bool,
-    /// Whether the file reads no draft.
-    pub fails_to_read: bool,
+    /// Why the file reads no draft, or none if it reads them.
+    pub read_error: Option<fn(String) -> ReadError>,
     /// Whether the file takes writes again from the next flush on.
     pub is_flush_saving: bool,
     /// The writes that failed and did not work since then.
@@ -91,7 +91,7 @@ impl Rows {
                 self.lists += 1;
                 DraftAnswer::Listed {
                     ask,
-                    result: if self.fails_to_read {
+                    result: if self.read_error.is_some() {
                         Err(FAULT.to_owned())
                     } else {
                         Ok(self.listed())
@@ -164,8 +164,8 @@ impl Rows {
 
     /// Gives this client the newest free draft of `editor` of `world`.
     fn take(&mut self, world: WorldId, editor: &BlockName) -> Result<Option<Draft>, ReadError> {
-        if self.fails_to_read {
-            return Err(ReadError::Failed(FAULT.to_owned()));
+        if let Some(error) = self.read_error {
+            return Err(error(FAULT.to_owned()));
         }
         let mut rows = self.all.iter_mut().rev();
         let found = rows.find(|row| {
@@ -255,12 +255,14 @@ impl Rows {
         changed
     }
 
-    fn written(&self, changed: bool) -> Result<bool, String> {
+    fn written(&self, changed: bool) -> Result<bool, UnsavedDrafts> {
         if self.left.is_empty() {
-            Ok(changed)
-        } else {
-            Err(FAULT.to_owned())
+            return Ok(changed);
         }
+        Err(UnsavedDrafts {
+            ids: self.left.iter().filter_map(id_of).collect(),
+            reason: FAULT.to_owned(),
+        })
     }
 
     /// Runs the steps of `app` until none is left.

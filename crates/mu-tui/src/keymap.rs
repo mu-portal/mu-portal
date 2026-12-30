@@ -177,6 +177,30 @@ impl Chord {
 /// the history.
 const NO_FALLBACK: [&str; 2] = ["history-prev", "history-next"];
 
+/// The key names of the keys of the entry `name` in `keymap`, and then the names of its wheel
+/// steps, each in the order of the binds.
+pub(crate) fn key_names(keymap: &Keymap, name: &str) -> impl Iterator<Item = String> {
+    let entry = EntryId::named(name);
+    let keys: Vec<String> = entry
+        .map_or_default(|entry| keymap.keys_of(entry))
+        .into_iter()
+        .filter_map(|(chord, _)| chord.name())
+        .map(|name| name.to_string())
+        .collect();
+    let steps: Vec<String> = entry
+        .map_or_default(|entry| keymap.wheel_of(entry))
+        .into_iter()
+        .map(|(step, _)| step.name().to_owned())
+        .collect();
+    keys.into_iter().chain(steps)
+}
+
+/// The key name of the first key of the entry `name` in `keymap`, or else the name of its first
+/// wheel step.
+pub(crate) fn first_key(keymap: &Keymap, name: &str) -> Option<String> {
+    key_names(keymap, name).next()
+}
+
 /// One step of the mouse wheel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wheel {

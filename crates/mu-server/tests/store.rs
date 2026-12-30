@@ -137,6 +137,31 @@ fn keys_merge_key_by_key() {
 }
 
 #[test]
+fn the_confirm_keys_merge_key_by_key() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "clients/global.toml",
+        "[keys.confirm]\n\"y\" = \"modal-run\"\n\"q\" = \"modal-close\"\n",
+    );
+    write(
+        dir.path(),
+        "clients/devices/laptop.toml",
+        "[keys.confirm]\n\"y\" = \"none\"\n",
+    );
+    let config = client(dir.path(), "laptop");
+    let pair = |key: &str, entry: &str| (key.to_owned(), entry.to_owned());
+    assert_eq!(
+        config.confirm_bindings,
+        [pair("q", "modal-close"), pair("y", "none")]
+    );
+    assert_eq!(
+        ["keys.confirm.q", "keys.confirm.y"].map(|field| source(&config, field)),
+        ["clients/global.toml", "clients/devices/laptop.toml"]
+    );
+}
+
+#[test]
 fn two_names_across_layers_are_one_key() {
     let dir = tempfile::tempdir().unwrap();
     write(

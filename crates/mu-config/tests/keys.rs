@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use mu_config::{
-    Binding, Key, KeyContext, KeyName, KeySequence, KeyTables, KeyValue, Modifiers, Step,
-    check_keys, default_keys, drop_shadowed, key_tables, parse_default_keys,
+    Binding, ENTRY_NAMES, Key, KeyContext, KeyName, KeySequence, KeyTables, KeyValue, Modifiers,
+    Step, check_keys, default_keys, drop_shadowed, key_tables, parse_default_keys,
 };
 use proptest::prelude::*;
 
@@ -334,10 +334,44 @@ fn an_unknown_key_context() {
 }
 
 #[test]
-fn every_context_runs_quit() {
+fn every_context_but_the_confirm_box_runs_quit() {
     let keys = BTreeMap::from([("ctrl+c".to_owned(), "client-quit".to_owned())]);
     for context in KeyContext::ALL {
-        assert!(check_keys(context, &keys).is_ok(), "{context:?}");
+        let runs = context != KeyContext::Confirm;
+        assert_eq!(check_keys(context, &keys).is_ok(), runs, "{context:?}");
+    }
+}
+
+#[test]
+fn the_confirm_table_takes_only_its_two_answers() {
+    let taken: Vec<&str> = ENTRY_NAMES
+        .iter()
+        .filter(|entry| entry.contexts.has(KeyContext::Confirm))
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(taken, ["modal-close", "modal-run"]);
+    for name in ["modal-up", "help-toggle", "client-quit", "editor-send"] {
+        let expected = format!("{name} does not run in the confirm box");
+        let reason = reason_in(KeyContext::Confirm, "ctrl+c", name);
+        assert!(reason.starts_with(&expected), "{reason}");
+    }
+    let keys = BTreeMap::from([
+        ("y".to_owned(), "modal-run".to_owned()),
+        ("n".to_owned(), "modal-close".to_owned()),
+        ("space".to_owned(), "none".to_owned()),
+    ]);
+    assert!(check_keys(KeyContext::Confirm, &keys).is_ok());
+}
+
+#[test]
+fn a_wheel_step_in_the_confirm_table() {
+    for step in ["wheel-up", "wheel-down"] {
+        for value in ["modal-close", "none"] {
+            assert_eq!(
+                reason_in(KeyContext::Confirm, step, value),
+                format!("{step} is a wheel step, and the mouse does not answer the confirm box")
+            );
+        }
     }
 }
 
@@ -356,6 +390,7 @@ fn undo_binds_in_the_panes_and_arrange_mode() {
             (KeyContext::Modal, false),
             (KeyContext::Completion, false),
             (KeyContext::Arrange, true),
+            (KeyContext::Confirm, false),
         ]
     );
     assert!(check_keys(KeyContext::Arrange, &help).is_err());
@@ -385,6 +420,23 @@ fn the_arrange_table_is_apart_from_the_bindings() {
         (1, Some("arrange-save"))
     );
     assert_eq!(tables.to_keys(), keys);
+}
+
+#[test]
+fn the_default_keys_of_the_confirm_box() {
+    let read: Vec<(String, &str)> = default_keys()
+        .of(KeyContext::Confirm)
+        .map(|(sequence, entry, _)| (sequence.to_string(), entry))
+        .collect();
+    let bound = |key: &str, entry| (key.to_owned(), entry);
+    assert_eq!(
+        read,
+        [
+            bound("enter", "modal-run"),
+            bound("space", "modal-run"),
+            bound("esc", "modal-close"),
+        ]
+    );
 }
 
 #[test]
@@ -443,17 +495,19 @@ fn context_bindings() -> impl Strategy<Value = BTreeMap<String, String>> {
 
 proptest! {
     #[test]
-    fn the_four_key_tables_read_back(
+    fn the_five_key_tables_read_back(
         panes in context_bindings(),
         modal in context_bindings(),
         completion in context_bindings(),
         arrange in context_bindings(),
+        confirm in context_bindings(),
     ) {
         let tables = KeyTables {
             panes,
             modal,
             completion,
             arrange,
+            confirm,
         };
         prop_assert_eq!(key_tables(&tables.to_keys()).ok(), Some(tables));
     }
@@ -644,6 +698,7 @@ fn a_sequence_in_another_table() {
         KeyContext::Modal,
         KeyContext::Completion,
         KeyContext::Arrange,
+        KeyContext::Confirm,
     ] {
         assert_eq!(
             reason_in(context, "ctrl+o x", "client-quit"),
@@ -671,6 +726,7 @@ fn leader_binds_only_in_the_panes() {
         KeyContext::Modal,
         KeyContext::Completion,
         KeyContext::Arrange,
+        KeyContext::Confirm,
     ] {
         assert!(
             reason_in(context, "ctrl+o", "leader-start").starts_with("leader-start does not run")
@@ -861,6 +917,7 @@ fn the_reader_keeps_each_row_of_the_file() {
             KeyContext::Modal => panes["modal"].as_table().expect("a table"),
             KeyContext::Completion => panes["completion"].as_table().expect("a table"),
             KeyContext::Arrange => panes["arrange"].as_table().expect("a table"),
+            KeyContext::Confirm => panes["confirm"].as_table().expect("a table"),
         };
         let rows: Vec<(KeySequence, String)> = table
             .iter()

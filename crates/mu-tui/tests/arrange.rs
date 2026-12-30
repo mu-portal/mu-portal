@@ -1019,44 +1019,40 @@ fn undo_keeps_the_editor_text() {
     assert_eq!((app.input().as_str(), app.arranges()), ("draft", false));
 }
 
-#[test]
-fn ctrl_c_quits_in_arrange_mode() {
-    let mut app = laptop();
-    arrange(&mut app);
-    let first = key(&mut app, KeyCode::Char('c'), Modifiers::CONTROL);
-    assert_eq!((first, app.arranges()), (vec![], true));
-    assert_eq!(
-        key(&mut app, KeyCode::Char('c'), Modifiers::CONTROL),
-        [Effect::Quit]
-    );
+/// Whether the box that asks before a quit shows.
+fn asks(app: &mut Client) -> bool {
+    rows(app)
+        .iter()
+        .any(|row| row.contains("leave the client?"))
 }
 
 #[test]
-fn ctrl_d_quits_in_arrange_mode() {
-    let mut app = laptop();
-    arrange(&mut app);
-    let first = key(&mut app, KeyCode::Char('d'), Modifiers::CONTROL);
-    assert_eq!(
-        (first, key(&mut app, KeyCode::Char('d'), Modifiers::CONTROL)),
-        (vec![], vec![Effect::Quit])
-    );
+fn ctrl_c_and_ctrl_d_quit_in_arrange_mode() {
+    for c in ['c', 'd'] {
+        let mut app = laptop();
+        arrange(&mut app);
+        assert_eq!(key(&mut app, KeyCode::Char(c), Modifiers::CONTROL), []);
+        assert!(app.arranges() && asks(&mut app), "Ctrl+{c}");
+        let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+        assert_eq!(effects, [Effect::Quit], "Ctrl+{c}");
+    }
 }
 
 #[test]
-fn another_key_cancels_a_quit_in_arrange_mode() {
+fn only_an_answer_ends_the_question_in_arrange_mode() {
     let mut app = laptop();
     arrange(&mut app);
-    let mut effects = Vec::new();
     for (code, modifiers) in [
         (KeyCode::Char('c'), Modifiers::CONTROL),
         (KeyCode::Tab, Modifiers::NONE),
-        (KeyCode::Char('c'), Modifiers::CONTROL),
         (KeyCode::Char('z'), Modifiers::CONTROL),
         (KeyCode::Char('c'), Modifiers::CONTROL),
     ] {
-        effects.extend(key(&mut app, code, modifiers));
+        assert_eq!(key(&mut app, code, modifiers), []);
+        assert!(asks(&mut app), "{code:?}");
     }
-    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    assert!(app.arranges() && !asks(&mut app));
 }
 
 #[test]

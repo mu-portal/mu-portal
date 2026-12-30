@@ -25,7 +25,7 @@ This page lists the keys of `mu client` that you need on the first day, and tell
 | Ctrl+F | Searches the lines of the current world in the journal, also the lines of an earlier day, for the words that you type, in their order. Enter shows the selected line among the lines around it |
 | Esc | Dismisses the warning or the error in the alert bar |
 | Alt+Home, Alt+End | Scrolls the lines to the oldest line, or back to the bottom |
-| Ctrl+C, Ctrl+D | Quits the client when you press the key two times within 2 seconds. The first press shows a hint. The server and its worlds keep running. If lines are not sent yet, the hint also shows their count, and the second press drops them. |
+| Ctrl+C, Ctrl+D | Asks whether to leave the client. Enter or Space leaves, and Esc stays. The server and its worlds keep running. If the quit loses a text, the box says so |
 
 The [input editor decision](/decisions/input-editor/) lists the other keys of the pose editor. The guide [The client configuration](/guides/client/) tells how to change the keys.
 

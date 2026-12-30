@@ -173,6 +173,9 @@ pub struct ClientConfig {
     /// Each key of the arrange context, by its canonical name, and the entry that it runs with
     /// its argument, or `none`.
     pub arrange_bindings: Vec<(String, String)>,
+    /// Each key of the confirm context, by its canonical name, and the entry that it runs, or
+    /// `none`.
+    pub confirm_bindings: Vec<(String, String)>,
     /// Each key of `[keys]`, by its canonical name, that a later layer replaced because the two
     /// clash.
     pub shadowed_keys: Vec<String>,
@@ -883,6 +886,7 @@ impl ClientPart {
             modal_bindings: keys.modal.into_iter().collect(),
             completion_bindings: keys.completion.into_iter().collect(),
             arrange_bindings: keys.arrange.into_iter().collect(),
+            confirm_bindings: keys.confirm.into_iter().collect(),
             shadowed_keys,
             layout_steps: self.steps_of(&chosen.name),
             layout_name: chosen.name,

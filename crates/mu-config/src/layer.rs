@@ -7,9 +7,10 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::entries::{
-    ARRANGE_TABLE, ArgUse, COMPLETION_TABLE, EntryName, KeyContext, MODAL_TABLE, WORLD_ENTRIES,
+    ARRANGE_TABLE, ArgUse, COMPLETION_TABLE, CONFIRM_TABLE, EntryName, KeyContext, MODAL_TABLE,
+    WORLD_ENTRIES,
 };
-use crate::key::KeySequence;
+use crate::key::{Key, KeySequence};
 use crate::label::{FieldError, LABEL_DEFAULT, Label, Segment};
 use crate::layout::DEFAULT_LAYOUT;
 use crate::theme::{Theme, ThemeTable};
@@ -181,7 +182,7 @@ impl<'de> Deserialize<'de> for KeyValue {
             fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
                 formatter
                     .write_str(
-                    "the name of an entry, or the table keys.modal, keys.completion or keys.arrange",
+                    "the name of an entry, or the table keys.modal, keys.completion, keys.arrange or keys.confirm",
                 )
             }
 
@@ -216,6 +217,8 @@ pub struct KeyTables {
     pub completion: BTreeMap<String, String>,
     /// The bindings of arrange mode, from `[keys.arrange]`.
     pub arrange: BTreeMap<String, String>,
+    /// The bindings of the confirm box, from `[keys.confirm]`.
+    pub confirm: BTreeMap<String, String>,
 }
 
 impl KeyTables {
@@ -227,6 +230,7 @@ impl KeyTables {
             KeyContext::Modal => &self.modal,
             KeyContext::Completion => &self.completion,
             KeyContext::Arrange => &self.arrange,
+            KeyContext::Confirm => &self.confirm,
         }
     }
 
@@ -237,6 +241,7 @@ impl KeyTables {
             KeyContext::Modal => &mut self.modal,
             KeyContext::Completion => &mut self.completion,
             KeyContext::Arrange => &mut self.arrange,
+            KeyContext::Confirm => &mut self.confirm,
         }
     }
 
@@ -253,6 +258,7 @@ impl KeyTables {
             (MODAL_TABLE, &self.modal),
             (COMPLETION_TABLE, &self.completion),
             (ARRANGE_TABLE, &self.arrange),
+            (CONFIRM_TABLE, &self.confirm),
         ] {
             if !table.is_empty() {
                 keys.insert(name.to_owned(), KeyValue::Table(table.clone()));
@@ -263,12 +269,12 @@ impl KeyTables {
 }
 
 /// Splits a `[keys]` table into its bindings and the bindings of `[keys.modal]`,
-/// `[keys.completion]` and `[keys.arrange]`.
+/// `[keys.completion]`, `[keys.arrange]` and `[keys.confirm]`.
 ///
 /// # Errors
 ///
-/// A [`KeyError`] whose key is the name of the first table other than `modal`, `completion` and
-/// `arrange`.
+/// A [`KeyError`] whose key is the name of the first table other than `modal`, `completion`,
+/// `arrange` and `confirm`.
 pub fn key_tables(keys: &BTreeMap<String, KeyValue>) -> Result<KeyTables, KeyError> {
     let mut tables = KeyTables::default();
     for (key, value) in keys {
@@ -288,16 +294,17 @@ pub fn key_tables(keys: &BTreeMap<String, KeyValue>) -> Result<KeyTables, KeyErr
 ///
 /// # Errors
 ///
-/// A [`KeyError`] for a name other than `modal`, `completion` and `arrange`.
+/// A [`KeyError`] for a name other than `modal`, `completion`, `arrange` and `confirm`.
 pub(crate) fn context_of_table(name: &str) -> Result<KeyContext, KeyError> {
     match name {
         MODAL_TABLE => Ok(KeyContext::Modal),
         COMPLETION_TABLE => Ok(KeyContext::Completion),
         ARRANGE_TABLE => Ok(KeyContext::Arrange),
+        CONFIRM_TABLE => Ok(KeyContext::Confirm),
         _ => Err(KeyError {
             key: name.to_owned(),
             reason: format!(
-                "{name} is no key context: the only tables in keys are modal, completion and arrange"
+                "{name} is no key context: the only tables in keys are modal, completion, arrange and confirm"
             ),
         }),
     }
@@ -549,11 +556,11 @@ impl std::error::Error for KeyError {}
 /// # Errors
 ///
 /// A [`KeyError`] for the first bad binding in the order of `keys`. Its key is bad: a bad key, two
-/// names of one key, a key sequence outside `[keys]`, or a key that both runs an entry and starts a
-/// sequence. Or its value is bad: a control character, an empty value, a space at its start, an
-/// unknown entry, an argument for `none` or for an entry that takes none, no argument for an entry
-/// that needs one, an entry that does not run in `context`, or a key sequence that runs
-/// `leader-start`.
+/// names of one key, a key sequence outside `[keys]`, a wheel step for the confirm box, or a key
+/// that both runs an entry and starts a sequence. Or its value is bad: a control character, an
+/// empty value, a space at its start, an unknown entry, an argument for `none` or for an entry that
+/// takes none, no argument for an entry that needs one, an entry that does not run in `context`, or
+/// a key sequence that runs `leader-start`.
 pub fn check_keys<'a>(
     context: KeyContext,
     keys: impl IntoIterator<Item = (&'a String, &'a String)>,
@@ -570,6 +577,14 @@ pub fn check_keys<'a>(
         if is_sequence && context != KeyContext::Panes {
             return Err(error(format!(
                 "{key} is a key sequence, and only the table keys takes one"
+            )));
+        }
+        if context == KeyContext::Confirm
+            && let Some(name) = sequence.single()
+            && matches!(name.key, Key::WheelUp | Key::WheelDown)
+        {
+            return Err(error(format!(
+                "{key} is a wheel step, and the mouse does not answer the confirm box"
             )));
         }
         if let Some(place) = bindings.iter().position(|(each, _)| *each == sequence) {
@@ -623,23 +638,7 @@ pub fn check_keys<'a>(
                 ));
             }
             if !entry.contexts.has(context) {
-                return Err(error(match context {
-                    KeyContext::Panes if entry.contexts.has(KeyContext::Arrange) => {
-                        format!("{name} runs only in arrange mode, so bind it in keys.arrange")
-                    }
-                    KeyContext::Panes => {
-                        format!("{name} runs only in a modal, so bind it in keys.modal")
-                    }
-                    KeyContext::Modal => format!(
-                        "{name} does not run in a modal: keys.modal binds the modal entries, help-toggle, commands-toggle and client-quit"
-                    ),
-                    KeyContext::Completion => format!(
-                        "{name} does not run in the completion menu: keys.completion binds modal-up, modal-down, modal-run, modal-close, modal-erase and client-quit"
-                    ),
-                    KeyContext::Arrange => format!(
-                        "{name} does not run in arrange mode: keys.arrange binds the entries of arrange mode other than arrange-start, editor-undo and client-quit"
-                    ),
-                }));
+                return Err(error(not_in(context, entry)));
             }
             Binding::Entry {
                 name: entry.name,
@@ -650,6 +649,31 @@ pub fn check_keys<'a>(
         names.push(key);
     }
     Ok(bindings)
+}
+
+/// Why `entry` does not run in `context`, with the entries that its table binds.
+fn not_in(context: KeyContext, entry: &EntryName) -> String {
+    let name = entry.name;
+    match context {
+        KeyContext::Panes if entry.contexts.has(KeyContext::Arrange) => {
+            format!("{name} runs only in arrange mode, so bind it in keys.arrange")
+        }
+        KeyContext::Panes => {
+            format!("{name} runs only in a modal, so bind it in keys.modal")
+        }
+        KeyContext::Modal => format!(
+            "{name} does not run in a modal: keys.modal binds the modal entries, help-toggle, commands-toggle and client-quit"
+        ),
+        KeyContext::Completion => format!(
+            "{name} does not run in the completion menu: keys.completion binds modal-up, modal-down, modal-run, modal-close, modal-erase and client-quit"
+        ),
+        KeyContext::Arrange => format!(
+            "{name} does not run in arrange mode: keys.arrange binds the entries of arrange mode other than arrange-start, editor-undo and client-quit"
+        ),
+        KeyContext::Confirm => format!(
+            "{name} does not run in the confirm box: keys.confirm binds modal-run and modal-close"
+        ),
+    }
 }
 
 /// The entry and the argument of the value of a binding. The entry is the text before the first

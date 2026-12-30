@@ -1,39 +1,10 @@
-//! The keys of the client: the keymap of each key context, the key sequence that waits, the name
-//! of the key that runs, and the armed quit.
+//! The keys of the client: the keymap of each key context, the key sequence that waits, and the
+//! name of the key that runs.
 
 use mu_config::{KeyContext, Step};
 use termina::event::KeyEvent;
 
-use super::line_count;
 use crate::keymap::{Bound, Keymap, Next};
-
-/// How long a quit that a key armed stays armed, in milliseconds. A second press of a key of
-/// `client-quit` in this time quits.
-const QUIT_WINDOW_MS: i64 = 2_000;
-
-/// The form of the hint of a quit that a key armed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum HintForm {
-    /// The text of the alert bar.
-    Bar,
-    /// The short text of the one row of a screen under the minimum.
-    Row,
-}
-
-/// What set the arm of a quit, which decides what cancels it. The start and the end of a catch-up
-/// cancel each kind.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum QuitArm {
-    /// A press of a key of `client-quit` at the time `since_ms`, by the name `key` of the key, the
-    /// key sequence or the wheel step. It runs out after [`QUIT_WINDOW_MS`]. The next key or action
-    /// that is not a quit cancels it, except `leader-start` and a key that a sequence waits for.
-    Key { since_ms: i64, key: String },
-    /// A run of `client-quit` with no key, by `/client-quit` or the list of commands, while lines
-    /// wait to be sent. A second quit of any kind leaves. Any other submitted text or command
-    /// cancels it, and another key does not, except on a screen under the minimum or during a
-    /// catch-up.
-    Command,
-}
 
 /// What a key did to the key sequence that waits: see [`Keys::step`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,13 +30,13 @@ pub(crate) struct Keys {
     completion: Keymap,
     /// The keymap of the arrange context, which applies while arrange mode is on.
     arrange: Keymap,
+    /// The keymap of the confirm context, which applies while a quit waits for its answer.
+    confirm: Keymap,
     /// The steps of the key sequence that waits for its next key, empty with no wait.
     waiting: Vec<Step>,
     /// The name of the key, the key sequence or the wheel step that the client handles now, or
     /// none outside of one.
     press: Option<String>,
-    /// The armed quit, if any.
-    quit: Option<QuitArm>,
 }
 
 impl Keys {
@@ -76,9 +47,9 @@ impl Keys {
             modal: Keymap::modal(),
             completion: Keymap::completion(),
             arrange: Keymap::arrange(),
+            confirm: Keymap::default_of(KeyContext::Confirm),
             waiting: Vec::new(),
             press: None,
-            quit: None,
         }
     }
 
@@ -89,6 +60,7 @@ impl Keys {
             KeyContext::Modal => &self.modal,
             KeyContext::Completion => &self.completion,
             KeyContext::Arrange => &self.arrange,
+            KeyContext::Confirm => &self.confirm,
         }
     }
 
@@ -100,6 +72,7 @@ impl Keys {
             KeyContext::Modal => &mut self.modal,
             KeyContext::Completion => &mut self.completion,
             KeyContext::Arrange => &mut self.arrange,
+            KeyContext::Confirm => &mut self.confirm,
         };
         *held = keymap;
         if context == KeyContext::Panes {
@@ -160,65 +133,5 @@ impl Keys {
     /// Ends the wait of a key sequence.
     pub(crate) fn end_sequence(&mut self) {
         self.waiting.clear();
-    }
-
-    /// Arms the quit at the time `now` by a press of the key with the name `key`.
-    pub(crate) fn arm_key(&mut self, now: i64, key: String) {
-        self.quit = Some(QuitArm::Key { since_ms: now, key });
-    }
-
-    /// Arms the quit by a run of `client-quit` with no key.
-    pub(crate) fn arm_command(&mut self) {
-        self.quit = Some(QuitArm::Command);
-    }
-
-    /// Ends a quit that a key armed. A quit that a run with no key armed stays.
-    pub(crate) fn disarm_key(&mut self) {
-        if matches!(self.quit, Some(QuitArm::Key { .. })) {
-            self.quit = None;
-        }
-    }
-
-    /// Ends an armed quit of each kind.
-    pub(crate) fn disarm(&mut self) {
-        self.quit = None;
-    }
-
-    /// Whether the next quit leaves at once at the time `now`: a run of `client-quit` with no key
-    /// armed the quit, or a key armed it less than [`QUIT_WINDOW_MS`] ago.
-    pub(crate) fn armed(&self, now: i64) -> bool {
-        self.armed_by_command() || self.armed_by_key(now)
-    }
-
-    /// Whether a run of `client-quit` with no key armed the quit.
-    pub(crate) fn armed_by_command(&self) -> bool {
-        self.quit == Some(QuitArm::Command)
-    }
-
-    /// Whether a key armed the quit less than [`QUIT_WINDOW_MS`] before `now`.
-    pub(crate) fn armed_by_key(&self, now: i64) -> bool {
-        self.armed_key(now).is_some()
-    }
-
-    /// The name of the key of a quit that a key armed, while it is armed.
-    fn armed_key(&self, now: i64) -> Option<&str> {
-        match &self.quit {
-            Some(QuitArm::Key { since_ms, key }) if now - since_ms < QUIT_WINDOW_MS => Some(key),
-            _ => None,
-        }
-    }
-
-    /// The hint of a quit that a key armed, in `form`, while it is armed at the time `now`. `lines`
-    /// is the count of the lines that wait to be sent.
-    pub(crate) fn hint(&self, form: HintForm, now: i64, lines: usize) -> Option<String> {
-        let key = self.armed_key(now)?;
-        Some(match (lines, form) {
-            (0, _) => format!("press {key} again to quit"),
-            (count, HintForm::Bar) => format!(
-                "{} not sent yet; press {key} again to quit and drop them",
-                line_count(count)
-            ),
-            (count, HintForm::Row) => format!("{count} unsent; {key} again quits"),
-        })
     }
 }

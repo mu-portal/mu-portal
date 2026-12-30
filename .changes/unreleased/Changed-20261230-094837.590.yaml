@@ -1,0 +1,3 @@
+kind: Changed
+body: Ctrl+C and Ctrl+D ask in a box before the client ends. Press Enter or Space to leave, or Esc to stay. A second press of Ctrl+C or Ctrl+D does nothing now, so a key that you hold down no longer ends the client. The box also names the lines that are not sent yet and the drafts that are not saved. `/client-quit` ends the client at once if the quit loses no text. The new table `[keys.confirm]` changes the keys that answer. To leave with two presses of Ctrl+C as before, bind `"ctrl+c" = "modal-run"` there.
+time: 2026-12-30T09:48:37.590751-05:00
