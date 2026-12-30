@@ -108,13 +108,14 @@ jobs:
     name: rust (${{ matrix.os }})
     needs: affected
     if: needs.affected.outputs.rust != 'false'
-    # The variable MACOS_RUNNER of the repository names the runner of the macOS job. The job uses
-    # macos-latest if the variable is empty or the pull request comes from a fork. A fork can edit
-    # this line, so the approval of its workflow runs is what protects the runner.
+    # The variables LINUX_RUNNER and MACOS_RUNNER of the repository name the runner of each system.
+    # A job uses the label of its matrix, the free runner of GitHub, if its variable is empty or the
+    # pull request comes from a fork. A fork can edit this line, so the approval of its workflow runs
+    # is what protects the runners.
     runs-on: >-
-      ${{ matrix.os == 'macos-latest'
-      && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-      && vars.MACOS_RUNNER || matrix.os }}
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && (matrix.os == 'ubuntu-latest' && vars.LINUX_RUNNER || matrix.os == 'macos-latest' && vars.MACOS_RUNNER)
+      || matrix.os }}
     strategy:
       fail-fast: false
       matrix:

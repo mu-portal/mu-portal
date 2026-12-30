@@ -332,7 +332,7 @@ fn each_key_inserts_a_line_break() {
     }
 }
 
-// The editing keys follow readline.
+// The keys that delete and undo follow readline.
 
 #[test]
 fn ctrl_u_deletes_to_the_start_of_the_line() {
@@ -355,6 +355,26 @@ fn ctrl_u_at_the_start_of_a_line() {
 }
 
 #[test]
+fn ctrl_u_with_a_selection() {
+    let mut app = app();
+    type_text(&mut app, "one two");
+    for _ in 0..3 {
+        assert_eq!(press(&mut app, KeyCode::Left, Modifiers::SHIFT), []);
+    }
+    ctrl(&mut app, 'u');
+    assert_eq!(app.input(), "one ");
+}
+
+#[test]
+fn ctrl_u_with_a_selection_to_the_start_of_the_line() {
+    let mut app = app();
+    type_text(&mut app, "one two");
+    assert_eq!(press(&mut app, KeyCode::Home, Modifiers::SHIFT), []);
+    ctrl(&mut app, 'u');
+    assert_eq!(app.input(), "one two");
+}
+
+#[test]
 fn undo_and_redo() {
     let mut app = app();
     paste(&mut app, "one");
@@ -366,7 +386,7 @@ fn undo_and_redo() {
 }
 
 #[test]
-fn ctrl_r_changes_nothing() {
+fn ctrl_r_brings_back_no_undone_edit() {
     let mut app = app();
     screen(&mut app, 80, 24);
     paste(&mut app, "one");
