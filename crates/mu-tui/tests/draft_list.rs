@@ -75,14 +75,23 @@ fn restart(rows: &mut Rows) -> Client {
 }
 
 fn set_layout(app: &mut Client, lines: &[&str]) {
-    app.apply_config(GetClientConfigResponse {
-        revision: format!("{lines:?}"),
+    configure(app, lines, &[]);
+}
+
+/// Gives `app` the layout `lines`, and the built-in theme with the parts of `theme`.
+fn configure(app: &mut Client, lines: &[&str], theme: &[(&str, &str)]) {
+    let mut reply = GetClientConfigResponse {
+        revision: format!("{lines:?}{theme:?}"),
         echo: "dim".to_owned(),
         layout_name: "mine".to_owned(),
         layout: support::plan(lines).into(),
         theme: support::builtin_theme(),
         ..Default::default()
-    });
+    };
+    let parts = theme.iter().copied();
+    let parts = parts.map(|(part, value)| (part.to_owned(), value.to_owned()));
+    reply.theme.extend(parts);
+    app.apply_config(reply);
 }
 
 fn draw_at(app: &mut Client, width: u16, height: u16) -> Buffer {
@@ -830,6 +839,21 @@ fn look(app: &mut Client) -> String {
         .map(|y| support::row_of(&buffer, y, 0..80))
         .collect();
     rows.join("\n")
+}
+
+#[test]
+fn the_list_has_no_backdrop() {
+    let mut rows = one_and_two();
+    let mut app = client(&mut rows);
+    configure(&mut app, ONE_EDITOR, &[("modal-backdrop.dim", "true")]);
+    open(&mut app, &mut rows, None);
+    let buffer = draw(&mut app);
+    let area = box_of(&app, &buffer);
+    let dim = buffer
+        .area
+        .positions()
+        .any(|at| !area.contains(at) && buffer[at].modifier.contains(Modifier::DIM));
+    assert!(!dim);
 }
 
 #[test]

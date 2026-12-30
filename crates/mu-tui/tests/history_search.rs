@@ -875,6 +875,18 @@ fn a_key_of_the_search_view_under_the_key_of_the_search() {
 }
 
 #[test]
+fn a_key_of_the_draft_list_under_the_key_of_the_search() {
+    let mut app = client(&["one", "two"]);
+    bind_keys(
+        &mut app,
+        &[(KeyContext::Panes, &[("ctrl+x", "history-search")])],
+    );
+    ctrl(&mut app, 'x');
+    ctrl(&mut app, 'x');
+    assert_eq!(selected(&app), Some("one"));
+}
+
+#[test]
 fn a_move_with_no_match() {
     let mut no_match = opened(&["one"]);
     type_text(&mut no_match, "zzzz");
