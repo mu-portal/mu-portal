@@ -457,12 +457,13 @@ fn version_text(version: Option<&LayoutVersion>) -> String {
 }
 
 fn named_layout(layout: NamedLayout) -> proto::NamedLayout {
+    let built_in = layout.built_in();
     proto::NamedLayout {
         key: layout.key.unwrap_or_default(),
         version: version_text(layout.version.as_ref()),
         name: layout.name,
         plan: plan(layout.plan).into(),
-        built_in: layout.built_in,
+        built_in,
         steps: layout.steps.into_iter().map(layout_step).collect(),
         ..Default::default()
     }
@@ -659,8 +660,8 @@ fn world_change(world: &WorldName, id: Option<Ulid>, change: WorldChange) -> pro
 }
 
 /// The stream of one watcher: the current store hash and the count of the changes of the list of
-/// the worlds, each with `instance_id`, then a message for each new one of either. `stopping` ends it with no error, and
-/// so does the end of the store.
+/// the worlds, each with `instance_id`, then a message for each new one of either. `stopping` ends
+/// it with no error, and so does the end of the store.
 pub fn watch_stream(
     instance_id: String,
     mut parts: watch::Receiver<Arc<ClientPart>>,
@@ -779,7 +780,7 @@ fn write_status(error: &WriteError) -> ConnectError {
                 }
             };
             let detail = proto::LayoutConflict {
-                name: conflict.name.clone(),
+                name: conflict.name.as_str().to_owned(),
                 version: version_text(conflict.existing()),
                 ..Default::default()
             };

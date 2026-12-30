@@ -652,6 +652,12 @@ impl State {
     /// The end of the write of a layout that is with the server. The next write then goes out.
     fn on_layout_saved(&mut self, result: Result<Option<LayoutVersion>, LayoutError>) {
         let Some(write) = self.writes.ended() else {
+            // The core sends one write at a time, so only a fault of a driver gives this. The
+            // client keeps no log, so a failure shows as a notice.
+            if let Err(LayoutError::Failed(reason) | LayoutError::Conflict { reason, .. }) = result
+            {
+                self.notice(Level::Warning, &not_taken(&reason));
+            }
             return;
         };
         match (write, result) {
@@ -758,14 +764,16 @@ impl State {
     /// A fetch of the configuration if `stale`. While a write of a layout runs or waits, the
     /// fetch after the last write takes its place.
     fn fetch_if(&mut self, stale: bool) {
-        if stale && !self.writes.holds() {
+        if stale {
             self.fetch_config();
         }
     }
 
+    /// A fetch of the configuration, unless a write of a layout holds it.
     fn fetch_config(&mut self) {
-        self.writes.ask();
-        self.outbox.effect(Effect::FetchConfig);
+        if self.writes.ask() {
+            self.outbox.effect(Effect::FetchConfig);
+        }
     }
 
     /// The one fetch of the configuration after the last write of a layout.

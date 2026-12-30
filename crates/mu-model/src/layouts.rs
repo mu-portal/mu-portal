@@ -68,11 +68,11 @@ impl State {
     fn save_as(&mut self, name: &LayoutName, layout: Layout) {
         let then = Some(self.choice());
         let shown = self.layouts.name_of(self.focused_name()) == name.as_str();
-        let name = name.as_str().to_owned();
         let from = self.renames_to_save();
         let renames = from.renames().to_vec();
         self.writes
             .save(name.clone(), layout.clone(), then, shown, from);
+        let name = name.as_str().to_owned();
         // The world leaves its layout, so the core keeps the version that its panes followed.
         let left = self.layouts.name_of(self.focused_name()).to_owned();
         for owner in self.owners_of(&left) {
@@ -180,8 +180,7 @@ impl State {
                 let from = self.renames_to_save();
                 self.save_to_worlds(name.as_str(), &layout, from.renames());
                 self.layouts.save_in_edit(layout.clone());
-                self.writes
-                    .save(name.as_str().to_owned(), layout, None, true, from);
+                self.writes.save(name, layout, None, true, from);
                 self.send_write();
             }
             Ok(SaveTarget::New(target)) => self.save_as(&target, layout),

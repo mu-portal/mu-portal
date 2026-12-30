@@ -1019,6 +1019,10 @@ fn stored_setup(
         reconnect,
         ..ResolvedWorld::with_default_login(world_name("alpha/aria"), pw())
     };
+    on_store(world, game, store)
+}
+
+fn on_store(world: ResolvedWorld, game: &ScriptedGame, store: &Arc<ScriptedStore>) -> WorldSetup {
     let store: Arc<dyn SecretStore> = store.clone();
     WorldSetup::new(world, None, Arc::new(game.clone()))
         .with_secret_source(SecretSource::Store(pw(), store))
@@ -1047,9 +1051,7 @@ fn autoconnected(store: &Arc<ScriptedStore>) -> WorldSetup {
         autoconnect: true,
         ..ResolvedWorld::with_default_login(world_name("alpha/aria"), pw())
     };
-    let source: Arc<dyn SecretStore> = store.clone();
-    WorldSetup::new(world, None, Arc::new(closing_game()))
-        .with_secret_source(SecretSource::Store(pw(), source))
+    on_store(world, &closing_game(), store)
 }
 
 #[tokio::test(start_paused = true)]
@@ -1085,6 +1087,95 @@ async fn a_world_of_the_start_whose_read_failed_is_not_to_connect() {
     let portal = portal(vec![autoconnected(&store)], Vec::new());
     portal.connect_at_start().await;
     assert_eq!(portal.to_connect(), Some(BTreeSet::new()));
+}
+
+/// The setup of `alpha/aria` with `autoconnect` and `reconnect`, on `game` with `store`.
+fn at_start(game: &ScriptedGame, store: &Arc<ScriptedStore>, reconnect: Reconnect) -> WorldSetup {
+    let world = ResolvedWorld {
+        autoconnect: true,
+        reconnect,
+        ..ResolvedWorld::with_default_login(world_name("alpha/aria"), pw())
+    };
+    on_store(world, game, store)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_read_at_the_start_gets_more_attempts() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|n| match n {
+        1 | 2 => unreachable(),
+        _ => Read::Gives(PW),
+    });
+    let portal = portal(vec![at_start(&game, &store, backoff(30))], Vec::new());
+    portal.connect_at_start().await;
+    assert_eq!(state(&portal), WorldState::Reconnecting);
+    let texts = failed_reads(&portal, 1).await;
+    assert!(texts[0].contains("the next attempt is in"), "{texts:?}");
+    game_connects(&game, 1).await;
+    let first = store.wait_after(1).await;
+    assert!(is_first(first), "{first:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_first_read_of_the_start_is_no_attempt() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|_| unreachable());
+    let portal = portal(vec![at_start(&game, &store, backoff(3))], Vec::new());
+    portal.connect_at_start().await;
+    let texts = failed_reads(&portal, 4).await;
+    assert!(texts[3].contains("3 attempts"), "{texts:?}");
+    assert_eq!(state(&portal), WorldState::Disconnected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connect_by_the_server_starts_the_counts_again() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|_| unreachable());
+    let portal = portal(vec![at_start(&game, &store, backoff(3))], Vec::new());
+    portal.connect_at_start().await;
+    failed_reads(&portal, 4).await;
+    let error = portal
+        .connect_as_server(&world_name("alpha/aria"))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().ends_with("tries again"), "{error}");
+    let wait = store.wait_after(5).await;
+    assert!(is_first(wait), "{wait:?}");
+    let texts = failed_reads(&portal, 8).await;
+    assert!(texts[7].contains("3 attempts"), "{texts:?}");
+}
+
+/// Connects a world whose `store` gives no secret at the start, and checks that nothing follows.
+async fn stays_down(store: Arc<ScriptedStore>, reconnect: Reconnect) {
+    let game = closing_game();
+    let portal = portal(vec![at_start(&game, &store, reconnect)], Vec::new());
+    portal.connect_at_start().await;
+    idle(&portal).await;
+    assert_eq!(state(&portal), WorldState::Disconnected);
+    assert!(events(&portal).is_empty(), "{:#?}", events(&portal));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_missing_secret_at_the_start_needs_a_person() {
+    let store = ScriptedStore::new(|_| Read::Fails(SecretError::Missing(pw())));
+    stays_down(store, backoff(30)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_read_at_the_start_with_no_reconnect() {
+    stays_down(ScriptedStore::new(|_| unreachable()), Reconnect::Off).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_read_of_a_connect_call_starts_no_attempts() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|_| unreachable());
+    let portal = portal(vec![at_start(&game, &store, backoff(30))], Vec::new());
+    let refused = portal.connect(&world_name("alpha/aria")).await.unwrap_err();
+    assert!(matches!(refused, PortalError::NoSecret(..)), "{refused:?}");
+    idle(&portal).await;
+    assert_eq!(state(&portal), WorldState::Disconnected);
+    assert!(events(&portal).is_empty(), "{:#?}", events(&portal));
 }
 
 #[tokio::test(start_paused = true)]

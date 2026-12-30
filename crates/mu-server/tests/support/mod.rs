@@ -3,14 +3,18 @@
 #![allow(dead_code, reason = "each test binary uses a part of this module")]
 
 use std::io;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use connectrpc::ErrorCode;
-use connectrpc::client::SharedHttp2Connection;
+use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
 use mu_core::{EventKind, FileJournal, Journal as _, NewEvent, Seq, Source};
 use mu_proto as proto;
-use tokio::sync::mpsc;
+use mu_server::{Control, Ending, HostBuilder, Identity, UnixSocket};
+use tempfile::TempDir;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 /// How long a test waits for a step of the server.
@@ -367,5 +371,85 @@ impl mu_core::Journal for NoId {
 
     fn journal_id(&self) -> mu_core::Ulid {
         self.journal.journal_id()
+    }
+}
+
+/// A host that serves. A test ends it with [`Serving::stop`] or [`Serving::ended`], which join
+/// the serve task, so an error of `serve` or a panic of the serve task fails the test.
+pub struct Serving {
+    _dir: TempDir,
+    socket: PathBuf,
+    stop: Option<oneshot::Sender<()>>,
+    task: Option<JoinHandle<Ending>>,
+}
+
+impl Serving {
+    /// Opens the host of `builder` and serves it on a socket in a private directory.
+    pub fn start(builder: HostBuilder) -> Self {
+        let host = builder.open().unwrap();
+        let dir = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        let socket = dir.path().join("s.sock");
+        let identity = Identity {
+            version: "test".to_owned(),
+            binary_size: 0,
+            binary_modified_ns: 0,
+        };
+        let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
+        let (stop, stopped) = oneshot::channel::<()>();
+        let served = UnixSocket::bind(&socket).unwrap();
+        let task = tokio::spawn(async move {
+            host.serve(served, control, async move {
+                let _ = stopped.await;
+            })
+            .await
+            .unwrap()
+        });
+        Self {
+            _dir: dir,
+            socket,
+            stop: Some(stop),
+            task: Some(task),
+        }
+    }
+
+    /// Asks the host to stop, and waits for its end.
+    pub async fn stop(mut self) {
+        // A host that ended by itself takes no stop, so the send fails.
+        let sent = self.stop.take().unwrap().send(());
+        assert_eq!((self.ended().await, sent), (Ending::Exit, Ok(())));
+    }
+
+    /// Waits for the end of the host.
+    pub async fn ended(mut self) -> Ending {
+        bounded("the host ends", self.task.take().unwrap())
+            .await
+            .expect("the host serves with no error")
+    }
+
+    /// A client of one service of the host, which `client` makes.
+    pub fn client<C>(&self, client: impl FnOnce(SharedHttp2Connection, ClientConfig) -> C) -> C {
+        let authority = axum::http::Uri::from_static("http://localhost");
+        let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
+        client(connection, ClientConfig::new(authority))
+    }
+
+    /// The field `id` of the world `world` in `ListWorlds`.
+    pub async fn id_of(&self, world: &str) -> String {
+        id_of(&self.client(proto::ViewServiceClient::new), world).await
+    }
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+            assert!(
+                std::thread::panicking(),
+                "the test ends the host with Serving::stop or Serving::ended"
+            );
+        }
     }
 }

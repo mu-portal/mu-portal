@@ -160,6 +160,16 @@
       "automerge": true
     },
     {
+      "description": "Cargo refuses a release that is younger than the age in .cargo/config.toml, so Renovate waits for a major update of a crate too",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "minimumReleaseAge": "3 days"
+    },
+    {
       "description": "Pins and digests merge without a person and with no release age, because a digest has no release date",
       "matchUpdateTypes": [
         "pin",
@@ -232,6 +242,16 @@
         "rusqlite"
       ],
       "allowedVersions": "<0.44.0"
+    },
+    {
+      "description": "The TinyMUX image of the live tests follows the master branch, so each push of its authors gives an update with no release step. A person looks at the commits before the update merges",
+      "matchDatasources": [
+        "git-refs"
+      ],
+      "matchDepNames": [
+        "brazilofmux/tinymux"
+      ],
+      "automerge": false
     },
     {
       "description": "No job of CI runs VHS, so no check tests a new release of it. A person looks at the update before it merges",
