@@ -18,7 +18,7 @@ Some entries end with two more lines. "Not" names the terms that are easy to mix
 | [line](#line) | One line of text | One or more streams, and a world, except a notice about no world |
 | [prompt](#prompt) | An unfinished last line of a game | A world |
 | [stream](#stream) | A named set of lines | A world |
-| [line rule](#line-rule) | A pattern that sends a line to streams | `global.toml`, a world type, a game or a character |
+| [line rule](#line-rule) | A pattern that sends a line to streams, or that gives it a style | `global.toml`, a world type, a game or a character |
 | [notice](#notice) | A line from the client about the client | The stream `notices` |
 | [system line](#system-line) | A line about a world | A world |
 | [echo line](#echo-line) | The row that shows a text that you sent | The stream `sent` |
@@ -306,7 +306,7 @@ A stream is a named set of lines. The lines of a world are in the stream `main`,
 
 ## line rule
 
-A line rule is a pattern that sends a line of a game to one or more [streams](#stream). A line that no rule sends elsewhere is in the stream `main`. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
+A line rule is a pattern that sends a line of a game to one or more [streams](#stream). It can also give a style to the line or to the text that it matches. A line that no rule sends elsewhere is in the stream `main`. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
 
 - Do not say: "trigger", "stream rule".
 

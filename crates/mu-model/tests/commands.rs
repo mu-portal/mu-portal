@@ -183,6 +183,37 @@ fn the_id_of_a_world_by_its_name() {
 }
 
 #[test]
+fn a_word_after_the_name_of_a_world_does_not_show() {
+    let rig = Rig::new();
+    rig.take();
+    assert_eq!(
+        (
+            rig.send("/world-connect alpha/aria s3cret"),
+            rig.alert(),
+            rig.take().0
+        ),
+        (
+            Sent::Refused,
+            Some(notice(Level::Warning, "no world has a name with a space")),
+            vec![]
+        )
+    );
+}
+
+#[test]
+fn a_switch_to_a_name_with_a_space_names_the_text() {
+    let rig = Rig::new();
+    rig.take();
+    assert_eq!(
+        (rig.send("/world-switch gamma gil"), rig.alert()),
+        (
+            Sent::Refused,
+            Some(notice(Level::Warning, "no world is named gamma gil"))
+        )
+    );
+}
+
+#[test]
 fn an_unknown_command_is_refused() {
     let rig = Rig::new();
     assert_eq!(

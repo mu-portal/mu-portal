@@ -1473,7 +1473,7 @@ fn games_profile_has_the_longer_bound() {
 
 /// The paths of the pull request filter of the games workflow: the files whose change most
 /// likely breaks a live game. The weekly run catches a change to another file.
-const GAMES_PATHS: [&str; 21] = [
+const GAMES_PATHS: [&str; 22] = [
     "crates/mu-server/tests/games/**",
     "crates/mu-server/tests/live_games.rs",
     "crates/mu-server/src/host.rs",
@@ -1491,6 +1491,7 @@ const GAMES_PATHS: [&str; 21] = [
     "crates/mu-core/src/rules.rs",
     "crates/mu-core/src/world/names.rs",
     "crates/mu-config/src/player_name.rs",
+    "crates/mu-config/src/pattern.rs",
     "Cargo.lock",
     "mise.toml",
     ".config/nextest.toml",

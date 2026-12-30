@@ -227,7 +227,7 @@ fn made(step: &Step, line: usize) -> Result<Block, LayoutError> {
     {
         return bad(
             size,
-            &format!("bad size: `{}` always takes 1 row", step.kind.name()),
+            &format!("bad size: `{}` always takes 1 row", step.kind.word()),
         );
     }
     if let Some(size) = max
@@ -264,7 +264,7 @@ pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result
         if step.place != Place::First {
             return Err(LayoutError::at(
                 line,
-                step.kind.name(),
+                step.kind.word(),
                 "the first line is one block with no place",
             ));
         }
@@ -287,7 +287,7 @@ pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result
         Place::First => {
             return Err(LayoutError::at(
                 line,
-                step.kind.name(),
+                step.kind.word(),
                 "unknown form: only the first line has no place",
             ));
         }
@@ -304,7 +304,7 @@ pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result
             if !stacks(step.kind) || !blocks.iter().all(|each| stacks(each.kind)) {
                 return Err(LayoutError::at(
                     line,
-                    step.kind.name(),
+                    step.kind.word(),
                     "only `output` blocks share a pane",
                 ));
             }

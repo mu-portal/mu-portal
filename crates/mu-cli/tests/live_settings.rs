@@ -5,7 +5,7 @@ use std::fs;
 use mu_core::SETTINGS_APPLIED;
 use mu_core::telnet::{IAC, NOP};
 use mu_fake_server::{Listening, RefusedPort, Script, ScriptedGame};
-use mu_proto::{Event, EventKind, Source, WorldState};
+use mu_proto::{Event, EventKind, LineStyles, Source, WorldState};
 use support::process::{BOUND, ServerBuilder, ServerProcess, Session, named, wait_until};
 use support::{ConfigDir, connected, game, game_file, game_gets, reload};
 
@@ -344,4 +344,122 @@ async fn a_new_quit_pattern() {
         Some(WorldState::WORLD_STATE_DISCONNECTED)
     );
     drop(dir);
+}
+
+// The style rules of a world.
+
+/// The character file with the rule `me`, whose style is the TOML value `style`, and the lines
+/// `more` before it.
+fn styled(more: &str, style: &str) -> String {
+    format!("{more}[rules.me]\npattern = 'Aria'\nstyle = {style}\n")
+}
+
+/// The style rules of `alpha/aria`.
+async fn line_styles(server: &ServerProcess) -> LineStyles {
+    let listed = server.client().list_worlds().await.unwrap();
+    listed[0].line_styles.as_option().cloned().unwrap()
+}
+
+/// The names of the style rules of `alpha/aria`.
+async fn style_names(server: &ServerProcess) -> Vec<String> {
+    let styles = line_styles(server).await;
+    styles.rules.into_iter().map(|rule| rule.name).collect()
+}
+
+/// How far the count of the changes of the list rises when the character file of a connected world
+/// goes from `old` to `new`. The session took the reload when this ends.
+async fn rise(old: &str, new: &str) -> (u64, LineStyles, ConfigDir) {
+    let (_game, _listening, dir, mut session) = aria(old).await;
+    let start = list_changes(&session.server).await;
+    let dir = change(dir, &session, new).await;
+    applied_before(&mut session, "one").await;
+    let end = list_changes(&session.server).await;
+    (end - start, line_styles(&session.server).await, dir)
+}
+
+#[tokio::test]
+async fn list_worlds_gives_the_style_rules() {
+    let rules = "[rules.talk]\npattern = 't'\nstream = \"talk\"\n".to_owned()
+        + "[rules.quiet]\npattern = 'q'\nstop = true\n"
+        + &styled("", "{ fg = \"red\" }")
+        + "[rules.last]\npattern = 'l'\nstop = true\n";
+    let (_game, listening) = game().await;
+    let dir = ConfigDir::tcp_world(listening.addr().port(), &rules).file(
+        "global.toml",
+        "[rules.chan]\npattern = 'c'\nstream = \"chat\"\n",
+    );
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(dir.path())
+        .start()
+        .await;
+    let rules = line_styles(&server).await.rules;
+    let rules: Vec<_> = rules
+        .iter()
+        .map(|rule| (rule.name.as_str(), rule.stop, rule.style.is_empty()))
+        .collect();
+    assert_eq!(rules, [("quiet", true, true), ("me", false, false)]);
+}
+
+#[tokio::test]
+async fn list_worlds_of_a_world_with_no_style() {
+    let (_game, listening) = game().await;
+    let dir = ConfigDir::tcp_world(listening.addr().port(), "");
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(dir.path())
+        .start()
+        .await;
+    assert_eq!(style_names(&server).await, [""; 0]);
+}
+
+#[tokio::test]
+async fn a_new_style_counts_in_the_watch() {
+    let red = styled(ON, "{ fg = \"red\" }");
+    let blue = styled(ON, "{ fg = \"blue\" }");
+    let (rise, styles, _dir) = rise(&red, &blue).await;
+    assert_eq!(
+        (rise, styles.rules[0].style.get("fg").map(String::as_str)),
+        (1, Some("\"blue\""))
+    );
+}
+
+#[tokio::test]
+async fn a_new_style_of_a_world_with_no_session() {
+    let (_game, listening) = game().await;
+    let dir = ConfigDir::tcp_world(listening.addr().port(), "");
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(dir.path())
+        .start()
+        .await;
+    let start = list_changes(&server).await;
+    let dir = dir.file("global.toml", &styled("", "{ bold = true }"));
+    let output = reload(server.socket()).await;
+    assert!(output.status.success(), "{}", support::stderr(&output));
+    let risen = async {
+        while list_changes(&server).await == start {
+            tokio::task::yield_now().await;
+        }
+    };
+    wait_until(BOUND, "a change of the list", risen).await;
+    assert_eq!(style_names(&server).await, ["me"]);
+    drop(dir);
+}
+
+#[tokio::test]
+async fn a_new_match_kib_of_a_style() {
+    let old = styled(ON, "{ bold = true }");
+    let (rise, styles, _dir) = rise(&old, &format!("match_kib = 16\n{old}")).await;
+    assert_eq!((rise, styles.match_kib), (1, 16));
+}
+
+#[tokio::test]
+async fn a_new_stream_does_not_count() {
+    let with = |stream: &str| {
+        styled(ON, "{ bold = true }")
+            + &format!("[rules.chan]\npattern = 'c'\nstream = \"{stream}\"\n")
+    };
+    let (rise, _styles, _dir) = rise(&with("chat"), &with("talk")).await;
+    assert_eq!(rise, 0);
 }

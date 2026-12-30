@@ -45,7 +45,7 @@ A device has a scope, which is the set of the calls that the server allows it. G
 
 | Scope | What the device can do |
 |---|---|
-| `read` | See the worlds and their lines |
+| `read` | See the worlds, their lines, and the names and the patterns of the line rules that give a style |
 | `play` | Also send lines, connect worlds, reload the configuration and change the layouts. This is the default |
 | `owner` | Also change the worlds, the secrets and the server, and back up the journal |
 

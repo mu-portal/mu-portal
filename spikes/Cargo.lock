@@ -3779,6 +3779,7 @@ dependencies = [
 name = "mu-config"
 version = "0.2.0"
 dependencies = [
+ "fancy-regex 0.22.0",
  "serde",
  "toml",
  "unicode-segmentation",

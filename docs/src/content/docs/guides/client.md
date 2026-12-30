@@ -564,7 +564,7 @@ The search sits above the editor. If its frame, one text and the search row do n
 
 Press Ctrl+F to read and search the lines of the current world. The view reads the journal of the server. So it also shows a line of an earlier day, and a line that the pane does not hold anymore. The command `/search-open` opens the view too. A text after the command is the search text, as in `/search-open dragon cave`. You can also open the view from the list of commands. With no current world, the view does not open, and the client shows a warning.
 
-The search view is a modal with the title `Search`, as wide as the screen. It shows the lines of the world in the order of the journal, with the oldest at the top. The newest line is in the last row, and the selection starts there. Each line of the game shows as the pane shows it, with the colors of the game and with its wrap. A line that you sent starts with `> ` and has the source bar `▎` in [the status column](#the-status-column) on its left. A line of the game that starts with `> ` has no source bar. A line of the game with hidden characters has the sign `�` there. The pane of the world does not scroll, and the text of the editor stays in the editor.
+The search view is a modal with the title `Search`, as wide as the screen. It shows the lines of the world in the order of the journal, with the oldest at the top. The newest line is in the last row, and the selection starts there. Each line of the game shows with the colors of the game and with the wrap of the pane. The [styles of the line rules](/guides/configuration/#colors-for-a-name-or-a-line) do not show there. A line that you sent starts with `> ` and has the source bar `▎` in [the status column](#the-status-column) on its left. A line of the game that starts with `> ` has no source bar. A line of the game with hidden characters has the sign `�` there. The pane of the world does not scroll, and the text of the editor stays in the editor.
 
 The top row of the frame shows the world, the kinds of line, and the date and the time of the selected line, such as `Search: alpha/aria, all lines, 2026-11-29 21:14`. The time is in the time zone of your computer. While the client waits for the first lines, the view shows `loading`. If the world has no line of the kinds of the view, the view shows `no line`.
 
@@ -675,6 +675,8 @@ When you press Enter, the pane of the world returns to its bottom, and each othe
 ## The theme
 
 The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows and the statusline. It also holds the hint with no world, the lines of the client, the time dividers and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `link`, `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
+
+The theme cannot color a name or a line of a game. A line rule does that, in the output panes only. The section [Colors for a name or a line](/guides/configuration/#colors-for-a-name-or-a-line) tells how.
 
 ```toml
 # clients/global.toml

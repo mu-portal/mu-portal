@@ -41,13 +41,13 @@ const DRAWS: &[(BlockKind, Draw)] = &[
     (BlockKind::Statusline, draw_statusline),
 ];
 
-/// The name of each block that has a draw function, in the order of the table.
+/// The word of each block kind that has a draw function, in the order of the table.
 #[must_use]
 pub fn drawn_blocks() -> Vec<&'static str> {
-    DRAWS.iter().map(|(kind, _)| kind.name()).collect()
+    DRAWS.iter().map(|(kind, _)| kind.word()).collect()
 }
 
-/// The name of each block of the catalog, in its order.
+/// The word of each block kind of the catalog, in its order.
 #[must_use]
 pub fn catalog_blocks() -> Vec<&'static str> {
     BLOCKS.iter().map(|row| row.word).collect()

@@ -3,16 +3,18 @@
 //! line from the game. A hook that sets streams wins over them (see
 //! [`HookAction::Change`](crate::HookAction::Change)).
 
-use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
-use std::panic::{self, UnwindSafe};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use fancy_regex::{Captures, Regex, RegexBuilder};
+use fancy_regex::{Captures, Regex};
 use mu_config::ansi::plain;
+use mu_config::line_style::{LineStyle, StyleRule, StyleRules};
+use mu_config::pattern;
+pub use mu_config::pattern::{ErrorKind, RuleError};
+pub(crate) use mu_config::pattern::{Guard, MatchGuard, SLOW_CALL, Watch, compile, compile_folded};
 use mu_config::stream::{NOTICES, SENT, STREAMS_MAX, StreamName, Streams};
+use mu_config::theme::ThemeValue;
 
 use crate::event::Event;
 use crate::journal::Judged;
@@ -32,19 +34,11 @@ pub const LINES_DEFAULT: u16 = 100;
 /// The most lines of one capture.
 pub const LINES_MAX: u16 = 1000;
 
-/// The most backtracks of one match before it stops: the default of `fancy-regex`.
-const BACKTRACK_LIMIT: usize = 1_000_000;
-
-/// The time of one match above which its rule or its name pattern goes off until the world connects
-/// again, and the time of one call of a script above which the script goes off. The time stops no
-/// match and no call: it is measured after each one ends.
-pub(crate) const SLOW_CALL: Duration = Duration::from_millis(250);
-
 /// The fields of a rule with an action.
-const FIELDS: &[&str] = &["pattern", "until", "lines", "stream", "stop"];
+const FIELDS: &[&str] = &["pattern", "until", "lines", "stream", "stop", "style"];
 
 /// The fields that are actions.
-const ACTIONS: &[&str] = &["stream", "stop"];
+const ACTIONS: &[&str] = &["stream", "stop", "style"];
 
 /// One entry of `stream`: a fixed name, or a text with `$` that the captures expand.
 #[derive(Clone, Debug)]
@@ -72,6 +66,8 @@ pub struct Rule {
     streams: Vec<Template>,
     /// The action `stop`: no later rule runs on the line.
     stop: bool,
+    /// The action `style`, which each client applies.
+    style: Option<LineStyle>,
 }
 
 fn regex(name: &str, field: &str, value: &toml::Value) -> Result<Regex, FieldError> {
@@ -79,23 +75,6 @@ fn regex(name: &str, field: &str, value: &toml::Value) -> Result<Regex, FieldErr
         .as_str()
         .ok_or_else(|| field_error(name, field, "must be a string"))?;
     compile(text).map_err(|error| field_error(name, field, format!("does not compile: {error}")))
-}
-
-/// The regex of `text` with the limits of a pattern.
-pub(crate) fn compile(text: &str) -> Result<Regex, fancy_regex::Error> {
-    build(text, false)
-}
-
-/// The regex of `text` with the limits of a pattern, with no regard to case.
-pub(crate) fn compile_folded(text: &str) -> Result<Regex, fancy_regex::Error> {
-    build(text, true)
-}
-
-fn build(text: &str, folded: bool) -> Result<Regex, fancy_regex::Error> {
-    RegexBuilder::new(text)
-        .backtrack_limit(BACKTRACK_LIMIT)
-        .case_insensitive(folded)
-        .build()
 }
 
 fn field_error(name: &str, field: &str, message: impl Into<String>) -> FieldError {
@@ -186,6 +165,26 @@ fn templates(name: &str, value: &toml::Value) -> Result<Vec<Template>, FieldErro
     texts.into_iter().map(|text| template(name, text)).collect()
 }
 
+/// The action `style` of the rule `name` in `value`. A line of a capture has no match, so the style
+/// has no text there.
+fn style(name: &str, matcher: &Match, value: &toml::Value) -> Result<LineStyle, FieldError> {
+    if matcher.until.is_some() {
+        return Err(field_error(name, "style", "does not go with until"));
+    }
+    let table = value
+        .as_table()
+        .ok_or_else(|| field_error(name, "style", "must be a table"))?;
+    let fields = table
+        .iter()
+        .map(|(field, value)| (field.as_str(), ThemeValue::from(value.clone())));
+    LineStyle::new(&matcher.pattern, fields).map_err(|error| {
+        let field = error
+            .field
+            .map_or_else(|| "style".to_owned(), |field| format!("style.{field}"));
+        field_error(name, &field, error.reason)
+    })
+}
+
 impl Rule {
     /// The rule `name` of `table`, or none for a table with no action, which does nothing. TOML
     /// reads `[rules.a.b]` as the table `b` of the rule `a`, so an action in there is an error.
@@ -232,19 +231,31 @@ impl Rule {
             stop.as_bool()
                 .ok_or_else(|| field_error(name, "stop", "must be true or false"))
         })?;
+        let style = table
+            .get("style")
+            .map(|value| style(name, &matcher, value))
+            .transpose()?;
         // A rule with only `stop = false` has no action.
-        Ok((stop || !streams.is_empty()).then(|| Self {
-            name: name.to_owned(),
-            matcher,
-            streams,
-            stop,
-        }))
+        Ok(
+            (stop || !streams.is_empty() || style.is_some()).then(|| Self {
+                name: name.to_owned(),
+                matcher,
+                streams,
+                stop,
+                style,
+            }),
+        )
     }
 
     /// The name.
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Whether the rule has no effect on the streams of a line.
+    fn only_styles(&self) -> bool {
+        self.streams.is_empty() && !self.stop
     }
 
     /// The good names of the action `stream` for a match with `captures`, and the first bad
@@ -341,59 +352,29 @@ impl Rules {
     pub fn compiled(&self) -> &[Rule] {
         &self.0.compiled
     }
-}
 
-/// The kind of an error of a rule or of a name pattern on one line. Each error turns a name pattern
-/// off until the world connects again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum ErrorKind {
-    /// A name from the captures is not a stream name.
-    BadName,
-    /// A line has no place for a stream of the rule, because it has [`STREAMS_MAX`] streams.
-    TooManyStreams,
-    /// A match passed the backtrack limit. A rule stays on.
-    SlowMatch,
-    /// A match took more than 250 ms, so the rule or the pattern is off until the world connects again.
-    SlowRule,
-    /// The engine failed for a reason other than the backtrack limit, such as a stack overflow. A
-    /// rule stays on.
-    EngineError,
-    /// The engine panicked, so the rule or the pattern is off until the world connects again.
-    Panicked,
-    /// A hidden list of players ended by a limit, with no last line.
-    ListCut,
-}
-
-impl ErrorKind {
-    /// The value of the kind in the attribute `mu.script.error.kind` of the telemetry.
+    /// The rules that decide the style of a line, for a world with `match_kib`: each rule with a
+    /// style, and each rule with `stop` before one of them. With no style, the value is the same
+    /// for each `match_kib`.
     #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::BadName => "bad-name",
-            Self::TooManyStreams => "too-many-streams",
-            Self::SlowMatch => "slow-match",
-            Self::SlowRule => "slow-rule",
-            Self::EngineError => "engine-error",
-            Self::Panicked => "panicked",
-            Self::ListCut => "list-cut",
+    pub fn styles(&self, match_kib: MatchKib) -> StyleRules {
+        let compiled = self.compiled();
+        let Some(last) = compiled.iter().rposition(|rule| rule.style.is_some()) else {
+            return StyleRules::default();
+        };
+        StyleRules {
+            rules: compiled[..=last]
+                .iter()
+                .filter(|rule| rule.stop || rule.style.is_some())
+                .map(|rule| StyleRule {
+                    name: rule.name.clone(),
+                    pattern: rule.matcher.pattern.clone(),
+                    stop: rule.stop,
+                    style: rule.style.clone(),
+                })
+                .collect(),
+            match_kib: match_kib.kib().into(),
         }
-    }
-}
-
-/// An error of a rule or of a name pattern on one line.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RuleError {
-    /// The name of the rule, or the name of the pattern, such as `names.patterns[0]`.
-    pub rule: String,
-    /// The kind of the error.
-    pub kind: ErrorKind,
-    /// The text of the error, which names the rule or the pattern.
-    pub text: String,
-}
-
-impl fmt::Display for RuleError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.text)
     }
 }
 
@@ -415,167 +396,8 @@ struct Capture {
     names: Vec<StreamName>,
 }
 
-/// What one match gave.
-pub(crate) enum Ran<T> {
-    /// The match ended with this result.
-    Done(T),
-    /// The engine returned an error.
-    Failed(fancy_regex::Error),
-    /// The engine panicked, with the text of the panic.
-    Panicked(String),
-}
-
-/// What one match gave, and how long it took.
-pub(crate) struct Timed<T> {
-    pub(crate) ran: Ran<T>,
-    pub(crate) took: Duration,
-}
-
-/// Runs each match of a pattern. [`Watch`] is the guard outside the tests. The tests give their
-/// own guard, which reads `subject` to choose what each match gives.
-///
-/// `f` is `UnwindSafe`: it reads only a `fancy_regex::Regex`, which is `RefUnwindSafe`, and the
-/// text. So a regex whose match panicked is still sound for its next match.
-pub(crate) trait Guard {
-    fn run<T>(
-        &mut self,
-        subject: &str,
-        f: impl FnOnce() -> Result<T, fancy_regex::Error> + UnwindSafe,
-    ) -> Timed<T>;
-}
-
-/// The guard that times each match and catches a panic of the engine.
-pub(crate) struct Watch;
-
-impl Guard for Watch {
-    fn run<T>(
-        &mut self,
-        _subject: &str,
-        f: impl FnOnce() -> Result<T, fancy_regex::Error> + UnwindSafe,
-    ) -> Timed<T> {
-        let start = Instant::now();
-        let ran = match panic::catch_unwind(f) {
-            Ok(Ok(value)) => Ran::Done(value),
-            Ok(Err(error)) => Ran::Failed(error),
-            Err(payload) => Ran::Panicked(panic_text(payload.as_ref())),
-        };
-        Timed {
-            ran,
-            took: start.elapsed(),
-        }
-    }
-}
-
-/// The text of a panic whose payload is a `&str` or a `String`, and [`NO_PANIC_TEXT`] otherwise.
-fn panic_text(payload: &(dyn Any + Send)) -> String {
-    payload
-        .downcast_ref::<&str>()
-        .map(|text| (*text).to_owned())
-        .or_else(|| payload.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| NO_PANIC_TEXT.to_owned())
-}
-
-/// The text of a panic whose payload is not text.
-const NO_PANIC_TEXT: &str = "a panic with no text";
-
 /// How long a line rule or a name pattern stays off, in the text of an error.
 pub(crate) const UNTIL_CONNECT: &str = "until the world connects again";
-
-/// The patterns of one world that are off, and the errors already reported. The subject is the
-/// name of a pattern, such as the name of its rule.
-#[derive(Clone, Debug)]
-pub(crate) struct MatchGuard {
-    /// What the texts of the errors call a subject, such as `rule`.
-    noun: &'static str,
-    /// How long the texts of the errors say that a subject stays off, such as
-    /// [`UNTIL_CONNECT`].
-    until: &'static str,
-    off: BTreeSet<String>,
-    reported: BTreeSet<(String, ErrorKind)>,
-}
-
-impl MatchGuard {
-    /// A guard with each pattern on, whose errors call a subject `noun` and say that a subject
-    /// is off `until`.
-    pub(crate) fn new(noun: &'static str, until: &'static str) -> Self {
-        Self {
-            noun,
-            until,
-            off: BTreeSet::new(),
-            reported: BTreeSet::new(),
-        }
-    }
-
-    /// Whether `subject` is off until [`Self::reset`].
-    pub(crate) fn is_off(&self, subject: &str) -> bool {
-        self.off.contains(subject)
-    }
-
-    /// Turns `subject` off until [`Self::reset`].
-    pub(crate) fn turn_off(&mut self, subject: &str) {
-        self.off.insert(subject.to_owned());
-    }
-
-    /// The result of one match of `subject`, or none for a match that counts as no match. Reports
-    /// each error once until [`Self::reset`]. Turns the subject off after a panic, or after a
-    /// match of more than [`SLOW_CALL`].
-    pub(crate) fn judge<T>(
-        &mut self,
-        errors: &mut Vec<RuleError>,
-        subject: &str,
-        timed: Timed<T>,
-    ) -> Option<T> {
-        let (noun, until) = (self.noun, self.until);
-        let value = match timed.ran {
-            Ran::Done(value) => Some(value),
-            Ran::Failed(error) => {
-                let (kind, text) = engine_error(noun, subject, &error);
-                self.report(errors, subject, kind, text);
-                None
-            }
-            Ran::Panicked(payload) => {
-                self.turn_off(subject);
-                let text = format!(
-                    "{noun} {subject}: the match panicked, so the {noun} is off {until}: {payload}"
-                );
-                self.report(errors, subject, ErrorKind::Panicked, text);
-                return None;
-            }
-        };
-        if timed.took > SLOW_CALL {
-            self.turn_off(subject);
-            let text = format!(
-                "{noun} {subject}: one match took more than {} ms, so the {noun} is off {until}",
-                SLOW_CALL.as_millis()
-            );
-            self.report(errors, subject, ErrorKind::SlowRule, text);
-        }
-        value
-    }
-
-    /// Adds an error of `subject`, if it is the first one of its `kind`.
-    pub(crate) fn report(
-        &mut self,
-        errors: &mut Vec<RuleError>,
-        subject: &str,
-        kind: ErrorKind,
-        text: String,
-    ) {
-        if self.reported.insert((subject.to_owned(), kind)) {
-            errors.push(RuleError {
-                rule: subject.to_owned(),
-                kind,
-                text,
-            });
-        }
-    }
-
-    /// Forgets the errors already reported, and turns each subject on again.
-    pub(crate) fn reset(&mut self) {
-        self.off.clear();
-        self.reported.clear();
-    }
-}
 
 /// The state of the rules of one world: the captures that run, the errors already reported, and
 /// the rules that are off.
@@ -619,7 +441,7 @@ impl RuleState {
         let mut errors = Vec::new();
         let mut streams = Vec::new();
         for rule in rules.compiled() {
-            if self.matches.is_off(&rule.name) {
+            if rule.only_styles() || self.matches.is_off(&rule.name) {
                 continue;
             }
             let Some(names) = self.apply(guard, &mut errors, rule, plain) else {
@@ -758,10 +580,10 @@ impl RuleState {
     }
 }
 
-/// The longest prefix of `text` that holds at most [`MatchKib::bytes`] bytes and ends at a
-/// character boundary.
+/// The text that a pattern sees: the longest prefix of `text` that holds at most
+/// [`MatchKib::bytes`] bytes and ends at a character boundary.
 pub(crate) fn cut(text: &str, match_kib: MatchKib) -> &str {
-    &text[..text.floor_char_boundary(match_kib.bytes())]
+    pattern::cut(text, match_kib.bytes())
 }
 
 /// The most time that the matches of the exclude patterns take together in one call of a search.
@@ -874,26 +696,12 @@ impl DropTest<'_> {
     }
 }
 
-/// The kind and the text of an error of the engine in a match of the `noun` `subject`.
-fn engine_error(noun: &str, subject: &str, error: &fancy_regex::Error) -> (ErrorKind, String) {
-    match error {
-        fancy_regex::Error::RuntimeError(fancy_regex::RuntimeError::BacktrackLimitExceeded) => (
-            ErrorKind::SlowMatch,
-            format!(
-                "{noun} {subject}: the match passed the backtrack limit, so it counts as no match"
-            ),
-        ),
-        _ => (
-            ErrorKind::EngineError,
-            format!(
-                "{noun} {subject}: the engine failed, so the match counts as no match: {error}"
-            ),
-        ),
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::panic::UnwindSafe;
+
+    use mu_config::pattern::{Ran, Timed};
+
     use super::*;
     use crate::event::{EventKind, NewEvent, Seq, Source};
     use crate::journal::{
@@ -1428,81 +1236,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn each_kind_has_its_name() {
-        let names = [
-            ErrorKind::BadName,
-            ErrorKind::TooManyStreams,
-            ErrorKind::SlowMatch,
-            ErrorKind::SlowRule,
-            ErrorKind::EngineError,
-            ErrorKind::Panicked,
-        ]
-        .map(ErrorKind::name);
-        assert_eq!(
-            names,
-            [
-                "bad-name",
-                "too-many-streams",
-                "slow-match",
-                "slow-rule",
-                "engine-error",
-                "panicked"
-            ]
-        );
-    }
-
     // The guard of each match.
-
-    #[test]
-    fn watch_catches_a_panic() {
-        let timed = Watch.run("r", || -> Result<(), fancy_regex::Error> { panic!("boom") });
-        assert!(matches!(timed.ran, Ran::Panicked(text) if text == "boom"));
-    }
-
-    #[test]
-    fn watch_keeps_the_text_of_a_formatted_panic() {
-        let timed = Watch.run("r", || -> Result<(), fancy_regex::Error> {
-            panic!("boom {}", 7)
-        });
-        assert!(matches!(timed.ran, Ran::Panicked(text) if text == "boom 7"));
-    }
-
-    #[test]
-    fn watch_names_a_panic_with_no_text() {
-        let timed = Watch.run("r", || -> Result<(), fancy_regex::Error> {
-            panic::panic_any(7_u8)
-        });
-        assert!(matches!(timed.ran, Ran::Panicked(text) if text == NO_PANIC_TEXT));
-    }
-
-    #[test]
-    fn watch_returns_an_error() {
-        let timed = Watch.run("r", || -> Result<(), fancy_regex::Error> {
-            Err(overflow())
-        });
-        assert!(matches!(
-            timed.ran,
-            Ran::Failed(fancy_regex::Error::RuntimeError(
-                fancy_regex::RuntimeError::StackOverflow
-            ))
-        ));
-    }
-
-    #[test]
-    fn watch_measures_a_match() {
-        let outer = Instant::now();
-        let timed = Watch.run("r", || {
-            let inner = Instant::now();
-            while inner.elapsed().is_zero() {}
-            Ok(inner.elapsed())
-        });
-        let bound = outer.elapsed();
-        assert!(matches!(
-            timed.ran,
-            Ran::Done(inner) if !inner.is_zero() && inner <= timed.took && timed.took <= bound
-        ));
-    }
 
     fn overflow() -> fancy_regex::Error {
         fancy_regex::Error::RuntimeError(fancy_regex::RuntimeError::StackOverflow)
