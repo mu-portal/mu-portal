@@ -5,14 +5,17 @@ use std::collections::HashSet;
 
 use mu_client::WorldId;
 use mu_config::layout::BlockName;
-use mu_drafts::DraftId;
+use mu_drafts::{DraftId, ListedDraft};
 
-use crate::edge::{AlertId, DraftAsk, FoundDraft, Level, StatePart};
-use crate::input::{DraftAnswer, DraftStep, Effect};
+use crate::edge::{AlertId, DraftAsk, DraftRefusal, DraftReply, Level, StatePart};
+use crate::input::{DraftAnswer, DraftStep, Effect, ReadError};
 use crate::state::State;
 
 /// The most bytes of a draft.
 pub const DRAFT_MAX: usize = 1024 * 1024;
+
+/// Why no draft is listed, pulled or deleted without a file.
+const NO_FILE: &str = "this client has no file for the drafts";
 
 /// The drafts of one client.
 #[derive(Debug, Default)]
@@ -22,12 +25,16 @@ pub(crate) struct Drafts {
     /// The number of the last ask.
     asked: u64,
     /// The answers that the client did not take yet, oldest first.
-    found: Vec<FoundDraft>,
+    replies: Vec<DraftReply>,
     /// The count of the writes that run.
     waiting: usize,
-    /// Whether a step of the file failed and no write changed the file after it, so the person
-    /// knows of it.
+    /// Whether the person knows that a write failed. It goes when a write changes the file and no
+    /// failed write is left.
     failed: bool,
+    /// Whether the last read of a draft for an editor failed, so the person knows of it.
+    read_failed: bool,
+    /// Why a write that is left failed.
+    unsaved: Option<String>,
     /// The warning of a write that failed. It goes when a write changes the file and no failed write
     /// is left.
     warning: Option<AlertId>,
@@ -46,7 +53,7 @@ impl Drafts {
 
     /// The count of the answers that wait for the client.
     pub(crate) const fn found(&self) -> usize {
-        self.found.len()
+        self.replies.len()
     }
 
     /// The count of the writes that run.
@@ -54,9 +61,20 @@ impl Drafts {
         self.waiting
     }
 
+    /// Why a write that is left failed.
+    pub(crate) fn unsaved(&self) -> Option<String> {
+        self.unsaved.clone()
+    }
+
     /// Takes out the answers, oldest first.
-    pub(crate) fn take(&mut self) -> Vec<FoundDraft> {
-        std::mem::take(&mut self.found)
+    pub(crate) fn take(&mut self) -> Vec<DraftReply> {
+        std::mem::take(&mut self.replies)
+    }
+
+    /// The number of a new ask.
+    fn ask(&mut self) -> DraftAsk {
+        self.asked += 1;
+        DraftAsk(self.asked)
     }
 }
 
@@ -64,15 +82,51 @@ impl State {
     /// Asks for the newest free draft of `editor` of `world`. The client asks for each new editor,
     /// so the person does not know yet of a text over the limit in it.
     pub(crate) fn ask_draft(&mut self, world: WorldId, editor: BlockName) -> DraftAsk {
-        self.drafts.asked += 1;
-        let ask = DraftAsk(self.drafts.asked);
+        let ask = self.drafts.ask();
         if self.drafts.has_file {
             let world = self.session.moved(world);
             self.drafts.too_large.remove(&(world, editor.clone()));
             self.draft_step(DraftStep::Take { ask, world, editor });
         } else {
-            self.drafts.found.push(FoundDraft { ask, draft: None });
+            self.drafts
+                .replies
+                .push(DraftReply::Found { ask, draft: None });
         }
+        ask
+    }
+
+    /// Asks for each draft of the file.
+    pub(crate) fn list_drafts(&mut self) -> DraftAsk {
+        let ask = self.drafts.ask();
+        self.draft_ask(DraftStep::List { ask });
+        ask
+    }
+
+    /// Asks to give the draft `id` to `editor` of `world`, which held the draft `leave`.
+    pub(crate) fn pull_draft(
+        &mut self,
+        id: DraftId,
+        world: WorldId,
+        editor: BlockName,
+        leave: Option<DraftId>,
+    ) -> DraftAsk {
+        let ask = self.drafts.ask();
+        let world = self.session.moved(world);
+        self.draft_ask(DraftStep::Pull {
+            ask,
+            id,
+            world,
+            editor,
+            leave,
+            now_ms: self.now,
+        });
+        ask
+    }
+
+    /// Asks to delete the draft `id`.
+    pub(crate) fn delete_draft(&mut self, id: DraftId) -> DraftAsk {
+        let ask = self.drafts.ask();
+        self.draft_ask(DraftStep::Remove { ask, id });
         ask
     }
 
@@ -91,7 +145,7 @@ impl State {
         let world = self.session.moved(world);
         let place = (world, editor);
         if text.len() > DRAFT_MAX {
-            let warning = too_large(&place.1);
+            let warning = draft_too_large(&place.1);
             if self.drafts.too_large.insert(place) {
                 self.notice(Level::Warning, &warning);
             }
@@ -125,38 +179,112 @@ impl State {
 
     /// Takes the answer to a step of the file.
     pub(crate) fn draft_answered(&mut self, answer: DraftAnswer) {
-        match answer {
-            DraftAnswer::Found { ask, result } => {
-                let draft = result.unwrap_or_else(|reason| {
-                    let _ = self.draft_failed(&reason);
-                    None
-                });
-                self.drafts.found.push(FoundDraft { ask, draft });
-            }
+        let reply = match answer {
             DraftAnswer::Written(result) => {
                 self.drafts.waiting = self.drafts.waiting.saturating_sub(1);
-                match result {
-                    Ok(true) => {
-                        self.drafts.failed = false;
-                        if let Some(warning) = self.drafts.warning.take() {
-                            self.notices.dismiss(warning);
-                            self.outbox.mark(StatePart::Notices);
-                        }
+                self.drafts_written(result);
+                return;
+            }
+            DraftAnswer::Found { ask, result } => {
+                let draft = match result {
+                    Ok(draft) => {
+                        self.drafts.read_failed = false;
+                        draft
                     }
-                    Ok(false) => {}
-                    Err(reason) => {
-                        if self.draft_failed(&reason) {
-                            self.drafts.warning = Some(self.notices.last_alert());
-                        }
+                    Err(error) => {
+                        self.draft_not_read(error);
+                        None
                     }
+                };
+                DraftReply::Found { ask, draft }
+            }
+            DraftAnswer::Listed { ask, result } => {
+                if let Err(reason) = &result {
+                    self.notice(
+                        Level::Warning,
+                        &format!("the drafts did not load: {reason}"),
+                    );
+                }
+                let result = result.map(|drafts| {
+                    let moved = |draft: ListedDraft| ListedDraft {
+                        world: self.session.moved(draft.world),
+                        ..draft
+                    };
+                    drafts.into_iter().map(moved).collect()
+                });
+                DraftReply::Listed { ask, result }
+            }
+            DraftAnswer::Pulled {
+                ask,
+                result,
+                writes,
+            } => {
+                self.drafts_written(writes);
+                if let Err(refusal) = &result {
+                    self.draft_refused("the draft did not move", refusal);
+                }
+                DraftReply::Pulled { ask, result }
+            }
+            DraftAnswer::Removed {
+                ask,
+                result,
+                writes,
+            } => {
+                self.drafts_written(writes);
+                if let Err(refusal) = &result {
+                    self.draft_refused("the draft is not deleted", refusal);
+                }
+                DraftReply::Deleted { ask, result }
+            }
+        };
+        self.drafts.replies.push(reply);
+    }
+
+    /// Takes the state of the writes after a step. A first failure gives a warning. The warning
+    /// goes when a write changed the file and no failed write is left.
+    fn drafts_written(&mut self, writes: Result<bool, String>) {
+        match writes {
+            Ok(changed) => {
+                self.drafts.unsaved = None;
+                if !changed {
+                    return;
+                }
+                self.drafts.failed = false;
+                if let Some(warning) = self.drafts.warning.take() {
+                    self.notices.dismiss(warning);
+                    self.outbox.mark(StatePart::Notices);
+                }
+            }
+            Err(reason) => {
+                if self.warn_not_saved(&reason) {
+                    self.drafts.warning = Some(self.notices.last_alert());
+                }
+                self.drafts.unsaved = Some(reason);
+            }
+        }
+    }
+
+    /// Warns about the read of a draft that failed, if the person does not know of it yet. With no
+    /// open file, no save works either, so the warning is the one of a save.
+    fn draft_not_read(&mut self, error: ReadError) {
+        match error {
+            ReadError::NotOpen(reason) => {
+                self.warn_not_saved(&reason);
+            }
+            ReadError::Failed(reason) => {
+                if !std::mem::replace(&mut self.drafts.read_failed, true) {
+                    self.notice(
+                        Level::Warning,
+                        &format!("a stored draft did not load: {reason}"),
+                    );
                 }
             }
         }
     }
 
-    /// Warns about a step of the file that failed, if the person does not know of it yet. Gives
-    /// whether it warned.
-    fn draft_failed(&mut self, reason: &str) -> bool {
+    /// Warns that no draft is saved, if the person does not know of it yet. Gives whether it
+    /// warned.
+    fn warn_not_saved(&mut self, reason: &str) -> bool {
         let is_new = !std::mem::replace(&mut self.drafts.failed, true);
         if is_new {
             self.notice(
@@ -165,6 +293,25 @@ impl State {
             );
         }
         is_new
+    }
+
+    /// Warns that a pull or a delete changed nothing. `what` says it for a failure of the file.
+    fn draft_refused(&mut self, what: &str, refusal: &DraftRefusal) {
+        let text = match refusal {
+            DraftRefusal::InUse => "another client uses this draft".to_owned(),
+            DraftRefusal::Gone => "this draft is gone".to_owned(),
+            DraftRefusal::Failed(reason) => format!("{what}: {reason}"),
+        };
+        self.notice(Level::Warning, &text);
+    }
+
+    /// Gives a step with an ask to the file. With no file, it did not work.
+    fn draft_ask(&mut self, step: DraftStep) {
+        if self.drafts.has_file {
+            self.draft_step(step);
+        } else {
+            self.draft_answered(step.not_open(NO_FILE.to_owned(), Ok(false)));
+        }
     }
 
     fn draft_write(&mut self, step: DraftStep) {
@@ -177,7 +324,8 @@ impl State {
     }
 }
 
-/// The warning for a text over the limit in the editor `editor`.
-fn too_large(editor: &BlockName) -> String {
+/// The warning for a text over [`DRAFT_MAX`] in the editor `editor`.
+#[must_use]
+pub fn draft_too_large(editor: &BlockName) -> String {
     format!("the text of the editor {editor} is over 1 MiB, so its draft is not saved")
 }

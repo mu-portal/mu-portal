@@ -4,8 +4,7 @@
 use std::future::pending;
 use std::time::Duration;
 
-use mu_config::layout::BlockName;
-use mu_model::{Draft, DraftAnswer, DraftId, DraftStep, Input, Port, WorldId};
+use mu_model::DraftHolder;
 use mu_proto::GetClientConfigResponse;
 use mu_tui::{EntryId, Msg as ModelMsg, save_last, view};
 use ratatui::Terminal;
@@ -13,8 +12,8 @@ use ratatui::backend::TestBackend;
 use termina::event::{Event, KeyCode, Modifiers};
 
 use support::{
-    Client, Effect, Msg, block, id, other_id, press, refused, reset_to, send_of, taken, type_text,
-    update, world_as, world_of,
+    Client, Effect, Msg, Rows, block, id, other_id, press, refused, reset_to, send_of, taken,
+    type_text, update, world_as, world_of,
 };
 
 mod support;
@@ -27,138 +26,6 @@ const TWO_EDITORS: &[&str] = &[
     "editor below main",
     "editor as notes below editor",
 ];
-
-/// A draft in the file.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Row {
-    id: DraftId,
-    world: WorldId,
-    editor: BlockName,
-    text: String,
-    is_free: bool,
-}
-
-/// The file of the drafts of a test, oldest draft first.
-#[derive(Debug, Default)]
-struct Rows {
-    all: Vec<Row>,
-    /// The count of the takes that the client gave.
-    takes: usize,
-    /// The count of the puts that the client gave.
-    puts: usize,
-    /// The count of the flushes that the client gave.
-    flushes: usize,
-    /// Whether each put fails.
-    fails: bool,
-    /// Whether each flush saves the puts that failed before.
-    is_flush_saving: bool,
-}
-
-impl Rows {
-    /// A file with the free drafts `drafts`: the world, the editor and the text of each one.
-    fn with(drafts: &[(&str, &str, &str)]) -> Self {
-        let rows = drafts.iter().map(|(world, editor, text)| Row {
-            id: DraftId::generate(),
-            world: id(world),
-            editor: block(editor),
-            text: (*text).to_owned(),
-            is_free: true,
-        });
-        Self {
-            all: rows.collect(),
-            ..Self::default()
-        }
-    }
-
-    fn answer(&mut self, step: DraftStep) -> DraftAnswer {
-        match step {
-            DraftStep::Take { ask, world, editor } => {
-                self.takes += 1;
-                let mut rows = self.all.iter_mut().rev();
-                let found =
-                    rows.find(|row| row.is_free && row.world == world && row.editor == editor);
-                let draft = found.map(|row| {
-                    row.is_free = false;
-                    Draft {
-                        id: row.id,
-                        text: row.text.clone(),
-                    }
-                });
-                return DraftAnswer::Found {
-                    ask,
-                    result: Ok(draft),
-                };
-            }
-            DraftStep::Put { .. } if self.fails => {
-                self.puts += 1;
-                return DraftAnswer::Written(Err("the disk is full".to_owned()));
-            }
-            DraftStep::Put {
-                id,
-                world,
-                editor,
-                text,
-                ..
-            } => {
-                self.puts += 1;
-                self.all.retain(|row| row.id != id);
-                self.all.push(Row {
-                    id,
-                    world,
-                    editor,
-                    text,
-                    is_free: false,
-                });
-            }
-            DraftStep::End { id } => {
-                let count = self.all.len();
-                self.all.retain(|row| row.id != id);
-                return DraftAnswer::Written(Ok(self.all.len() < count));
-            }
-            DraftStep::Flush => {
-                self.flushes += 1;
-                return DraftAnswer::Written(Ok(self.is_flush_saving));
-            }
-        }
-        DraftAnswer::Written(Ok(true))
-    }
-
-    /// Runs the steps of `app` until none is left.
-    fn run(&mut self, app: &mut Client) {
-        loop {
-            let steps = app.take_draft_steps();
-            if steps.is_empty() {
-                return;
-            }
-            for step in steps {
-                let answer = self.answer(step);
-                app.answer_draft(answer);
-            }
-        }
-    }
-
-    /// Runs the steps that wait in `port`.
-    fn serve(&mut self, port: &Port) {
-        for effect in port.take().effects {
-            if let mu_model::Effect::Draft(step) = effect {
-                port.feed(Input::Draft(self.answer(step)));
-            }
-        }
-    }
-
-    /// The world, the editor and the text of each draft, oldest first.
-    fn texts(&self) -> Vec<(WorldId, &str, &str)> {
-        let rows = self.all.iter();
-        rows.map(|row| (row.world, row.editor.as_str(), row.text.as_str()))
-            .collect()
-    }
-
-    /// The text of the only draft, or none with no draft.
-    fn only(&self) -> Option<&str> {
-        assert!(self.all.len() < 2, "{:?}", self.all);
-        self.all.first().map(|row| row.text.as_str())
-    }
-}
 
 /// A client with the two worlds, whose first message asked for the drafts of `rows`.
 fn client(rows: &mut Rows) -> Client {
@@ -199,16 +66,6 @@ fn pause(app: &mut Client, rows: &mut Rows) {
     assert_eq!(app.take_draft_waits(), [PAUSE]);
     update(app, Msg::Drafts);
     rows.run(app);
-}
-
-/// Quits `app`, whose steps `rows` answers. Gives the warning of the quit.
-async fn quit(app: &mut Client, rows: &mut Rows) -> Option<String> {
-    let (model, port) = app.split();
-    save_last(model, async || {
-        rows.serve(port);
-        true
-    })
-    .await
 }
 
 fn text(app: &Client, editor: &str) -> String {
@@ -285,7 +142,7 @@ fn each_world_has_its_draft() {
 fn a_layout_that_brings_an_editor() {
     let mut rows = Rows::with(&[(ARIA, "notes", "two")]);
     let mut app = client(&mut rows);
-    assert!(rows.all[0].is_free);
+    assert_eq!(rows.all[0].holder, DraftHolder::Nobody);
     set_layout(&mut app, TWO_EDITORS);
     rows.run(&mut app);
     assert_eq!(text(&app, "notes"), "two");
@@ -325,7 +182,7 @@ async fn a_quit_before_the_draft_comes() {
     let mut app = asking();
     let _no_answer = app.take_draft_steps();
     type_text(&mut app, "x");
-    quit(&mut app, &mut rows).await;
+    rows.quit(&mut app).await;
     let aria = id(ARIA);
     assert_eq!(
         rows.texts(),
@@ -360,7 +217,7 @@ async fn a_quit_during_a_walk() {
     let mut app = with_history(&mut rows, &["old"]);
     type_text(&mut app, "one");
     key(&mut app, KeyCode::Up);
-    quit(&mut app, &mut rows).await;
+    rows.quit(&mut app).await;
     assert_eq!(rows.only(), Some("one"));
 }
 
@@ -377,7 +234,7 @@ async fn a_choice_of_the_history_search() {
     press(&mut app, KeyCode::Char('r'), Modifiers::CONTROL);
     key(&mut app, KeyCode::Enter);
     assert_eq!(text(&app, "editor"), "old");
-    quit(&mut app, &mut rows).await;
+    rows.quit(&mut app).await;
     assert_eq!(rows.only(), Some("ol"));
 }
 
@@ -388,7 +245,7 @@ async fn an_edited_entry_is_the_draft() {
     key(&mut app, KeyCode::Up);
     key(&mut app, KeyCode::End);
     type_text(&mut app, "er");
-    quit(&mut app, &mut rows).await;
+    rows.quit(&mut app).await;
     assert_eq!(rows.only(), Some("older"));
 }
 
@@ -401,7 +258,7 @@ async fn an_entry_that_is_edited_back_is_the_draft() {
     key(&mut app, KeyCode::End);
     type_text(&mut app, "x");
     key(&mut app, KeyCode::Backspace);
-    quit(&mut app, &mut rows).await;
+    rows.quit(&mut app).await;
     assert_eq!(rows.only(), Some("old"));
 }
 
@@ -419,7 +276,7 @@ async fn a_walk_back_after_an_edited_entry() {
     key(&mut app, KeyCode::Down);
     key(&mut app, KeyCode::Down);
     assert_eq!(text(&app, "editor"), "one");
-    quit(&mut app, &mut rows).await;
+    rows.quit(&mut app).await;
     assert_eq!(rows.only(), Some("one"));
 }
 
@@ -445,7 +302,7 @@ async fn a_second_walk_keeps_its_own_text() {
     type_text(&mut app, "two");
     key(&mut app, KeyCode::Up);
     assert_eq!(text(&app, "editor"), "old");
-    quit(&mut app, &mut rows).await;
+    rows.quit(&mut app).await;
     assert_eq!(rows.only(), Some("two"));
 }
 
@@ -462,7 +319,7 @@ async fn a_walk_in_two_editors_of_one_world() {
     key(&mut app, KeyCode::Up);
     let shown = [text(&app, "editor"), text(&app, "notes")];
     assert_eq!(shown, ["old", "first"]);
-    quit(&mut app, &mut rows).await;
+    rows.quit(&mut app).await;
     let aria = id(ARIA);
     rows.all
         .sort_unstable_by(|one, other| one.editor.as_str().cmp(other.editor.as_str()));
@@ -581,7 +438,7 @@ async fn a_rename_just_before_a_quit() {
     let mut rows = Rows::with(&[(ARIA, "notes", "one")]);
     let mut app = client_with(&mut rows, TWO_EDITORS);
     run(&mut app, "block-rename", "notes log");
-    quit(&mut app, &mut rows).await;
+    rows.quit(&mut app).await;
     assert_eq!(rows.texts(), [(id(ARIA), "log", "one")]);
 }
 
@@ -608,7 +465,7 @@ async fn a_quit_runs_a_failed_save_again() {
     pause(&mut app, &mut rows);
     assert_eq!(text(&app, "editor"), "one");
     rows.fails = false;
-    quit(&mut app, &mut rows).await;
+    rows.quit(&mut app).await;
     assert_eq!((rows.puts, rows.flushes), (1, 1));
 }
 
@@ -618,7 +475,7 @@ async fn a_quit_gives_the_warning_that_no_frame_showed() {
     let mut app = client(&mut rows);
     rows.fails = true;
     type_text(&mut app, "one");
-    let warning = quit(&mut app, &mut rows).await;
+    let warning = rows.quit(&mut app).await;
     let full = "the drafts are not saved: the disk is full";
     assert_eq!(warning.as_deref(), Some(full));
 }
@@ -630,7 +487,7 @@ async fn a_quit_whose_second_try_works_gives_no_warning() {
     rows.fails = true;
     rows.is_flush_saving = true;
     type_text(&mut app, "one");
-    assert_eq!(quit(&mut app, &mut rows).await, None);
+    assert_eq!(rows.quit(&mut app).await, None);
     assert_eq!((rows.puts, rows.flushes), (1, 1));
 }
 
@@ -642,7 +499,7 @@ async fn a_quit_does_not_repeat_a_warning() {
     type_text(&mut app, "one");
     pause(&mut app, &mut rows);
     type_text(&mut app, "x");
-    assert_eq!(quit(&mut app, &mut rows).await, None);
+    assert_eq!(rows.quit(&mut app).await, None);
 }
 
 #[test]

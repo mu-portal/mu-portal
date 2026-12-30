@@ -3,7 +3,7 @@
 mod support;
 
 use mu_config::Kind;
-use mu_model::{Effect, EntryCall, EntryInfo, Input, Level, Sent, Setup};
+use mu_model::{Arg, ArgKind, Effect, EntryCall, EntryInfo, Input, Level, Sent, Setup};
 use support::{ARIA, BRYN, Rig, id, named, notice};
 
 /// A core whose client has the commands `names`, with no argument.
@@ -128,6 +128,58 @@ fn a_digit_for_another_command() {
             vec![]
         )
     );
+}
+
+/// A core whose client has the command `list`, which takes a world or all worlds.
+fn with_a_list() -> Rig {
+    let rig = Rig::new();
+    let kind = ArgKind::WorldOrAll;
+    rig.core.add_entries(vec![EntryInfo {
+        name: "list".to_owned(),
+        arg: Some(Arg {
+            kind,
+            required: false,
+        }),
+        no_command: None,
+    }]);
+    rig
+}
+
+#[test]
+fn a_command_for_a_world_or_all_worlds() {
+    let rig = with_a_list();
+    for (text, arg) in [
+        ("/list", None),
+        ("/list *", Some("*")),
+        ("/list beta/bryn", Some(BRYN)),
+    ] {
+        let call = EntryCall {
+            name: "list".to_owned(),
+            arg: arg.map(str::to_owned),
+        };
+        assert_eq!(rig.send(text), Sent::Entry(call));
+    }
+    assert_eq!(rig.send("/list nobody"), Sent::Refused);
+    let warning = notice(Level::Warning, "no world is named nobody");
+    assert_eq!(rig.alert(), Some(warning));
+}
+
+#[test]
+fn the_matches_of_a_world_or_all_worlds() {
+    let rig = with_a_list();
+    let found = matches(&rig, "/list ", 6).unwrap();
+    assert_eq!(found, [ARIA, BRYN, "*"]);
+}
+
+#[test]
+fn the_id_of_a_world_by_its_name() {
+    let rig = Rig::new();
+    assert_eq!(rig.core.world_named(BRYN.to_owned()), Some(id(BRYN)));
+    assert_eq!(rig.alert(), None);
+    rig.list(&[ARIA]);
+    assert_eq!(rig.core.world_named(BRYN.to_owned()), None);
+    let warning = notice(Level::Warning, "no world is named beta/bryn");
+    assert_eq!(rig.alert(), Some(warning));
 }
 
 #[test]

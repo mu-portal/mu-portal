@@ -4,7 +4,7 @@
 
 use mu_config::layout::Side;
 use mu_config::{Contexts, EntryName, KeyContext};
-use mu_model::{Arg, ArgKind, Command, EntryInfo, SHARED_ENTRIES, SharedEntry, Toward};
+use mu_model::{ALL_WORLDS, Arg, ArgKind, Command, EntryInfo, SHARED_ENTRIES, SharedEntry, Toward};
 
 use crate::arrange::Slot;
 use crate::modal::ModalMove;
@@ -739,7 +739,8 @@ pub static ENTRIES: &[Entry] = &[
 
 /// The values that an argument of `kind` can take now. For [`ArgKind::World`] and
 /// [`ArgKind::WorldOrPlace`] they are the names of the worlds in the order of the top row, and a
-/// place is not in the list. For [`ArgKind::Block`] they are the names of the blocks of the plan,
+/// place is not in the list. For [`ArgKind::WorldOrAll`], [`ALL_WORLDS`] comes after them. For
+/// [`ArgKind::Block`] they are the names of the blocks of the plan,
 /// and for [`ArgKind::Layout`] the names of the last list of the layouts. Free text has none.
 #[must_use]
 pub fn candidates(model: &Model, kind: ArgKind) -> Vec<String> {
@@ -747,6 +748,12 @@ pub fn candidates(model: &Model, kind: ArgKind) -> Vec<String> {
         ArgKind::World | ArgKind::WorldOrPlace => {
             model.world_names().into_iter().map(str::to_owned).collect()
         }
+        ArgKind::WorldOrAll => model
+            .world_names()
+            .into_iter()
+            .chain([ALL_WORLDS])
+            .map(str::to_owned)
+            .collect(),
         ArgKind::Text => Vec::new(),
         ArgKind::Block => model
             .layout()

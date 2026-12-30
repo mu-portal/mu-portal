@@ -138,6 +138,19 @@ fn a_walk_gives_the_draft_back() {
 }
 
 #[test]
+fn an_ended_walk_gives_no_draft_back() {
+    let rig = Rig::new();
+    rig.send("one");
+    rig.send("two");
+    let older = || rig.core.older(id(ARIA), "draft".to_owned());
+    older();
+    older();
+    rig.core.end_walk(id(ARIA));
+    assert_eq!(rig.core.newer(id(ARIA)), None);
+    assert_eq!(older().as_deref(), Some("two"));
+}
+
+#[test]
 fn a_walk_is_in_the_named_world() {
     let rig = Rig::new();
     rig.send("/world-switch beta/bryn");

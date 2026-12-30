@@ -12,7 +12,7 @@ use tokio::sync::Notify;
 
 use crate::WorldId;
 use crate::edge::{
-    Change, Command, DraftAsk, EditId, EditKind, EntryInfo, FoundDraft, FoundLine, Held, Level,
+    Change, Command, DraftAsk, DraftReply, EditId, EditKind, EntryInfo, FoundLine, Held, Level,
     Matches, Page, PaneId, PictureAnswer, QuoteEnds, QuotePlan, Returned, SearchKinds, Seen,
     SendMode, Sent, Snapshot, Toward,
 };
@@ -225,6 +225,21 @@ impl Core {
         state.walk_to(world, place, draft)
     }
 
+    /// Ends the walk through the history of `world`, for an editor that got another text. The next
+    /// [`Self::newer`] then gives nothing, and the next [`Self::older`] starts at the newest text.
+    pub fn end_walk(&self, world: WorldId) {
+        let mut state = self.shared.state();
+        let world = state.session.moved(world);
+        state.end_walk(world);
+    }
+
+    /// The id of the world with the name `name`, for an entry of the client whose argument is a
+    /// name. For no such world, it gives none and adds a warning.
+    #[must_use]
+    pub fn world_named(&self, name: String) -> Option<WorldId> {
+        self.act(|state| state.world_named(&name))
+    }
+
     /// Takes the texts that came back for the worlds of `held`, each one time. The client puts
     /// each result into the editor of its world, which the result names by the id that `held`
     /// gave. The other texts of a world and the text that its editor held go into its history.
@@ -296,9 +311,9 @@ impl Core {
         self.act(|state| state.ask_draft(world, editor))
     }
 
-    /// Takes the answers for drafts, each one time, the oldest first.
+    /// Takes the answers for the drafts, each one time, the oldest first.
     #[must_use]
-    pub fn take_drafts(&self) -> Vec<FoundDraft> {
+    pub fn take_drafts(&self) -> Vec<DraftReply> {
         self.act(|state| state.drafts.take())
     }
 
@@ -315,6 +330,39 @@ impl Core {
         text: String,
     ) -> Option<DraftId> {
         self.act(|state| state.save_draft(id, world, editor, text))
+    }
+
+    /// Asks for each draft of this device. The answer holds each save before this call.
+    #[must_use]
+    pub fn list_drafts(&self) -> DraftAsk {
+        self.act(State::list_drafts)
+    }
+
+    /// Asks to give the draft `id` to the editor `editor` of `world`. The draft `leave`, which
+    /// this editor held, gets free and stays in the file. If a save of one of the two still fails,
+    /// or another client holds the draft, nothing changes.
+    #[must_use]
+    pub fn pull_draft(
+        &self,
+        id: DraftId,
+        world: WorldId,
+        editor: BlockName,
+        leave: Option<DraftId>,
+    ) -> DraftAsk {
+        self.act(|state| state.pull_draft(id, world, editor, leave))
+    }
+
+    /// Asks to delete the draft `id`. A draft that another client holds stays.
+    #[must_use]
+    pub fn delete_draft(&self, id: DraftId) -> DraftAsk {
+        self.act(|state| state.delete_draft(id))
+    }
+
+    /// Why a save of a draft that failed is still not repaired, or none if each one is. A text
+    /// over [`DRAFT_MAX`](crate::DRAFT_MAX) is not in it, because the core does not write it.
+    #[must_use]
+    pub fn unsaved_draft(&self) -> Option<String> {
+        self.shared.state().drafts.unsaved()
     }
 
     /// Runs each save of a draft that failed one more time. The client calls it before it quits.

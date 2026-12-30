@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use mu_config::layout::BlockKind;
-use mu_model::{DraftAsk, DraftId, FoundDraft};
+use mu_model::{Draft, DraftAsk, DraftId, DraftReply};
 
 use crate::editor::EditorState;
 use crate::model::{Model, Owner, PaneKey, TickWait};
@@ -117,13 +117,13 @@ impl EditorState {
         }
     }
 
-    /// Takes the answer `found` for the draft of the editor that had the key `of`. The draft goes
-    /// above the text of the editor. An entry of the input history stays on the screen, and the
+    /// Takes `found`, the draft of the editor that had the key `of`, or none. The draft goes above
+    /// the text of the editor. An entry of the input history stays on the screen, and the
     /// draft stays in the file for a later start.
-    fn take_draft(&mut self, found: FoundDraft, of: PaneKey) {
+    fn take_draft(&mut self, found: Option<Draft>, of: PaneKey) {
         self.draft.touch();
         self.draft.id = Known::Yes(None);
-        let Some(draft) = found.draft else { return };
+        let Some(draft) = found else { return };
         if self.shows_entry() {
             return;
         }
@@ -228,20 +228,23 @@ impl Model {
 
     fn take_drafts(&mut self) {
         let focus = PaneKey::new(Owner::of(self.seen.focus), self.input_block());
-        for found in self.core().take_drafts() {
+        for reply in self.core().take_drafts() {
+            let DraftReply::Found { ask: found, draft } = reply else {
+                continue;
+            };
             let asked = self.editors.of_worlds().find_map(|(_, key, state)| {
                 let Known::Asked { ask, of } = &state.draft.id else {
                     return None;
                 };
-                let of = (*ask == found.ask).then(|| of.clone())?;
+                let of = (*ask == found).then(|| of.clone())?;
                 Some((*key == focus, state, of))
             });
             // The editor can be gone, after its world got the id of another one.
             let Some((has_input, state, of)) = asked else {
                 continue;
             };
-            let comes = found.draft.is_some();
-            state.take_draft(found, of);
+            let comes = draft.is_some();
+            state.take_draft(draft, of);
             if comes && has_input {
                 self.editors.completion_mut().edited();
             }

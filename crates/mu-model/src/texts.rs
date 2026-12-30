@@ -443,6 +443,22 @@ impl State {
         history.walk_to(place, || draft).map(str::to_owned)
     }
 
+    /// Ends the walk of `world` through its history, and drops the text that the walk kept.
+    pub(crate) fn end_walk(&mut self, world: WorldId) {
+        if let Some(history) = self.history_mut(world) {
+            history.end_walk();
+        }
+    }
+
+    /// The world that shows with the name `name`. For no such world, a warning says so.
+    pub(crate) fn world_named(&mut self, name: &str) -> Option<WorldId> {
+        let index = self.session.find_named(name);
+        if index.is_none() {
+            self.hint(Level::Warning, &unknown_world(name));
+        }
+        index.map(|index| self.session.at(index).id())
+    }
+
     fn history_mut(&mut self, world: WorldId) -> Option<&mut History> {
         let index = self.session.find(world)?;
         Some(self.session.at_mut(index).history_mut())
