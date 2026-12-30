@@ -117,6 +117,19 @@ fn a_url_after_8_kib() {
 }
 
 #[test]
+fn a_url_in_a_fragment_after_a_host_is_part_of_that_url() {
+    let line = "https://example.com#https://example.org/a.png";
+    assert_eq!(find(line), Vec::<String>::new());
+}
+
+#[test]
+fn a_complete_url_in_a_line_that_the_limit_cuts() {
+    let url = "https://example.com/a.png";
+    let line = format!("{url}|{}", "a".repeat(8192));
+    assert_eq!(find(&line), [url]);
+}
+
+#[test]
 fn a_url_over_the_end_of_the_8_kib() {
     let url = "https://example.com/a.png";
     for rest in ["/x", "./x", ")x"] {
