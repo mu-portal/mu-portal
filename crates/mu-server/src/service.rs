@@ -1802,6 +1802,15 @@ impl proto::LayoutService for PortalApi {
                 plan: plan(edited.plan).into(),
                 rewritten: edited.rewritten,
                 leftover: leftover(edited.leftover).into(),
+                lost: edited
+                    .lost
+                    .into_iter()
+                    .map(|(block, size)| proto::LostSize {
+                        block: block.to_string(),
+                        size: size.to_string(),
+                        ..Default::default()
+                    })
+                    .collect(),
                 version: version_text(edited.version.as_ref()),
                 ..Default::default()
             })

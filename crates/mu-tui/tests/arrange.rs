@@ -686,6 +686,119 @@ fn the_part_where_the_block_lands() {
     assert!(!left.into_iter().any(reversed), "{:#?}", rows_of(&buffer));
 }
 
+/// An editor beside another with a width and a `max`.
+const SIZED_SCRATCH: &[&str] = &[
+    "output",
+    "editor below main",
+    "editor as scratch right of editor, 37%, max 3",
+];
+
+#[test]
+fn a_move_in_the_same_direction_keeps_both_sizes() {
+    let mut app = laptop_with(SIZED_SCRATCH);
+    arrange(&mut app);
+    keys(&mut app, "ch");
+    assert_eq!(
+        app.layout().lines()[2],
+        "editor as scratch left of editor, 37%, max 3"
+    );
+    assert!(!last_row(&mut app).contains("went away"));
+}
+
+#[test]
+fn a_drag_in_the_same_direction_keeps_both_sizes() {
+    let mut app = laptop_with(SIZED_SCRATCH);
+    arrange(&mut app);
+    let (x, y, _, height) = area_of(&app, "editor");
+    drag_block(&mut app, "scratch", (x, y + height / 2));
+    assert_eq!(
+        app.layout().lines()[2],
+        "editor as scratch left of editor, 37%, max 3"
+    );
+}
+
+#[test]
+fn a_move_in_another_direction_keeps_the_max_and_names_the_size() {
+    let mut app = laptop_with(SIZED_SCRATCH);
+    arrange(&mut app);
+    keys(&mut app, "cbj");
+    assert_eq!(
+        app.layout().lines()[2],
+        "editor as scratch below editor, max 3"
+    );
+    let row = last_row(&mut app);
+    assert!(row.contains("the size 37% of scratch went away"), "{row}");
+}
+
+#[test]
+fn a_move_out_of_a_shared_column_leaves_the_size_to_the_column() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "editor as scratch right of editor, 37%, max 3",
+        "output as log above scratch",
+    ]);
+    arrange(&mut app);
+    // `scratch` goes to the left of `editor`.
+    let (x, y, _, height) = area_of(&app, "editor");
+    drag_block(&mut app, "scratch", (x, y + height / 2));
+    let lines = app.layout().lines();
+    let sized: Vec<&String> = lines.iter().filter(|line| line.contains("37%")).collect();
+    assert_eq!(sized.len(), 1, "{lines:?}");
+    assert!(sized[0].starts_with("output as log "), "{lines:?}");
+    assert!(!last_row(&mut app).contains("went away"));
+}
+
+#[test]
+fn a_save_after_a_move_keeps_a_notice_of_the_lost_size() {
+    let mut app = laptop_with(SIZED_SCRATCH);
+    arrange(&mut app);
+    keys(&mut app, "cbj");
+    assert_eq!(
+        key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL).len(),
+        1
+    );
+    let shown = rows(&mut app).join("\n");
+    assert!(
+        shown.contains("the size 37% of scratch went away"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn a_block_with_no_rule_of_its_own_names_the_command() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "editor as scratch left of editor",
+        "output as x right of scratch, 30%",
+    ]);
+    arrange(&mut app);
+    keys(&mut app, "b>");
+    let row = last_row(&mut app);
+    assert!(
+        row.contains("no rule beside scratch sets its size: save, then use /block-size"),
+        "{row}"
+    );
+}
+
+#[test]
+fn a_hide_by_a_command_names_the_size_that_it_drops() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "editor as scratch right of editor, 37%, max 3",
+        "output as log above scratch",
+        "editor as c right of scratch",
+    ]);
+    run_command(&mut app, "/block-hide log");
+    let shown = rows(&mut app).join("\n");
+    assert!(
+        shown.contains("the size 37% of scratch went away"),
+        "{shown}"
+    );
+}
+
 const ANCHORED: &[&str] = &[
     "output",
     "output as notices right of main",

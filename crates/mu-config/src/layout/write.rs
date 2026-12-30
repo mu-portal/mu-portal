@@ -6,7 +6,7 @@ use super::tree::{Block, Node, Part};
 /// Whether a block of `node` can stand for it. `sized` is the direction of the split in which the
 /// part of `node`, or a part around it that `node` stands for, has a size. The line of the block
 /// carries that size, so the block must take one in that direction.
-fn stands(node: &Node, sized: Option<Dir>) -> bool {
+pub(super) fn stands(node: &Node, sized: Option<Dir>) -> bool {
     match node {
         Node::Pane(blocks) => blocks
             .first()
