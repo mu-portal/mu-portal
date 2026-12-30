@@ -3,14 +3,14 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
 use mu_fake_server::{Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 use serde_json::Value;
 use support::process::{ServerBuilder, ServerProcess, Session, named, server_url};
-use support::{ConfigDir, mu_command, stderr, stdout};
+use support::{ConfigDir, OP_TOKEN, fake_op, mu_command, op_table, stderr, stdout};
 
 mod support;
 
@@ -71,18 +71,6 @@ async fn serving(dir: &Path) -> ServerProcess {
     ServerBuilder::new().arg("--config").arg(dir).start().await
 }
 
-/// A fake `op` in `dir` with the state `state`, as `<dir>/op`.
-fn fake_op(dir: &Path, state: &str) -> PathBuf {
-    let source = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../mu-server/tests/support/fake_op.py"
-    );
-    let program = dir.join("op");
-    std::os::unix::fs::symlink(source, &program).unwrap();
-    fs::write(dir.join("op-state.json"), state).unwrap();
-    program
-}
-
 /// Each run of the fake `op` of `dir`.
 fn op_runs(dir: &Path) -> Vec<Value> {
     fs::read_to_string(dir.join("op-runs.jsonl"))
@@ -95,13 +83,7 @@ fn op_runs(dir: &Path) -> Vec<Value> {
 /// A configuration directory whose `server.toml` runs `op` with the token in `OP_TOKEN`, and
 /// `more` after that.
 fn with_op(op: &Path, more: &str) -> ConfigDir {
-    ConfigDir::empty().file(
-        "server.toml",
-        &format!(
-            "[secrets.onepassword]\nservice_account_token = \"env:OP_TOKEN\"\nprogram = {:?}\n{more}",
-            op.to_str().unwrap()
-        ),
-    )
+    ConfigDir::empty().file("server.toml", &op_table(op, &format!("{OP_TOKEN}{more}")))
 }
 
 /// The fake `op` of the reference `op://MUSH/aria/password` with the value `s3cret-pw`.
@@ -296,6 +278,34 @@ async fn an_error_of_op() {
 }
 
 #[tokio::test]
+async fn an_error_of_op_that_repeats_the_reference() {
+    let bin = tempfile::tempdir().unwrap();
+    let op = fake_op(
+        bin.path(),
+        r#"{"mode": "fail", "stderr": "could not read secret 'op://MUSH/aria/password': network is unreachable\n"}"#,
+    );
+    let dir = with_op(&op, "");
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(dir.path())
+        .env("OP_TOKEN", Some("tok"))
+        .start()
+        .await;
+    let output = secret(&server, &["check", "op://MUSH/aria/password"], "").await;
+    exits_naming(
+        &output,
+        1,
+        &["could not read secret '…': network is unreachable"],
+    );
+    let error = stderr(&output);
+    assert_eq!(
+        error.matches("op://MUSH/aria/password").count(),
+        1,
+        "{error}"
+    );
+}
+
+#[tokio::test]
 async fn another_op_program() {
     let root = tempfile::tempdir().unwrap();
     let bin = root.path().join("bin");
@@ -368,13 +378,7 @@ async fn op_has_no_terminal() {
 async fn no_token() {
     let bin = tempfile::tempdir().unwrap();
     let op = fake_op(bin.path(), ARIA_OP);
-    let dir = ConfigDir::empty().file(
-        "server.toml",
-        &format!(
-            "[secrets.onepassword]\nprogram = {:?}\n",
-            op.to_str().unwrap()
-        ),
-    );
+    let dir = ConfigDir::empty().file("server.toml", &op_table(&op, ""));
     let server = serving(dir.path()).await;
     let output = secret(&server, &["check", "op://MUSH/aria/password"], "").await;
     exits_naming(
@@ -477,10 +481,7 @@ async fn the_token_is_gone_at_a_reconnect() {
     let bin = tempfile::tempdir().unwrap();
     let op = fake_op(bin.path(), ARIA_OP);
     // The token is at its default place, which is the Keychain.
-    let settings = format!(
-        "[secrets.onepassword]\nprogram = {:?}\n",
-        op.to_str().unwrap()
-    );
+    let settings = op_table(&op, "");
     let character = "[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n";
     let dir =
         ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &settings);

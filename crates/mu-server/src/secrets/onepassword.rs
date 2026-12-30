@@ -378,6 +378,19 @@ pub(crate) mod tests {
         );
     }
 
+    #[test]
+    fn a_failure_that_repeats_the_reference_two_times() {
+        let text = "op://MUSH/aria/password";
+        let reference: SecretRef = text.parse().unwrap();
+        let stderr = format!("could not read '{text}': no item for {text}");
+        let error = failure(&reference, &output(&stderr), &[]).to_string();
+        assert_eq!(error.matches(text).count(), 1, "{error}");
+        assert!(
+            error.ends_with("could not read '…': no item for …"),
+            "{error}"
+        );
+    }
+
     #[tokio::test]
     async fn an_op_that_ends_before_it_reads_stdin() {
         let fake = FakeOp::new(&serde_json::json!({"mode": "fail-early", "stderr": "bad token\n"}));

@@ -376,6 +376,29 @@ impl ConfigDir {
     }
 }
 
+/// Links the fake `op` of the server tests into `dir` with the state `state`, and gives its path.
+pub fn fake_op(dir: &Path, state: &str) -> PathBuf {
+    let source = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../mu-server/tests/support/fake_op.py"
+    );
+    let program = dir.join("op");
+    std::os::unix::fs::symlink(source, &program).unwrap();
+    fs::write(dir.join("op-state.json"), state).unwrap();
+    program
+}
+
+/// A line for the `more` of [`op_table`], which reads the token of the service account from the
+/// variable `OP_TOKEN`.
+pub const OP_TOKEN: &str = "service_account_token = \"env:OP_TOKEN\"\n";
+
+/// The text of a `server.toml` whose 1Password store runs the program `op`, with the lines `more`
+/// after that.
+pub fn op_table(op: &Path, more: &str) -> String {
+    let program = op.to_str().unwrap();
+    format!("[secrets.onepassword]\nprogram = {program:?}\n{more}")
+}
+
 /// The standard output of a finished command, as text.
 pub fn stdout(output: &Output) -> String {
     String::from_utf8(output.stdout.clone()).expect("stdout is UTF-8")
