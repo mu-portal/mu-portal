@@ -3792,6 +3792,8 @@ fn mush_pages_of_evennia() {
             ("From afar, (To Aria and Carol), Jo Ann pages: hi", "Jo Ann"),
             ("From afar, (To Aria and Carol), Bob waves", "Bob"),
             ("From afar, to Aria and Carol: Jo Ann pages: hi", "Jo Ann"),
+            ("From afar, To Aria and Carol: Jo Ann pages: hi", "Jo Ann"),
+            ("From afar, To Aria and Carol: Bob waves", "Bob"),
         ],
     );
 }
