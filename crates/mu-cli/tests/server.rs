@@ -386,3 +386,15 @@ async fn a_missing_keychain_item() {
         error.message()
     );
 }
+
+#[tokio::test]
+async fn the_serving_line_filters_the_socket_path() {
+    let builder = ServerBuilder::new();
+    let dir = builder.dir().to_owned();
+    let server = builder
+        .socket_flag(Some(dir.join("a\x1bb.sock")))
+        .start()
+        .await;
+    // The path as the line shows it.
+    assert_eq!(server.socket(), dir.join("a\u{fffd}b.sock"));
+}
