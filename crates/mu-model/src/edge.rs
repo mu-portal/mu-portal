@@ -267,8 +267,8 @@ pub struct Snapshot {
     pub listing: bool,
     /// The reason of the last list of the worlds, if it failed.
     pub list_failure: Option<String>,
-    /// Whether the core lost the server.
-    pub lost: bool,
+    /// The cause of the loss of the server, if the core lost it.
+    pub lost: Option<String>,
     /// The count of the texts that the server did not answer yet, of all the worlds. It holds the
     /// typed texts that wait for the end of a paced send, and the texts of a paced send that did
     /// not go yet.
@@ -750,8 +750,8 @@ pub struct NewLines {
 /// A part of the state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StatePart {
-    /// The worlds, the list of them, the moves of a world to another id, whether the core lost the
-    /// server, and the texts that the server did not answer yet.
+    /// The worlds, the list of them, the moves of a world to another id, the cause of a loss of
+    /// the server, and the texts that the server did not answer yet.
     Worlds,
     /// The current world.
     Focus,

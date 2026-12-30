@@ -134,12 +134,12 @@ impl State {
                 self.fetch_if(stale);
             }
             ClientEvent::Lost(cause) => {
+                let cause = match cause {
+                    LostCause::Ended => "the server closed the stream".to_owned(),
+                    LostCause::Failed(error) => error.to_string(),
+                };
                 // One loss gives one notice, until the stream resumes or starts again.
-                if self.session.lose() {
-                    let cause = match cause {
-                        LostCause::Ended => "the server closed the stream".to_owned(),
-                        LostCause::Failed(error) => error.to_string(),
-                    };
+                if self.session.lose(&cause) {
                     self.notice(Level::Error, &format!("{LOST_SERVER}: {cause}"));
                 }
                 self.return_waiting(LOST_SERVER);
@@ -787,8 +787,9 @@ impl State {
     /// The server does not accept this client, and the client connects no more: one warning that
     /// says what the user can do.
     fn not_accepted(&mut self, refused: &NotAccepted) {
-        if self.session.refuse() {
-            self.notice(Level::Warning, &refused.to_string());
+        let cause = refused.to_string();
+        if self.session.refuse(&cause) {
+            self.notice(Level::Warning, &cause);
         }
         self.return_waiting(LOST_SERVER);
     }

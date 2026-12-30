@@ -311,7 +311,8 @@ impl Follower {
                 mine.worlds.clone_from(&now.worlds);
                 mine.moves.clone_from(&now.moves);
                 mine.list_failure.clone_from(&now.list_failure);
-                (mine.listing, mine.lost, mine.unsent) = (now.listing, now.lost, now.unsent);
+                (mine.listing, mine.unsent) = (now.listing, now.unsent);
+                mine.lost.clone_from(&now.lost);
             }
             StatePart::Focus => mine.focus = now.focus,
             StatePart::Layout => {

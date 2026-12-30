@@ -17,12 +17,13 @@ use crate::geometry::{
     TAB_DIVIDER, TITLE_GAP, anchor_in, content, default_place, front, model_input, scroll_place,
     solved_now, tab_cells, title_cells, world_tab_cells,
 };
-use crate::history_search::{self, Search};
+use crate::history_search::{self, ELLIPSIS, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text, style_of};
 use crate::search_view::SearchView;
 use crate::width::Profile;
 use crate::window::{Status, part_of};
+use crate::wrap::wrap;
 use mu_model::{LoadInfo, Snapshot};
 use tui_big_text::{BigText, PixelSize};
 use unicode_width::UnicodeWidthStr;
@@ -206,20 +207,43 @@ fn draw_too_small(model: &Model, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(text), row);
 }
 
-/// The columns and the rows of the box of a load, with its frame.
+/// The columns of the box of a load, and its rows with a last part of one row, with its frame.
 const LOAD_BOX: (u16, u16) = (44, 5);
 
 /// The box of `load` in the middle of an empty screen: the bar, the count, and the
-/// short hint of an armed quit or else `disconnected`. The frame sets no cursor, so the cursor
-/// hides.
+/// short hint of an armed quit or else `disconnected` with its cause. The box grows with that
+/// text up to the height of the screen, and marks a text that it cuts. The frame sets no cursor,
+/// so the cursor hides.
 fn draw_load(model: &Model, load: LoadInfo, frame: &mut Frame) {
     let (columns, rows) = LOAD_BOX;
+    let hint = model.quit_hint(HintForm::Row).or_else(|| {
+        let cause = model.seen.lost.as_deref()?;
+        Some(format!(
+            "disconnected: {}",
+            cause.replace(char::is_control, " ")
+        ))
+    });
+    let hint = hint.unwrap_or_default();
+    // The frame and the padding take 2 columns each.
+    let width = frame.area().width.min(columns).saturating_sub(4);
+    let mut wrapped = Vec::new();
+    wrap(&hint, width, &model.caps.profile, &mut wrapped);
+    // The last part takes each row that the rest of the box leaves on the screen.
+    let most = usize::from(frame.area().height.saturating_sub(rows - 1));
+    let is_cut = wrapped.len() > most;
+    wrapped.truncate(most);
+    let state_rows = u16::try_from(wrapped.len()).unwrap_or(1).max(1);
+    let rows = rows + state_rows - 1;
     let area = frame
         .area()
         .centered(Constraint::Length(columns), Constraint::Length(rows));
     let styles = (model.part(Part::ModalFrame), model.part(Part::ModalTitle));
     let inner = list_frame(frame, area, "loading the journal", (0, 0, 0), styles);
-    let [bar, count, state] = padded(inner).layout(&Layout::vertical([Constraint::Length(1); 3]));
+    let [bar, count, state] = padded(inner).layout(&Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(state_rows),
+    ]));
     // The gauge keeps one column for its label, which has no text. That column is the padding.
     let bar = Rect {
         x: bar.x.saturating_sub(1),
@@ -237,13 +261,18 @@ fn draw_load(model: &Model, load: LoadInfo, frame: &mut Frame) {
     let text = Paragraph::new(format!("{} of {} events", load.read, load.all))
         .style(model.part(Part::Modal));
     frame.render_widget(text, count);
-    let hint = model
-        .quit_hint(HintForm::Row)
-        .or_else(|| model.seen.lost.then(|| "disconnected".to_owned()));
-    if let Some(hint) = hint {
-        let text = Paragraph::new(hint).style(model.part(Part::NoticeWarning));
-        frame.render_widget(text, state);
+    let mut lines: Vec<Line> = wrapped
+        .iter()
+        .map(|row| Line::from(&hint[row.start..row.end]))
+        .collect();
+    if is_cut && let (Some(row), Some(line)) = (wrapped.last(), lines.last_mut()) {
+        let profile = &model.caps.profile;
+        let room = usize::from(width.saturating_sub(1));
+        let (kept, _) = profile.cut(&hint[row.start..row.end], room, false);
+        *line = Line::from(format!("{kept}{ELLIPSIS}"));
     }
+    let text = Paragraph::new(lines).style(model.part(Part::NoticeWarning));
+    frame.render_widget(text, state);
 }
 
 /// The part of `load` that the core read, from 0 to 1.
@@ -1292,7 +1321,7 @@ fn world_tab_row(model: &Model, pane: &Placed) -> Line<'static> {
         }
         spans
     };
-    if model.seen.lost {
+    if model.seen.lost.is_some() {
         spans.push(Span::styled("  disconnected", tab));
     }
     Line::from(spans)
