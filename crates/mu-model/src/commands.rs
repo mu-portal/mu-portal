@@ -8,7 +8,7 @@ use crate::edge::{
 use crate::input::{Effect, NextLayout};
 use crate::state::State;
 use crate::texts::TAB_CHANGED;
-use crate::texts::{no_world, unknown_world};
+use crate::texts::{NAME_WITH_SPACE, no_world, unknown_world};
 use crate::{NamedWorld, WorldId};
 
 /// An entry that each client has. A key of a client and a typed command both run it.
@@ -448,6 +448,14 @@ impl State {
                 .is_some_and(|text| place_of(text).is_some());
         if !place && matches!(kind, Some(ArgKind::World | ArgKind::WorldOrPlace)) {
             let given = given.or_else(|| self.name_of(from).map(str::to_owned));
+            // The words after the name can be a password, so the notice does not repeat them.
+            if kind == Some(ArgKind::World)
+                && given
+                    .as_deref()
+                    .is_some_and(|text| text.contains(char::is_whitespace))
+            {
+                return Err(NAME_WITH_SPACE.to_owned());
+            }
             return Ok(entry.call(parse.name.to_owned(), Some(self.world_arg(given, &shown)?)));
         }
         Ok(entry.call(parse.name.to_owned(), given))
