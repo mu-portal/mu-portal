@@ -1,6 +1,7 @@
 //! The framer of the probe input, the read loop of the probe, and what the answers give.
 
 use proptest::prelude::*;
+use proptest::sample::Index;
 use std::cell::Cell;
 use std::io;
 use std::time::{Duration, Instant};
@@ -470,27 +471,149 @@ fn paste_longer_than_the_cap_goes_through() {
     assert_eq!((framing.pending, framing.skip), (vec![], Skip::Nothing));
 }
 
+/// `bytes` as the reads of a terminal that cuts them at each of `cuts`.
+fn reads_of<'a>(bytes: &'a [u8], cuts: &[Index]) -> Vec<&'a [u8]> {
+    let mut cuts: Vec<usize> = cuts.iter().map(|cut| cut.index(bytes.len() + 1)).collect();
+    cuts.sort_unstable();
+    let mut from = 0;
+    cuts.into_iter()
+        .chain([bytes.len()])
+        .map(|to| &bytes[std::mem::replace(&mut from, to)..to])
+        .collect()
+}
+
+/// The replies of a terminal that answers each query, in the order of the queries. DA1 is last.
+fn reply_stream() -> Vec<(Vec<u8>, Answer)> {
+    let mut replies = vec![(b"\x1b[?2027;2$y".to_vec(), mode(DecModeSetting::Reset))];
+    replies.extend((2..).take(GRAPHEMES.len()).map(|col| {
+        (
+            format!("\x1b[1;{col}R").into_bytes(),
+            Answer::Cursor { row: 1, col },
+        )
+    }));
+    replies.push((b"\x1b_Gi=31;OK\x1b\\".to_vec(), Answer::Graphics(true)));
+    replies.push((b"\x1b[?0u".to_vec(), Answer::Keyboard));
+    replies.push((b"\x1b[?62;22c".to_vec(), Answer::Da1));
+    replies
+}
+
+/// Input that a user can give while the probe waits for a reply, and the event of each when a
+/// reply comes after it.
+fn typed_inputs() -> Vec<(&'static str, Event)> {
+    let code = |code: KeyCode| Event::Key(code.into());
+    vec![
+        ("a", key('a', Modifiers::NONE)),
+        ("\r", code(KeyCode::Enter)),
+        ("\u{e9}", key('é', Modifiers::NONE)),
+        ("\u{1f44d}", key('👍', Modifiers::NONE)),
+        ("\x1b", code(KeyCode::Escape)),
+        ("\x1bx", key('x', Modifiers::ALT)),
+        // The ESC of the reply breaks each of these two.
+        ("\x1b[", key('[', Modifiers::ALT)),
+        ("\x1b_", key('_', Modifiers::ALT)),
+        ("\x1bOP", code(KeyCode::Function(1))),
+        ("\x1b[A", code(KeyCode::Up)),
+        ("\x1b[200~one\x1b[201~", Event::Paste("one".to_owned())),
+    ]
+}
+
 proptest! {
     #[test]
     fn paste_split_anywhere_gives_its_text(
         text in "[a-z\r\n\u{e9}\u{6f22}\u{1f44d}]{0,40}",
-        cuts in proptest::collection::vec(0usize..80, 0..6),
+        cuts in proptest::collection::vec(any::<Index>(), 0..6),
     ) {
         let bytes = [b"\x1b[200~", text.as_bytes(), b"\x1b[201~", b"z"].concat();
-        let mut cuts: Vec<usize> = cuts.into_iter().map(|cut| cut % (bytes.len() + 1)).collect();
-        cuts.sort_unstable();
-        let mut reads = Vec::new();
-        let mut from = 0;
-        for cut in cuts.into_iter().chain([bytes.len()]) {
-            reads.push(&bytes[from..cut]);
-            from = cut;
-        }
-        let framing = framed(&reads);
+        let framing = framed(&reads_of(&bytes, &cuts));
         prop_assert_eq!(
             framing.events,
             vec![Event::Paste(text), key('z', Modifiers::NONE)]
         );
     }
+
+    // The paste is still open when the probe ends: the input stops at any byte of the text or of
+    // the end mark, before the mark is whole. The text holds no ESC.
+    #[test]
+    fn open_paste_cut_anywhere_gives_its_whole_characters(
+        text in "[a-z0-9\\[~\r\n\u{e9}\u{6f22}\u{1f44d}]{0,40}",
+        cut in any::<Index>(),
+    ) {
+        let pasted = [text.as_bytes(), b"\x1b[201~"].concat();
+        // Each cut but the one that keeps the whole end mark.
+        let cut = cut.index(pasted.len());
+        let bytes = [b"\x1b[?62c\x1b[200~", &pasted[..cut]].concat();
+        let clock = FakeClock::new();
+        let (_, events) = read_answers(clock.read(&bytes), || clock.now(), WAIT).unwrap();
+        let mut end = cut.min(text.len());
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let expected = (end > 0).then(|| Event::Paste(text[..end].to_owned()));
+        prop_assert_eq!(events, Vec::from_iter(expected));
+    }
+
+    #[test]
+    fn replies_and_keys_split_anywhere_frame_as_one_read(
+        typed in proptest::collection::vec(
+            proptest::option::of(proptest::sample::select(typed_inputs())),
+            reply_stream().len(),
+        ),
+        cuts in proptest::collection::vec(any::<Index>(), 0..12),
+    ) {
+        let replies = reply_stream();
+        let mut bytes = Vec::new();
+        let mut events = Vec::new();
+        for ((reply, _), typed) in replies.iter().zip(typed) {
+            if let Some((input, event)) = typed {
+                bytes.extend_from_slice(input.as_bytes());
+                events.push(event);
+            }
+            bytes.extend_from_slice(reply);
+        }
+        let whole = framed(&[&bytes]);
+        let split = framed(&reads_of(&bytes, &cuts));
+        let answers: Vec<Answer> = replies.into_iter().map(|(_, answer)| answer).collect();
+        prop_assert_eq!(&whole.answers, &answers);
+        prop_assert_eq!(&whole.events, &events);
+        prop_assert_eq!(split.answers, whole.answers);
+        prop_assert_eq!(split.events, whole.events);
+    }
+
+    // A silent terminal: each read takes from 1 ms to TICK, and up to WAIT passes before the
+    // first one.
+    #[test]
+    fn silent_terminal_keeps_the_bound_for_each_schedule(
+        before in 0..=millis(WAIT),
+        reads in proptest::collection::vec(1..=millis(TICK), 1..20),
+    ) {
+        let start = Instant::now();
+        let elapsed = Cell::new(Duration::ZERO);
+        let calls = Cell::new(0);
+        let mut times = reads.iter().cycle();
+        read_answers(
+            |_| {
+                elapsed.set(elapsed.get() + Duration::from_millis(*times.next().unwrap()));
+                Ok(0)
+            },
+            || {
+                // The first call sets the deadline, and `before` passes after it.
+                if calls.replace(calls.get() + 1) == 1 {
+                    elapsed.set(Duration::from_millis(before));
+                }
+                start + elapsed.get()
+            },
+            WAIT,
+        )
+        .unwrap();
+        let elapsed = elapsed.get();
+        // The probe stops by the deadline, and only when a read of a full TICK can no longer end
+        // by it.
+        prop_assert!(elapsed <= WAIT && elapsed + TICK > WAIT, "{elapsed:?}");
+    }
+}
+
+fn millis(time: Duration) -> u64 {
+    u64::try_from(time.as_millis()).unwrap()
 }
 
 #[test]

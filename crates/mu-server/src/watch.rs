@@ -1,11 +1,14 @@
 //! The watcher of the scripts: a change under `scripts/` of the configuration directory starts a
 //! pass that swaps the changed scripts of each applied world.
 
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Component, Path};
 use std::sync::Arc;
 use std::time::Duration;
+use std::{fs, io};
 
 use mu_core::Portal;
+use mu_identity::private_file::current_uid;
 use notify::{EventKindMask, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{
     Config, DebounceEventResult, DebouncedEventBatch, Debouncer, new_debouncer_opt,
@@ -65,8 +68,18 @@ pub(crate) fn start(store: Arc<Store>, portal: Portal, mut stop: watch::Receiver
 /// seen. A batch that holds a path under `scripts/`, a batch that says the system missed
 /// changes, or an error wakes `wake`. A pass reads the whole directory, so the wakes of several
 /// batches can make one pass.
+///
+/// A pass puts a saved script on the open sessions, and `mu config reload` needs the private socket
+/// for that. So the watch does not start if another user can write `dir` or its `scripts/`. The
+/// check runs one time, and it does not read the directories under `scripts/`.
 fn watcher(dir: &Path, wake: Arc<Notify>) -> notify::Result<Debouncer<RecommendedWatcher>> {
     let root = dir.canonicalize().map_err(notify::Error::io)?;
+    only_owner_writes(&root)?;
+    // A missing `scripts/` passes, because only the owner of `root` can make it later.
+    match only_owner_writes(&root.join(SCRIPTS)) {
+        Err(error) if is_missing(&error) => {}
+        checked => checked?,
+    }
     let shown = dir.to_path_buf();
     let watched = root.clone();
     let config = Config::default().with_timeout(WAIT).with_notify_config(
@@ -101,6 +114,35 @@ fn watcher(dir: &Path, wake: Arc<Notify>) -> notify::Result<Debouncer<Recommende
     Ok(debouncer)
 }
 
+fn is_missing(error: &notify::Error) -> bool {
+    matches!(&error.kind, notify::ErrorKind::Io(error) if error.kind() == io::ErrorKind::NotFound)
+}
+
+/// Refuses the directory `dir` if a user other than the one of this process and root can write it.
+fn only_owner_writes(dir: &Path) -> notify::Result<()> {
+    let metadata = fs::metadata(dir).map_err(notify::Error::io)?;
+    match refusal(metadata.uid(), metadata.mode(), current_uid()) {
+        Some(reason) => Err(notify::Error::generic(&format!(
+            "{} {reason}",
+            dir.display()
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Why a directory of the user `owner` with `mode` is not safe for a process of the user `own`.
+fn refusal(owner: u32, mode: u32, own: u32) -> Option<String> {
+    if owner != own && owner != 0 {
+        return Some(format!("belongs to the user {owner}"));
+    }
+    (mode & 0o022 != 0).then(|| {
+        format!(
+            "has the mode {:04o}, so other users can write scripts; take that right away with `chmod go-w`",
+            mode & 0o7777
+        )
+    })
+}
+
 /// True if a change of `path` starts a pass: `path` is `scripts/` of `root`, or under it. `root`
 /// is the canonical path of the configuration directory, which the watch got. The name of the
 /// file does not count, so the temporary file of an editor starts a pass too.
@@ -121,6 +163,23 @@ mod tests {
 
     fn root() -> PathBuf {
         PathBuf::from("/home/ana/.config/mu")
+    }
+
+    #[test]
+    fn the_directories_that_the_watcher_refuses() {
+        let refused = |owner, mode| refusal(owner, mode, 501).is_some();
+        assert_eq!(
+            [
+                refused(501, 0o40700),
+                refused(501, 0o40755),
+                refused(0, 0o40755),
+                refused(502, 0o40755),
+                refused(501, 0o40775),
+                refused(501, 0o40757),
+                refused(0, 0o41777),
+            ],
+            [false, false, false, true, true, true, true]
+        );
     }
 
     #[test]

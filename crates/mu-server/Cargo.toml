@@ -23,7 +23,6 @@ hex = { workspace = true }
 hyper = { workspace = true }
 image = { workspace = true }
 iroh = { workspace = true }
-linkify = { workspace = true }
 moka = { workspace = true }
 mu-config = { path = "../mu-config" }
 mu-convert = { path = "../mu-convert" }

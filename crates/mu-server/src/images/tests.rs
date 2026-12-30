@@ -117,6 +117,19 @@ fn a_url_after_8_kib() {
 }
 
 #[test]
+fn a_url_in_a_fragment_after_a_host_is_part_of_that_url() {
+    let line = "https://example.com#https://example.org/a.png";
+    assert_eq!(find(line), Vec::<String>::new());
+}
+
+#[test]
+fn a_complete_url_in_a_line_that_the_limit_cuts() {
+    let url = "https://example.com/a.png";
+    let line = format!("{url}|{}", "a".repeat(8192));
+    assert_eq!(find(&line), [url]);
+}
+
+#[test]
 fn a_url_over_the_end_of_the_8_kib() {
     let url = "https://example.com/a.png";
     for rest in ["/x", "./x", ")x"] {
@@ -1431,21 +1444,31 @@ proptest! {
             if !path.exists() {
                 continue;
             }
-            let held: (i64, i64, i64, i64) = Connection::open(&path)
+            let [held_bytes, held_urls, lone_pictures, lone_urls]: [i64; 4] = Connection::open(&path)
                 .unwrap()
                 .query_row(
-                    "SELECT (SELECT coalesce(sum(length(png)), 0) FROM pictures),
-                         (SELECT count(*) FROM urls),
+                    "SELECT (SELECT coalesce(sum(length(png)), 0) FROM pictures) AS bytes,
+                         (SELECT count(*) FROM urls) AS urls,
                          (SELECT count(*) FROM pictures
-                          WHERE content_id NOT IN (SELECT content_id FROM urls)),
+                          WHERE content_id NOT IN (SELECT content_id FROM urls)) AS lone_pictures,
                          (SELECT count(*) FROM urls
-                          WHERE content_id NOT IN (SELECT content_id FROM pictures))",
+                          WHERE content_id NOT IN (SELECT content_id FROM pictures)) AS lone_urls",
                     [],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                    |row| {
+                        Ok([
+                            row.get("bytes")?,
+                            row.get("urls")?,
+                            row.get("lone_pictures")?,
+                            row.get("lone_urls")?,
+                        ])
+                    },
                 )
                 .unwrap();
-            prop_assert!(held.0 <= bytes && held.1 <= urls, "{held:?}");
-            prop_assert_eq!((held.2, held.3), (0, 0));
+            prop_assert!(
+                held_bytes <= bytes && held_urls <= urls,
+                "{held_bytes} bytes, {held_urls} URLs"
+            );
+            prop_assert_eq!((lone_pictures, lone_urls), (0, 0));
         }
     }
 }

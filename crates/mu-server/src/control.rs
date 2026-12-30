@@ -31,8 +31,9 @@ pub type Preflight = Box<dyn Fn() -> BoxFuture<'static, Result<(), String>> + Se
 pub enum Ending {
     /// The server stopped for good.
     Exit,
-    /// The command runs again. Each world is up or down, as it was before the stop. The list is
-    /// empty if the server waited for a restore, and each world then follows its `autoconnect`.
+    /// The command runs again. Each world is up or down, as it was before the stop. A world that
+    /// the server was about to connect is up. A world that the list leaves out follows its
+    /// `autoconnect`: while the server waits for a restore, the list is empty.
     Restart(Vec<(WorldName, bool)>),
 }
 
@@ -68,12 +69,22 @@ pub fn up_worlds(worlds: &[(WorldName, WorldState)]) -> BTreeSet<WorldName> {
         .collect()
 }
 
-/// Each world, with whether it is up.
-pub(crate) fn records(worlds: &[(WorldName, WorldState)]) -> Vec<(WorldName, bool)> {
+/// Each world, with whether it is up. A world of `to_connect`, which the server connects by itself
+/// soon, counts as up. With none, the server does not know these worlds yet, so the record leaves
+/// out each disconnected world, and that world follows its `autoconnect`.
+pub(crate) fn records(
+    worlds: &[(WorldName, WorldState)],
+    to_connect: Option<&BTreeSet<WorldName>>,
+) -> Vec<(WorldName, bool)> {
     let up = up_worlds(worlds);
     worlds
         .iter()
-        .map(|(world, _)| (world.clone(), up.contains(world)))
+        .filter_map(|(world, _)| {
+            if up.contains(world) {
+                return Some((world.clone(), true));
+            }
+            to_connect.map(|soon| (world.clone(), soon.contains(world)))
+        })
         .collect()
 }
 
@@ -299,11 +310,31 @@ mod tests {
             .into_iter()
             .map(|state| (world(&format!("alpha/{}", state.name())), state))
             .collect();
-        let down: Vec<WorldName> = records(&worlds)
+        let down: Vec<WorldName> = records(&worlds, Some(&BTreeSet::new()))
             .into_iter()
             .filter(|(_, up)| !up)
             .map(|(world, _)| world)
             .collect();
         assert_eq!(down, [world("alpha/disconnected")]);
+    }
+
+    #[test]
+    fn a_world_that_the_server_connects_soon_records_up() {
+        let worlds =
+            ["alpha/aria", "beta/bryn"].map(|name| (world(name), WorldState::Disconnected));
+        let to_connect = BTreeSet::from([world("alpha/aria")]);
+        assert_eq!(
+            records(&worlds, Some(&to_connect)),
+            [(world("alpha/aria"), true), (world("beta/bryn"), false)]
+        );
+    }
+
+    #[test]
+    fn a_record_before_the_release_found_its_worlds_holds_only_the_worlds_that_are_up() {
+        let worlds = [
+            (world("alpha/aria"), WorldState::Disconnected),
+            (world("beta/bryn"), WorldState::Connected),
+        ];
+        assert_eq!(records(&worlds, None), [(world("beta/bryn"), true)]);
     }
 }

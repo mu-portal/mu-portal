@@ -1,0 +1,3 @@
+kind: Security
+body: The server does not start the watcher of the scripts if another user can write the configuration directory or its `scripts/`. It writes one warning that names the directory. `mu config reload` still applies a changed script.
+time: 2026-12-29T21:01:37.750736-05:00

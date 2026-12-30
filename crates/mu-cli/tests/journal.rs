@@ -1080,7 +1080,13 @@ async fn the_origin_of_a_recorded_event() {
         .prepare("SELECT seq, origin_journal, origin_seq FROM events ORDER BY seq")
         .unwrap();
     let origins: Vec<(i64, Vec<u8>, i64)> = statement
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .query_map([], |row| {
+            Ok((
+                row.get("seq")?,
+                row.get("origin_journal")?,
+                row.get("origin_seq")?,
+            ))
+        })
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();

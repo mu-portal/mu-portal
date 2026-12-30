@@ -3780,6 +3780,7 @@ name = "mu-config"
 version = "0.2.0"
 dependencies = [
  "fancy-regex 0.22.0",
+ "linkify",
  "serde",
  "thiserror 2.0.26",
  "toml",
@@ -3879,7 +3880,6 @@ dependencies = [
  "hyper",
  "image",
  "iroh",
- "linkify",
  "moka",
  "mu-config",
  "mu-convert",

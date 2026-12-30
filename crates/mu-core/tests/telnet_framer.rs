@@ -356,6 +356,47 @@ fn charset_is_not_offered() {
     );
 }
 
+/// A name that a CHARSET request offers and that is not UTF-8: a near name, or any bytes.
+fn other_set() -> impl Strategy<Value = Vec<u8>> {
+    prop_oneof![
+        proptest::sample::select(
+            &[
+                "ISO-8859-1",
+                "US-ASCII",
+                "UTF-16",
+                "UTF-8X",
+                "XUTF-8",
+                "UTF8"
+            ][..]
+        )
+        .prop_map(|name| name.as_bytes().to_vec()),
+        proptest::collection::vec(any::<u8>(), 0..8),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn charset_utf_8_is_accepted_at_each_place_with_each_separator(
+        name in "[Uu][Tt][Ff]-8",
+        separator in any::<u8>().prop_filter("a byte of the name", |byte| {
+            !b"utf-8".contains(&byte.to_ascii_lowercase())
+        }),
+        mut others in proptest::collection::vec(other_set(), 0..6),
+        place in any::<proptest::sample::Index>(),
+    ) {
+        for other in &mut others {
+            other.retain(|byte| *byte != separator);
+        }
+        prop_assume!(others.iter().all(|other| !other.eq_ignore_ascii_case(b"UTF-8")));
+        others.insert(place.index(others.len() + 1), name.clone().into_bytes());
+        let body = [&[separator][..], &others.join(&separator)].concat();
+        prop_assert_eq!(
+            charset_reply(&body),
+            charset_answer(&[&[charset::ACCEPTED][..], name.as_bytes()].concat())
+        );
+    }
+}
+
 /// The CHARSET requests of the `TinyMUX` family, as each server sends them. `PennMUSH` puts the
 /// codeset of its locale after UTF-8, here the name of the C locale. `RhostMUSH` uses a space as
 /// its separator and names one set.
@@ -489,7 +530,44 @@ fn stream_byte() -> impl Strategy<Value = Vec<u8>> {
     ]
 }
 
+/// One part of a stream of the game: a negotiation command, a terminal type request that the
+/// framer answers while TTYPE is on, a character set request or rejection, or text.
+fn reply_part() -> impl Strategy<Value = Vec<u8>> {
+    let option = prop_oneof![
+        4 => prop::sample::select(vec![opt::TTYPE, opt::NAWS, opt::CHARSET]),
+        2 => prop::sample::select(vec![opt::ECHO, opt::EOR, opt::GMCP, opt::TIMING_MARK]),
+        1 => any::<u8>(),
+    ];
+    let charset_body = prop::sample::select(vec![
+        [&[charset::REQUEST][..], b";UTF-8"].concat(),
+        [&[charset::REQUEST][..], b";US-ASCII"].concat(),
+        vec![charset::REJECTED],
+    ]);
+    prop_oneof![
+        6 => (prop::sample::select(vec![WILL, WONT, DO, DONT]), option)
+            .prop_map(|(verb, option)| vec![IAC, verb, option]),
+        2 => Just(subnegotiation(opt::TTYPE, &[ttype::SEND])),
+        2 => charset_body.prop_map(|body| subnegotiation(opt::CHARSET, &body)),
+        1 => Just(b"ok\n> ".to_vec()),
+    ]
+}
+
 proptest! {
+    // The expected replies are those of one read for each part, so their order is the order of
+    // the parts.
+    #[test]
+    fn telnet_framer_replies_keep_the_order_of_the_stream(
+        parts in prop::collection::vec(reply_part(), 0..40),
+        cuts in prop::collection::vec(any::<prop::sample::Index>(), 0..12),
+    ) {
+        let bytes = parts.concat();
+        let points: Vec<usize> = cuts.iter().map(|cut| cut.index(bytes.len() + 1)).collect();
+        let parts: Vec<&[u8]> = parts.iter().map(Vec::as_slice).collect();
+        let expected = replies(feed_all(&mut framer(), &parts));
+        prop_assert_eq!(&replies(framer().feed(&bytes)), &expected);
+        prop_assert_eq!(replies(feed_all(&mut framer(), &reads(&bytes, &points))), expected);
+    }
+
     #[test]
     fn telnet_framer_lines_ignore_read_splits(
         pieces in prop::collection::vec(stream_byte(), 0..200),

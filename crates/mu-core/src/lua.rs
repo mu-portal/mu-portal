@@ -973,9 +973,13 @@ mod tests {
         }
     }
 
+    fn aria() -> crate::WorldName {
+        "alpha/aria".parse().unwrap()
+    }
+
     /// A cell with the id of no world.
     fn no_id() -> Arc<IdCell> {
-        IdCell::fixed(Ulid::nil())
+        IdCell::fixed(aria(), Ulid::nil())
     }
 
     fn world(scripts: &[(&str, &str)]) -> ResolvedWorld {
@@ -1631,7 +1635,7 @@ mod tests {
     fn the_key_id_follows_the_cell() {
         let first = Ulid::from_parts(1, 1);
         let second = Ulid::from_parts(2, 2);
-        let id = IdCell::fixed(first);
+        let id = IdCell::fixed(aria(), first);
         let scripts = [("a", "mu.on_input(function() return mu.world.id end)")];
         let (host, notes) = LuaHost::load(&world(&scripts), &id);
         assert_eq!(notes, []);
@@ -1644,7 +1648,7 @@ mod tests {
     fn a_frozen_table_follows_the_cell() {
         let first = Ulid::from_parts(1, 1);
         let second = Ulid::from_parts(2, 2);
-        let id = IdCell::fixed(first);
+        let id = IdCell::fixed(aria(), first);
         let scripts = [(
             "a",
             "table.freeze(mu.world)

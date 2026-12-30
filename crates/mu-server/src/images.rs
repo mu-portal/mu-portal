@@ -15,9 +15,9 @@ use std::time::{Duration, SystemTime};
 use governor::state::keyed::HashMapStateStore;
 use governor::{Quota, RateLimiter};
 use image::{DynamicImage, ImageDecoder as _, ImageError, ImageFormat, ImageReader, Limits};
-use linkify::{LinkFinder, LinkKind};
 use moka::future::Cache;
 use moka::policy::EvictionPolicy;
+use mu_config::urls::urls_in;
 use mu_core::tls::{self, Roots};
 use mu_core::{Event, EventKind, Source, TokioClock, Ulid, WorldIds, WorldName};
 use reqwest::dns::{Name, Resolve, Resolving};
@@ -39,9 +39,6 @@ pub mod store;
 
 /// The most pictures that one line names.
 const PER_LINE: usize = 4;
-
-/// The bytes of the visible text that the finder looks at.
-const TEXT_MAX: usize = 8 * 1024;
 
 /// The longest URL in bytes.
 const URL_MAX: usize = 2048;
@@ -170,15 +167,9 @@ impl Rules {
     /// The URLs of the pictures in the visible text of `text`, in their order and each one time.
     fn find(&self, text: &str) -> Vec<String> {
         let visible = mu_config::ansi::plain(text);
-        let start = &visible[..visible.floor_char_boundary(TEXT_MAX)];
-        let is_cut = start.len() < visible.len();
         let mut found: Vec<String> = Vec::new();
-        for link in LinkFinder::new().kinds(&[LinkKind::Url]).links(start) {
-            // The end of a link in the last word of a cut text is not known.
-            if is_cut && !start[link.end()..].contains(char::is_whitespace) {
-                break;
-            }
-            let url = link.as_str();
+        for range in urls_in(&visible) {
+            let url = &visible[range];
             if self.names_picture(url) && !found.iter().any(|known| known == url) {
                 found.push(url.to_owned());
                 if found.len() == PER_LINE {
