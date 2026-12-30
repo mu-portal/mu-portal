@@ -65,6 +65,7 @@ The change adds no command and no word to the dictionary of the commands. It add
 - `history-search`: Ctrl+C in the history search opens the box.
 - `key-sequences`: the scenario of Ctrl+C after a sequence names the box.
 - `command-completion`: the hint of `/client-quit` has the new description.
+- `entry-view`: the detail area of `client-quit` has the new description.
 
 ## Impact
 
