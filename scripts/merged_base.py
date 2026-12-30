@@ -8,7 +8,7 @@
 CI checks out the test merge of the head of a pull request into its base branch. The first parent of
 that commit is the commit of the base branch that GitHub merged. The base that the event of the pull
 request records can be older. A comparison with it also lists the files of each later commit of the
-base branch, so a change of only text can then start the job `rust`.
+base branch, so a change of only skipped paths can then start the job `rust`.
 
 The task `ci:merged-base` runs it, with the head of the pull request in HEAD_COMMIT. If the second
 parent of the checked-out commit is that head, it writes `base=<first parent>` to the file in

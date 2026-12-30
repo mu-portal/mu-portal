@@ -327,8 +327,8 @@ case "$place" in
 esac
 
 # The script asks for the check ci-ok of the commit, and for its Rust check. CI skips the Rust
-# check for a commit of only text, and ci-ok passes there. So the script looks for the newest
-# commit that ran it.
+# check for a commit of only skipped paths, and ci-ok passes there. So the script looks for the
+# newest commit that ran it.
 uv run --script scripts/rust_check.py
 '''
 
