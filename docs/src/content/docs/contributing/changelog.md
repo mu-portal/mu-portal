@@ -52,7 +52,7 @@ A note is for a user of `mu`. This work needs none:
 
 | When | Task | What it refuses |
 |---|---|---|
-| Before a commit that changes a file of Changie, and in CI | `lint:changes` | A bad note, and a `CHANGELOG.md` that differs from the version files |
+| Before a commit that changes a file of Changie or `Cargo.toml`, and in CI | `lint:changes` | A bad note, a `CHANGELOG.md` that differs from the version files, and a wrong version in `Cargo.toml` |
 | In CI, for a pull request | `lint:change-note` | A pull request that needs a note and has none |
 
 A note is bad if it has no body or an unknown kind. A file holds one note. A file in `.changes/unreleased/` that does not end in `.yaml` is bad too, because Changie does not read it.
@@ -85,12 +85,13 @@ PR_TITLE="feat: a new key" mise run lint:change-note
 
 ## Versions
 
-A version follows [Semantic Versioning](https://semver.org), and its tag is `v<version>`. The version in `Cargo.toml` is the version of the next release.
+A version follows [Semantic Versioning](https://semver.org), and its tag is `v<version>`.
 
-- A release at the end of a phase raises the minor number.
-- A release between two phases raises the patch number.
+The kinds of the unreleased change notes decide the number of the next release. If all notes are `Fixed` or `Security`, the release raises the patch number. A note of another kind raises the minor number. To see the number, run `changie next auto`. The owner can choose another number.
+
 - Before the first major release, a minor release can change any behavior.
-
+- Between two releases, `Cargo.toml` holds a development version. This is the next version with `-dev` at its end, such as `0.2.0-dev`. So `mu version` shows that a build is not a release. It is only a forecast, because a later note can raise another number.
+- A release commit replaces the development version, so it always changes `Cargo.toml`. For that reason, CI runs the job `rust` of a release commit [on Linux and on macOS](/contributing/build/#when-the-rust-job-runs-on-macos).
 - A test version has a part after a hyphen, such as `v<version>-rc.1`. It tests the release itself, and GitHub marks it as a pre-release.
 
 The project publishes test versions only. No final version goes out before a test version with a signature passed on a Mac.
@@ -132,17 +133,17 @@ git tag -d v<version>-rc.1
 
 Before the first final version, make a test version with a signature, and install its package on a Mac. The page [The signature of a release](/contributing/release-signing/) tells how to set up the certificates, and the page [The Homebrew tap](/contributing/release-tap/) how to set up the tap.
 
-1. Collect the notes into one version file: `changie batch v<version>`
+1. Collect the notes into one version file: `changie batch auto`. To choose another number than the one of the notes, write `changie batch v<version>`.
 2. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
 3. Write the version in `Cargo.lock`: `cargo update --workspace`
 4. Open a pull request with the title `chore(release): v<version>`, and merge it.
-5. Wait until the check `ci-ok` of the merge commit passes. The job `rust` must also pass on the newest commit of `main` that ran it, as the part [What stops a release](#what-stops-a-release) tells.
-6. Tag the merge commit `v<version>`, and push the tag. The pushed tag starts the release.
-7. In a new pull request, set the version of the next release in `Cargo.toml`, and run `cargo update --workspace`.
+5. Wait until the check `ci-ok` of the merge commit passes. Its job `rust` runs on Linux and on macOS.
+6. Tag the merge commit `v<version>`, and push the tag. Do not tag a later commit, because its check can leave macOS out. The pushed tag starts the release.
+7. In a new pull request, set the next development version in `Cargo.toml`, and run `cargo update --workspace`. `changie next patch --prerelease dev` prints the version. Write it without the `v`. No check finds a forgotten development version, so do this step at once.
 8. After the first final version only: install `mu` with Homebrew and with mise by the page [Install](/start/install/). If both work, remove the note about the test versions from that page.
 9. After the first final version only: the owner turns on immutable releases. From then on, nobody can change the files of a new release after it is out, or use its tag again. The setting does not protect the releases that are already out.
 
-`changie merge` always writes the newest released version to `Cargo.toml`. If you run it between two releases, for example after a fix in a version file, set the version in `Cargo.toml` back before you commit.
+`changie merge` always writes the newest released version to `Cargo.toml`. If you run it between two releases, for example after a fix in a version file, set the development version in `Cargo.toml` back before you commit.
 
 ## What stops a release
 
@@ -156,12 +157,13 @@ The task `release:gate` checks the tag of each release after the binaries ran, j
 
 For each commit, the task reads only the checks of the run of CI for the push to `main`, because the same commit can also be the head of a pull request. It refuses the release while such a run has not ended.
 
-CI skips the job `rust` for a commit that changes only files in the [skipped paths](/contributing/build/#changes-that-skip-the-rust-check), and `ci-ok` passes there. The commit of a release is usually such a commit. So the task goes back on `main` to the newest commit that ran the job. If the job did not pass there, or if it still runs, the task names that commit and refuses the release. It also refuses if a commit on the way has no run, or if GitHub does not answer.
+CI skips the job `rust` for a commit that changes only files in the [skipped paths](/contributing/build/#changes-that-skip-the-rust-check), and `ci-ok` passes there. The merge commit of a release is not such a commit, but a later one can be. So the task goes back on `main` to the newest commit that ran the job. If the job did not pass there, or if it still runs, the task names that commit and refuses the release. It also refuses if a commit on the way has no run, or if GitHub does not answer.
 
 What to do then depends on the cause:
 
 - If the job still runs, wait until it passes. Then run the release again.
 - If the job was cancelled, or failed for a reason outside the code, run it again. Then run the release again.
+- If the job did not run on macOS, the tag is probably on a later commit than the merge commit of the release. Delete the tag, and tag the merge commit.
 - If the code is wrong, correct it on `main` first. Then delete the tag, and tag a newer commit.
 
 `dist`, the tool that builds the release, also refuses a tag that differs from the version in `Cargo.toml`. After the builds, the task `release:verify` checks each archive on its own platform. It compares the checksum, the files and what `mu version --verbose` reports. Then it starts a server, asks for its status and stops it.

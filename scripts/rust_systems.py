@@ -3,17 +3,17 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Say if the job `rust` of a pull request needs macOS.
+"""Say if the job `rust` of a pull request or of a push to `main` needs macOS.
 
 Most changes have the same result on Linux and on macOS, and the macOS runner does one job at a
-time. So a pull request needs macOS only for a Rust file with a platform condition, for a build
-file, for a request in its description, and for each doubt. A file that this script does not know
-counts as a build file.
+time. So a change needs macOS only for a Rust file with a platform condition, for a build file, for
+a request in the description of the pull request, and for each doubt. A file that this script does
+not know counts as a build file. A release commit changes the version in `Cargo.toml`, which is one.
 
 The task `ci:rust-systems` runs it. CHANGED_FILES holds the changed files outside the skipped paths
-as a JSON list, BASE_COMMIT the commit to compare with, and PR_BODY the description. It writes
-`macos=true` or `macos=false` to the file in GITHUB_OUTPUT, and it ends with the status 0 for both.
-The workflow decides alone if the job runs at all.
+as a JSON list, BASE_COMMIT the commit to compare with, and PR_BODY the description, which is empty
+for a push. It writes `macos=true` or `macos=false` to the file in GITHUB_OUTPUT, and it ends with
+the status 0 for both. The workflow decides alone if the job runs at all.
 """
 
 import json

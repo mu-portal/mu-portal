@@ -32,8 +32,8 @@ jobs:
       contents: read
     outputs:
       rust: ${{ steps.filter.outputs.rust != 'false' && steps.earlier.outputs.passed != 'true' }}
-      # A push has no answer, so it runs both systems. A doubt about the earlier result does too: if
-      # not, an edit that removes the request for macOS could hide a macOS job that failed.
+      # A missing answer gives both systems. A doubt about the earlier result does too: if not, an
+      # edit that removes the request for macOS could hide a macOS job that failed.
       macos: ${{ steps.systems.outputs.macos != 'false' || steps.earlier.outputs.passed == 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,7 +42,6 @@ jobs:
           # For a pull request, the base of the filter needs the two parents of its test merge.
           fetch-depth: 2
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
-        if: github.event_name == 'pull_request'
         with:
           version: v2026.12.20
           install_args: uv
@@ -94,12 +93,13 @@ jobs:
               - '!pytest.toml'
               - '!**/*.md'
       # Most changes have the same result on both systems, and the macOS runner does one job at
-      # a time. The script answers that macOS is needed for each doubt.
+      # a time. The script answers that macOS is needed for each doubt. The base of a push is the
+      # commit that main had before it. A pull request must not use `github.event.before`, which is
+      # the previous head of its branch there. The description is empty for a push.
       - run: mise run ci:rust-systems
         id: systems
-        if: github.event_name == 'pull_request'
         env:
-          BASE_COMMIT: ${{ steps.merge.outputs.base }}
+          BASE_COMMIT: ${{ github.event_name == 'push' && github.event.before || steps.merge.outputs.base }}
           CHANGED_FILES: ${{ steps.filter.outputs.rust_files }}
           PR_BODY: ${{ github.event.pull_request.body }}
           MISE_TASK_RUN_AUTO_INSTALL: "false"
