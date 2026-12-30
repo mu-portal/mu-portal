@@ -68,13 +68,17 @@ def ask(
         "crates/mu-proto/proto/mu/v1/portal.proto",
         "crates/a/src/build/lib.rs",
         "spikes/Cargo.toml",
+        "spikes/a/src/main.rs",
         ".agents/skills/a.py",
         "openspec/config.yaml",
         "renovate.json",
     ],
 )
 def test_a_file_that_cannot_differ_needs_no_macos(ask: Callable, path: str) -> None:
-    assert ask({path: PLAIN})[0] == "macos=false\n"
+    # A condition counts only in a Rust file under `crates/`.
+    text = PLAIN if path.startswith("crates/") and path.endswith(".rs") else CONDITION
+
+    assert ask({path: text})[0] == "macos=false\n"
 
 
 @pytest.mark.parametrize(
@@ -87,6 +91,7 @@ def test_a_file_that_cannot_differ_needs_no_macos(ask: Callable, path: str) -> N
         '#[cfg_attr(target_arch = "aarch64", ignore)]',
         "#[cfg(unix)]",
         "#[cfg(not(windows))]",
+        "#[cfg(all(not(test), unix))]",
         "cfg!(unix)",
         "consts::OS",
         "consts::FAMILY",
@@ -202,6 +207,21 @@ def test_a_doubt_needs_macos(ask: Callable, doubt: dict[str, str], reason: str) 
 
     assert output == "macos=true\n"
     assert reason in printed
+
+
+def test_a_file_that_git_cannot_read_is_a_doubt(ask: Callable, git: Git) -> None:
+    ask({RUST: CONDITION})
+    blob = git("rev-parse", f"HEAD:{RUST}")
+    Path(".git/objects", blob[:2], blob[2:]).unlink()
+
+    with pytest.raises(rust_systems.Doubt, match="git did not search"):
+        rust_systems.files_with_condition("HEAD")
+
+
+def test_a_name_starts_no_line_in_the_log(ask: Callable) -> None:
+    reason = ask({"a\n::stop-commands::b": PLAIN})[1]
+
+    assert len(reason.splitlines()) == 1
 
 
 def test_the_script_runs_as_a_program(git: Git, tmp_path: Path) -> None:

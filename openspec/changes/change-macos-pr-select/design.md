@@ -124,6 +124,9 @@ Enforced by: `scripts/test_rust_check.py`.
 - A Rust file whose code differs by platform at the time of the run, with no condition, such as a call of `uname`. The run of `main` catches it.
 - A pull request that somebody closes after a requested macOS job failed, edits to remove the line, and opens again. The new run then decides from the files.
 - No test of the project can show how GitHub names a job that it skips before it reads the matrix. If the name changes, `scripts/earlier_rust.py` sees a doubt and runs both systems. If the name also loses the start `rust (`, `scripts/rust_check.py` refuses each release after a commit of only text. A trial pull request shows the name before the merge.
+- A difference that no form of the pattern names: a `target_feature`, a direct use of `std::os::linux`, a `cfg` name that a build script sets, a file under `crates/` that is not Rust and that a test runs, or a changed file whose name is not UTF-8. The author can ask for macOS, and the run of `main` catches it.
+- A person who runs an older run again, after an edit asked for macOS. That run holds the older description, so it can end with a green `ci-ok` on Linux only. The Contributing page says so.
+- A merge between an edit that asks for macOS and the start of its run. The green `ci-ok` of the earlier run is still valid then. The Contributing page says so.
 - A `cfg` over several lines with `unix` or `windows` on a line of its own, because `git grep` reads one line at a time. Both names have the same value on Linux and on macOS.
 - The whole request line inside a comment of several lines. It counts as a request, so macOS runs without need.
 - A list of files or a description above the limit of 128 KiB for one variable. The job `affected` then fails, and `ci-ok` fails with it. Nothing is skipped.

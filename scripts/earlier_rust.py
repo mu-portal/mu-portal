@@ -23,7 +23,7 @@ from pathlib import Path
 
 from rust_check import LIMIT, MACOS_JOB, Refused, gh
 
-# The name of the job `rust` in a run that did not start it for each system.
+# The name of the job `rust` in a run that skipped it. GitHub then does not read the matrix.
 UNSTARTED = "rust (${{ matrix.os }})"
 FAILED = {"failure", "timed_out"}
 
@@ -39,7 +39,7 @@ def listed(path: str, key: str) -> list:
 
 def check_passed(repo: str, commit: str, own_run: str, needs_macos: bool) -> None:
     """Raises Refused unless the runs of `commit` prove that the job `rust` passed on each
-    system that it needs.
+    system that ran it, and that macOS is one of them if `needs_macos`.
 
     The run `own_run`, which asks, does not count.
     """

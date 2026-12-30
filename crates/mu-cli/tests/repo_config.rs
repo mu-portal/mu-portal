@@ -20,7 +20,7 @@ const PULL_REQUEST_JOB: &str = "commits";
 const GENERATED_WORKFLOW: &str = "release.yml";
 const DECISION_JOB: &str = "affected";
 const FILTER_ACTION: &str = "dorny/paths-filter@";
-/// The output of the decision job: false only for an answer that is false.
+/// The output `rust` of the decision job: false only for an answer that is false.
 const RUST_DECISION: &str =
     "${{ steps.filter.outputs.rust != 'false' && steps.earlier.outputs.passed != 'true' }}";
 /// The task that says if the commit already passed the job `rust`, and the only events that ask it.
@@ -429,6 +429,10 @@ fn build_job_gaps(workflow: &str) -> Vec<&'static str> {
     if job["runs-on"] != RUST_RUNNER {
         gaps.push("another runner");
     }
+    // scripts/rust_check.py finds the macOS job by the whole name.
+    if job["name"] != "rust (${{ matrix.os }})" {
+        gaps.push("another name");
+    }
     // The whole matrix is compared, because `exclude` can remove a system too.
     if job["strategy"]["matrix"] != serde_json::json!({"os": RUST_SYSTEMS}) {
         gaps.push("not on Linux, and on macOS where it is needed");
@@ -558,7 +562,7 @@ fn path_list_gaps(workflow: &str, hk_pkl: &str) -> Vec<&'static str> {
     gaps
 }
 
-/// What lets CI skip the job `rust` with no decision that the change cannot break it.
+/// What lets CI skip the job `rust`, or leave macOS out, with no decision that allows it.
 fn decision_gaps(workflow: &str) -> Vec<&'static str> {
     let workflow = yaml(workflow);
     let job = &workflow["jobs"][DECISION_JOB];

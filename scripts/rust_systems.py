@@ -28,12 +28,12 @@ REQUEST = re.compile(r"^[ \t>*-]*check on macos:[ \t]*yes\b", re.IGNORECASE | re
 # The files outside these places are build files.
 KNOWN_FOLDERS = ("crates/", "spikes/", ".agents/", "openspec/")
 KNOWN_FILES = ("renovate.json",)
-# A Rust text that can differ by platform. It has no `\b`: the git of a Mac then finds less and
-# gives no error.
+# A Rust text that can differ by platform. Do not use `\b` here: with it, the git of a Mac finds
+# less and gives no error.
 CONDITION = "|".join(
     [
         "target_(os|vendor|family|env|arch)",
-        r"cfg[a-z_]*!?\(([^)]*[^a-z_])?(unix|windows)([^a-z_]|$)",
+        r"cfg[a-z_]*!?\((.*[^a-z_])?(unix|windows)([^a-z_]|$)",
         "env::consts",
         "consts::(OS|FAMILY|ARCH)",
     ]
@@ -45,14 +45,14 @@ class Doubt(Exception):
 
 
 def changed_files(text: str) -> list[str]:
-    """The names in a JSON list. A list with no name is a doubt too, because the job then has no
-    reason to run."""
+    """The names in a JSON list. An empty list is a doubt too. It is normal only if the job `rust`
+    does not run, and then the answer has no effect."""
     try:
         files = json.loads(text)
     except json.JSONDecodeError as error:
         raise Doubt(f"The list of the changed files is not readable: {error}") from error
     if not isinstance(files, list) or not files or not all(isinstance(each, str) for each in files):
-        raise Doubt("The list of the changed files is not readable: it is no list of names")
+        raise Doubt("The list of the changed files is empty or not readable")
     return files
 
 
@@ -76,8 +76,9 @@ def files_with_condition(commit: str) -> set[str]:
         encoding="utf-8",
         errors="replace",
     )
-    # The status 1 means that no file matches.
-    if answer.returncode not in {0, 1}:
+    # The status 1 means that no file matches. For a file that git cannot read, only the error text
+    # shows the fault.
+    if answer.returncode not in {0, 1} or answer.stderr:
         raise Doubt(f"git did not search the commit {commit}: {answer.stderr.strip()}")
     return {each.removeprefix(f"{commit}:") for each in answer.stdout.split("\0") if each}
 
@@ -89,14 +90,14 @@ def reason_for_macos(files_text: str, base: str, body: str) -> str | None:
     files = changed_files(files_text)
     for name in files:
         if is_build_file(name):
-            return f"{name} can change the build"
+            return f"{name!r} can change the build"
     if not base:
         raise Doubt("There is no base commit")
     # The base shows a condition that the pull request removes.
     conditions = files_with_condition("HEAD") | files_with_condition(base)
     for name in files:
         if name in conditions:
-            return f"{name} holds a platform condition, or did before"
+            return f"{name!r} holds a platform condition, or did before"
     return None
 
 

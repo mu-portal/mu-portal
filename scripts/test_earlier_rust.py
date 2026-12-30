@@ -108,10 +108,11 @@ def test_only_linux_ran_and_macos_is_not_needed(monkeypatch: pytest.MonkeyPatch)
     ask(monkeypatch, LINUX, macos=False)
 
 
-def test_a_failed_macos_job_counts_when_macos_is_not_needed(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("result", ["failure", "cancelled"])
+def test_a_bad_macos_job_counts_when_macos_is_not_needed(
+    monkeypatch: pytest.MonkeyPatch, result: str
 ) -> None:
-    failed = [*LINUX, ("rust (macos-latest)", "failure")]
+    failed = [*LINUX, ("rust (macos-latest)", result)]
     with pytest.raises(Refused, match="macos-latest"):
         ask(monkeypatch, failed, LINUX, macos=False)
 
