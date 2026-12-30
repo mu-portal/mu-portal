@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A resize keeps the top line
-The pane SHALL keep its scroll position as a line and a byte in that line. After a resize, the top row SHALL be the row that holds that byte, in the new wrap. IF the top row is a time divider, THEN that time divider SHALL stay the top row. A pane at the bottom SHALL stay at the bottom.
+The pane SHALL keep its scroll position as a line and a byte in that line. After a resize, the top row SHALL be the row that holds that byte, in the new wrap. IF the top row is a time divider, THEN that time divider SHALL stay the top row. IF all rows from the top row to the newest line fit in the pane after the resize, THEN the pane SHALL go to the bottom instead. A pane at the bottom SHALL stay at the bottom.
 
 #### Scenario: A narrower pane
 - **GIVEN** a pane 40 columns wide, scrolled back so that its top row starts the line `line 50`
@@ -20,6 +20,12 @@ The pane SHALL keep its scroll position as a line and a byte in that line. After
 - **AND** the pane is scrolled back so that its rows show that time divider, `5` and `6`
 - **WHEN** the pane becomes 15 columns wide and 4 rows high
 - **THEN** the top row starts with `── Sat 26 Dec`, and the rows below it show `5`, `6` and `7`
+
+#### Scenario: A resize that shows the newest line
+- **GIVEN** a pane 20 columns wide and 3 rows high that holds the lines `1` to `10`, scrolled back so that it shows `7`, `8` and `9`
+- **WHEN** the pane becomes 5 rows high
+- **THEN** the pane shows `6` to `10`
+- **AND** it shows each new line that arrives
 
 ### Requirement: Only a safe URL is a link
 The target of a link SHALL be the URL as the line shows it, in its encoded form, which holds only the bytes 33 to 126. The pane SHALL show these as plain text with no link: a URL of another scheme, a URL that no parser accepts, a URL that holds a control character, and a URL whose encoded form is longer than 1,900 bytes. The pane SHALL look for URLs in the first 8 KiB of a line only, and a URL that this limit cuts SHALL have no link. No text of a game SHALL start, change or end a link.

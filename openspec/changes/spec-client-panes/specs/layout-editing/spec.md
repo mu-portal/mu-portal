@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The same save again replaces the layout
-WHEN the next save after that warning has the same name, the same content and the same choice, the client SHALL replace the layout that exists. IF another save or another choice of a layout comes between the two, THEN the next save SHALL wait for a confirmation again. A choice that the user makes before the warning shows SHALL count as one between the two. IF the layout that exists changed after the warning, THEN the server SHALL keep it, and the warning SHALL come again.
+WHEN the next save after that warning has the same name, the same content and the same choice, the client SHALL replace the layout that exists. IF another save or another choice of a layout comes between the two, THEN the next save SHALL wait for a confirmation again. A choice that the user makes after the first save and before its warning shows SHALL count as one between the two. A save that the user makes in that time is dropped and SHALL NOT count. IF the layout that exists changed after the warning, THEN the server SHALL keep it, and the warning SHALL come again.
 
 #### Scenario: The same change again
 - **GIVEN** the client warned that the layout `laptop` exists, after the command `/block-hide tabs` on the layout `default`
@@ -33,3 +33,9 @@ WHEN the next save after that warning has the same name, the same content and th
 - **WHEN** the user runs the command `/block-hide tabs` again
 - **THEN** the same warning comes again
 - **AND** `clients/layouts/laptop.toml` still holds its two lines
+
+#### Scenario: A save before the warning shows
+- **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client --device laptop` shows the layout `default`
+- **AND** the user ran the command `/block-hide tabs`, then ran `/block-hide statusline` before the server answered, and then got the warning `a layout named laptop exists. Do the same again to replace it, or use /layout-save <name>`
+- **WHEN** the user runs the command `/block-hide tabs` again
+- **THEN** `clients/layouts/laptop.toml` holds the lines `output`, `editor below main` and `statusline below editor`
