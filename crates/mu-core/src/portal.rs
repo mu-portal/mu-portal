@@ -749,7 +749,9 @@ impl Portal {
     }
 
     /// Connects `world`, as the server. A connect that the world refuses goes to the log at
-    /// `WARN`. A connect that fails later records a disconnect event in its session. While the
+    /// `WARN`. If the read of the secret fails for a cause that can end by itself, the world then
+    /// tries again with the waits of a reconnect. A connect that fails later records a disconnect
+    /// event in its session. While the
     /// server waits for a restore, it skips the connect with no error: the release connects the
     /// world.
     ///
