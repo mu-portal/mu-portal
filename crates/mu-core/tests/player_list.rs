@@ -385,3 +385,78 @@ async fn a_pattern_that_is_off_stays_off_for_the_next_request() {
     line(&portal, "end").await;
     assert_eq!(script_errors(&portal).len(), 1);
 }
+
+/// The list of [`names`] whose pattern of the first line passes the backtrack limit on many `a`.
+fn names_with_a_slow_first() -> Names {
+    let fields = WhoFields {
+        command: Some("WHO".to_owned()),
+        first: Some(r"^(a|aa)+\1b".to_owned()),
+        row: Some("^row (\\w+)$".to_owned()),
+        last: Some("^last$".to_owned()),
+        auto: Some(false),
+    };
+    Names::new(Vec::new(), &[], &fields).unwrap()
+}
+
+/// Gives the open connection of the world the list of [`names`], as a reload does.
+fn repair(portal: &Portal) {
+    portal
+        .replace(WorldSetup::new(
+            resolved(false, names(false)),
+            None,
+            Arc::new(ScriptedGame::new(Script::new())),
+        ))
+        .unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reload_of_a_pattern_that_is_off_turns_it_on() {
+    let slow = "a".repeat(100);
+    let game = ScriptedGame::new(
+        Script::new()
+            .wait_for("WHO\r\n")
+            .send(format!("{slow}\r\n"))
+            .wait_for("WHO\r\n")
+            .send(REPLY),
+    );
+    let portal = connected(resolved(false, names_with_a_slow_first()), &game).await;
+    let aria = world_name("alpha/aria");
+    portal.refresh_player_names(&aria).await.unwrap();
+    line(&portal, &slow).await;
+    tokio::time::advance(Duration::from_millis(10_001)).await;
+    repair(&portal);
+    portal.refresh_player_names(&aria).await.unwrap();
+    assert_eq!(
+        streams_of(&portal, &["before", "first", "row Bob", "last", "after"]).await,
+        [
+            "main",
+            "__player_names",
+            "__player_names",
+            "__player_names",
+            "main"
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reload_during_a_wait_reads_the_reply_with_the_new_patterns() {
+    let slow = "a".repeat(100);
+    let game = ScriptedGame::new(
+        Script::new()
+            .wait_for("WHO\r\n")
+            .send(format!("{slow}\r\n"))
+            .wait_for("look\r\n")
+            .send(format!("{slow}\r\n{REPLY}")),
+    );
+    let portal = connected(resolved(false, names_with_a_slow_first()), &game).await;
+    let aria = world_name("alpha/aria");
+    portal.refresh_player_names(&aria).await.unwrap();
+    line(&portal, &slow).await;
+    repair(&portal);
+    portal.send(&aria, "look").await.unwrap();
+    assert_eq!(
+        streams_of(&portal, &["first", "row Bob", "last", "after"]).await,
+        ["__player_names", "__player_names", "__player_names", "main"]
+    );
+    assert_eq!(script_errors(&portal).len(), 1);
+}

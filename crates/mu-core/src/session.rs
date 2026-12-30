@@ -1135,6 +1135,8 @@ impl Session {
         let keepalive = self.settings.keepalive != new.keepalive;
         let anti_idle = self.settings.anti_idle != new.anti_idle;
         let quit_pattern = self.settings.quit_pattern != new.quit_pattern;
+        let list = new.names.names.who();
+        let new_list = self.settings.names.names.who() != list;
         let tune = new.world.tune();
         let mut bytes = Vec::new();
         if let Conn::Up { framer, phase, .. } = &mut self.conn {
@@ -1148,7 +1150,14 @@ impl Session {
                     live.last_anti_idle = Some(now);
                 }
                 if quit_pattern {
-                    live.quit_guard = quit_guard();
+                    live.quit_guard = pattern_guard();
+                }
+                if new_list {
+                    live.list_guard = pattern_guard();
+                    live.list = live.list.take().zip(list).map(|(mut pending, list)| {
+                        pending.reader.set_list(Arc::clone(list));
+                        pending
+                    });
                 }
             }
         }
@@ -1917,10 +1926,10 @@ impl Session {
             last_keepalive: None,
             last_anti_idle: None,
             list: None,
-            list_guard: MatchGuard::new("pattern", UNTIL_CONNECT),
+            list_guard: pattern_guard(),
             list_cut_told: false,
             quit: None,
-            quit_guard: quit_guard(),
+            quit_guard: pattern_guard(),
         }));
         self.set_state(WorldState::Connected);
         self.record(EventKind::Connected, Origin::System, "connected", depth)
@@ -2265,8 +2274,9 @@ impl Session {
     }
 }
 
-/// The guard of the quit pattern of a new connection or of a new pattern.
-fn quit_guard() -> MatchGuard {
+/// The guard of the quit pattern or of the patterns of the list, for a new connection or for new
+/// patterns.
+fn pattern_guard() -> MatchGuard {
     MatchGuard::new("pattern", UNTIL_CONNECT)
 }
 

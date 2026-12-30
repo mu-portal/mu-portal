@@ -77,6 +77,11 @@ impl<T: Clock> ListReader<T> {
         Self { list, open: None }
     }
 
+    /// Reads the next lines with the patterns of `list`. An open reply stays open.
+    pub(crate) fn set_list(&mut self, list: Arc<WhoList>) {
+        self.list = list;
+    }
+
     /// The time of the first line of the open reply.
     pub(crate) fn first_at(&self) -> Option<T> {
         self.open.map(|(at, _)| at)
