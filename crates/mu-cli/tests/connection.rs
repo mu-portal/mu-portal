@@ -5,8 +5,8 @@ use mu_core::telnet::{DO, IAC, SB, SE, WILL, opt};
 use mu_fake_server::{Listening, RefusedPort, Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 
-use support::ConfigDir;
 use support::process::{BOUND, PW, ServerBuilder, Session, named};
+use support::{ConfigDir, OP_TOKEN, fake_op, op_table};
 
 mod support;
 
@@ -166,18 +166,6 @@ async fn missing_secret_variable_at_connect() {
     assert_eq!(game.connects(), 0);
 }
 
-/// The fake `op` of the tests of the server, as `dir/op`, with the state `state`.
-fn fake_op(dir: &std::path::Path, state: &str) -> std::path::PathBuf {
-    let source = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../mu-server/tests/support/fake_op.py"
-    );
-    let program = dir.join("op");
-    std::os::unix::fs::symlink(source, &program).unwrap();
-    std::fs::write(dir.join("op-state.json"), state).unwrap();
-    program
-}
-
 #[tokio::test]
 async fn a_missing_1password_field() {
     let (game, listening) = serve(Script::new()).await;
@@ -186,10 +174,7 @@ async fn a_missing_1password_field() {
         bin.path(),
         r#"{"mode": "fail", "stderr": "no field password\n"}"#,
     );
-    let server = format!(
-        "[secrets.onepassword]\nservice_account_token = \"env:OP_TOKEN\"\nprogram = {:?}\n",
-        op.to_str().unwrap()
-    );
+    let server = op_table(&op, OP_TOKEN);
     let character = "[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n";
     let conf =
         ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &server);
@@ -222,10 +207,7 @@ async fn a_read_through_op() {
             "fields": [{{"label": "password", "value": "{PW}"}}]}}}}}}"#
         ),
     );
-    let server = format!(
-        "[secrets.onepassword]\nservice_account_token = \"env:OP_TOKEN\"\nprogram = {:?}\n",
-        op.to_str().unwrap()
-    );
+    let server = op_table(&op, OP_TOKEN);
     let character = "[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n";
     let conf =
         ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &server);
@@ -259,10 +241,7 @@ async fn a_read_at_the_start_holds_back_no_call() {
             .unwrap()
             .success()
     );
-    let server = format!(
-        "[secrets.onepassword]\nservice_account_token = \"env:OP_TOKEN\"\nprogram = {:?}\n",
-        op.to_str().unwrap()
-    );
+    let server = op_table(&op, OP_TOKEN);
     let character =
         "autoconnect = true\n[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n";
     let conf =
@@ -383,10 +362,7 @@ async fn an_op_that_fails_at_a_reconnect() {
         std::fs::write(&new, state).unwrap();
         std::fs::rename(new, bin.path().join("op-state.json")).unwrap();
     };
-    let server = format!(
-        "[secrets.onepassword]\nservice_account_token = \"env:OP_TOKEN\"\nprogram = {:?}\n",
-        op.to_str().unwrap()
-    );
+    let server = op_table(&op, OP_TOKEN);
     let character = "[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n\
                      [reconnect]\nsecret_factor = 1\n";
     let conf =
