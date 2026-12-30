@@ -167,7 +167,7 @@ The client configuration is in the directory `clients/` in the configuration dir
 | `clients/os/<os>.toml` | Each client on one OS: `macos` or `linux` |
 | `clients/devices/<device>.toml` | Each client with that device name |
 
-The layers merge in this order, from first to last: the defaults, the global layer, the kind, the OS and the device. A field takes its value from the last layer that sets it. The tables `[keys]`, `[keys.modal]`, `[keys.completion]` and `[keys.arrange]` merge key by key. So a later layer replaces the binding of each key that it names, and keeps the other bindings.
+The layers merge in this order, from first to last: the defaults, the global layer, the kind, the OS and the device. A field takes its value from the last layer that sets it. The tables `[keys]`, `[keys.modal]`, `[keys.completion]`, `[keys.arrange]` and `[keys.confirm]` merge key by key. So a later layer replaces the binding of each key that it names, and keeps the other bindings.
 
 ```toml
 # clients/global.toml
@@ -1295,7 +1295,7 @@ Only `[keys]` takes a key sequence. These key sequences make their layer bad:
 - A wheel name in a sequence.
 - More than four keys, a space at an end, or two spaces in a row. To name the space bar, write `space`.
 - A sequence bound to `leader-start`.
-- A sequence in `[keys.modal]`, `[keys.completion]` or `[keys.arrange]`.
+- A sequence in `[keys.modal]`, `[keys.completion]`, `[keys.arrange]` or `[keys.confirm]`.
 
 A key cannot both run an entry and start a sequence. If one layer binds a key and also a sequence whose first keys are that key, the layer is bad, such as `ctrl+o` and `ctrl+o w`. If a later layer binds such a key, only the binding of the later layer applies. The defaults count as the earliest layer. For example, a layer with `"ctrl+g x" = "world-next"` removes the default leader on Ctrl+G. The word `leader` clashes only with the word `leader`.
 
