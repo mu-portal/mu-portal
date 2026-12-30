@@ -111,6 +111,7 @@ A workflow apart from `ci.yml` SHALL run the `test:games` task on Linux. It SHAL
 - **THEN** it runs on a pull request that changes one of these paths: the game images, the telnet code of `mu-core`, the built-in world types and the recipe of the server
 - **AND** the same holds for the session, the connection, the transport, the portal, the resolver and the name finder of `mu-core`, the names of players of `mu-config`, `Cargo.lock`, the live test file, `mise.toml`, `.config/nextest.toml` and the workflow itself
 - **AND** it has a weekly schedule and a start by hand
+- **AND** each path in its list names a file or a directory of the repository
 
 #### Scenario: The games workflow runs one task on Linux
 - **WHEN** a reader lists the jobs and the `run` steps of `.github/workflows/games.yml`

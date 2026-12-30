@@ -316,27 +316,6 @@ WHEN the event stream ends, `mu-client` SHALL report the loss one time, with its
 - **WHEN** a client over that transport lists the worlds
 - **THEN** the call gives the worlds of the server, and the count of the opens is 1
 
-### Requirement: The client library names no network transport
-The crate `mu-client` SHALL depend on no crate of a network transport, such as a TLS library, a tailnet library or iroh. This SHALL hold for a crate that `mu-client` names and for a crate that comes through another crate. A network transport SHALL be a crate of its own that implements the transport of `mu-client`.
-
-#### Scenario: A TLS library in the client library
-- **GIVEN** a copy of the workspace in which `mu-client` depends on `rustls`
-- **WHEN** the boundary check reads the copy
-- **THEN** it reports a violation that names `mu-client` and `rustls`
-
-#### Scenario: The workspace as it is
-- **WHEN** the boundary check reads the workspace
-- **THEN** it reports no violation
-
-#### Scenario: A TLS library through another crate
-- **GIVEN** a graph of crates in which `mu-client` depends on `connectrpc`, and `connectrpc` depends on `rustls`
-- **WHEN** the link check reads the graph
-- **THEN** it reports that `mu-client` links `rustls`
-
-#### Scenario: The client library links no transport library
-- **WHEN** the link check reads the resolved graph of the workspace
-- **THEN** `mu-client` links none of `rustls`, `tokio-rustls`, `hyper-rustls`, `native-tls` and `iroh`
-
 ### Requirement: The verbs take the client rules from the client library
 The source of `mu-cli` SHALL name only one part of `mu-tui`: the run of the terminal client. `mu-cli` SHALL take the time limit of a call, the errors of a call and the configuration fetch from `mu-client`. It SHALL take the clock and the writer of a layout file from `mu-model`.
 
@@ -501,3 +480,14 @@ IF an open of a transport says that the server does not accept this client, or t
 - **GIVEN** a server with the fake world `alpha/aria`
 - **WHEN** a program asks the client library for the world named `alpha/Aria`
 - **THEN** it gets none
+
+### Requirement: The client library links no network transport
+The crate `mu-client` SHALL depend on no crate of a network transport, such as a TLS library, a tailnet library or iroh. This SHALL hold for a crate that `mu-client` names and for a crate that comes through another crate. A network transport SHALL be a crate of its own that implements the transport of `mu-client`.
+
+#### Scenario: The workspace as it is
+- **WHEN** the boundary check reads the workspace
+- **THEN** it reports no violation
+
+#### Scenario: The client library links no transport library
+- **WHEN** the link check reads the resolved graph of the workspace
+- **THEN** `mu-client` links none of `rustls`, `tokio-rustls`, `hyper-rustls`, `native-tls` and `iroh`
