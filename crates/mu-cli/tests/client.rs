@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use mu_client::PortalClient;
 use mu_proto::{EventKind, Source, WorldState};
 
 use mu_core::telnet::{DO, GA, IAC, WONT};
@@ -12,8 +11,8 @@ use mu_fake_server::{Listening, Script, ScriptedGame};
 use support::old_journal::write_old_lines;
 use support::process::{
     Answers, BOUND, Look, PtyClient, PtyOn, Reaper, Relay, SERVING, ServerBuilder, ServerProcess,
-    Session, TWO_WORLDS, greeting, mu_on_pty, named, private_tempdir, screen_after_reads,
-    server_url,
+    Session, TWO_WORLDS, greeting, lists_no_world, mu_on_pty, named, private_tempdir,
+    screen_after_reads, server_url,
 };
 use support::{
     BARE, BASE_GAME, ConfigDir, game_file, layout_file, mode, mu_async, place_of, reload, rule,
@@ -45,14 +44,7 @@ async fn a_client_with_no_server_starts_one() {
             .success()
     );
     // The server outlives the client that started it.
-    assert_eq!(
-        PortalClient::unix(&socket)
-            .list_worlds()
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
+    lists_no_world(&socket).await;
     let log = std::fs::read_to_string(&log).unwrap();
     assert!(log.lines().any(|line| line.starts_with(SERVING)), "{log}");
 }
@@ -200,7 +192,7 @@ fn loss_rows(rows: &[String]) -> usize {
 #[tokio::test]
 async fn lost_stream_resumes_through_relay() {
     let server = ServerBuilder::new().fake_worlds(TWO_WORLDS).start().await;
-    let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+    let relay = Relay::before(&server);
     let mut client = PtyClient::start(relay.socket(), server.dir().path());
     client.wait_greeting().await;
     relay.hold();
@@ -295,7 +287,7 @@ async fn the_replay_is_drawn_once() {
 async fn in_a_catch_up() -> (Session, Relay, PtyClient, (Listening, ConfigDir)) {
     let (session, held) = recorded_lines().await;
     let dir = session.server.dir().path().to_owned();
-    let relay = Relay::start(&dir.join("relay.sock"), session.server.socket());
+    let relay = Relay::before(&session.server);
     relay.stall_at("line-050");
     let client = PtyClient::start(relay.socket(), &dir);
     wait_text(&client, "loading the journal").await;
@@ -1280,7 +1272,7 @@ async fn quit_by_command() {
 /// waiting for the server.
 async fn a_text_waits() -> (ServerProcess, Relay, PtyClient) {
     let server = ServerBuilder::new().fake_worlds(TWO_WORLDS).start().await;
-    let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+    let relay = Relay::before(&server);
     let mut client = PtyClient::start(relay.socket(), server.dir().path());
     client.wait_greeting().await;
     relay.stall();
@@ -1979,7 +1971,7 @@ async fn a_reload_while_the_stream_is_down() {
         .arg(config.path())
         .start()
         .await;
-    let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+    let relay = Relay::before(&server);
     let mut client = PtyClient::start_args(
         relay.socket(),
         server.dir().path(),
@@ -4372,6 +4364,87 @@ async fn a_game_line_keeps_its_colors() {
             }),
         "{title:?}\n{red:?}\n{plain:?}"
     );
+}
+
+/// A client with the world `alpha/aria`, whose game sent the line `Hi Aria`, and `rules` in
+/// `global.toml`. The client shows the line.
+async fn greeted(rules: &str) -> (Session, PtyClient, (Listening, ConfigDir)) {
+    let game = ScriptedGame::new(Script::new().send(b"Hi Aria\r\n").silent());
+    let listening = game.listen().await.unwrap();
+    let config = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n")
+        .file("global.toml", rules);
+    let session = Session::start(ServerBuilder::new().arg("--config").arg(config.path())).await;
+    let client = PtyClient::start_args(
+        session.server.socket(),
+        session.server.dir().path(),
+        Answers::Default,
+        &[],
+        &[("COLORTERM", TRUECOLOR.map(std::ffi::OsStr::new))],
+    );
+    wait_text(&client, "Hi Aria").await;
+    (session, client, (listening, config))
+}
+
+#[tokio::test]
+async fn a_line_rule_colors_a_name() {
+    let rule = "[rules.me]\npattern = 'Aria'\nstyle = { fg = \"#e5c07b\", bold = true }\n";
+    let (_session, client, _held) = greeted(rule).await;
+    client
+        .wait_look("the color of the name", "Hi Aria", |looks| {
+            let (rest, name) = looks.split_at(3);
+            rest.iter()
+                .all(|look| look.fg == vt100::Color::Default && !look.bold)
+                && name
+                    .iter()
+                    .all(|look| look.fg == rgb(229, 192, 123) && look.bold)
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_reload_colors_a_shown_line() {
+    let (session, client, (_listening, config)) = greeted("").await;
+    let rule = "[rules.me]\npattern = 'Aria'\nstyle = { fg = \"magenta\" }\n";
+    write_layer(&config, "global.toml", rule);
+    reload(session.server.socket()).await;
+    wait_cells(&client, "Aria", |look| look.fg == vt100::Color::Idx(5)).await;
+}
+
+#[tokio::test]
+async fn one_rule_colors_a_name_in_five_worlds() {
+    const GAMES: [&str; 5] = ["alpha", "beta", "delta", "gamma", "omega"];
+    let rule = |color| format!("[rules.me]\npattern = 'Aria'\nstyle = {{ fg = \"{color}\" }}\n");
+    let game = ScriptedGame::new(Script::new().send(b"Hi Aria\r\n").silent());
+    let mut config = ConfigDir::empty().file("global.toml", &rule("yellow"));
+    let mut listening = Vec::new();
+    for name in GAMES {
+        let port = game.listen().await.unwrap();
+        config = config
+            .file(
+                &format!("games/{name}.toml"),
+                &support::game_file("127.0.0.1", port.addr().port(), ""),
+            )
+            .file(
+                &format!("characters/{name}/aria.toml"),
+                "autoconnect = true\n",
+            );
+        listening.push(port);
+    }
+    let session = Session::start(ServerBuilder::new().arg("--config").arg(config.path())).await;
+    let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
+    for name in GAMES {
+        let tab = format!("[{name}/aria]");
+        client.wait_top(name, |top| top.contains(&tab)).await;
+        wait_cells(&client, "Aria", |look| look.fg == vt100::Color::Idx(3)).await;
+        // Alt+Right gives the focus to the next world, and to the first one after the last.
+        client.send(b"\x1b[1;3C");
+    }
+    client
+        .wait_top("the first world", |top| top.contains("[alpha/aria]"))
+        .await;
+    write_layer(&config, "global.toml", &rule("magenta"));
+    reload(session.server.socket()).await;
+    wait_cells(&client, "Aria", |look| look.fg == vt100::Color::Idx(5)).await;
 }
 
 #[tokio::test]

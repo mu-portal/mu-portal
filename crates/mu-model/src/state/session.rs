@@ -12,6 +12,7 @@ use crate::edge::{TextStyle, WorldMove, WorldStatus};
 use crate::history::{HISTORY_LIMIT, History};
 use crate::names::KnownNames;
 use crate::quote::QuoteValues;
+use crate::state::line_styles::WorldStyles;
 
 /// One world, with what the events and the lists of the worlds gave.
 #[derive(Debug)]
@@ -28,6 +29,8 @@ pub(crate) struct World {
     /// The quote values of the world, from the list of the worlds. The defaults for a world that
     /// no list held yet, and for a list with no quote values.
     quote: QuoteValues,
+    /// The line rules that decide the styles of its lines, from the list of the worlds.
+    styles: WorldStyles,
     /// True once a list of the worlds held this world, so `line_break` is known.
     listed: bool,
     /// True while the last list of the worlds did not hold this world. The tabs, the moves of
@@ -63,6 +66,7 @@ impl World {
             style: TextStyle::default(),
             line_break: None,
             quote: QuoteValues::default(),
+            styles: WorldStyles::default(),
             listed: false,
             gone: false,
             open: false,
@@ -115,6 +119,16 @@ impl World {
     /// The quote values of the world.
     pub(crate) const fn quote(&self) -> &QuoteValues {
         &self.quote
+    }
+
+    /// The style rules of the world.
+    pub(crate) const fn styles(&self) -> &WorldStyles {
+        &self.styles
+    }
+
+    /// The style rules of the world, for a match or for other rules.
+    pub(crate) const fn styles_mut(&mut self) -> &mut WorldStyles {
+        &mut self.styles
     }
 
     /// Whether a list of the worlds held this world, so that [`Self::line_break`] is known.
@@ -541,6 +555,11 @@ impl Session {
     /// Ends the open state of the world at `index`: an event or a list named its id.
     pub(crate) fn close(&mut self, index: usize) {
         self.worlds[index].open = false;
+    }
+
+    /// Each world, in their order, to change.
+    pub(crate) fn worlds_mut(&mut self) -> impl Iterator<Item = &mut World> {
+        self.worlds.iter_mut()
     }
 
     /// Each world, in their order.

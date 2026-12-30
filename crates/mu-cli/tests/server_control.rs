@@ -17,8 +17,8 @@ use tokio::sync::watch;
 
 use support::pairing::{Device, host};
 use support::process::{
-    BOUND, Reaper, SERVING, ServerBuilder, ServerProcess, TWO_WORLDS, private_tempdir, served,
-    wait_until,
+    BOUND, Reaper, SERVING, ServerBuilder, ServerProcess, TWO_WORLDS, lists_no_world,
+    private_tempdir, served, wait_until,
 };
 use support::{ConfigDir, STOP_WITH_PID, apply_test_env, mode, stderr, stdout};
 
@@ -831,8 +831,7 @@ async fn removed_world_is_ignored() {
     game.accepts(1).await;
     fs::remove_file(conf.path().join("characters/alpha/aria.toml")).unwrap();
     exits(&verb(server.socket(), "restart", &["--force"]).await, 0);
-    let worlds = PortalClient::unix(server.socket()).list_worlds().await;
-    assert_eq!(worlds.map(|worlds| worlds.len()), Ok(0));
+    lists_no_world(server.socket()).await;
 }
 
 #[tokio::test]

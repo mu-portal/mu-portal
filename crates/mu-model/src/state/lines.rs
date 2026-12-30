@@ -55,7 +55,42 @@ struct Record {
     run_end: usize,
     kind: LineKind,
     owner: Option<Arc<str>>,
+    game: Option<WorldId>,
     left_out: bool,
+}
+
+/// A line to add to a pane.
+#[derive(Clone, Copy)]
+pub(crate) struct NewLine<'a> {
+    kind: LineKind,
+    text: &'a StyledText,
+    /// The stamp of the line of an event, which gives the boundary above it.
+    stamp: Option<&'a Stamp>,
+    /// The world whose game sent the line, or none for each other line. The style rules of this
+    /// world apply to the line.
+    game: Option<WorldId>,
+}
+
+impl<'a> NewLine<'a> {
+    /// A line of no event, such as a notice.
+    pub(crate) const fn new(kind: LineKind, text: &'a StyledText) -> Self {
+        Self {
+            kind,
+            text,
+            stamp: None,
+            game: None,
+        }
+    }
+
+    /// The line of an event with the stamp `stamp`.
+    pub(crate) const fn stamped(self, stamp: Option<&'a Stamp>) -> Self {
+        Self { stamp, ..self }
+    }
+
+    /// The line that the game of the world `game` sent, or none if no game sent it.
+    pub(crate) const fn sent_by(self, game: Option<WorldId>) -> Self {
+        Self { game, ..self }
+    }
 }
 
 #[derive(Debug)]
@@ -159,6 +194,7 @@ impl LineStore {
         kind: LineKind,
         text: &StyledText,
         divider: Option<Divider>,
+        game: Option<WorldId>,
     ) -> u64 {
         let owner = owner.map(|owner| self.shared(owner));
         if self
@@ -184,6 +220,7 @@ impl LineStore {
                 run_end: chunk.runs.len(),
                 kind,
                 owner,
+                game,
                 left_out: text.left_out && kind == LineKind::Game,
             });
         }
@@ -226,6 +263,13 @@ impl LineStore {
         self.style_ids = first_ids();
         self.first = self.end;
         self.base = self.end;
+    }
+
+    /// The world whose game sent the line `number`.
+    fn game(&self, number: u64) -> Option<WorldId> {
+        let offset = usize::try_from(number.checked_sub(self.base)?).ok()?;
+        let chunk = self.chunks.get(offset / CHUNK_LINES)?;
+        chunk.records.get(offset % CHUNK_LINES)?.game
     }
 
     /// The line `number`, if the store keeps it.
@@ -281,6 +325,8 @@ struct Pane {
     lines: LineStore,
     boundaries: Boundaries,
     unfinished: Option<StyledText>,
+    /// The count of the changes of the styles that the rules give its lines.
+    styles: u64,
 }
 
 impl Pane {
@@ -290,6 +336,7 @@ impl Pane {
             lines: LineStore::new(CAPACITY),
             boundaries: Boundaries::default(),
             unfinished: None,
+            styles: 0,
         }
     }
 }
@@ -391,11 +438,35 @@ impl Panes {
         id
     }
 
-    /// Each pane, with its id, its key and the numbers of its lines.
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (PaneId, &PaneKey, Bounds)> {
+    /// Notes that the rules give the lines of `world` other styles. Gives the id of each pane that
+    /// can hold such a line.
+    pub(crate) fn restyle(&mut self, world: WorldId) -> Vec<PaneId> {
+        let owner = Owner::World(world);
+        let mut restyled = Vec::new();
+        for (index, pane) in self.panes.iter_mut().enumerate() {
+            let pane = pane.as_mut();
+            if let Some(pane) =
+                pane.filter(|pane| pane.key.owner == owner || pane.key.owner.is_shared())
+            {
+                pane.styles += 1;
+                restyled.push(PaneId::at(index));
+            }
+        }
+        restyled
+    }
+
+    /// The world whose game sent the line `number` of the pane `id`.
+    pub(crate) fn game(&self, id: PaneId, number: u64) -> Option<WorldId> {
+        self.get(id)?.lines.game(number)
+    }
+
+    /// Each pane, with its id, its key, the numbers of its lines and the count of the changes of
+    /// their styles.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (PaneId, &PaneKey, Bounds, u64)> {
         self.panes.iter().enumerate().filter_map(|(index, pane)| {
             let pane = pane.as_ref()?;
-            Some((PaneId::at(index), &pane.key, pane.lines.bounds()))
+            let bounds = pane.lines.bounds();
+            Some((PaneId::at(index), &pane.key, bounds, pane.styles))
         })
     }
 
@@ -407,17 +478,16 @@ impl Panes {
     /// Adds a line of `owner` at the bottom of the pane `id`. The unfinished line goes if the
     /// kind of the line ends it.
     /// Only a shared pane keeps the owner, as the text `label`: the name of the world of a line,
-    /// or `client` for a line of no world. A line of an event has the stamp `stamp`, which gives
-    /// the boundary above it. Gives the line as the pane holds it.
+    /// or `client` for a line of no world. Gives the line as the pane holds it, with no style of a
+    /// rule.
     pub(crate) fn push(
         &mut self,
         id: PaneId,
         owner: &Owner,
         label: &str,
-        kind: LineKind,
-        text: &StyledText,
-        stamp: Option<&Stamp>,
+        line: &NewLine<'_>,
     ) -> Option<Line> {
+        let kind = line.kind;
         let pane = self.get_mut(id)?;
         debug_assert!(
             pane.key.owner.is_shared() || pane.key.owner == *owner,
@@ -430,11 +500,11 @@ impl Panes {
         let owner = pane.key.owner.is_shared().then_some(label);
         let text = match kind {
             // The server gives the picture only for the URL as the event names it.
-            LineKind::Image { .. } => without_controls(text),
-            _ => clean_styled(text),
+            LineKind::Image { .. } => without_controls(line.text),
+            _ => clean_styled(line.text),
         };
-        let divider = stamp.and_then(|stamp| pane.boundaries.take(stamp));
-        let number = pane.lines.push(owner, kind, &text, divider);
+        let divider = line.stamp.and_then(|stamp| pane.boundaries.take(stamp));
+        let number = pane.lines.push(owner, kind, &text, divider, line.game);
         pane.lines.line(number)
     }
 

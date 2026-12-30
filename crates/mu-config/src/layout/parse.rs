@@ -82,7 +82,7 @@ fn keyword<'a>(
 }
 
 fn block(input: &mut &str) -> ModalResult<BlockKind> {
-    word.try_map(|name| BlockKind::named(name).ok_or(Reason("unknown block")))
+    word.try_map(|name| BlockKind::from_word(name).ok_or(Reason("unknown block")))
         .parse_next(input)
 }
 

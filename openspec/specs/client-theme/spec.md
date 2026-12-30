@@ -7,7 +7,7 @@ Defines how the terminal client styles its chrome: the parts of the chrome and t
 ## Requirements
 
 ### Requirement: Each part of the chrome has a style
-The client SHALL draw each part of the chrome with the style of that part in the theme. The parts SHALL be `tab`, `tab-focus`, `tab-unseen`, `rule`, `rule-active`, `title`, `title-front`, `statusline`, `hint`, `notice-info`, `notice-warning`, `notice-error`, `system`, `modal`, `modal-frame`, `modal-title` and `modal-backdrop`. The style of a part SHALL apply to the cells of that part only. The lines of a game SHALL keep their own styles, and only `modal-backdrop` and `link` add to them.
+The client SHALL draw each part of the chrome with the style of that part in the theme. The parts SHALL be `tab`, `tab-focus`, `tab-unseen`, `rule`, `rule-active`, `title`, `title-front`, `statusline`, `hint`, `notice-info`, `notice-warning`, `notice-error`, `system`, `modal`, `modal-frame`, `modal-title` and `modal-backdrop`. The style of a part SHALL apply to the cells of that part only. A line of a game SHALL keep its styles, and only a line rule, `modal-backdrop` and `link` add to them.
 
 #### Scenario: The tab in focus
 - **GIVEN** the configuration directory of the server holds no `clients` directory, `COLORTERM` is `truecolor`, and a server has the fake worlds `alpha/aria` and `beta/bryn`
@@ -32,6 +32,12 @@ The client SHALL draw each part of the chrome with the style of that part in the
 - **WHEN** the world sends a line whose text is red by an SGR sequence, and then a line with no SGR sequence
 - **THEN** the cells of the first line have the foreground color red, and not a color of the theme
 - **AND** the cells of the second line have the default foreground and background colors, and are not italic
+
+#### Scenario: A line rule colors a name
+- **GIVEN** `global.toml` has the rule `me` with `pattern = 'Aria'` and `style = { fg = "#e5c07b", bold = true }`, the current world is the fake world `alpha/aria`, and `COLORTERM` is `truecolor`
+- **WHEN** the world sends the line `Hi Aria`
+- **THEN** the cells of `Aria` are bold, with the foreground color red 229, green 192 and blue 123
+- **AND** the cells of `Hi` have the default foreground color, and are not bold
 
 ### Requirement: The built-in theme
 The built-in theme SHALL set these values. Of these parts, only `statusline` SHALL have a background color:
