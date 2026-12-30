@@ -234,6 +234,13 @@
       "allowedVersions": "<0.44.0"
     },
     {
+      "description": "The TinyMUX image follows the master branch, so each push of its authors gives an update with no release step. A person looks at the commits before the update merges",
+      "matchDepNames": [
+        "brazilofmux/tinymux"
+      ],
+      "automerge": false
+    },
+    {
       "description": "No job of CI runs VHS, so no check tests a new release of it. A person looks at the update before it merges",
       "matchPackageNames": [
         "charmbracelet/vhs"
