@@ -1093,7 +1093,17 @@ fn hooks_call_the_tasks() {
 
 #[test]
 fn one_path_list_decides_the_skip() {
-    let gaps = path_list_gaps(&repo_file(".github/workflows/ci.yml"), &repo_file("hk.pkl"));
+    let hk_pkl = repo_file("hk.pkl");
+    let skipped = [
+        "openspec/**",
+        "architecture/**",
+        "docs/**",
+        ".changes/**",
+        "**/*.md",
+    ]
+    .map(str::to_owned);
+    assert_eq!(hk_paths(&hk_pkl, "skippedPaths"), Some(skipped.to_vec()));
+    let gaps = path_list_gaps(&repo_file(".github/workflows/ci.yml"), &hk_pkl);
     assert_eq!(gaps, Vec::<&str>::new());
 }
 

@@ -192,7 +192,7 @@ For a pull request, CI also checks the title, and asks for a change note where t
 
 The Rust check takes minutes, and a change of only text cannot break it. So CI skips the job `rust` for a change of only files under these skipped paths, and the hook before a push skips `mise run check`:
 
-- `openspec/changes/` and `openspec/specs/`
+- `openspec/`
 - `architecture/`
 - `docs/`
 - `.changes/`
@@ -215,7 +215,7 @@ Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` a
 The macOS runner does one job at a time, and most changes have the same result on Linux and on macOS. So the job `rust` of a pull request always runs on Linux, and it runs on macOS only for one of these reasons:
 
 - A changed Rust file under `crates/` holds a platform condition, such as `target_os`, `cfg(unix)` or `consts::OS`, or it held one before the change.
-- The change touches a build file. Under `crates/`, that is each `Cargo.toml`, each `build.rs` and each file in the folder `build/` of a crate. Each file in another place counts too. The exceptions are the skipped paths, `spikes/`, `.agents/`, `openspec/` and `renovate.json`.
+- The change touches a build file. Under `crates/`, that is each `Cargo.toml`, each `build.rs` and each file in the folder `build/` of a crate. Each file in another place counts too. The exceptions are the skipped paths, `spikes/`, `.agents/` and `renovate.json`.
 - The description asks for it.
 - The decision is not certain, for example if CI has no commit to compare with.
 
