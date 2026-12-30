@@ -379,7 +379,7 @@ async fn restore_into_a_new_journal() {
     assert_eq!(without_mu(&again), without_mu(&file));
 }
 
-// A restored journal keeps the identity of the backup
+// A restored journal has the identity of its backup
 
 #[tokio::test]
 async fn the_journal_goes_on_after_a_restore() {
@@ -807,7 +807,7 @@ async fn a_second_restore_after_an_empty_backup() {
     assert_eq!(hello(&server).await.last_seq, 0);
 }
 
-// A restore refuses a backup that does not check
+// A restore refuses a backup that fails its check
 
 /// Restores the backup of five events, changed by `change`, into a server that waits, and
 /// gives the output. The server still waits after the refusal.

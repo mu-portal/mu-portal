@@ -781,6 +781,75 @@ async fn hand_connected_world_comes_back() {
     game.accepts(2).await;
 }
 
+/// Ends the wait of the fake `op` that reads the FIFO `go`.
+async fn end_wait(go: &Path) {
+    let go = go.to_owned();
+    let write = tokio::task::spawn_blocking(move || fs::write(go, ""));
+    wait_until(BOUND, "end of the wait of the fake op", write)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_restart_during_a_password_read_connects_the_world() {
+    let mut game = Game::start().await;
+    let bin = tempfile::tempdir().unwrap();
+    let op = bin.path().join("op");
+    let source = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../mu-server/tests/support/fake_op.py"
+    );
+    symlink(source, &op).unwrap();
+    fs::write(
+        bin.path().join("op-state.json"),
+        r#"{"mode": "wait", "values": {"op://MUSH/aria/password": "pw"}}"#,
+    )
+    .unwrap();
+    let go = bin.path().join("op.go");
+    let made = std::process::Command::new("mkfifo").arg(&go).status();
+    assert!(made.unwrap().success());
+    let conf = ConfigDir::tcp_world(
+        game.port,
+        "autoconnect = true\n[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n",
+    )
+    .file(
+        "server.toml",
+        &format!(
+            "[secrets.onepassword]\nservice_account_token = \"env:OP_TOKEN\"\nprogram = {:?}\n",
+            op.to_str().unwrap()
+        ),
+    );
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(conf.path())
+        .env("OP_TOKEN", Some("tok"))
+        .start()
+        .await;
+    let runs = bin.path().join("op-runs.jsonl");
+    let reads = async |count: usize| {
+        eventually(&format!("{count} reads of the password"), async || {
+            fs::read_to_string(&runs).is_ok_and(|text| text.lines().count() == count)
+        })
+        .await;
+    };
+    reads(1).await;
+    assert_eq!(
+        state_of(server.socket(), "alpha/aria").await,
+        Some(WorldState::WORLD_STATE_DISCONNECTED)
+    );
+    // The call returns when the server accepted the restart. `mu server restart` returns only
+    // after the stop, which waits for the read.
+    let reply = server.client().restart_server(false).await.unwrap();
+    assert_eq!(reply.check_failure, None);
+    end_wait(&go).await;
+    // The second read is the one of the new server, so the old server connects no more.
+    reads(2).await;
+    let before = *game.accepted.borrow();
+    end_wait(&go).await;
+    game.accepts(before + 1).await;
+}
+
 #[tokio::test]
 async fn disconnected_world_stays_down() {
     let mut game = Game::start().await;
