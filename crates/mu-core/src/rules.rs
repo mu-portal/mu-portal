@@ -950,7 +950,7 @@ mod tests {
         );
         assert!(
             first.errors[0].text.contains("chan")
-                && first.errors[0].text.contains("chan-role.play"),
+                && first.errors[0].text.contains("`chan-role.play`"),
             "{}",
             first.errors[0].text
         );

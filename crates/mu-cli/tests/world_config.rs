@@ -2229,6 +2229,11 @@ fn a_list_of_rules_inside_a_rule() {
             "[[rules.chan.public]]\n[rules.chan.public.a]",
             "rules.chan.public.a",
         ),
+        // The action is in the second table.
+        (
+            "[[rules.chan.public]]\nnote = 1\n[[rules.chan.public]]",
+            "rules.chan.public",
+        ),
     ] {
         let config = with_rules(&format!("{header}\npattern = \"hi\"\nstream = \"chat\"\n"));
         fails_naming(&config.list(), &["global.toml", path, "rule inside a rule"]);
