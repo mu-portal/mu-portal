@@ -1,5 +1,5 @@
-//! The URLs of a line of a game: the one finder of the server and of the clients, so they agree on
-//! where a URL starts and ends.
+//! The URLs of a line of a game: the one finder of the server and of the clients. Each one gives
+//! it its own form of a line.
 
 use std::ops::Range;
 
@@ -25,7 +25,7 @@ pub fn urls_in(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 }
 
 /// Whether no URL that the finder gives goes on past a `c` that follows it. The finder ends a URL
-/// in front of each of the signs, and at most white space. It takes other white space into the
+/// in front of each of the signs and of most white space. It takes other white space into the
 /// URL, so that space does not follow it.
 fn ends_a_url(c: char) -> bool {
     c.is_whitespace() || matches!(c, '<' | '>' | '"' | '|' | '`')
