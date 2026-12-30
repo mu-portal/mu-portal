@@ -1,0 +1,60 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: A resize keeps the top line
+The pane SHALL keep its scroll position as a line and a byte in that line. After a resize, the top row SHALL be the row that holds that byte, in the new wrap. IF the top row is a time divider, THEN that time divider SHALL stay the top row. A pane at the bottom SHALL stay at the bottom.
+
+#### Scenario: A narrower pane
+- **GIVEN** a pane 40 columns wide, scrolled back so that its top row starts the line `line 50`
+- **WHEN** the pane becomes 20 columns wide
+- **THEN** the top row starts the line `line 50`
+
+#### Scenario: A resize at the bottom
+- **GIVEN** a pane 40 columns wide at the bottom, whose newest line is `the quick brown fox jumps over the lazy dog`
+- **WHEN** the pane becomes 20 columns wide
+- **THEN** the last row shows `dog`
+
+#### Scenario: A resize with a time divider as the top row
+- **GIVEN** a pane 20 columns wide and 3 rows high that holds the lines `1` to `10`, where the line `5` has a time divider of the date `Sat 26 Dec`
+- **AND** the pane is scrolled back so that its rows show that time divider, `5` and `6`
+- **WHEN** the pane becomes 15 columns wide and 4 rows high
+- **THEN** the top row starts with `── Sat 26 Dec`, and the rows below it show `5`, `6` and `7`
+
+### Requirement: Only a safe URL is a link
+The target of a link SHALL be the URL as the line shows it, in its encoded form, which holds only the bytes 33 to 126. The pane SHALL show these as plain text with no link: a URL of another scheme, a URL that no parser accepts, a URL that holds a control character, and a URL whose encoded form is longer than 1,900 bytes. The pane SHALL look for URLs in the first 8 KiB of a line only, and a URL that this limit cuts SHALL have no link. No text of a game SHALL start, change or end a link.
+
+#### Scenario: Another scheme
+- **GIVEN** a pane that holds the line `file:///etc/passwd ftp://example.com/a javascript:alert(1)`
+- **WHEN** the client draws the screen
+- **THEN** no cell of that line is in a link
+
+#### Scenario: A letter outside ASCII
+- **GIVEN** a pane that holds the line `https://example.com/café`
+- **WHEN** the client draws the screen
+- **THEN** the terminal gets `https://example.com/café` inside a link to `https://example.com/caf%C3%A9`
+
+#### Scenario: A control character in a URL
+- **GIVEN** the client shows `alpha/aria`
+- **WHEN** the game sends the line `https://example.com/a` BEL `b`
+- **THEN** no cell of that line is in a link
+
+#### Scenario: A hidden character in a URL
+- **GIVEN** the client shows `alpha/aria`
+- **WHEN** the game sends the line `https://example.com/a`, U+202E, `b`
+- **THEN** the screen shows `https://example.com/ab` inside a link to `https://example.com/ab`
+
+#### Scenario: A link of the game
+- **GIVEN** the client shows `alpha/aria`
+- **WHEN** the game sends the line ESC `]8;;https://evil.example.org/` ESC `\` `click` ESC `]8;;` ESC `\`
+- **THEN** the screen shows `click`, and it is in no link
+
+#### Scenario: The longest link
+- **GIVEN** a pane that holds a line with a URL whose encoded form has 1,900 bytes and a line with one whose encoded form has 1,901 bytes
+- **WHEN** the client draws the screen
+- **THEN** the first URL is in a link, and the second URL is in none
+
+#### Scenario: A URL at the end of the searched text
+- **GIVEN** a pane that holds a line whose URL starts before the end of its first 8 KiB and ends after it
+- **WHEN** the client draws the row of that URL
+- **THEN** that URL is in no link
