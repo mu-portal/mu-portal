@@ -780,7 +780,8 @@ fn resize_that_shows_the_bottom_follows_new_lines() {
     let mut pane = pane_with(numbers(1..=10));
     render(&mut pane, 20, 3);
     pane.scroll_rows(-1);
-    render(&mut pane, 20, 5);
+    render(&mut pane, 20, 3);
+    assert_eq!(rows(&render(&mut pane, 20, 5)), ["6", "7", "8", "9", "10"]);
     pane.push("11");
     pane.push("12");
     assert_eq!(rows(&render(&mut pane, 20, 5)).last().unwrap(), "12");

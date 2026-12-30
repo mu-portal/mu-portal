@@ -332,7 +332,7 @@ fn each_key_inserts_a_line_break() {
     }
 }
 
-// The editing keys follow readline.
+// The keys that delete and undo follow readline.
 
 #[test]
 fn ctrl_u_deletes_to_the_start_of_the_line() {
@@ -366,7 +366,7 @@ fn undo_and_redo() {
 }
 
 #[test]
-fn ctrl_r_changes_nothing() {
+fn ctrl_r_brings_back_no_undone_edit() {
     let mut app = app();
     screen(&mut app, 80, 24);
     paste(&mut app, "one");

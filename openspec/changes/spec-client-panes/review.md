@@ -1,12 +1,12 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: plan
-reviewed_at: 2026-12-30T16:12:49+00:00
-head: f60786c279a0d1ccf05ce2f319489c81571596fa
-round: 3
+reviewed_at: 2026-12-30T16:14:43+00:00
+head: e048f7bbf70d8c770c405c455138ffdd62992c84
+round: 4
 next_id: 8
 lenses:
-  spec-lint: blocked
+  spec-lint: ok
   plan-approach: ok
   plan-fit: ok
   plan-edges: ok
@@ -35,7 +35,6 @@ None.
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-7 | spec-lint | blocker | in-change | spec_check.py: validate specs/layout-editing/spec.md - WARNING: MODIFIED "The same save again replaces the layout": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior. | review > spec-check — "validate specs/layout-editing/spec.md - WARNING: MODIFIED "The same save again replaces the layout": Requirement text is" | fix the artifact so that the rule validate passes |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -52,6 +51,7 @@ None.
 | 1 | plan | pass | 65a62a17dd024ec9e546203bb7e47f395c5227ed | 95127815dd5774f7229bb797ea0b95a27a8a5a35d98169dea708a892f7d7751b | ef1953b88e08 | changes-requested | 1 | 0 | 0 | 0 |  |
 | 2 | plan | pass | f4b70ae99df9e6c6b7942f48f0c89a5ecbf94bc2 | d8282344c010832e210608bb32600619e4eacd701b4f237ed497071a528b8838 | ef1953b88e08 | changes-requested | 5 | 0 | 0 | 1 | the plan agents never ran, because round 1 stopped at the spec check |
 | 3 | plan | check | f60786c279a0d1ccf05ce2f319489c81571596fa | 51f9d5b69055ca6d42d403fb259d75cb89f64fa6090d1113cf7ff88a61e136d4 | 32b64792dfd4 | changes-requested | 1 | 0 | 0 | 0 |  |
+| 4 | plan | check | e048f7bbf70d8c770c405c455138ffdd62992c84 | 65faafda61fff81dca3d1577b903eb183e7c307ad91863155b94bfec92f962a3 | 9799b075d947 | approve | 0 | 0 | 0 | 1 |  |
 
 ## Judge
 
@@ -84,7 +84,7 @@ None.
 | R-4 | 2 | 2 | should-fix | in-change | false-test | ["artifact",["design.md","Context"],"One scenario has no test that decides all of its THEN lines."] | fixed | f60786c279a0d1ccf05ce2f319489c81571596fa | 2 |  |  | The design says that only one scenario lacks a test for all of its THEN lines. The test of "A choice in between" has the same gap: it stops at the second save, with no second refusal and no check that the warning comes again. No task closes it. |
 | R-5 | 2 | 2 | should-fix | in-change | false-test | ["artifact",["specs/layout-editing/spec.md","Scenario: A choice in between"],"the layout `laptop` is as before, and the warning comes again"] | fixed | f60786c279a0d1ccf05ce2f319489c81571596fa | 2 |  |  | The scenario "A choice in between" says that the warning comes again, and its test stops at the second save. It feeds no second refusal and reads no second warning. This is the gap that task 1.2 closes for "A choice before the warning shows" only, so the design is wrong that one scenario alone has it. |
 | R-6 | 2 | 2 | suggestion | in-change |  | ["artifact",["specs/layout-editing/spec.md","Requirement: The same save again replaces the layout"],"A choice that the user makes before the warning shows SHALL count as one between the two."] | fixed | f60786c279a0d1ccf05ce2f319489c81571596fa | 2 |  | severity? should-fix 0.72 | pap-3: The new sentence of the requirement has no lower bound. Read as written, a choice that the user made before the first save also counts as one between the two. In the code only a choice that still waits behind the refused save counts, so after an earlier choice the same change again replaces the layout.; ped-3: The delta says what a choice before the warning does, and is silent on a save before the warning. The code treats them differently: after `/block-hide tabs` and then `/block-hide statusline` before the answer, the refusal drops the second save and keeps the first for a confirmation. `/block-hide tabs` again then replaces the layout, although another save came between the two.; pap-4: Another save that the user makes before the warning shows does not count as one between the two: the refusal drops it, and the first save still waits for its confirmation. So the same change again replaces the layout. The requirement says that another save between the two asks again, and neither a scenario nor Not covered names this case.; ped-4: The new sentence gives only the late limit of the time in which a choice counts. A choice made just before the first save also comes before the warning, and the code does not count it: it goes to the server ahead of the save, so no choice waits at the refusal and the same change again replaces the layout. |
-| R-7 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"validate specs/layout-editing/spec.md - WARNING: MODIFIED \\"The same save again replaces the layout\\": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or sp"] |  |  |  |  |  | spec_check.py: validate specs/layout-editing/spec.md - WARNING: MODIFIED "The same save again replaces the layout": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior. |
+| R-7 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"validate specs/layout-editing/spec.md - WARNING: MODIFIED \\"The same save again replaces the layout\\": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or sp"] | resolved | resolved in round 4 from fixed e048f7bbf70d8c770c405c455138ffdd62992c84 | 3 |  |  | spec_check.py: validate specs/layout-editing/spec.md - WARNING: MODIFIED "The same save again replaces the layout": Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior. |
 
 ## Reviewed files
 
@@ -92,10 +92,10 @@ None.
 |---|---|---|
 | openspec/changes/spec-client-panes/.openspec.yaml | 2c17bbcb00a5842c5dab410348bcdf0e23efe841 |  |
 | openspec/changes/spec-client-panes/clarify.md | 5a519424dce3c885853c59cc9f7b00599d0861ae |  |
-| openspec/changes/spec-client-panes/design.md | 00d9dbfb204543832832da13b751d5df890486b4 |  |
+| openspec/changes/spec-client-panes/design.md | 6b0bfd92e4f1ec55a38eb80528be337908b5aee3 |  |
 | openspec/changes/spec-client-panes/explore.md | b1cb1b6ab05647f6f7d8d577495fc9886e1efb03 |  |
-| openspec/changes/spec-client-panes/proposal.md | b80d3e442127b4ea52dacc0ebfa31e529b26018a |  |
+| openspec/changes/spec-client-panes/proposal.md | 5d5877a12a8f84b8a86caab32fc6284e66f40767 |  |
 | openspec/changes/spec-client-panes/specs/input-editor/spec.md | 7cf51b7bd9f44fd083240b44e6bae1d0f9e0b1fc |  |
-| openspec/changes/spec-client-panes/specs/layout-editing/spec.md | 3359dd946e46ce59ceb95d900a2e5a280759a339 |  |
+| openspec/changes/spec-client-panes/specs/layout-editing/spec.md | aa13ad2525a7e7c800d68e146000e66bd721130c |  |
 | openspec/changes/spec-client-panes/specs/output-pane/spec.md | 0b5750f657deaf24ea29f25f4614f3eef4cdf0df |  |
-| openspec/changes/spec-client-panes/tasks.md | sha256:c458e83ad308a9256f75e9c5086dbc62dc0de26ce6356d26a6d0cab1f0941326 |  |
+| openspec/changes/spec-client-panes/tasks.md | sha256:5e6f568be89b84630e999ba208b52c3248e354912e08e09f4089f1d5b0455b2b |  |
