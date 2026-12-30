@@ -40,7 +40,13 @@ async fn refused_url(url: &str, reason: &str) {
 
 /// Asserts the exit status 0.
 fn succeeds(output: &Output) {
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(output));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}\n{}",
+        stderr(output),
+        support::ended(output)
+    );
 }
 
 /// The host name of the test machine in lowercase.

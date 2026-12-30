@@ -99,9 +99,9 @@ The style parts of a modal are `modal`, `modal-frame`, `modal-title` and `modal-
 
 ## The box of the loading
 
-While the client reads the journal at its start, a box shows the progress alone on the screen. It is not a modal, because no layout is under it and it has no key context. It has no theme part of its own. It takes `modal-frame` for its frame and the empty part of its bar, and `modal-title` for its title and the filled part. The count takes `modal`, and the last row takes `notice-warning`.
+While the client reads the journal at its start, a box shows the progress alone on the screen. It is not a modal, because no layout is under it and it has no key context. It has no theme part of its own. It takes `modal-frame` for its frame and the empty part of its bar, and `modal-title` for its title and the filled part. The count takes `modal`, and the rows under it take `notice-warning`.
 
-The client draws the box again on a timer, so the bar and the count change. Nothing else in the box moves.
+The client draws the box again on a timer, so the bar and the count change. The box grows only when the text under the count needs more rows, for example with the cause of a lost server.
 
 ## The proof of a change to the look
 

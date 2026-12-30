@@ -86,7 +86,7 @@ fn name_in(link: &str) -> String {
 /// Asserts that `mu config show` works on the device with the arguments `args`.
 async fn shows(device: &Device, args: &[&str]) {
     let output = device.mu(&[&["config", "show"], args].concat()).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
 }
 
 /// The name that `verb` offers.
@@ -458,7 +458,7 @@ fn an_unknown_scope() {
 async fn a_server_that_is_left() {
     let device = Device::joined(&["desk"]);
     let output = device.mu(&["leave", "desk"]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(stdout(&output), "desk: left\n");
     assert!(stderr(&output).contains("mu device revoke"));
     let _server = ServerBuilder::new()
@@ -506,7 +506,7 @@ async fn a_list_shows_a_client_on_the_host() {
 async fn a_device_that_never_attached() {
     let (server, device) = joined_host(&[]).await;
     let output = device.mu(&["world", "list"]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let row = row(&server, "laptop").await;
     assert_eq!([&*row.presence, &*row.world], ["not attached", "-"]);
 }
@@ -534,7 +534,7 @@ async fn a_revoked_device_cannot_connect() {
     paired_with(&server, &Device::new(), "tablet", &[]).await;
     shows(&device, &[]).await;
     let output = on(&server, &["device", "revoke", "laptop"]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(stdout(&output), "laptop: revoked\n");
     let show = ["config", "show"];
     fails_naming(&device.mu(&show).await, &["mu pair", "mu join"]);
@@ -565,7 +565,7 @@ async fn a_revoke_deletes_two_copies() {
         drop(DeviceFile::open_or_create(copy).unwrap());
     }
     let output = on(&server, &["device", "revoke", "laptop"]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(stdout(&output), "laptop: revoked\n");
     assert_eq!(copies.map(|copy| copy.exists()), [false, false]);
 }
@@ -578,7 +578,7 @@ async fn a_revoke_keeps_other_files() {
     let old = beside_devices(&server, "old");
     drop(DeviceFile::open_or_create(&old).unwrap());
     let output = on(&server, &["device", "revoke", "laptop"]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!([text, old].map(|file| file.exists()), [true, true]);
 }
 
@@ -912,9 +912,14 @@ async fn a_pairing_leaves_no_secret_in_the_export() {
 
     shows(&laptop.device, &[]).await;
     let revoked = on(&server, &["device", "revoke", "laptop"]).await;
-    assert_eq!(revoked.status.code(), Some(0), "{}", stderr(&revoked));
+    support::succeeded(&revoked);
     let refused = laptop.device.mu(&["config", "show"]).await;
-    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    assert_eq!(
+        refused.status.code(),
+        Some(1),
+        "{}",
+        support::ended(&refused)
+    );
     let (_connection, mut stream) = laptop.connect(Protocol::Api).await;
     let refused = wait_until(BOUND, "refusal", message::read::<Hello, _>(&mut stream)).await;
     refused.unwrap_err();

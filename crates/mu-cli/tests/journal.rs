@@ -182,7 +182,7 @@ async fn password_of_stars_is_refused() {
         .output()
         .await;
     let stderr = stderr(&output);
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     assert!(
         stderr.contains("alpha/aria") && stderr.contains("ALPHA_PW"),
         "{stderr}"
@@ -326,7 +326,8 @@ async fn a_bad_global_rule_stops_a_server_of_fake_worlds() {
             socket.exists()
         ),
         (Some(1), true, false),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
 }
 
@@ -650,7 +651,13 @@ async fn hello_of(server: &ServerProcess, from_seq: u64) -> (Hello, Option<Strin
 
 /// Exits with the status 2 and writes the usage error of the journal.
 fn usage_error(output: &std::process::Output) {
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(output));
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "{}\n{}",
+        stderr(output),
+        support::ended(output)
+    );
     assert!(stderr(output).contains("a journal file needs the journal kind db"));
 }
 
@@ -1093,7 +1100,12 @@ async fn refused(dir: &Arc<TempDir>, path: &Path) -> String {
         .output()
         .await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(text.contains(&path.display().to_string()), "{text}");
     assert_eq!(fs::read(path).ok(), before);
     text
@@ -1182,7 +1194,12 @@ async fn a_shared_directory_above_the_file() {
         .output()
         .await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(text.contains(&shared.display().to_string()), "{text}");
     assert!(!shared.join("mu").exists());
 }
@@ -1199,7 +1216,12 @@ async fn the_check_of_a_restart_reads_the_file() {
         .output()
         .await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(text.contains(&path.display().to_string()), "{text}");
     assert_eq!(fs::read_to_string(&path).unwrap(), "not a journal");
 }
@@ -1253,7 +1275,7 @@ async fn an_older_format_passes_the_check() {
         .arg("--check")
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(fs::read(&path).unwrap(), before);
     assert!(!dir.path().join("j.db.format-1").exists());
 }
@@ -1269,7 +1291,7 @@ async fn the_format_2_passes_the_check() {
         .arg("--check")
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(fs::read(&path).unwrap(), before);
     assert!(!dir.path().join("j.db.format-2").exists());
 }
@@ -1285,7 +1307,7 @@ async fn the_format_3_passes_the_check() {
         .arg("--check")
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(fs::read(&path).unwrap(), before);
     assert!(!dir.path().join("j.db.format-3").exists());
 }
@@ -1306,7 +1328,12 @@ async fn a_later_format_fails_the_check() {
         .output()
         .await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(
         text.contains(&path.display().to_string()) && text.contains("format 5"),
         "{text}"
@@ -1324,7 +1351,7 @@ async fn a_missing_directory_passes_the_check() {
         .arg("--check")
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert!(!mu.exists());
 }
 
@@ -1339,7 +1366,12 @@ async fn a_directory_that_cannot_be_made() {
         .output()
         .await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(text.contains(&file.display().to_string()), "{text}");
 }
 
@@ -1355,7 +1387,12 @@ async fn two_servers_on_one_file() {
         .output()
         .await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(text.contains(&path.display().to_string()), "{text}");
     assert!(text.contains("another server uses the journal"), "{text}");
     first.client().server_status().await.unwrap();
@@ -1399,7 +1436,12 @@ async fn an_open_directory() {
         .output()
         .await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(text.contains(&open.display().to_string()), "{text}");
     assert!(!open.join("j.db").exists());
 }
@@ -1479,7 +1521,12 @@ async fn a_second_server_on_a_socket_with_a_journal_file() {
         .output()
         .await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(
         text.contains(&first.socket().display().to_string()),
         "{text}"
@@ -1497,7 +1544,12 @@ async fn the_default_file_with_no_home() {
         .output()
         .await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(text.contains("give --journal-file"), "{text}");
 }
 
@@ -1555,7 +1607,7 @@ async fn no_names_of_a_removed_world() {
         .unwrap();
     let url = support::process::server_url(session.server.socket());
     let output = support::mu_async(&["world", "remove", "alpha/aria", "--server", &url], &[]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(session.client.list_worlds().await.unwrap(), []);
     let after = Session::on(session.server).line("alpha/aria", PAGE).await;
     assert_eq!(

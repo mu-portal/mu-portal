@@ -442,7 +442,7 @@ impl State {
                 // While the stream is lost, the loss has its own notice, and the fill runs again
                 // after the resume.
                 if let Some(world) = self.fills.fail()
-                    && !self.session.lost()
+                    && self.session.lost().is_none()
                     && !said
                 {
                     let name = self.session.name_of(world).unwrap_or_default();

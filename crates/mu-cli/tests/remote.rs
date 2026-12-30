@@ -71,7 +71,13 @@ fn made_no_file(device: &Device) {
 
 #[track_caller]
 fn ok(output: &std::process::Output) {
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(output));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}\n{}",
+        stderr(output),
+        support::ended(output)
+    );
 }
 
 #[tokio::test]

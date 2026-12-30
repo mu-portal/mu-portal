@@ -74,21 +74,32 @@ fn show(dir: &Path, name: &str) -> String {
         &["world", "show", name, "--config", dir.to_str().unwrap()],
         &[],
     );
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     stdout(&output)
 }
 
 /// Asserts that `output` exited with `code` and that stderr names each of `names`.
 fn exits_naming(output: &Output, code: i32, names: &[&str]) {
     let error = stderr(output);
-    assert_eq!(output.status.code(), Some(code), "stderr: {error}");
+    assert_eq!(
+        output.status.code(),
+        Some(code),
+        "stderr: {error}\n{}",
+        support::ended(output)
+    );
     for name in names {
         assert!(error.contains(name), "stderr names {name}: {error}");
     }
 }
 
 fn ok(output: &Output) {
-    assert_eq!(output.status.code(), Some(0), "stderr: {}", stderr(output));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}\n{}",
+        stderr(output),
+        support::ended(output)
+    );
 }
 
 /// Sets the mode of `path` to 0500, and fails the test if that mode does not keep a write out, as
