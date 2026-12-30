@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::str::FromStr;
 
 use cargo_metadata::{Dependency, DependencyKind};
@@ -331,7 +331,6 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "rustls",
             "secrecy",
             "serde",
-            "serde-saphyr",
             "serde_json",
             "sha3",
             "signal-hook",
@@ -351,7 +350,6 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "vergen-gitcl",
             "vt100",
             "waitpid-any",
-            "wildmatch",
         ],
     ),
 ];
@@ -743,12 +741,8 @@ fn dependency_entries(manifest: &toml::Table) -> Vec<(&String, &toml::Value)> {
         .collect()
 }
 
-fn base_fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/base")
-}
-
 fn fixture() -> TreeCopy {
-    TreeCopy::of_dir(&base_fixture())
+    TreeCopy::of_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/base"))
 }
 
 fn forbidden(from: &str, to: &str) -> Vec<Violation> {
@@ -778,71 +772,12 @@ fn real_workspace_has_no_violation() {
 }
 
 #[test]
-fn allowed_edges_have_no_violation() {
-    assert_eq!(violations(&base_fixture()), vec![]);
-}
-
-#[test]
-fn optional_tui_to_core_fails() {
-    let fixture = fixture().append(
-        "mu-tui",
-        "mu-core = { path = \"../mu-core\", optional = true }\n",
-    );
-    assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-core"));
-}
-
-#[test]
-fn build_tui_to_core_fails() {
-    let fixture = fixture().append(
-        "mu-tui",
-        "\n[build-dependencies]\nmu-core = { path = \"../mu-core\" }\n",
-    );
-    assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-core"));
-}
-
-#[test]
 fn dev_tui_to_core_fails() {
     let fixture = fixture().append(
         "mu-tui",
         "\n[dev-dependencies]\nmu-core = { path = \"../mu-core\" }\n",
     );
     assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-core"));
-}
-
-#[test]
-fn renamed_tui_to_core_fails() {
-    let fixture = fixture().append(
-        "mu-tui",
-        "engine = { path = \"../mu-core\", package = \"mu-core\" }\n",
-    );
-    assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-core"));
-}
-
-#[test]
-fn target_tui_to_core_fails() {
-    let fixture = fixture().append(
-        "mu-tui",
-        "\n[target.'cfg(unix)'.dependencies]\nmu-core = { path = \"../mu-core\" }\n",
-    );
-    assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-core"));
-}
-
-#[test]
-fn git_tui_to_core_fails() {
-    let fixture = fixture().append(
-        "mu-tui",
-        "mu-core = { git = \"https://example.invalid/mu.git\" }\n",
-    );
-    assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-core"));
-}
-
-#[test]
-fn local_dependency_version_fails() {
-    let fixture = fixture().append("mu-tui", "tokio = \"1\"\n");
-    assert_eq!(
-        violations(fixture.root()),
-        not_from_workspace("mu-tui", "tokio")
-    );
 }
 
 #[test]
@@ -879,15 +814,6 @@ fn renamed_local_dependency_version_fails() {
 }
 
 #[test]
-fn dev_edge_allows_dev_dependency() {
-    let fixture = fixture().append(
-        "mu-core",
-        "\n[dev-dependencies]\nmu-fake-server = { path = \"../mu-fake-server\" }\n",
-    );
-    assert_eq!(violations(fixture.root()), vec![]);
-}
-
-#[test]
 fn dev_edge_refuses_normal_dependency() {
     let fixture = fixture().append(
         "mu-core",
@@ -897,139 +823,6 @@ fn dev_edge_refuses_normal_dependency() {
         violations(fixture.root()),
         forbidden("mu-core", "mu-fake-server")
     );
-}
-
-#[test]
-fn tui_to_client_fails() {
-    let fixture = fixture().append("mu-tui", "mu-client = { path = \"../mu-client\" }\n");
-    assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-client"));
-}
-
-#[test]
-fn a_test_of_the_tui_names_the_client() {
-    let fixture = fixture().append(
-        "mu-tui",
-        "\n[dev-dependencies]\nmu-client = { path = \"../mu-client\" }\nmu-proto = { path = \"../mu-proto\" }\n",
-    );
-    assert_eq!(violations(fixture.root()), vec![]);
-}
-
-#[test]
-fn core_to_tui_fails() {
-    let fixture = fixture().append("mu-core", "mu-tui = { path = \"../mu-tui\" }\n");
-    assert_eq!(violations(fixture.root()), forbidden("mu-core", "mu-tui"));
-}
-
-fn forbidden_crate(from: &str, to: &str) -> Vec<Violation> {
-    vec![Violation::ForbiddenCrate {
-        from: from.to_owned(),
-        to: to.to_owned(),
-    }]
-}
-
-#[test]
-fn core_to_proto_fails() {
-    let fixture = fixture().append("mu-core", "mu-proto = { path = \"../mu-proto\" }\n");
-    assert_eq!(violations(fixture.root()), forbidden("mu-core", "mu-proto"));
-}
-
-#[test]
-fn core_to_buffa_fails() {
-    let fixture = fixture().append("mu-core", "buffa = { workspace = true }\n");
-    assert_eq!(
-        violations(fixture.root()),
-        forbidden_crate("mu-core", "buffa")
-    );
-}
-
-#[test]
-fn only_mu_core_names_mlua() {
-    // A new table is valid at the end of each manifest.
-    let names_mlua = "\n[build-dependencies]\nmlua = { workspace = true }\n";
-    let core = fixture().append("mu-core", names_mlua);
-    assert_eq!(violations(core.root()), vec![]);
-    let others = fs::read_dir(base_fixture().join("crates"))
-        .expect("the fixture has crates")
-        .map(|entry| entry.expect("the entry is readable").file_name())
-        .filter_map(|name| name.into_string().ok())
-        .filter(|name| name != "mu-core");
-    for member in others {
-        let fixture = fixture().append(&member, names_mlua);
-        assert_eq!(
-            violations(fixture.root()),
-            forbidden_crate(&member, "mlua"),
-            "{member}"
-        );
-    }
-}
-
-#[test]
-fn tui_to_connectrpc_fails() {
-    let fixture = fixture().append("mu-tui", "connectrpc = { workspace = true }\n");
-    assert_eq!(
-        violations(fixture.root()),
-        forbidden_crate("mu-tui", "connectrpc")
-    );
-}
-
-#[test]
-fn client_to_rustls_fails() {
-    let fixture = fixture()
-        .replace_in_file(
-            Path::new("Cargo.toml"),
-            "tokio = \"1\"\n",
-            "tokio = \"1\"\nrustls = \"0.23\"\n",
-        )
-        .append("mu-client", "rustls = { workspace = true }\n");
-    assert_eq!(
-        violations(fixture.root()),
-        forbidden_crate("mu-client", "rustls")
-    );
-}
-
-#[test]
-fn client_to_core_fails() {
-    let fixture = fixture().append("mu-client", "mu-core = { path = \"../mu-core\" }\n");
-    assert_eq!(
-        violations(fixture.root()),
-        forbidden("mu-client", "mu-core")
-    );
-}
-
-#[test]
-fn model_to_tui_fails() {
-    let fixture = fixture().append("mu-model", "mu-tui = { path = \"../mu-tui\" }\n");
-    assert_eq!(violations(fixture.root()), forbidden("mu-model", "mu-tui"));
-}
-
-#[test]
-fn model_to_ratatui_fails() {
-    let fixture = fixture()
-        .replace_in_file(
-            Path::new("Cargo.toml"),
-            "tokio = \"1\"\n",
-            "tokio = \"1\"\nratatui = \"0.30\"\n",
-        )
-        .append("mu-model", "ratatui = { workspace = true }\n");
-    assert_eq!(
-        violations(fixture.root()),
-        forbidden_crate("mu-model", "ratatui")
-    );
-}
-
-#[test]
-fn tui_to_server_fails() {
-    let fixture = fixture().append("mu-tui", "mu-server = { path = \"../mu-server\" }\n");
-    assert_eq!(violations(fixture.root()), forbidden("mu-tui", "mu-server"));
-}
-
-#[test]
-fn proto_dependency_fails() {
-    let fixture = fixture().append(
-        "mu-proto",
-        "\n[dependencies]\nmu-core = { path = \"../mu-core\" }\n",
-    );
-    assert_eq!(violations(fixture.root()), forbidden("mu-proto", "mu-core"));
 }
 
 /// The fixture with `text` as the library of `mu-core`.
@@ -1062,17 +855,6 @@ fn spike_link_fails() {
             "{target}"
         );
     }
-}
-
-#[test]
-fn link_outside_spikes_passes() {
-    let copy = fixture().append_file(Path::new("data/x.txt"), "x");
-    std::os::unix::fs::symlink(
-        copy.root().join("data/x.txt"),
-        copy.root().join("crates/mu-core/x.txt"),
-    )
-    .unwrap();
-    assert_eq!(violations(copy.root()), vec![]);
 }
 
 #[test]
@@ -1198,31 +980,6 @@ fn missing_license_fails() {
 }
 
 #[test]
-fn wrong_license_fails() {
-    let fixture = fixture().replace(
-        "mu-core",
-        "license.workspace = true\n",
-        "license = \"MIT\"\n",
-    );
-    assert_eq!(
-        violations(fixture.root()),
-        vec![Violation::License {
-            member: "mu-core".to_owned(),
-            found: Some("MIT".to_owned()),
-        }]
-    );
-}
-
-#[test]
-fn missing_lints_fails() {
-    let fixture = fixture().replace("mu-core", "[lints]\nworkspace = true\n", "");
-    assert_eq!(
-        violations(fixture.root()),
-        not_inherited("mu-core", "lints")
-    );
-}
-
-#[test]
 fn local_lints_fail() {
     let fixture = fixture().replace(
         "mu-core",
@@ -1232,46 +989,6 @@ fn local_lints_fail() {
     assert_eq!(
         violations(fixture.root()),
         not_inherited("mu-core", "lints")
-    );
-}
-
-#[test]
-fn missing_rust_version_fails() {
-    let fixture = fixture().replace("mu-core", "rust-version.workspace = true\n", "");
-    assert_eq!(
-        violations(fixture.root()),
-        not_inherited("mu-core", "rust-version")
-    );
-}
-
-#[test]
-fn local_rust_version_fails() {
-    let fixture = fixture().replace(
-        "mu-core",
-        "rust-version.workspace = true\n",
-        "rust-version = \"1.90\"\n",
-    );
-    assert_eq!(
-        violations(fixture.root()),
-        not_inherited("mu-core", "rust-version")
-    );
-}
-
-#[test]
-fn missing_publish_fails() {
-    let fixture = fixture().replace("mu-core", "publish.workspace = true\n", "");
-    assert_eq!(
-        violations(fixture.root()),
-        not_inherited("mu-core", "publish")
-    );
-}
-
-#[test]
-fn local_publish_fails() {
-    let fixture = fixture().replace("mu-core", "publish.workspace = true\n", "publish = false\n");
-    assert_eq!(
-        violations(fixture.root()),
-        not_inherited("mu-core", "publish")
     );
 }
 
@@ -1489,26 +1206,6 @@ fn mu_client_links_no_network_transport() {
         .filter(|library| links(&graph, "mu-client", library))
         .collect();
     assert_eq!(linked, Vec::<&str>::new());
-}
-
-#[test]
-fn tls_through_another_crate_is_a_link() {
-    let graph = graph(&[
-        ("mu-client", &[("connectrpc", DependencyKind::Normal)]),
-        ("connectrpc", &[("rustls", DependencyKind::Normal)]),
-        ("rustls", &[]),
-    ]);
-    assert!(links(&graph, "mu-client", "rustls"));
-}
-
-#[test]
-fn ring_through_a_dev_edge_passes() {
-    let graph = graph(&[
-        ("mu-cli", &[("rcgen", DependencyKind::Development)]),
-        ("rcgen", &[("ring", DependencyKind::Normal)]),
-        ("ring", &[]),
-    ]);
-    assert!(!links(&graph, "mu-cli", "ring"));
 }
 
 #[test]

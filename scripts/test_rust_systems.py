@@ -70,7 +70,6 @@ def ask(
         "spikes/Cargo.toml",
         "spikes/a/src/main.rs",
         ".agents/skills/a.py",
-        "renovate.json",
     ],
 )
 def test_a_file_that_cannot_differ_needs_no_macos(ask: Callable, path: str) -> None:
@@ -151,11 +150,10 @@ def test_a_name_outside_ascii_is_found(ask: Callable) -> None:
         "mise.toml",
         "rust-toolchain.toml",
         ".github/workflows/ci.yml",
-        "scripts/rust_check.py",
+        ".config/nextest.toml",
         "crates-new/a.txt",
-        "sub/renovate.json",
         "new-file",
-        "openspec/config.yaml",
+        "deny.toml",
     ],
 )
 def test_a_build_file_needs_macos(ask: Callable, path: str) -> None:

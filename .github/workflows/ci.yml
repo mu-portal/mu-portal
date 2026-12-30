@@ -80,6 +80,18 @@ jobs:
               - '!architecture/**'
               - '!docs/**'
               - '!.changes/**'
+              - '!scripts/**'
+              - '!packaging/**'
+              - '!.github/rulesets/**'
+              - '!.github/workflows/games*.yml'
+              - '!.github/workflows/release*.yml'
+              - '!.github/workflows/site.yml'
+              - '!.github/zizmor.yml'
+              - '!hk.pkl'
+              - '!renovate.json'
+              - '!dist-workspace.toml'
+              - '!.changie.yaml'
+              - '!pytest.toml'
               - '!**/*.md'
       # Most changes have the same result on both systems, and the macOS runner does one job at
       # a time. The script answers that macOS is needed for each doubt.
@@ -136,9 +148,9 @@ jobs:
             core.info(`Cache kind: ${kind}`)
             core.setOutput('kind', kind)
             if (volume) core.exportVariable('CARGO_INCREMENTAL', '0')
-      # The skipped files are not here, so a test that opens one of them fails. Remove such a test,
-      # or write a test of a script in Python: the list has no exceptions. A test that lists a
-      # directory under a skipped path can pass without the missing files.
+      # The skipped files are not here, so a Rust test that opens one of them fails. Write such a
+      # test in Python in scripts/, because the list has no exceptions. A test that lists a directory
+      # with skipped files can pass without the missing files.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -149,6 +161,18 @@ jobs:
             !architecture/**
             !docs/**
             !.changes/**
+            !scripts/**
+            !packaging/**
+            !.github/rulesets/**
+            !.github/workflows/games*.yml
+            !.github/workflows/release*.yml
+            !.github/workflows/site.yml
+            !.github/zizmor.yml
+            !hk.pkl
+            !renovate.json
+            !dist-workspace.toml
+            !.changie.yaml
+            !pytest.toml
             !**/*.md
       # The volume holds the Rust files, with `target`, and the tools of mise. It comes after the
       # checkout, which would remove `target`, and before the tool install.
@@ -206,7 +230,15 @@ jobs:
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: v2026.12.20
-      - run: mise run hooks:check
+      # The checks of the hook before a commit. Each one is a step here, so that no edit of hk.pkl
+      # can take a check out of CI. The task `check` of the job `rust` holds `fmt`.
+      - run: mise run lint:files
+      - run: mise run lint:actions
+      - run: mise run lint:changes
+      - run: mise run lint:release
+      - run: mise run lint:specs
+      - run: mise run test:audit
+      - run: mise run test:scripts
 
   # A squash merge makes the pull request title the commit message on main.
   commits:

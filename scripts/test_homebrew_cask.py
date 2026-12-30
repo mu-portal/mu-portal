@@ -9,13 +9,13 @@ import shlex
 import subprocess
 import sys
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 import homebrew_cask
 
-REPO = Path(__file__).resolve().parents[1]
 VERSION = "0.2.0-rc.3"
 
 # The checksum of each archive in the release run.
@@ -276,8 +276,8 @@ def test_a_checksum_for_another_system(
     assert "The cask has 4 checksums for 3 archives" in capsys.readouterr().err
 
 
-def test_the_targets_are_the_ones_of_a_release() -> None:
-    settings = tomllib.loads((REPO / "dist-workspace.toml").read_text())
+def test_the_targets_are_the_ones_of_a_release(repo: Path) -> None:
+    settings = tomllib.loads((repo / "dist-workspace.toml").read_text())
     assert set(homebrew_cask.TARGETS.values()) == set(settings["dist"]["targets"])
 
 
@@ -410,7 +410,7 @@ def test_a_failed_install(
 
 @pytest.mark.parametrize("status", [0, 1])
 def test_the_signature_after_the_install(
-    installs: Machine, monkeypatch: pytest.MonkeyPatch, status: int
+    installs: Machine, monkeypatch: pytest.MonkeyPatch, signing_identifier: str, status: int
 ) -> None:
     calls = installs.directory / "codesign-calls"
     installs.program(
@@ -420,7 +420,7 @@ def test_the_signature_after_the_install(
     monkeypatch.setattr(sys, "platform", "darwin")
     assert run(monkeypatch, "install") == status
     # Apple's mark is not in an ad-hoc signature.
-    requirement = '=identifier "io.github.mu-portal.mu-portal" and anchor apple generic'
+    requirement = f'=identifier "{signing_identifier}" and anchor apple generic'
     program = (installs.directory / "program/mu").resolve()
     options = ["--verify", "--strict", "--test-requirement", requirement]
     assert calls.read_text().splitlines() == [*options, str(program)]
@@ -429,11 +429,12 @@ def test_the_signature_after_the_install(
 @pytest.mark.parametrize(
     ("task", "status"), [("release:cask", 0), ("release:cask-install", 1)]
 )
-def test_the_tasks_run_the_script(updates: Machine, task: str, status: int) -> None:
-    mise = tomllib.loads((REPO / "mise.toml").read_text())
-    *start, script, command = shlex.split(mise["tasks"][task]["run"])
+def test_the_tasks_run_the_script(
+    updates: Machine, repo: Path, task_script: Callable[[str], str], task: str, status: int
+) -> None:
+    *start, script, command = shlex.split(task_script(task))
     assert start == ["uv", "run", "--script"]
-    answer = subprocess.run([sys.executable, REPO / script, command], capture_output=True, text=True)
+    answer = subprocess.run([sys.executable, repo / script, command], capture_output=True, text=True)
     assert answer.returncode == status, answer.stderr
     # The install fails, because no update came before it.
     assert updates.updated.exists() == (status == 0)

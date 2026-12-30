@@ -118,10 +118,10 @@ def refuses(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str])
     ("commits", "checked"),
     [
         pytest.param([PASSED], "c0", id="the commit itself"),
-        pytest.param([SKIPPED, SKIPPED, PASSED, rust("failure")], "c2", id="two text commits"),
+        pytest.param([SKIPPED, SKIPPED, PASSED, rust("failure")], "c2", id="two skipped commits"),
     ],
 )
-def test_only_text_after_a_checked_commit(
+def test_only_skipped_paths_after_a_checked_commit(
     github: GitHub, commits: list[Checks], checked: str
 ) -> None:
     github(*commits)
@@ -256,10 +256,8 @@ def test_the_exit_status_of_the_script(
     assert message in script.stderr
 
 
-def test_the_script_asks_for_the_required_check() -> None:
-    ruleset = json.loads(
-        (Path(__file__).parents[1] / ".github/rulesets/main.json").read_text()
-    )
+def test_the_script_asks_for_the_required_check(repo: Path) -> None:
+    ruleset = json.loads((repo / ".github/rulesets/main.json").read_text())
     contexts = [
         check["context"]
         for rule in ruleset["rules"]

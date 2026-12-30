@@ -143,8 +143,8 @@ Two texts tell CodeRabbit what to report, and what not to report, in some files.
 
 | Text | Files | What it reports |
 |---|---|---|
-| `no-test-of-text.md` | `crates/**/*.rs` | A test that opens a text of the project, checks what a text says, or proves a tool |
-| `no-rust-for-text.md` | `.github/workflows/**` and `hk.pkl` | A change that starts a Rust build for a change of only text, or that lets a change of code skip the check |
+| `no-test-of-text.md` | `crates/**/*.rs` | A Rust test that opens a file in a skipped path, checks what a text says, or proves a tool |
+| `no-rust-for-text.md` | `.github/workflows/**` and `hk.pkl` | A change that starts a Rust build for a change of only skipped paths, or that lets a change of code skip the check. The [skipped paths](/contributing/build/#changes-that-skip-the-rust-check) hold not only texts, but also the scripts and the workflows of a release |
 
 The texts are in the folder `.coderabbit/instructions/`. The YAML view of the web settings and the CodeRabbit MCP server do not take path instructions. Each file starts with its `id`, its `name` and its `paths`. If one file has a wrong or unknown field, CodeRabbit stops the review and reports the error in a check of the pull request.
 

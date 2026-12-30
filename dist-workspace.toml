@@ -4,7 +4,7 @@
 members = ["cargo:."]
 
 [dist]
-# mise.toml pins the same release, and a test compares them.
+# mise.toml pins the same release, and `mise run lint:release` compares them.
 cargo-dist-version = "0.34.0"
 ci = "github"
 # dist lists the package on the release page and in the checksums. release-build.yml makes it.

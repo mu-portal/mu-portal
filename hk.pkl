@@ -1,10 +1,26 @@
 amends "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
 import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Builtins.pkl"
 
-// A push that changes only files under the skipped paths cannot break the Rust check, and no Rust
-// test opens one of these files. The list has no exceptions. The workflow ci.yml holds the same
-// paths.
-local skippedPaths = List("openspec/**", "architecture/**", "docs/**", ".changes/**", "**/*.md")
+// A push that changes only files in the skipped paths cannot break the Rust check, and no Rust test
+// opens one of these files. The list has no exceptions. The workflow ci.yml holds the same paths.
+local skippedPaths = List(
+    "openspec/**",
+    "architecture/**",
+    "docs/**",
+    ".changes/**",
+    "scripts/**",
+    "packaging/**",
+    ".github/rulesets/**",
+    ".github/workflows/games*.yml",
+    ".github/workflows/release*.yml",
+    ".github/workflows/site.yml",
+    ".github/zizmor.yml",
+    "hk.pkl",
+    "renovate.json",
+    "dist-workspace.toml",
+    ".changie.yaml",
+    "pytest.toml",
+    "**/*.md")
 local function pathspecs(magic: String, paths: List<String>): String =
     paths.map((path) -> "\":(\(magic))\(path)\"").join(" ")
 // The ref line of git ends with the commit that the remote branch has now. If from_ref is that
@@ -57,9 +73,23 @@ steps {
         check = "mise run test:audit"
     }
     ["scripts"] {
-        // One of the tests runs a task of mise.toml, and one reads the workflow of CI.
-        glob = List("scripts/**", "mise.toml", ".github/workflows/ci.yml")
+        // The tests read these files, or run tasks of mise.toml that read them.
+        glob = List(
+            "scripts/**",
+            "packaging/**",
+            "mise.toml",
+            "dist-workspace.toml",
+            ".changie.yaml",
+            "pytest.toml",
+            ".github/rulesets/main.json",
+            ".github/workflows/ci.yml"
+        )
         check = "mise run test:scripts"
+    }
+    // Only the tests that start no program, so a commit of a release workflow does not wait for the others.
+    ["config"] {
+        glob = List(".github/workflows/*.{yml,yaml}", "hk.pkl", "Cargo.lock")
+        check = "mise run test:config"
     }
 }
 

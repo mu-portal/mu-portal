@@ -1,5 +1,5 @@
-# The licenses that the text file of a release accepts. deny.toml holds the policy, and a test
-# compares the two files.
+# The licenses that the text file of a release accepts. deny.toml holds the policy, so
+# keep the two lists the same. The task release:licenses fails for a license that is missing here.
 accepted = [
   "Apache-2.0",
   "BSD-2-Clause",

@@ -8,7 +8,7 @@ idiomatic_version_file_enable_tools = ["rust"]
 [tools]
 actionlint = "1.7.12"
 cargo-deny = "0.22.3"
-# dist-workspace.toml pins the same release, and a test compares them.
+# dist-workspace.toml pins the same release, and `mise run lint:release` compares them.
 cargo-dist = "0.34.0"
 cargo-zigbuild = "0.25.1"
 "cargo:cargo-insta" = "1.49.0"
@@ -25,8 +25,9 @@ node = "26.15.1"
 "npm:@fission-ai/openspec" = "2.4.2"
 pnpm = "12.31.0"
 protoc = "37.1"
-# uv installs it, with the Python of this table.
-"pypi:pytest" = "9.2.0"
+# uv installs it, with the Python of this table. The tests read the workflows with PyYAML.
+# renovate.json finds the release of PyYAML by the exact text of this option.
+"pypi:pytest" = { version = "9.2.0", with = ["pyyaml==6.0.5"] }
 python = "3.15.3"
 taplo = "0.10.0"
 uv = "0.14.0"
@@ -127,6 +128,11 @@ run = "cargo fmt --check"
 description = "Run Clippy with warnings as errors"
 run = "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings"
 
+[tasks."lint:files"]
+description = "Check the syntax of the TOML and YAML files, and look for merge marks"
+# hk refuses the name of a step that hk.pkl does not hold.
+run = "hk check --all --step toml --step yaml --step merge-conflict"
+
 [tasks."lint:actions"]
 description = "Check the GitHub Actions workflows"
 # With --offline, the scan needs no network, also if the environment holds a token of GitHub.
@@ -222,8 +228,12 @@ description = "Say if the job rust of a pull request needs macOS. For the job af
 run = "uv run --script scripts/rust_systems.py"
 
 [tasks."test:scripts"]
-description = "Run the tests of the scripts in scripts/"
+description = "Run the tests in scripts/: of the scripts, the shell tasks and the configuration"
 run = "pytest scripts"
+
+[tasks."test:config"]
+description = "Compare the files that configure CI, the hooks and the tools"
+run = "pytest scripts/test_config.py scripts/test_release_config.py"
 
 [tasks."test:audit"]
 description = "Run the tests of the tracking audit skill"
@@ -336,8 +346,8 @@ case "$place" in
 esac
 
 # The script asks for the check ci-ok of the commit, and for its Rust check. CI skips the Rust
-# check for a commit of only text, and ci-ok passes there. So the script looks for the newest
-# commit that ran it.
+# check for a commit of only skipped paths, and ci-ok passes there. So the script looks for the
+# newest commit that ran it.
 uv run --script scripts/rust_check.py
 '''
 

@@ -45,7 +45,8 @@ context: |
   skipped path, such as a page, a note or a spec, as the part "What the tests
   cover" of the page contributing/build states. Review alone covers these. A
   script of the project is Python, and pytest runs its tests, as the page
-  contributing/scripts states. One of them runs with
+  contributing/scripts states. A test of a workflow, a task or a setting is
+  Python too. One test runs with
   `mise exec -- pytest <file>::<test>`. A
   scenario states what a file of the configuration or the code holds, or what
   the `mu` binary does. A bug fix starts with a test that fails for the named
@@ -75,7 +76,7 @@ context: |
   shared package fields and lints: Cargo.toml ([workspace.package], [workspace.lints]).
   toolchain pins: rust-toolchain.toml (Rust), mise.toml ([tools], every other tool).
   check commands: mise.toml ([tasks]).
-  test helpers: crates/mu-cli/tests/support/mod.rs (TreeCopy, stdout, stderr).
+  test helpers: crates/mu-cli/tests/support/mod.rs (TreeCopy, stdout, stderr), and scripts/conftest.py (workflow, task_script, stand_ins) for a test in Python.
   command definition: crates/mu-cli/src/lib.rs (the clap command and its verb list).
 
   Explore: in Claude Code, /sb-agent-skills:explore runs an exploration and keeps its record.
