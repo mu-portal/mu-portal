@@ -487,7 +487,44 @@ fn stream_byte() -> impl Strategy<Value = Vec<u8>> {
     ]
 }
 
+/// One part of a stream of the game: a negotiation command, a request that the framer answers
+/// while its option is on, or text.
+fn reply_part() -> impl Strategy<Value = Vec<u8>> {
+    let option = prop_oneof![
+        4 => prop::sample::select(vec![opt::TTYPE, opt::NAWS, opt::CHARSET]),
+        2 => prop::sample::select(vec![opt::ECHO, opt::EOR, opt::GMCP, opt::TIMING_MARK]),
+        1 => any::<u8>(),
+    ];
+    let charset_body = prop::sample::select(vec![
+        [&[charset::REQUEST][..], b";UTF-8"].concat(),
+        [&[charset::REQUEST][..], b";US-ASCII"].concat(),
+        vec![charset::REJECTED],
+    ]);
+    prop_oneof![
+        6 => (prop::sample::select(vec![WILL, WONT, DO, DONT]), option)
+            .prop_map(|(verb, option)| vec![IAC, verb, option]),
+        2 => Just(subnegotiation(opt::TTYPE, &[ttype::SEND])),
+        2 => charset_body.prop_map(|body| subnegotiation(opt::CHARSET, &body)),
+        1 => Just(b"ok\n> ".to_vec()),
+    ]
+}
+
 proptest! {
+    // The expected replies are those of one read for each part, so their order is the order of
+    // the parts.
+    #[test]
+    fn telnet_framer_replies_keep_the_order_of_the_stream(
+        parts in prop::collection::vec(reply_part(), 0..40),
+        cuts in prop::collection::vec(any::<prop::sample::Index>(), 0..12),
+    ) {
+        let bytes = parts.concat();
+        let points: Vec<usize> = cuts.iter().map(|cut| cut.index(bytes.len() + 1)).collect();
+        let parts: Vec<&[u8]> = parts.iter().map(Vec::as_slice).collect();
+        let expected = replies(feed_all(&mut framer(), &parts));
+        prop_assert_eq!(&replies(framer().feed(&bytes)), &expected);
+        prop_assert_eq!(replies(feed_all(&mut framer(), &reads(&bytes, &points))), expected);
+    }
+
     #[test]
     fn telnet_framer_lines_ignore_read_splits(
         pieces in prop::collection::vec(stream_byte(), 0..200),
