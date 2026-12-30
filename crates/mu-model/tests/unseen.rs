@@ -8,6 +8,8 @@ use mu_proto::{
     Event, EventKind, GetClientConfigResponse, ReadPosition, Source, WatchPresenceResponse,
     WorldState,
 };
+use proptest::prelude::*;
+use proptest::sample::subsequence;
 use support::{ARIA, BRYN, JOURNAL, Rig, game_line, id, reply, sent_event};
 
 /// Whether `world` has the unseen mark.
@@ -67,7 +69,6 @@ fn with_streams(shown: &[&str], quiet: &[&str]) -> Rig {
 /// `omitted`, the quiet streams `quiet`, and, unless `everywhere` is empty, the output `all` of
 /// every world, which shows `everywhere`.
 fn with_layout(shown: &[&str], omitted: &[&str], quiet: &[&str], everywhere: &[&str]) -> Rig {
-    let owned = |texts: &[&str]| texts.iter().map(ToString::to_string).collect::<Vec<_>>();
     let mut place = owned(&["output", "editor below main"]);
     let mut file = LayoutFile {
         quiet: owned(quiet),
@@ -93,6 +94,11 @@ fn with_layout(shown: &[&str], omitted: &[&str], quiet: &[&str], everywhere: &[&
         );
     }
     file.place = place;
+    with_file(file)
+}
+
+/// A core with the layout `file`.
+fn with_file(file: LayoutFile) -> Rig {
     let rig = Rig::with_config(GetClientConfigResponse {
         layout_name: "mine".to_owned(),
         layout: mu_model::plan_message(file).into(),
@@ -100,6 +106,10 @@ fn with_layout(shown: &[&str], omitted: &[&str], quiet: &[&str], everywhere: &[&
     });
     assert_eq!(rig.port.kept_notices(), []);
     rig
+}
+
+fn owned(texts: &[&str]) -> Vec<String> {
+    texts.iter().map(ToString::to_string).collect()
 }
 
 fn prompt_in(text: &str, streams: &[&str]) -> Event {
@@ -622,4 +632,83 @@ fn a_world_that_comes_back_to_the_list_keeps_its_mark() {
     rig.focus(BRYN);
     rig.focus(ARIA);
     assert!(!unseen(&rig, BRYN));
+}
+
+/// The streams that a generated event and a generated layout name.
+const STREAMS: [&str; 3] = ["main", "chat", "news"];
+
+/// Any patterns of `show` or `omit` over [`STREAMS`].
+fn patterns() -> impl Strategy<Value = Vec<&'static str>> {
+    subsequence(vec!["main", "chat", "news", "*"], 0..=3)
+}
+
+/// The patterns of an `omit` that leaves the notices in their output.
+fn streams_of_a_game() -> impl Strategy<Value = Vec<&'static str>> {
+    subsequence(STREAMS.to_vec(), 0..=STREAMS.len())
+}
+
+/// The table of an output: what it shows beside the notices, what it omits, and its worlds.
+fn table(
+    omitted: impl Strategy<Value = Vec<&'static str>>,
+    worlds: Option<&'static str>,
+) -> impl Strategy<Value = TableFile> {
+    (patterns(), omitted).prop_map(move |(show, omit)| TableFile {
+        show: Some(owned(&[&show[..], &["notices"]].concat())),
+        omit: owned(&omit),
+        worlds: worlds.map(|pattern| vec![pattern.to_owned()]),
+        ..Default::default()
+    })
+}
+
+/// Any layout with the output `main`, perhaps an output of the worlds of one pattern, and any
+/// quiet streams.
+fn layout() -> impl Strategy<Value = LayoutFile> {
+    let other = proptest::sample::select(vec!["*", "alpha/*", "beta/*"])
+        .prop_flat_map(|pattern| table(patterns(), Some(pattern)));
+    (
+        table(streams_of_a_game(), None),
+        proptest::option::of(other),
+        streams_of_a_game(),
+    )
+        .prop_map(|(main, other, quiet)| {
+            let mut file = LayoutFile {
+                place: owned(&["output", "editor below main"]),
+                quiet: owned(&quiet),
+                ..Default::default()
+            };
+            file.outputs.insert("main".to_owned(), main);
+            if let Some(other) = other {
+                file.place.push("output as all right of main".to_owned());
+                file.outputs.insert("all".to_owned(), other);
+            }
+            file
+        })
+}
+
+/// Whether some pane holds `text`, as a line or as an unfinished line.
+fn a_pane_holds(rig: &Rig, text: &str) -> bool {
+    rig.snapshot().panes.iter().any(|pane| {
+        let page = rig.core.lines(pane.id, None, 1000);
+        page.lines.iter().any(|line| line.text == text)
+            || page.unfinished.is_some_and(|line| line.text == text)
+    })
+}
+
+proptest! {
+    #[test]
+    fn an_event_that_no_pane_shows_gives_no_mark(
+        file in layout(),
+        streams in subsequence(STREAMS.to_vec(), 1..=STREAMS.len()),
+        prompt in any::<bool>(),
+    ) {
+        let rig = with_file(file);
+        let kind = if prompt {
+            EventKind::EVENT_KIND_PROMPT
+        } else {
+            EventKind::EVENT_KIND_LINE
+        };
+        let text = "the news";
+        rig.next_event(event(kind, Source::SOURCE_GAME, text, &streams));
+        prop_assert!(!unseen(&rig, BRYN) || a_pane_holds(&rig, text));
+    }
 }
