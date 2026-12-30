@@ -27,7 +27,7 @@ The requirement of the layout entries gets only an exception for the bindings, a
 
 ### D2: The requirement names the four entries
 
-The requirement names `world-switch`, `world-connect`, `world-disconnect` and `players-refresh`, and it says that a binding of `output-set` keeps the old name. So the reader needs no list from the code. The alternative is the text "each entry that takes a world", which the reader cannot decide without the registry of the client. A new entry that takes a world then needs a change of this requirement. The test `the_world_entries_are_the_ones_that_take_a_world` fails if the list of the code and the registry differ.
+The requirement names `world-switch`, `world-connect`, `world-disconnect` and `players-refresh`, and it says that a binding of `output-set` keeps the old name. So the reader needs no list from the code. The alternative is the text "each entry that takes a world", which the reader cannot decide without the registry of the client. A new entry that the rename changes then needs a change of this requirement. The list of the code can miss an entry. The entry `draft-list` takes the name of a world or `*`, but the list does not hold it, so a rename keeps its binding. The test `the_world_entries_are_the_ones_that_take_a_world` passes, because it does not count that kind of argument. Issue #1114 tracks the defect and a list that cannot miss an entry.
 
 ### D3: One new test runs two scenarios through the binary
 
@@ -58,6 +58,7 @@ The tests in `tasks.md` enforce the two requirements. The change adds no entry p
 
 ## Not covered
 
+- A binding `draft-list <old>`. It keeps the old name, so its key names a world that does not exist. Issue #1114 tracks this.
 - A binding of `output-set` that names the old world. It keeps the old name, and the user writes the new name by hand. The argument is a text with its own rules, and the server does not read them.
 - The spaces and the quotes in the value of a changed binding. The rename writes the value with double quotes, and the scenarios use double quotes.
 - The undo of a changed binding after a failed step. The requirement "A failed step undoes the steps before it" holds it, and this change does not edit that requirement.
