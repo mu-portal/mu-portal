@@ -54,7 +54,9 @@ fn is_lost(c: char) -> bool {
     c == char::REPLACEMENT_CHARACTER || c.is_control()
 }
 
-/// Whether the finder ends a URL in front of `c`, whatever follows it.
+/// Whether no URL that the finder gives goes on past a `c` that follows it. The finder ends a URL
+/// in front of each of the signs, and at most white space. It takes other white space into the
+/// URL, so that space does not follow it.
 fn ends_a_url(c: char) -> bool {
     c.is_whitespace() || matches!(c, '<' | '>' | '"' | '|' | '`')
 }
@@ -281,10 +283,11 @@ mod tests {
             let text = format!("{url}{end}{}", "a".repeat(TEXT_MAX));
             assert_eq!(found(&text), same(url), "{end:?}");
         }
-        // A URL can go on after each of these.
+        // A URL can go on after `.`, `,` and `'`, and after `)` in some places. The text after
+        // the limit starts right after the sign here, so the sign is what follows the URL.
         for part in ['.', ',', ')', '\''] {
-            let text = format!("{url}{part}{}", "a".repeat(TEXT_MAX));
-            assert_eq!(found(&text), [], "{part:?}");
+            let start = format!("{:<1$}{url}{part}", "", TEXT_MAX - url.len() - 1);
+            assert_eq!(found(&format!("{start}b end")), [], "{part:?}");
         }
     }
 
