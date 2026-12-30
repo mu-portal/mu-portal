@@ -233,6 +233,110 @@ fn make_private_file(path: &Path, text: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
 }
 
+/// The line on stderr that a quit starts for a draft that is not saved.
+const NOT_SAVED: &str = "mu client: warning: the drafts are not saved: ";
+
+#[tokio::test]
+async fn a_quit_with_a_file_that_is_no_database() {
+    let session = Session::with_worlds(TWO_WORLDS).await;
+    for (text, is_named) in [("one", true), ("", false)] {
+        let data = Data::new();
+        make_private_dir(data.file().parent().unwrap());
+        make_private_file(&data.file(), "not a database");
+        let mut client = data.loaded_client(&session).await;
+        wait_text(&client, "the drafts are not saved").await;
+        client.send(text.as_bytes());
+        editor_shows(&client, &[text]).await;
+        client.send(b"\x03\x03");
+        let status = client.exit_within(BOUND).await.expect("the client exits");
+        assert!(status.success(), "{status:?}");
+        let output = String::from_utf8_lossy(&client.output()).into_owned();
+        assert_eq!(output.contains(NOT_SAVED), is_named, "{text:?}: {output:?}");
+    }
+}
+
+/// Waits until the screen shows `text` in one row.
+async fn wait_text(client: &PtyClient, text: &str) {
+    client
+        .wait_rows(text, |rows| rows.iter().any(|row| row.contains(text)))
+        .await;
+}
+
+/// Leaves the free draft `two` in the editor of `beta/bryn`.
+async fn leave_two(data: &Data, session: &Session) {
+    let mut client = data.loaded_client(session).await;
+    client.send(b"/world-switch beta/bryn\r");
+    client
+        .wait_top("the world of Bryn", |top| top.contains("[beta/bryn]"))
+        .await;
+    client.send(b"two");
+    data.wait_texts(&["two"]).await;
+    quit(client).await;
+}
+
+/// Opens the list of the drafts through the list of the commands, so a text in the editor stays.
+/// Then it goes on to the drafts of all worlds, and waits for the row of `two`.
+async fn open_list(client: &mut PtyClient) {
+    // Ctrl+Shift+P.
+    client.send(b"\x1b[112;6u");
+    wait_text(client, "╭Commands").await;
+    client.send(b"draft-list\r");
+    // The argument of the entry, whose last value is `*`.
+    wait_text(client, "│ *  ").await;
+    client.send(b"\r");
+    wait_text(client, "Drafts: alpha/aria").await;
+    // Ctrl+W, after the list has its drafts.
+    wait_text(client, "more in other worlds").await;
+    client.send(b"\x17");
+    wait_text(client, "Drafts: all worlds").await;
+    client
+        .wait_rows("the draft two", |rows| {
+            rows.iter()
+                .any(|row| row.contains("beta/bryn") && row.contains("two"))
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn two_clients_pull_one_draft() {
+    let session = Session::with_worlds(TWO_WORLDS).await;
+    let data = Data::new();
+    leave_two(&data, &session).await;
+    let mut first = data.loaded_client(&session).await;
+    let mut second = data.loaded_client(&session).await;
+    open_list(&mut first).await;
+    open_list(&mut second).await;
+    first.send(b"\r");
+    editor_shows(&first, &["two"]).await;
+    second.send(b"\r");
+    wait_text(&second, "another client uses this draft").await;
+    // The list loaded again. The draft belongs to the editor of the first client now.
+    second
+        .wait_rows("the draft in use", |rows| {
+            rows.iter()
+                .any(|row| row.contains("alpha/aria") && row.contains("in use"))
+        })
+        .await;
+    editor_shows(&second, &[""]).await;
+}
+
+#[tokio::test]
+async fn a_pull_and_then_a_restart() {
+    let session = Session::with_worlds(TWO_WORLDS).await;
+    let data = Data::new();
+    leave_two(&data, &session).await;
+    let mut client = data.loaded_client(&session).await;
+    client.send(b"one");
+    editor_shows(&client, &["one"]).await;
+    open_list(&mut client).await;
+    client.send(b"\r");
+    editor_shows(&client, &["two"]).await;
+    quit(client).await;
+    assert_eq!(data.texts(), ["one", "two"]);
+    let client = data.loaded_client(&session).await;
+    editor_shows(&client, &["two"]).await;
+}
+
 #[tokio::test]
 async fn a_quit_while_the_file_takes_no_write() {
     let session = Session::with_worlds(TWO_WORLDS).await;
@@ -248,8 +352,8 @@ async fn a_quit_while_the_file_takes_no_write() {
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert!(status.success(), "{status:?}");
     let output = String::from_utf8_lossy(&client.output()).into_owned();
-    let warning = "mu client: warning: the drafts are not saved: the last save did not end";
-    assert!(output.trim_end().ends_with(warning), "{output:?}");
+    let warning = format!("{NOT_SAVED}the last save did not end");
+    assert!(output.trim_end().ends_with(&warning), "{output:?}");
     holder.execute_batch("ROLLBACK").unwrap();
     assert_eq!(data.texts(), ["one"]);
 }
