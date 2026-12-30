@@ -27,8 +27,8 @@ use super::{
     RestoreError, Restored, SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent, by_id,
 };
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
-use crate::lock::{FileLock, LockError, lock_file};
 use crate::world_name::WorldName;
+use mu_config::lock::{FileLock, LockError, lock_file};
 
 /// The `application_id` of a journal file: the bytes `mujl`.
 pub const APPLICATION_ID: i64 = 0x6d75_6a6c;

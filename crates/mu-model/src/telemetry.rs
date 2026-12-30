@@ -1,5 +1,5 @@
-//! The counts of the changes that the listener gets. No field holds a text of a line, a command or
-//! the name of a world.
+//! The counts of the changes that the listener gets, and of the steps of the file of the drafts. No
+//! field holds a text of a line, a command or the name of a world.
 
 use std::time::Duration;
 
@@ -19,6 +19,16 @@ pub(crate) fn heard(what: &'static str, took: Duration) {
         target: METRICS_TARGET,
         tracing::Level::INFO,
         "histogram.mu.client.listener.duration" = took.as_secs_f64() * 1000.0,
+    );
+}
+
+/// Counts one step of the file of the drafts, which worked if `ok` is true.
+pub(crate) fn drafted(ok: bool) {
+    tracing::event!(
+        target: METRICS_TARGET,
+        tracing::Level::INFO,
+        "monotonic_counter.mu.client.drafts" = 1_u64,
+        mu.draft.outcome = if ok { "ok" } else { "error" },
     );
 }
 

@@ -328,6 +328,10 @@ impl Follower {
             StatePart::Configuration => mine.configuration.clone_from(&now.configuration),
             StatePart::Returned => mine.returned.clone_from(&now.returned),
             StatePart::Pictures => mine.pictures = now.pictures,
+            StatePart::Drafts => {
+                mine.drafts_found = now.drafts_found;
+                mine.drafts_waiting = now.drafts_waiting;
+            }
             StatePart::Search => {
                 (mine.search, mine.search_failed) = (now.search, now.search_failed);
             }

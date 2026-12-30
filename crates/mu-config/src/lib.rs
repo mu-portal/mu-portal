@@ -2,7 +2,7 @@
 //! names of the entries that a key can run, the names of a client, the theme, and the match rule
 //! of a search text. The server checks a layer with this crate, and the terminal client applies
 //! it. It also reads the header of a SQLite file, and names the copy of a file of an older
-//! format, for each crate that keeps one.
+//! format, for each crate that keeps one, and it takes the lock of a file.
 
 pub mod ansi;
 mod default_keys;
@@ -14,6 +14,7 @@ mod label;
 mod layer;
 pub mod layout;
 pub mod line_style;
+pub mod lock;
 pub mod matching;
 mod names;
 pub mod pattern;

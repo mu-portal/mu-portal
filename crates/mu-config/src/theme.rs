@@ -744,13 +744,18 @@ impl Theme {
 
     /// The theme of the map of a reply, which [`Theme::to_reply`] writes.
     ///
+    /// The server of the reply can be newer than this client. So an entry of a part or of a field
+    /// that this client does not know is skipped, also a `leader` of a part that takes none here.
+    /// [`Theme::from_table`] refuses each of them, because in a layer it is a typing error.
+    ///
     /// # Errors
     ///
-    /// The path of the first bad entry, and what is wrong with it.
+    /// The path of the first entry that names no field, or whose value is bad for a field that
+    /// this client knows, and what is wrong with it.
     pub fn from_reply(reply: &BTreeMap<String, String>) -> Result<Self, (String, FieldError)> {
-        let mut table = ThemeTable::new();
+        let mut theme = Self::default();
         for (key, text) in reply {
-            let (part, field) = key.split_once('.').ok_or_else(|| {
+            let (name, field) = key.split_once('.').ok_or_else(|| {
                 (
                     path(key, None),
                     FieldError {
@@ -758,14 +763,20 @@ impl Theme {
                     },
                 )
             })?;
+            let Some(part) = Part::named(name) else {
+                continue;
+            };
+            if !FIELDS.contains(&field) || (field == "leader" && !part.has_leader()) {
+                continue;
+            }
             let value =
-                ThemeValue::from_reply(text).map_err(|error| (path(part, Some(field)), error))?;
-            table
-                .entry(part.to_owned())
-                .or_default()
-                .insert(field.to_owned(), value);
+                ThemeValue::from_reply(text).map_err(|error| (path(name, Some(field)), error))?;
+            theme
+                .style_mut(part)
+                .set(part, field, &value)
+                .map_err(|error| (path(name, Some(field)), error))?;
         }
-        Self::from_table(&table)
+        Ok(theme)
     }
 }
 

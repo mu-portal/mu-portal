@@ -47,6 +47,7 @@ This table shows how the terms for the screen relate. Each term has an entry bel
 | [stack](#stack) | Two or more outputs | One pane |
 | [output](#output) | A block | A pane |
 | [editor](#editor) | A block | A pane |
+| [draft](#draft) | The text that you did not send yet | An editor, in one world |
 | [statusline](#statusline) | A block | A pane |
 | [world tab row](#world-tab-row) | A row of tabs, the block `tabs` | A pane |
 | [world tab](#world-tab) | A tab | The world tab row |
@@ -244,6 +245,12 @@ An editor is the [block](#block) `editor`: the place where you type. A layout ca
 
 - Not: the [echo line](#echo-line), which shows each text that you sent.
 - Do not say: "prompt" for the editor, "composer".
+
+## draft
+
+A draft is the text in an [editor](#editor) that you did not send yet, for one [world](#world). The [client](#client) saves it on the [device](#device), so it comes back after a restart of the client. The draft ends when you send the text or delete it. The guide [The client configuration](/guides/client/#the-drafts) describes the drafts.
+
+- Not: the [history](#history), which holds the texts that you sent. The server keeps the history, and the client keeps a draft.
 
 ## group
 

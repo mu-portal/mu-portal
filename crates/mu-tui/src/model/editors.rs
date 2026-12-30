@@ -98,13 +98,8 @@ impl Editors {
         for (block, text) in loose {
             if !text.is_empty() {
                 // The editor of the world can already hold text. The loose text goes below it.
-                let own = self.at(PaneKey::new(Owner::of(Some(world)), block), caps);
-                let kept = own.text();
-                if kept.is_empty() {
-                    own.set_text(&text);
-                } else {
-                    own.set_text(&format!("{kept}\n{text}"));
-                }
+                self.at(PaneKey::new(Owner::of(Some(world)), block), caps)
+                    .put_below(&text);
             }
         }
     }
@@ -113,10 +108,12 @@ impl Editors {
     /// `focused`, the keys are of the world on the screen, so the input focus goes along.
     pub(crate) fn swap(&mut self, from: &PaneKey, to: &PaneKey, focused: bool) {
         let old = self.states.remove(from);
-        if let Some(state) = self.states.remove(to) {
+        if let Some(mut state) = self.states.remove(to) {
+            state.draft.touch();
             self.states.insert(from.clone(), state);
         }
-        if let Some(state) = old {
+        if let Some(mut state) = old {
+            state.draft.touch();
             self.states.insert(to.clone(), state);
         }
         // A held send follows the text that it guards.
@@ -133,6 +130,18 @@ impl Editors {
         }
     }
 
+    /// Each editor of a world, with that world and its state.
+    pub(crate) fn of_worlds(
+        &mut self,
+    ) -> impl Iterator<Item = (WorldId, &PaneKey, &mut EditorState)> {
+        self.states
+            .iter_mut()
+            .filter_map(|(key, state)| match key.owner {
+                Owner::World(world) => Some((world, key, state)),
+                Owner::Client | Owner::Worlds(_) => None,
+            })
+    }
+
     /// Gives the world `to` each editor of the world `from` with its held send, after a move of
     /// that world to another id. An editor that `to` held before goes.
     pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
@@ -142,7 +151,8 @@ impl Editors {
             .states
             .extract_if(|key, _| key.owner == owner)
             .collect();
-        for (key, state) in states {
+        for (key, mut state) in states {
+            state.draft.touch();
             self.states.insert(moved(key), state);
         }
         let of_from = |key: &Option<PaneKey>| key.as_ref().is_some_and(|key| key.owner == owner);

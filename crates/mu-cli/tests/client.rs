@@ -5914,9 +5914,9 @@ async fn the_search_view_finds_a_line_of_an_earlier_run() {
 
     let session = Session::start(server()).await;
     let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
-    client
-        .wait_top("the world", |top| top.contains("alpha/aria"))
-        .await;
+    // The client drops each key while it loads the journal. The top row can show the world before
+    // the load starts, but a line of the journal shows only after the load ended.
+    wait_text(&client, DRAGON).await;
     client.send(b"/search-open drag cav\r");
     // A row of the search view starts with its frame, and then holds the line.
     let found = |row: &String| row.starts_with('│') && row.contains(DRAGON);

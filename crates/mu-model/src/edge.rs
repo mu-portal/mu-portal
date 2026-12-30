@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
 use mu_config::{KeyContext, Label, Segment, TimeDividers};
+use mu_drafts::Draft;
 
 use crate::WorldId;
 
@@ -309,6 +310,10 @@ pub struct Snapshot {
     pub returned: Vec<ReturnedFor>,
     /// The count of the answers that [`Core::take_pictures`](crate::Core::take_pictures) gives.
     pub pictures: u32,
+    /// The count of the answers that [`Core::take_drafts`](crate::Core::take_drafts) gives.
+    pub drafts_found: u32,
+    /// The count of the writes of the drafts that did not end. A failed write ended too.
+    pub drafts_waiting: u32,
     /// The search of the journal, if one is open.
     pub search: Option<SearchInfo>,
     /// The lines around a line of the journal, if they are open.
@@ -769,6 +774,8 @@ pub enum StatePart {
     Returned,
     /// The answers for pictures that wait for the client.
     Pictures,
+    /// The drafts: the answers that wait for the client, and the saves that did not end.
+    Drafts,
     /// The search of the journal: it opened or closed, it got lines, its read started or ended, or
     /// the reason of a failed call waits. The change holds none of the lines.
     Search,
@@ -975,6 +982,19 @@ pub struct Returned {
     pub world: WorldId,
     /// The text.
     pub text: String,
+}
+
+/// The number of an ask for a draft. A rename of the editor or another id of its world keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DraftAsk(pub(crate) u64);
+
+/// The answer to an ask for a draft.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoundDraft {
+    /// The number of the ask.
+    pub ask: DraftAsk,
+    /// The draft, which this client holds from now on, or none.
+    pub draft: Option<Draft>,
 }
 
 /// The answer to a request for a picture.

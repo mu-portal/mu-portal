@@ -61,6 +61,7 @@ impl State {
             Input::Config(reply) => self.on_config(reply),
             Input::Presence(presence) => self.on_presence(*presence),
             Input::Picture(answer) => self.pictures.answered(answer),
+            Input::Draft(answer) => self.draft_answered(answer),
             Input::Searched(result) => self.on_searched(result),
             Input::Typed {
                 world,

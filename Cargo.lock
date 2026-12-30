@@ -4409,6 +4409,8 @@ dependencies = [
  "fancy-regex 0.22.0",
  "proptest",
  "serde",
+ "tempfile",
+ "thiserror 2.0.26",
  "toml 1.2.3+spec-1.1.0",
  "unicode-segmentation",
  "vte",
@@ -4457,6 +4459,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "mu-drafts"
+version = "0.2.0"
+dependencies = [
+ "mu-client",
+ "mu-config",
+ "mu-identity",
+ "proptest",
+ "rusqlite",
+ "rusqlite_migration",
+ "tempfile",
+ "thiserror 2.0.26",
+ "ulid",
+]
+
+[[package]]
 name = "mu-fake-server"
 version = "0.2.0"
 dependencies = [
@@ -4502,8 +4519,11 @@ dependencies = [
  "linkify",
  "mu-client",
  "mu-config",
+ "mu-drafts",
  "mu-proto",
  "proptest",
+ "rusqlite",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",

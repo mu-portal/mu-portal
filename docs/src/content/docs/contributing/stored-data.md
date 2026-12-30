@@ -5,13 +5,24 @@ sidebar:
   order: 9
 ---
 
-This page states the rules for the data that mu keeps between two runs. Stored data is the event journal, the configuration files, the secret items that the server makes, the file of the pictures, the file of the [presence](/decisions/presence/), and the two files of the [pairing](/decisions/pairing/): the device file of the server and the pairing file of a device.
+This page states the rules for the data that mu keeps between two runs. These things are stored data:
+
+- the event journal
+- the configuration files
+- the secret items that the server makes
+- the file of the pictures
+- the file of the [presence](/decisions/presence/)
+- the file of the drafts of a client
+- the two files of the [pairing](/decisions/pairing/): the device file of the server and the pairing file of a device
 
 ## Who writes stored data
 
 In mu, only the server writes the configuration files, the secret items, the file of the pictures, the presence file and its device file. A client and a verb ask the server through the API, and the server writes. A person can still edit a configuration file by hand. The decision [Configuration ownership](/decisions/configuration-ownership/) gives the reason.
 
-The pairing file is the one exception, because it belongs to the device and not to the server. `mu join` and `mu leave` write it on the machine of the device. Each client also writes the current addresses of its server into it.
+Two files are the exceptions, because they belong to the device and not to the server:
+
+- The pairing file. `mu join` and `mu leave` write it on the machine of the device. Each client also writes the current addresses of its server into it.
+- The file of the drafts. Each client writes the unsent text of its editors into it. The server never reads it.
 
 No password goes into a file. A file of mu holds only a secret reference, the short text that names the place of a secret. The guide [Secrets and passwords](/guides/secrets/) lists the forms of a reference.
 
@@ -88,7 +99,7 @@ A copy has no time limit, but it holds data about devices. So a person who remov
 
 Nothing else deletes a copy. A start of the server that finds the record of a device that is no longer paired removes the record and leaves the copies. A revoke deletes all copies before it removes the device from the device file. If it stops before that removal, the device is still paired, and the person runs the revoke again.
 
-The function `delete_copies` of `private_file` does this. It deletes the part file of a stopped copy, and each regular file with the name of a copy and the `application_id` of the file. Each other thing stays. If a copy cannot be deleted, the device goes in any case. A revoke then fails with an error that names each copy of the device file that stays, and the log names it too. For the presence file, the server logs one warning and tries again at its next write. If the server cannot use the presence file, it leaves the copies too, because one of them can be the only good file, and the log says so. If you add a private file that a person can remove something from, call `delete_copies` at that removal.
+The function `delete_copies` of `private_file` does this. It deletes the part file of a stopped copy, and each regular file with the name of a copy and the `application_id` of the file. Each other thing stays. If a copy cannot be deleted, the device goes in any case. A revoke then fails with an error that names each copy of the device file that stays, and the log names it too. For the presence file, the server logs one warning and tries again at its next write. If the server cannot use the presence file, it leaves the copies too, because one of them can be the only good file, and the log says so. If you add a private file that a person can remove something from, call `delete_copies` at that removal. The [file of the drafts](#the-file-of-the-drafts) is the one exception.
 
 The journal makes its copy with the same name, `<journal>.format-<n>`, but it keeps other rules for a copy that exists. The two share the form of the name and the step of the rename, in `crates/mu-config/src/format_copy.rs`.
 
@@ -109,6 +120,20 @@ The module `private_file` opens this file too, with the same rules for its mode 
 The server never replaces a presence file that it cannot read, because a read position does not come back. It logs one warning that names the file, leaves the bytes as they are, and keeps the presence of this run in memory.
 
 If the journal has another id than the file, the server drops the positions and keeps the records. It also drops each position after the last event of the journal, for the case of an older copy of the journal. A current world or a position with an id that the journal does not hold goes too, and its record stays.
+
+### The file of the drafts
+
+The file of the drafts is `mu/drafts.db` in the data directory of a device, beside the pairing file. It holds the unsent text of each editor of the clients on that device. The crate `mu-drafts` owns the file, and `mu-model` calls it on a thread of its own. A client reaches the file only through the core.
+
+It is a SQLite file in format 1. The crate `rusqlite_migration` runs the list in `crates/mu-drafts/src/lib.rs`, and `user_version` holds the format. To change the schema, add one migration to the end of that list. The module `private_file` opens the file and makes the copy before a migration, with the same rules as for the pairing file. The test `crates/mu-drafts/tests/store.rs` opens `crates/mu-drafts/tests/data/drafts-format-1.db`, a file of the format 1. For the next format, add a file of that format beside it.
+
+A row is one draft, with an id of its own. It has the id of its world, the name of its editor and its text. It also has the time of its last change and its holder. The file names a world by its [id](/decisions/ids-and-names/#the-id-of-a-world), so a rename of a world changes no row.
+
+The holder is the running client that has the draft. Each client makes the file `mu/drafts.locks/<id>` at its start and keeps a lock on it. The system frees the lock when the process ends, also after a kill. A draft with no holder, or with a holder whose lock is free, is free for the next client. Each start of a client deletes the lock files of the clients that ended. These lock files hold no data, so they have no format.
+
+A draft goes when the person sends or clears its text. The client does not call `delete_copies` then. The file has only one format, so it has no copy. After a later migration, the first text that a person sends would delete the only copy, which also holds the drafts of the other clients. So the change that adds the next format decides when the copies go.
+
+A client never replaces a file that it cannot read, because the text in it does not come back. It shows one warning that names the file, leaves the bytes as they are, and works with no saved drafts.
 
 ### The configuration files
 
