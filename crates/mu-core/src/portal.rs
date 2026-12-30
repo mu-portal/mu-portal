@@ -124,7 +124,11 @@ impl WorldSetup {
     /// engine asks for one.
     #[must_use]
     pub fn with_id(mut self, id: Arc<IdCell>) -> Self {
-        self.id = Some(id).filter(|id| *id.world() == self.world.name);
+        if *id.world() == self.world.name {
+            self.id = Some(id);
+        } else {
+            tracing::error!(mu.world.name = %self.world.name, "a setup got the id cell of {}", id.world());
+        }
         self
     }
 
@@ -243,7 +247,7 @@ impl Portal {
             held: Arc::new(Hold::new(held)),
             handled: None,
             at_start: Arc::default(),
-            owed: Arc::new(Owed::new(BTreeSet::new())),
+            owed: Arc::default(),
         };
         {
             // No session reads the registry before it holds each world.
@@ -264,7 +268,7 @@ impl Portal {
             // A world that is not listed does not connect.
             at_start.retain(|world| entries.contains_key(world));
         }
-        portal.owed.set(Some(at_start.iter().cloned().collect()));
+        portal.owed.add(at_start.iter().cloned());
         portal.at_start = Arc::new(at_start);
         if !server_handlers.is_empty() {
             // The subscription starts here, so the handlers see each event after the start.
@@ -593,6 +597,10 @@ impl Portal {
     /// [`PortalError::Stopped`].
     pub async fn submit(&self, envelope: Envelope) -> Result<Option<Seq>, PortalError> {
         let world = envelope.command.world().clone();
+        if matches!(envelope.command, Command::Disconnect { .. }) {
+            // The session can take it only after the password read of a connect.
+            self.owed.remove(&world);
+        }
         self.ask(&world, |reply| Request::command(envelope, Some(reply)))
             .await
     }
@@ -707,23 +715,20 @@ impl Portal {
     /// Connects each world with `autoconnect`, as the server, all at once. Each world reads its
     /// secret before it connects, so one slow read holds back no other world.
     pub async fn connect_at_start(&self) {
-        self.connect_owed(&self.at_start).await;
-    }
-
-    /// Connects each of `worlds`, as the server, all at once.
-    async fn connect_owed(&self, worlds: &[WorldName]) {
-        futures::future::join_all(worlds.iter().map(|world| async move {
-            // The log holds a refusal.
-            let _ = self.connect_as_server(world).await;
-            self.owed.remove(world);
-        }))
+        // The log holds a refusal.
+        futures::future::join_all(
+            self.at_start
+                .iter()
+                .map(|world| self.connect_as_server(world)),
+        )
         .await;
     }
 
-    /// The worlds that the server connects by itself, after its start or after a restore, and
-    /// whose connect has no answer yet. Such a world can still be [`WorldState::Disconnected`],
-    /// so read this before the states. None while the server waits for a restore, and until each
-    /// world told after the restore whether it has `autoconnect`.
+    /// The worlds that the server connects by itself, for example after its start or after a
+    /// restore, and whose connect has no answer yet. A disconnect takes its world out. Such a
+    /// world can still be [`WorldState::Disconnected`], so read this before the states. None while
+    /// the server waits for a restore, and until each world told after the restore whether it has
+    /// `autoconnect`.
     #[must_use]
     pub fn to_connect(&self) -> Option<BTreeSet<WorldName>> {
         if self.held.is_held() {
@@ -741,6 +746,7 @@ impl Portal {
     ///
     /// The refusal of the connect, as the log has it.
     pub async fn connect_as_server(&self, world: &WorldName) -> Result<(), PortalError> {
+        let _owed = self.owed.during(world);
         let connected = self
             .ask(world, |reply| {
                 let command = Command::Connect {
@@ -780,7 +786,7 @@ impl Portal {
     /// `autoconnect` then connects, as the server.
     pub fn release(&self, turn: RestoreTurn) -> impl Future<Output = ()> + Send + use<> {
         // Before the end of the hold, so `to_connect` sees no time between the two.
-        self.owed.set(None);
+        self.owed.find();
         turn.release();
         let portal = self.clone();
         async move { portal.connect_released().await }
@@ -800,8 +806,14 @@ impl Portal {
                 autoconnect.push(world);
             }
         }
-        self.owed.set(Some(autoconnect.iter().cloned().collect()));
-        self.connect_owed(&autoconnect).await;
+        self.owed.found(autoconnect.iter().cloned());
+        // The log holds a refusal.
+        futures::future::join_all(
+            autoconnect
+                .iter()
+                .map(|world| self.connect_as_server(world)),
+        )
+        .await;
     }
 
     /// Waits until the engine has no work left: the server handlers handled each event, each

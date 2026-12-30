@@ -22,33 +22,63 @@ enum State {
 #[derive(Debug)]
 pub(crate) struct Hold(Mutex<State>);
 
-/// The worlds that the server connects by itself, from its start or its release until each connect
-/// has its answer. None while a release finds them.
-#[derive(Debug)]
-pub(crate) struct Owed(Mutex<Option<BTreeSet<WorldName>>>);
+/// The worlds that the server connects by itself, each until its connect has its answer.
+#[derive(Debug, Default)]
+pub(crate) struct Owed(Mutex<OwedWorlds>);
+
+#[derive(Debug, Default)]
+struct OwedWorlds {
+    /// A release did not find its worlds yet.
+    finding: bool,
+    worlds: BTreeSet<WorldName>,
+}
 
 impl Owed {
-    pub(crate) fn new(worlds: BTreeSet<WorldName>) -> Self {
-        Self(Mutex::new(Some(worlds)))
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Option<BTreeSet<WorldName>>> {
+    fn lock(&self) -> MutexGuard<'_, OwedWorlds> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn set(&self, worlds: Option<BTreeSet<WorldName>>) {
-        *self.lock() = worlds;
+    pub(crate) fn add(&self, worlds: impl IntoIterator<Item = WorldName>) {
+        self.lock().worlds.extend(worlds);
     }
 
-    /// The connect of `world` has its answer.
+    /// A release starts to look for its worlds.
+    pub(crate) fn find(&self) {
+        self.lock().finding = true;
+    }
+
+    /// The release found `worlds`.
+    pub(crate) fn found(&self, worlds: impl IntoIterator<Item = WorldName>) {
+        let mut owed = self.lock();
+        owed.finding = false;
+        owed.worlds.extend(worlds);
+    }
+
     pub(crate) fn remove(&self, world: &WorldName) {
-        if let Some(worlds) = self.lock().as_mut() {
-            worlds.remove(world);
-        }
+        self.lock().worlds.remove(world);
     }
 
+    /// The worlds. None while a release looks for them.
     pub(crate) fn get(&self) -> Option<BTreeSet<WorldName>> {
-        self.lock().clone()
+        let owed = self.lock();
+        (!owed.finding).then(|| owed.worlds.clone())
+    }
+
+    /// Adds `world` until the drop of the guard, also if the caller of the connect goes away.
+    pub(crate) fn during<'a>(&'a self, world: &'a WorldName) -> OwedGuard<'a> {
+        self.add([world.clone()]);
+        OwedGuard { owed: self, world }
+    }
+}
+
+pub(crate) struct OwedGuard<'a> {
+    owed: &'a Owed,
+    world: &'a WorldName,
+}
+
+impl Drop for OwedGuard<'_> {
+    fn drop(&mut self) {
+        self.owed.remove(self.world);
     }
 }
 

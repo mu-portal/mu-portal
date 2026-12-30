@@ -159,20 +159,24 @@ fn busy(old: &WorldName) -> WriteError {
 }
 
 /// The refusal of a rename whose world `old` connected after the checks. `back` is the add that
-/// takes it back into the engine, and a failure of the add is in the error.
+/// takes it back into the engine. The error says if the world stays out, or if it is back and the
+/// server could not connect it.
 fn kept(old: &WorldName, back: EditDone) -> WriteError {
     let Some(failure) = back.failure else {
         return busy(old);
     };
-    let state = if back.not_added {
-        ", so the world stays out of the server until the next mu config reload"
+    let text = failure.text;
+    WriteError::Failed(if back.not_added {
+        format!(
+            "{old}: the world connected during the rename, and the server could not take it back: \
+             {text}, so the world stays out of the server until the next mu config reload"
+        )
     } else {
-        ""
-    };
-    WriteError::Failed(format!(
-        "{old}: the world connected during the rename, and the server could not take it back: {}{state}",
-        failure.text
-    ))
+        format!(
+            "{old}: the world connected during the rename, so it keeps its name, and the server \
+             could not connect it again: {text}"
+        )
+    })
 }
 
 impl Store {
@@ -433,7 +437,8 @@ impl Rename<'_> {
     }
 
     /// Takes the world out of the engine, so no client connects it during the rename. A world
-    /// that connected after the checks stays, and the rename is refused.
+    /// that connected after the checks stays, and the rename is refused. If the server cannot take
+    /// it back, the error says so.
     async fn retire(&self, world: &ResolvedWorld) -> Result<(), WriteError> {
         let done = WorldEdit::Remove(self.old.clone())
             .apply(self.portal, self.recipe, self.store)
@@ -1074,15 +1079,20 @@ mod tests {
 
     #[test]
     fn a_world_that_the_server_cannot_take_back() {
-        let text = "alpha/aria: the world connected during the rename, and the server could not \
-                    take it back: alpha/aria: the disk is full";
-        assert_eq!(
-            kept(&aria(), add_back(Some("the disk is full"), false)).to_string(),
-            text
-        );
         assert_eq!(
             kept(&aria(), add_back(Some("the disk is full"), true)).to_string(),
-            format!("{text}, so the world stays out of the server until the next mu config reload")
+            "alpha/aria: the world connected during the rename, and the server could not take it \
+             back: alpha/aria: the disk is full, so the world stays out of the server until the \
+             next mu config reload"
+        );
+    }
+
+    #[test]
+    fn a_world_that_is_back_and_does_not_connect() {
+        assert_eq!(
+            kept(&aria(), add_back(Some("no password"), false)).to_string(),
+            "alpha/aria: the world connected during the rename, so it keeps its name, and the \
+             server could not connect it again: alpha/aria: no password"
         );
     }
 }

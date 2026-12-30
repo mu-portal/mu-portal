@@ -1031,9 +1031,14 @@ async fn during_the_read(
     store: &ScriptedStore,
     connects: impl Future<Output = ()>,
 ) -> (Option<BTreeSet<WorldName>>, WorldState) {
+    // The look is in the branch, because `select!` drops the connect before it runs a handler.
+    let look = async {
+        store.started(1).await;
+        (portal.to_connect(), state(portal))
+    };
     tokio::select! {
         () = connects => panic!("the connect ended before its read"),
-        _ = store.started(1) => (portal.to_connect(), state(portal)),
+        seen = look => seen,
     }
 }
 
@@ -1080,6 +1085,38 @@ async fn a_world_of_the_start_whose_read_failed_is_not_to_connect() {
     let portal = portal(vec![autoconnected(&store)], Vec::new());
     portal.connect_at_start().await;
     assert_eq!(portal.to_connect(), Some(BTreeSet::new()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_added_world_is_to_connect_during_its_read() {
+    let store = ScriptedStore::new(|_| Read::Hangs);
+    let portal = portal(Vec::new(), Vec::new());
+    let add = async {
+        let _ = portal.add(autoconnected(&store)).await;
+    };
+    assert_eq!(
+        during_the_read(&portal, &store, add).await.0,
+        Some(BTreeSet::from([world_name("alpha/aria")]))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_disconnected_world_is_not_to_connect() {
+    let store = ScriptedStore::new(|_| Read::Hangs);
+    let portal = portal(vec![autoconnected(&store)], Vec::new());
+    let aria = world_name("alpha/aria");
+    let disconnect = async {
+        store.started(1).await;
+        // The session answers after the read, so the test takes no answer.
+        let call = portal.disconnect(&aria);
+        tokio::pin!(call);
+        assert!(futures::poll!(&mut call).is_pending());
+        portal.to_connect()
+    };
+    tokio::select! {
+        () = portal.connect_at_start() => panic!("the connect ended before its read"),
+        left = disconnect => assert_eq!(left, Some(BTreeSet::new())),
+    }
 }
 
 /// A game that closes each connection after its login line.
