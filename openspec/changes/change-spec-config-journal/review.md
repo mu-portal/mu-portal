@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-30T14:16:33+00:00
-head: aebbb60efb441a5e51f614f03a842f6189c14bc8
-round: 4
+reviewed_at: 2026-12-30T14:27:27+00:00
+head: e9bbff1b248e5a652b904de454b3eccc2517bd8b
+round: 5
 next_id: 15
 lenses:
   spec-lint: not-applicable
@@ -38,6 +38,7 @@ None.
 | 2 | plan | check | 3d208c033f3bb7a258eebdb7e3f7d1bfc3c4ebc1 | 102f18685b1159e6535d3da3ec0afdc114958a3d50099f2907b92b2c1913a9c5 | ca2256699971 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 5f522ead5cf2dc9d37d7d0174f14ec6dbc6dbb66 | c32e8742c810516e0ca9a64973d5b55ae4491b1d655bc5ef6c8b4d9046829ae4 | ca2256699971 | changes-requested | 2 | 0 | 0 | 11 |  |
 | 4 | implementation | pass | aebbb60efb441a5e51f614f03a842f6189c14bc8 | 76c0e3b8727881636a2657f4d650efdc854d831ef3e3736e00f387a2d1f8e1a6 | 71ac0faa55e3 | approve | 0 | 0 | 0 | 2 |  |
+| 5 | implementation | narrow | e9bbff1b248e5a652b904de454b3eccc2517bd8b | 76c0e3b8727881636a2657f4d650efdc854d831ef3e3736e00f387a2d1f8e1a6 | 71ac0faa55e3 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -51,7 +52,7 @@ judge: 0 questions, 0.000 USD
 | A restored journal has the identity of its backup | MET | crates/mu-core/src/journal/file.rs:1683 — "let started = make_new(&new, head.journal_id, head.created_ms).and_then(\|conn\| {"; crates/mu-core/src/journal/file.rs:1866 — "Inner::insert(&self.conn, event, key, fresh, origin, &hash).map_err(self.sqlite())?;"; crates/mu-core/src/journal/file.rs:1893 — "check(&conn, &self.new).map_err(opened)?;"; crates/mu-core/src/journal/migrate.rs:616 — "let key = known.unwrap_or_else(Ulid::generate);"; crates/mu-cli/tests/journal_backup.rs:395 — "assert_eq!((hello.journal_id, hello.last_seq >= 8), (id, true));"; crates/mu-cli/tests/journal_backup.rs:431 — "assert_eq!((new["seq"].as_u64(), &new["world_key"]), (Some(6), &key));"; crates/mu-core/src/journal/file.rs:2968 — "assert_eq!(journal.stored(Seq(1), 1000).unwrap(), stored);" |  | 4 |
 | A restore refuses a backup that fails its check | MET | crates/mu-cli/src/backup_format.rs:219 — "let event: EventLine = serde_json::from_str(text).map_err(\|error\| bad(reason(&error)))?;"; crates/mu-cli/src/backup_format.rs:186 — "Some(version @ OLDEST_VERSION..=VERSION) => version,"; crates/mu-core/src/journal/file.rs:1842 — "if computed != stored.hash {"; crates/mu-core/src/journal/file.rs:1851 — ""the id {key} names the worlds {other} and {}","; crates/mu-core/src/journal/file.rs:1873 — "return Err(RestoreError::EndsEarly(self.head.last_seq));"; crates/mu-cli/tests/journal_backup.rs:827 — "fails_with(&output, "line 4");"; crates/mu-cli/tests/journal_backup.rs:847 — "fails_with(&output, "names the worlds alpha/aria and beta/bryn");"; crates/mu-cli/tests/journal_backup.rs:856 — "fails_with(&output, "the backup ends before event 5");"; crates/mu-cli/tests/journal_backup.rs:207 — "assert_eq!(hello(server).await.last_seq, 0);"; crates/mu-core/src/journal/file.rs:3163 — "assert_eq!(error.to_string(), "the world alpha/aria has two ids");" |  | 4 |
 | A restore reads a backup of the version 1 | MET | crates/mu-server/src/backup.rs:84 — "0 \| 1 => Ok(Chain::V1),"; crates/mu-core/src/journal/migrate.rs:611 — "let old = link_v1(&self.old, event, origin);"; crates/mu-core/src/journal/migrate.rs:620 — "let hash = link(&self.new, event, key, origin);"; crates/mu-cli/tests/journal_backup.rs:700 — "assert_eq!(hello(&server).await.last_seq, 5);"; crates/mu-cli/tests/journal_backup.rs:724 — "assert_eq!(alpha[0], alpha[1]);"; crates/mu-cli/tests/journal_backup.rs:743 — "fails_with(&output, "line 4");" |  | 4 |
-| A restart brings the worlds back | MET | crates/mu-server/src/serve.rs:191 — "let to_connect = portal.to_connect();"; crates/mu-server/src/control.rs:86 — "to_connect.map(\|soon\| (world.clone(), soon.contains(world)))"; crates/mu-core/src/portal.rs:762 — "let _owed = self.owed.during(world);"; crates/mu-server/src/host.rs:453 — "world.autoconnect = *up;"; crates/mu-cli/src/server.rs:518 — "so each world follows its autoconnect"; crates/mu-cli/tests/server_control.rs:781 — "game.accepts(2).await;"; crates/mu-cli/tests/server_control.rs:850 — "game.accepts(before + 1).await;"; crates/mu-cli/tests/server_control.rs:873 — "Some(WorldState::WORLD_STATE_DISCONNECTED)"; crates/mu-cli/tests/server_control.rs:892 — "game.accepts(1).await;"; crates/mu-cli/tests/server_control.rs:904 — "lists_no_world(server.socket()).await;"; crates/mu-cli/tests/server_control.rs:922 — "assert_ne!("; crates/mu-cli/tests/server_control.rs:957 — ".any(\|line\| line.contains("MU_RESTART_WORLDS")),"; crates/mu-server/tests/host.rs:790 — "Ending::Restart(vec![("alpha/aria".parse().unwrap(), true)])" |  | 4 |
+| A restart brings the worlds back | MET | crates/mu-server/src/serve.rs:191 — "let to_connect = portal.to_connect();"; crates/mu-server/src/control.rs:86 — "to_connect.map(\|soon\| (world.clone(), soon.contains(world)))"; crates/mu-server/src/host.rs:453 — "world.autoconnect = *up;"; crates/mu-cli/src/server.rs:518 — "&format_args!("{RESTART_ENV}: {error}, so each world follows its autoconnect"),"; crates/mu-cli/tests/server_control.rs:854 — "reads(2).await;"; crates/mu-cli/tests/server_control.rs:859 — "WorldState::WORLD_STATE_CONNECTED,"; crates/mu-cli/tests/server_control.rs:783 — "game.accepts(2).await;"; crates/mu-cli/tests/server_control.rs:884 — "Some(WorldState::WORLD_STATE_DISCONNECTED)"; crates/mu-server/tests/host.rs:790 — "Ending::Restart(vec![("alpha/aria".parse().unwrap(), true)])" |  | 5 |
 | A link to nothing under scripts counts by its name | MET | crates/mu-core/src/world/snapshot.rs:24 — "!name.starts_with('.') && name.to_ascii_lowercase().ends_with(".lua")"; crates/mu-core/src/world/snapshot.rs:263 — "if !Self::other_of_scripts(parts) {"; crates/mu-core/src/world/dir.rs:53 — "return Err(ConfigError::new(path, text.clone()));"; crates/mu-cli/tests/world_config.rs:1999 — "assert_eq!(stderr(&output), "", "{path}");"; crates/mu-cli/tests/world_config.rs:2000 — "assert_eq!(succeeds(&output), "alpha/aria\\n", "{path}");"; crates/mu-cli/tests/world_config.rs:2007 — "fails_naming(&list_with_a_link_to_nothing(path), &[path]);" |  | 4 |
 | Each character file makes one world | MET | crates/mu-core/src/world/dir.rs:203 — "Ok(LayerKey::Character(world))"; crates/mu-core/src/world/dir.rs:191 — "Err(ConfigError::new(path, format!("the name {PART_RULE}")))"; crates/mu-core/src/world/dir.rs:207 — ""not a file of the configuration: global.toml, types/<name>.toml, \\"; crates/mu-core/src/world/resolve.rs:249 — "format!("the game has no file games/{}.toml", world.game()),"; crates/mu-core/src/world/snapshot.rs:264 — "self.keep(parts, SnapEntry::of_io(&error));"; crates/mu-cli/tests/world_config.rs:248 — ""alpha/ann\\nalpha/aria\\nbeta/bryn\\n""; crates/mu-cli/tests/world_config.rs:257 — "&["characters/gamma/gil.toml", "games/gamma.toml"],"; crates/mu-cli/tests/world_config.rs:264 — "fails_naming(&config.list(), &["games/Beta.toml"]);"; crates/mu-cli/tests/world_config.rs:271 — "fails_naming(&config.list(), &[path]);"; crates/mu-cli/tests/world_config.rs:278 — "fails_naming(&config.list(), &["characters/alpha.toml"]);"; crates/mu-cli/tests/world_config.rs:284 — "fails_naming(&config.list(), &["games/old/alpha.toml"]);"; crates/mu-cli/tests/world_config.rs:290 — "fails_naming(&config.list(), &["characters/alpha/aria/x.toml"]);"; crates/mu-cli/tests/world_config.rs:432 — "fails_naming(&config.list(), &["games/beta"]);" |  | 4 |
 | A failed step undoes the steps before it | MET | crates/mu-server/src/store/rename.rs:248 — "let left = rename.undo(&root, undo).await;"; crates/mu-server/src/store/rename.rs:251 — "applied.remove(&old);"; crates/mu-server/src/store/rename.rs:302 — "{old}: the rename failed at the step that {}: {reason}"; crates/mu-server/src/store/rename.rs:568 — "for step in undo.into_iter().rev() {"; crates/mu-server/src/store/rename.rs:572 — "the world {} out of the server until the next mu config reload: {reason}"; crates/mu-server/src/store/rename.rs:580 — ".map_err(\|error\| format!("the item of {reference}: {error}")),"; crates/mu-cli/tests/world_rename.rs:1322 — "exits_naming(&output, 1, &["clients/global.toml"]);"; crates/mu-cli/tests/world_rename.rs:1344 — "reads_nothing(&server, "keychain:mu/alpha/bryn").await;"; crates/mu-cli/tests/world_rename.rs:1363 — "&["clients/global.toml", "op://MUSH/new456/password"],"; crates/mu-server/tests/store.rs:2062 — "assert_eq!(tree(dir.path()), before);"; crates/mu-server/tests/store.rs:2199 — "the undo left the world alpha/aria out of the server until the next mu config \\"; crates/mu-server/tests/store.rs:2204 — "assert!(portal.state(&old).is_err());"; crates/mu-server/tests/store.rs:2208 — "assert_eq!(portal.ids().get(&old), Some(id));" |  | 4 |
@@ -73,13 +74,6 @@ judge: 0 questions, 0.000 USD
 | A restore of a version 1 backup | crates/mu-cli/tests/journal_backup.rs: a_restore_of_a_version_1_backup | covered | pass | 4 |
 | A backup of the restored journal has the version 2 | crates/mu-cli/tests/journal_backup.rs: a_backup_of_the_restored_journal_has_the_version_2 | covered | pass | 4 |
 | A changed text in a version 1 backup | crates/mu-cli/tests/journal_backup.rs: a_changed_text_in_a_version_1_backup | covered | pass | 4 |
-| A world connected by hand comes back | crates/mu-cli/tests/server_control.rs: hand_connected_world_comes_back | covered | pass | 4 |
-| A world that waits comes back | crates/mu-cli/tests/server_control.rs: waiting_world_comes_back | covered | pass | 4 |
-| A world disconnected by hand stays down | crates/mu-cli/tests/server_control.rs: disconnected_world_stays_down | covered | pass | 4 |
-| A new world follows autoconnect | crates/mu-cli/tests/server_control.rs: new_world_follows_autoconnect | covered | pass | 4 |
-| A bad record | crates/mu-cli/tests/server_control.rs: bad_restart_record_warns | covered | pass | 4 |
-| A removed world | crates/mu-cli/tests/server_control.rs: removed_world_is_ignored | covered | pass | 4 |
-| A restart while the server reads the password of a world | crates/mu-cli/tests/server_control.rs: a_restart_during_a_password_read_connects_the_world | covered | pass | 4 |
 | A link to nothing in the place of a layer directory | crates/mu-cli/tests/world_config.rs: a_link_to_nothing_with_no_lua_name_is_ignored | covered | pass | 4 |
 | The lock file of an editor | crates/mu-cli/tests/world_config.rs: a_link_to_nothing_with_no_lua_name_is_ignored | covered | pass | 4 |
 | A link to nothing with the name of a Lua file | crates/mu-cli/tests/world_config.rs: a_link_to_nothing_with_a_lua_name_is_an_error | covered | pass | 4 |
@@ -96,6 +90,13 @@ judge: 0 questions, 0.000 USD
 | An undo that fails | crates/mu-cli/tests/world_rename.rs: an_undo_that_fails_names_the_leftovers | covered | pass | 4 |
 | An undo that cannot add the world again | crates/mu-server/tests/store.rs: an_undo_that_cannot_add_the_world_again | covered | pass | 4 |
 | A reload adds the world that a failed undo left out | crates/mu-server/tests/store.rs: an_undo_that_cannot_add_the_world_again | covered | pass | 4 |
+| A world connected by hand comes back | crates/mu-cli/tests/server_control.rs: hand_connected_world_comes_back | covered | pass | 5 |
+| A world that waits comes back | crates/mu-cli/tests/server_control.rs: waiting_world_comes_back | covered | pass | 5 |
+| A world disconnected by hand stays down | crates/mu-cli/tests/server_control.rs: disconnected_world_stays_down | covered | pass | 5 |
+| A new world follows autoconnect | crates/mu-cli/tests/server_control.rs: new_world_follows_autoconnect | covered | pass | 5 |
+| A bad record | crates/mu-cli/tests/server_control.rs: bad_restart_record_warns | covered | pass | 5 |
+| A removed world | crates/mu-cli/tests/server_control.rs: removed_world_is_ignored | covered | pass | 5 |
+| A restart while the server reads the password of a world | crates/mu-cli/tests/server_control.rs: a_restart_during_a_password_read_connects_the_world | covered | pass | 5 |
 
 ### Not run
 
@@ -103,20 +104,20 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_link_to_nothing_with_no_lua_name_is_ignored)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_link_to_nothing_with_a_lua_name_is_an_error)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=worlds_from_character_files) | test(=character_with_no_game) | test(=file_name_outside_the_id_rule) | test(=stray_file) | test(=a_stray_character_file) | test(=a_stray_game_file) | test(=a_stray_file_under_a_character) | test(=link_to_nothing_is_an_error)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(=config_verb::tests::tables_that_an_older_server_does_not_send_have_their_defaults) | test(=config_verb::tests::a_table_that_the_server_sends_keeps_its_values)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_journal_goes_on_after_a_restore) | test(=a_restored_world_keeps_its_key)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_changed_text_names_its_line) | test(=a_backup_that_ends_early_fails) | test(=a_later_version_names_line_1) | test(=a_line_that_is_not_json_names_its_line) | test(=a_version_2_line_without_a_world_key_is_refused) | test(=a_version_1_line_with_a_world_key_is_refused) | test(=an_id_with_two_world_names_is_refused)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_of_a_version_1_backup) | test(=a_backup_of_the_restored_journal_has_the_version_2) | test(=a_changed_text_in_a_version_1_backup)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_journal_that_refuses_the_rename_undoes_the_files) | test(=an_undo_that_cannot_add_the_world_again)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_failed_layer_write_undoes_the_rename) | test(=an_undo_that_fails_names_the_leftovers)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(=a_restart_during_a_password_read_connects_the_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test host --locked -E 'test(=a_restart_during_the_password_read_of_the_start_records_the_world_up)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(=hand_connected_world_comes_back) | test(=waiting_world_comes_back) | test(=disconnected_world_stays_down) | test(=new_world_follows_autoconnect) | test(=bad_restart_record_warns) | test(=removed_world_is_ignored)'` (round 4)
-- exit 0: `openspec validate change-spec-config-journal --strict` (round 4)
-- exit 0: `mise run check` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_link_to_nothing_with_no_lua_name_is_ignored)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_link_to_nothing_with_a_lua_name_is_an_error)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=worlds_from_character_files) | test(=character_with_no_game) | test(=file_name_outside_the_id_rule) | test(=stray_file) | test(=a_stray_character_file) | test(=a_stray_game_file) | test(=a_stray_file_under_a_character) | test(=link_to_nothing_is_an_error)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(=config_verb::tests::tables_that_an_older_server_does_not_send_have_their_defaults) | test(=config_verb::tests::a_table_that_the_server_sends_keeps_its_values)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_journal_goes_on_after_a_restore) | test(=a_restored_world_keeps_its_key)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_changed_text_names_its_line) | test(=a_backup_that_ends_early_fails) | test(=a_later_version_names_line_1) | test(=a_line_that_is_not_json_names_its_line) | test(=a_version_2_line_without_a_world_key_is_refused) | test(=a_version_1_line_with_a_world_key_is_refused) | test(=an_id_with_two_world_names_is_refused)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_of_a_version_1_backup) | test(=a_backup_of_the_restored_journal_has_the_version_2) | test(=a_changed_text_in_a_version_1_backup)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_journal_that_refuses_the_rename_undoes_the_files) | test(=an_undo_that_cannot_add_the_world_again)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_failed_layer_write_undoes_the_rename) | test(=an_undo_that_fails_names_the_leftovers)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(=a_restart_during_a_password_read_connects_the_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test host --locked -E 'test(=a_restart_during_the_password_read_of_the_start_records_the_world_up)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(=hand_connected_world_comes_back) | test(=waiting_world_comes_back) | test(=disconnected_world_stays_down) | test(=new_world_follows_autoconnect) | test(=bad_restart_record_warns) | test(=removed_world_is_ignored)'` (round 5)
+- exit 0: `openspec validate change-spec-config-journal --strict` (round 5)
+- exit 0: `mise run check` (round 5)
 
 ## Dropped
 
@@ -124,22 +125,9 @@ None.
 
 ## Lens notes
 
-- verify: The read check of task 1.4 holds: the RENAMED section of specs/world-config/spec.md gives the requirement the name 'The tables of a layer', which names no array.
-- verify: A reply that holds seen and lacks time-dividers has the test a_table_that_the_server_sends_keeps_its_values. The reverse reply has no test of its own, but field_value reads each table by its own option.
-- verify: This batch checked D1 and D5 and the invariant I1 against the code. The grades for the requirements of D2, D3 and D4 belong to the other batches.
-- verify: unlisted-edge: a version 1 event line with `world_key` set to null reads as a line with no world id, because the field of EventLine is an Option, so the restore takes it. The line gives no id, so no scenario has a wrong result.
-- verify: The change touches crates/mu-cli/tests/journal_backup.rs only in two comments, and both hold the new requirement names. The changed tests of the other files belong to the requirements of the other verify batches, and this batch did not read them.
-- verify: The new sentence says 'already started to connect by itself', which is what the code records: the set of Portal::to_connect holds a world from the start of its connect to its answer. The earlier mismatch on a queued reload edit is now listed in Not covered of design.md.
-- verify: The waits of a_restart_during_a_password_read_connects_the_world hold: the fake op writes its run line inside the read of the server, the FIFO write blocks until the fake op opens it, and the second run line needs the new server to start its connect.
-- verify: In a_restart_during_a_password_read_connects_the_world, a connection of the old server that the game counts late could satisfy the last wait. The wait for the second read already fails without the behavior, so the test still proves it.
-- verify: unlisted-edge: a restart while the server reads the password for a connect that the user asked for. The world is still disconnected then and is not in the set of Portal::to_connect, so it is recorded as down and stays disconnected, as the first sentence of the requirement states.
-- verify: unlisted-edge: a file that the user has no permission to read and whose name does not end in .toml, such as README.md, gives no error, because mu never tries to read it (kept in crates/mu-core/src/world/snapshot.rs). The sentence on an entry that cannot be read is older than this change, and this grade reads it as an entry that mu tries to read.
-- verify: The older sentence 'any other file that ends in .toml' does not except scripts/global/notes.toml, which mu ignores. The standing requirement 'A script is a file in the directory of its layer' states that result and files_that_are_not_lua_files holds it, so it lowers no grade.
-- verify: The invariant I2 holds: crates/mu-core/src/world/snapshot.rs enforces it in other_of_scripts, and its test a_link_to_nothing_under_scripts_counts_by_its_name exists there. The two tests of the links follow D3.
-- verify: This batch did not grade the requirements of config-store, journal-backup, server-process and world-rename. It leaves the rows R-13 and R-14 to the batch of 'A restart brings the worlds back'.
-- verify: The last assertion of an_undo_that_cannot_add_the_world_again (crates/mu-server/tests/store.rs:2208) reads the id registry and not the list of the engine. The add of a reload fills the registry just before it lists the world, so an added assertion that portal.state(&old) is ok would be more direct. The test still fails when the reload does not add the world. The change does not touch this test.
-- verify: Invariant I4 holds: crates/mu-server/src/store/rename.rs builds the text, and the test an_undo_that_cannot_add_the_world_again exists and passed.
-- verify: unlisted-edge: the undo adds the world again with a new load of its scripts, so a value that a script held only in memory is gone after a failed rename. The scenarios speak of the files, the password item, the list and the id only.
+- verify: The waits of a_restart_during_a_password_read_connects_the_world hold. The second line of op-runs.jsonl can come only from the new server: the old one ends only after its own op exited, because Portal::stop waits for the read and the read waits for the exit of op. So the second end_wait cannot meet the reader of the first op, and the CONNECTED state comes from the new server.
+- verify: The test sends the restart with the API call that `mu server restart` makes, not with the verb, because the verb also waits for the new server. The wait of the verb has its own tests in the same file.
+- verify: The test proves the connection of the new server by the state CONNECTED of a world whose transport is the TCP port of the test game. D4 and task 2.7 speak of the connection that the game gets, and this state needs one.
 
 ## Ledger
 
@@ -166,7 +154,7 @@ None.
 |---|---|---|
 | crates/mu-cli/src/config_verb.rs | 5049e8b629bd2f160b24b54b3fb04463680aa7a3 | sha256:f95edb2d65e8a69036a99ef6944aa0ad4c00bcafeb36e1f677d97da5492d8c90 |
 | crates/mu-cli/tests/journal_backup.rs | 35dff1815b292aa12dbb6671a1461a69a72243c8 | sha256:5318b7d13fd15ce0684c81bb38d75699f49ecbb984b7bdef525ed4d726937f44 |
-| crates/mu-cli/tests/server_control.rs | 45efba0b61a8e84ea1b3e293a761ec55bc0603f2 | sha256:ab5e8031d10cc0293fdfd806887a276995afceefbac156ca8af17ec776ee1f67 |
+| crates/mu-cli/tests/server_control.rs | 3139ab5d764ce98f455f5a08b51a532d27763351 | sha256:c02d4b14c883951bbbeca341c91edbf55ce16695077c0d5966843401a5a1c72f |
 | crates/mu-cli/tests/world_config.rs | 06933c644876a6de4ec059713814f33785a3364c | sha256:2a7c6092d5d2b3919e6fffadf08df05abf7a925105197e40d2d64f0512f1c8d3 |
 | openspec/changes/change-spec-config-journal/.openspec.yaml | 1ccef7431f2c4b0468bd9759a8eb1b46b3b6d120 |  |
 | openspec/changes/change-spec-config-journal/clarify.md | 87ebc85ebe718456dde0621e00bed7bc007e8e9e |  |
