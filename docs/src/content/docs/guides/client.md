@@ -77,17 +77,47 @@ The client saves a change within about 1 second, and it saves again when you qui
 
 A draft belongs to one world and to the name of one editor, such as `editor` or `notes`. When you go to a world for the first time after a start, each editor on the screen gets its newest draft. The cursor is at the end. If you typed text before the draft came, the draft goes first and your text goes on the line below it. A new name of the world does not lose the draft.
 
-Each running client has its own drafts. A second client on the same device does not show or change the drafts of the first one. After a client ends, its drafts are free, and the next client that you start gets them.
+Each running client has its own drafts. A second client on the same device does not change the drafts of the first one, and its list shows them as `in use`. After a client ends, its drafts are free, and the next client that you start gets them.
 
 These are the limits:
 
 - The drafts stay on the device. Another device does not show them.
-- A draft waits if its editor is not in your layout, or if the server does not list its world. It has no limit of time, and the client shows no notice about it. The draft comes back when that world has an editor of that name on the screen.
+- A draft waits if its editor is not in your layout, or if the server does not list its world. It has no limit of time, and the client shows no notice about it. The draft comes back when that world has an editor of that name on the screen. The [list of the drafts](#the-list-of-the-drafts) shows it before that.
 - The client does not save a text of more than 1 MiB. A warning then names the editor, and the draft that the client saved before stays.
 - The client does not save a text that you type while there is no current world.
 - The steps of `editor-undo` do not come back with the draft.
 
-The drafts are in the file `mu/drafts.db` under `XDG_DATA_HOME`. If `XDG_DATA_HOME` is unset, empty or relative, the file is `.local/share/mu/drafts.db` under `HOME`. Only you can read the file. If the client cannot use it, a warning starts with `the drafts are not saved` and gives the reason. If the file does not open, the client keeps each text only until it ends, and it leaves the file as it is. If a save fails, the client tries it again at the next save and when you quit. If the last save fails when you quit, the client writes the warning to stderr after its screen closes.
+The drafts are in the file `mu/drafts.db` under `XDG_DATA_HOME`. If `XDG_DATA_HOME` is unset, empty or relative, the file is `.local/share/mu/drafts.db` under `HOME`. Only you can read the file. If the client cannot use it, a warning starts with `the drafts are not saved` and gives the reason. If the file does not open, the client keeps each text only until it ends, and it leaves the file as it is. If a save fails, the client tries it again at the next save and when you quit. If the text of an editor is still not saved when you quit, the client writes one line to stderr after its screen closes. The line starts with `mu client: warning:` and gives the reason. If each text is saved, or no editor holds a text, the client writes no line about the drafts.
+
+If the file opens but the client cannot read a draft in it, a warning says that a stored draft did not load.
+
+### The list of the drafts
+
+The command `/draft-list` opens a list of the drafts on this device. Use it to find a text that you left in another world or in another editor. The list sits next to the editor that has the input focus. It does not show the draft of that editor.
+
+| You run | The list starts with |
+|---|---|
+| `/draft-list` | The drafts of the current world |
+| `/draft-list beta/bryn` | The drafts of `beta/bryn` |
+| `/draft-list *` | The drafts of all worlds |
+
+The command has no default key. To open the list while the editor holds a text, press Ctrl+Shift+P for the list of commands, and choose `draft-list` there. You can also bind a key, such as `"alt+d" = "draft-list"` in the table `[keys]` of a client layer.
+
+Each row shows the name of the editor, the age of the draft and the start of its text. The list of all worlds also shows the name of the world. The newest draft is in the last row, next to the search row. Type a part of the text to see only the drafts that match it. These keys act in the list:
+
+| Key | What it does |
+|---|---|
+| Up, Down | Select another draft |
+| Enter | Pull the selected draft into the editor |
+| Ctrl+W | Show the next world: the current world, all worlds, then each other world that has a draft |
+| Ctrl+X | Ask whether to delete the selected draft |
+| Esc | Close the list |
+
+A pull moves the draft. The editor gets the text, and the draft now belongs to this editor and the current world. If the editor held a text, that text stays a draft, and the list shows it. So you can pull it back. If the draft came from another editor of this client, that editor is empty after the pull.
+
+A delete needs two keys. After Ctrl+X, the row says `Enter deletes this:`. Press Enter to delete the draft. Any other key keeps it. A deleted draft does not come back.
+
+A row with `in use` is a draft of another running client. You cannot pull it or delete it until that client ends.
 
 ## A fault in the client
 
@@ -682,12 +712,12 @@ underline = true
 | `modal-heading` | The name of a group in the help |
 | `modal-key` | The keys of an entry in the help and in the detail area |
 | `modal-match` | Each character that matches the filter or the search text. Its fields add to the style of the cell |
-| `modal-selected` | The selected row, also in the completion menu, the history search and the search view. Its fields add to the style of each cell of the row |
+| `modal-selected` | The selected row, also in the completion menu, the history search, the search view and the list of the drafts. Its fields add to the style of each cell of the row |
 | `modal-marked` | A marked row of the search view. Its fields add to the style of each cell of the row, under the style of `modal-selected` |
-| `modal-filter` | The text `type to filter` in an empty filter row or search row, the labels `group` and `keys` on the page of an entry, the sign `⏎` in the history search and the search view, and the header and the footer of a quote in the review step |
-| `modal-name` | The name of an entry, and a value of the argument step |
-| `modal-argument` | The text of the argument of an entry, such as `[world]` |
-| `modal-description` | The description of an entry |
+| `modal-filter` | The text `type to filter` in an empty filter row or search row, the labels `group` and `keys` on the page of an entry, the sign `⏎` in the history search, the search view and the list of the drafts, and the header and the footer of a quote in the review step |
+| `modal-name` | The name of an entry, a value of the argument step, and the name of the editor in the list of the drafts |
+| `modal-argument` | The text of the argument of an entry, such as `[world]`, and the name of the world in the list of the drafts |
+| `modal-description` | The description of an entry, and the age of a draft in the list of the drafts |
 | `completion-ghost` | The suggestion of completion and the hint of an argument, after the cursor of the editor |
 | `arrange-pane-1` to `arrange-pane-6` | The frame and the mark of a pane in arrange mode. The first pane takes `arrange-pane-1`, the second `arrange-pane-2`, and the seventh `arrange-pane-1` again. If a pane touches an earlier pane with the same part, it takes the next free part |
 | `arrange-badge` | A mark in the small form, which is a badge, and the label of the last row of arrange mode. Its fields add to the style of the pane |
@@ -881,7 +911,7 @@ Earlier versions of the client switched to a place with Alt and a digit. To get 
 
 ### The keys of a modal
 
-A modal is a box that the client draws over its panes, such as the help. While a modal is open, the keys of `[keys]` do not apply. The table `[keys.modal]` binds the keys of the help, the list of commands, the history search and the search view instead. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does.
+A modal is a box that the client draws over its panes, such as the help. While a modal is open, the keys of `[keys]` do not apply. The table `[keys.modal]` binds the keys of the help, the list of commands, the history search, the search view and the list of the drafts instead. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does.
 
 ```toml
 # clients/global.toml
@@ -895,7 +925,7 @@ A modal is a box that the client draws over its panes, such as the help. While a
 | Entry | What it does |
 |---|---|
 | `modal-close` | Close the modal, or leave the page of an entry or the argument step |
-| `modal-run` | Open the page of the selected entry in the help, run it in the list of commands, put the selected text of the history search in the editor, go to the next older match of the search view, or send the quote of its review step |
+| `modal-run` | Open the page of the selected entry in the help, run it in the list of commands, put the selected text of the history search in the editor, pull the selected draft into the editor, go to the next older match of the search view, or send the quote of its review step |
 | `modal-erase` | Remove the last character of the filter, of the search text, or of the prefix of a quote |
 | `modal-up`, `modal-down` | Move the selection by one row |
 | `modal-page-up`, `modal-page-down` | Move the selection by one page |
@@ -905,6 +935,8 @@ A modal is a box that the client draws over its panes, such as the help. While a
 | `search-mark` | In the search view, mark the selected line, or remove its mark. In the review step of a quote, drop the selected row |
 | `search-range` | In the search view, start a range at the selected line, or keep the open range |
 | `search-quote-preview` | In the search view, show the review step of a quote |
+| `draft-next-world` | In the list of the drafts, show the drafts of the next world, or of all worlds |
+| `draft-delete` | In the list of the drafts, ask whether to delete the selected draft |
 | `help-toggle` | Open or close the help |
 | `commands-toggle` | Open or close the list of commands |
 | `client-quit` | Leave the client, as in `[keys]` |
@@ -1078,6 +1110,8 @@ The keys of a modal, which `[keys.modal]` changes:
 | `ctrl+r` | `search-range` |
 | `alt+enter` | `search-quote-preview` |
 | `ctrl+enter` | `search-quote-preview` |
+| `ctrl+w` | `draft-next-world` |
+| `ctrl+x` | `draft-delete` |
 | `wheel-up` | `modal-up` |
 | `wheel-down` | `modal-down` |
 

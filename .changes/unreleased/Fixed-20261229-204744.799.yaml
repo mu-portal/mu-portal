@@ -1,0 +1,3 @@
+kind: Fixed
+body: If a text in an editor is not saved when you quit, the client always writes one line to stderr with the reason, also after an earlier warning. If no text is lost, it writes no line. A stored draft that the client cannot read now has a warning of its own.
+time: 2026-12-29T20:47:44.79939-05:00
