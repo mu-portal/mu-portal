@@ -283,9 +283,8 @@ impl Modal {
         }
     }
 
-    /// Adds `text`, which holds no line break, to the filter of the entry view with no tab, or to
-    /// the search text of the history search, of the search view or of the draft list. The
-    /// completion menu has no filter.
+    /// Adds `text`, which holds no line break, to the filter or the search text of the modal. The
+    /// filter of the entry view gets no tab. The completion menu has no filter.
     pub(crate) fn type_text(&mut self, text: &str) {
         match &mut self.content {
             Content::Entries(view) => view.type_text(&text.replace('\t', "")),
@@ -342,8 +341,8 @@ impl Modal {
     }
 
     /// The box of the frame on a screen of `screen`. The entry view takes the size of its
-    /// content, inside the margin, in the center. The completion menu and the history search sit
-    /// above or below their editor. Each of them always has room, because `view` closes one with
+    /// content, inside the margin, in the center. Each other modal sits above or below its editor.
+    /// Each of them always has room, because `view` closes one with
     /// none. In a release build, one with no room has an empty box.
     #[must_use]
     pub fn area(&self, screen: Rect) -> Rect {

@@ -304,9 +304,10 @@ fn entry_styles(model: &Model) -> crate::entry_view::Styles {
     }
 }
 
-/// The open modal over the panes. [`draw_menu`] draws the completion menu and
-/// [`draw_history`] the history search, and [`draw_draft_list`] the draft list, with no backdrop. The rest is the entry view. Each cell outside it first takes
-/// the style of `modal-backdrop`. Then the box of the modal is cleared and drawn: a rounded frame in
+/// The open modal over the panes. [`draw_menu`] draws the completion menu, [`draw_history`] the
+/// history search, and [`draw_draft_list`] the draft list, with no backdrop. The rest is the entry
+/// view. Each cell outside it first takes the style of `modal-backdrop`. Then the box of the modal
+/// is cleared and drawn: a rounded frame in
 /// `modal-frame` and the title in `modal-title`. Inside one column of padding on each side, the
 /// first row is the filter row, with the cursor of the terminal at the end of the filter. The rows
 /// of the list in view fill the rows below it, in `modal`, with the parts of each column on
@@ -568,11 +569,11 @@ struct ListAtEditor<'a> {
     note: Option<String>,
 }
 
-/// The list `of` in `area`: a rounded frame with the title, the rows of the list from the row
-/// `offset`, and the search row under them. The list sits on the search row, so each empty row is
-/// above it. The selected row takes the style `modal-selected`. The search row shows the end of a
-/// search text that does not fit beside the note, and one cell after it is for the cursor of the
-/// terminal. Each row takes the widths of `profile`. No backdrop.
+/// The list `of` in `area`: a rounded frame with the title, the rows from the row `offset`, and the
+/// search row under them. The list sits on the search row, so each empty row is above it. The
+/// selected row takes the style `modal-selected`. The search row shows the end of a search text that
+/// does not fit beside the note. One cell after the text is for the cursor of the terminal. Each row
+/// takes the widths of `profile`. No backdrop.
 fn draw_list_at_editor(
     frame: &mut Frame,
     of: &ListAtEditor<'_>,

@@ -822,7 +822,7 @@ async fn a_delete_drops_the_failed_save_of_its_draft() {
     assert_eq!(rows(dir.path()), [row(other, "three")]);
 }
 
-/// Another client makes the save of a draft fail for good, and then deletes the draft.
+/// The row has no holder, so no save of the draft can work. Then the client deletes the draft.
 #[tokio::test]
 async fn a_delete_of_a_draft_whose_save_cannot_work() {
     let dir = data_dir();

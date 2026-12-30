@@ -132,9 +132,9 @@ pub enum Action {
     ModalClose,
     /// Move the selection of the modal.
     ModalScroll(crate::modal::ModalMove),
-    /// Take the selected row of the modal: run an entry or open its argument step, open the page
-    /// of an entry in the help, take a name of the completion menu, or put a text of the history
-    /// search in the editor.
+    /// Take the selected row of the modal. Run an entry or open its argument step, or open the page
+    /// of an entry in the help. Take a name of the completion menu, or put a text of the history
+    /// search in the editor. Pull a draft of the draft list, or delete it after the question.
     ModalRun,
     /// Remove the last character of the filter of the modal.
     ModalErase,
@@ -418,9 +418,9 @@ fn on_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     }
 }
 
-/// A paste replaces a selection of the pose editor, and one undo removes its text. With the
-/// entry view or the history search open, the first line of the paste goes to its filter. The
-/// completion menu closes, and the paste goes to the editor. On a screen under the minimum, or
+/// A paste replaces a selection of the pose editor, and one undo removes its text. The completion
+/// menu closes, and the paste goes to the editor. With another modal open, the first line of the
+/// paste goes to its filter or its search text. On a screen under the minimum, or
 /// while the journal loads, a paste does nothing but [`drop_text`].
 fn on_paste(model: &mut Model, text: &str) -> Vec<Effect> {
     if !text.is_empty() {
@@ -734,8 +734,8 @@ fn open_menu(model: &mut Model) {
     fit_modal(model);
 }
 
-/// Opens the modal `opened` next to the editor with the input focus, with its selected row in view. With no
-/// room for it, nothing changes. Gives whether it opened.
+/// Opens the modal `opened` next to the editor with the input focus, with its selected row in view.
+/// With no room for it, nothing changes. Gives whether it opened.
 fn open_at_editor(model: &mut Model, opened: Modal) -> bool {
     if !opened.has_room(model.screen_rect()) {
         return false;

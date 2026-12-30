@@ -114,9 +114,11 @@ When the pull worked, the model does this:
 
 1. If another editor of this client holds the id, it takes the draft text of that editor and empties the editor. The draft text is the live text, or the text before the walk if the editor shows an entry of the history with no edit. Otherwise it takes the text of the reply.
 2. It puts the text in the target. If the text of the target changed since Enter, that text goes below, with `put_below`.
-3. It ends the walk through the history of the world of each editor that it changed, with the new call `Core::end_walk`. Otherwise Down puts the old text over the pulled one.
+3. It ends the walk through the history of the world of each editor that it changed, with the new call `Core::end_walk`. Otherwise Down puts the old text over the pulled one. The text that the walk kept goes into the history, as at a send, unless it is still a draft. So Up gives it back, also in another editor of that world.
 4. It gives the target the id, and no last save, so the next save writes the row with the present text, world and name.
 5. The emptied editor has no id and keeps its last save. So the next check saves an empty text, which changes no row.
+
+A new editor can still wait for its draft at Enter, and the file can give it the draft of the pull or the delete. So with such an editor the model starts neither. It loads the list again, and the person presses the key again.
 
 Before the pull, the model checks that the text of the target is not over `DRAFT_MAX`. If it is, the model gives the warning of `draft_too_large` and sends no pull.
 
@@ -132,7 +134,7 @@ If the pull failed, the model asks for the list again. The list stays open and s
 
 While a delete runs, the state is `Waits`, as in a pull. The list then takes only `modal-close` and the quit, so a held Enter gives one step.
 
-When the delete worked, the model looks for an editor with that id. If its draft text is the text that the list showed for that id, it empties the editor and ends the walk of its world. If not, it keeps the text, and takes away the id and the last save, so the next save makes a new draft. The last save is no measure here, because a text that came back is saved while the list is open. Then it asks for the list again. The selection stays on the same row number, or on the last row.
+When the delete worked, the model looks for an editor with that id. If its draft text is the text that the list showed for that id, it empties the editor and ends the walk of its world, as step 3 of D7 does. If not, it keeps the text, and takes away the id and the last save, so the next save makes a new draft. The last save is no measure here, because a text that came back is saved while the list is open. Then it asks for the list again. The selection stays on the same row number, or on the last row.
 
 ### D9: No new span and no new metric
 
@@ -199,5 +201,7 @@ The counter `mu.client.drafts` counts each step of the file, so it counts the th
 - A crash between the pull in the file and the frame that shows it. The draft has the new editor, and the next start gives it to that editor.
 - A crash after the pull of a draft of another editor whose newer text was not saved yet. The last second of that text can be lost, as for each text.
 - A thread of the file that did not start. Each save fails, and a quit writes a line also with nothing to save.
+- A pull or a delete that fails or does not end while the client quits. The draft stays in the file, no text is lost, and the quit writes no line about it.
+- A row of the file with an id or a name that this build does not write. The list does not load, and the warning names the draft.
 - A world with the name `*`. The commands of a client cannot name it in this list.
 - Many thousands of drafts, or drafts of many megabytes together. The list reads them all.

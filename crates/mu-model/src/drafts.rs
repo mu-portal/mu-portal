@@ -176,8 +176,8 @@ impl FailedWrites {
         changed
     }
 
-    /// Answers `step` for a file that did not open for `reason`. The file never held a draft, so
-    /// the end of one is no write.
+    /// Answers `step` for a file that did not open for `reason`. The file never got a draft of this
+    /// client, so the end of one is no write.
     fn run_closed(&mut self, step: DraftStep, reason: &str) -> DraftAnswer {
         match &step {
             DraftStep::Put { id, .. } => {

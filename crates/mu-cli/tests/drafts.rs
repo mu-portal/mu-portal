@@ -233,7 +233,7 @@ fn make_private_file(path: &Path, text: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
 }
 
-/// The line on stderr that a quit starts for a draft that is not saved.
+/// The start of the line on stderr that a quit writes for a draft that is not saved.
 const NOT_SAVED: &str = "mu client: warning: the drafts are not saved: ";
 
 #[tokio::test]

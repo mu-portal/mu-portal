@@ -44,7 +44,7 @@ Not tested: a file with many thousands of drafts.
 
 ## Documentation
 
-The three new entries add the noun `draft` to the dictionary of the commands, in the group `Editor`. The verbs `list`, `next` and `delete` exist. These pages change: the command reference `guides/commands.md`, the guide `guides/client.md`, the entry "draft" of the glossary, the decision page Command names, and `contributing/stored-data.md`. The change gets a change note of the kind Added and one of the kind Fixed.
+The three new entries add the noun `draft` to the dictionary of the commands, in the group `Editor`. The verbs `list`, `next` and `delete` exist. These pages change: the command reference `guides/commands.md`, the guide `guides/client.md`, the entry "draft" of the glossary, the decision page Command names, `contributing/stored-data.md`, `contributing/tui-style.md`, and the page `architecture/terminal-client.mdx`. The change gets a change note of the kind Added and one of the kind Fixed.
 
 ## Capabilities
 

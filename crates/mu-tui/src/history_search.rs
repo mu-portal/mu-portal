@@ -154,8 +154,8 @@ impl Search {
         self.selected = step.target(self.selected, self.rows.len(), rows);
     }
 
-    /// The line of the row `at` in a list `width` cells wide: its text with a sign for each line
-    /// break, and with `…` at the end if it does not fit. The widths come from `profile`.
+    /// The line of the row `at` in a list `width` cells wide. It shows a sign for each line break,
+    /// and `…` at the end of a text that does not fit. The widths come from `profile`.
     #[must_use]
     pub fn line(
         &self,

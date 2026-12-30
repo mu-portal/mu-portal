@@ -932,7 +932,7 @@ async fn an_empty_editor() {
     assert_eq!(text(&app, "editor"), "two!");
 }
 
-/// Invariant I3 of the design.
+/// After a pull, the text that the editor held is a draft in the file.
 #[test]
 fn a_pull_keeps_the_old_text() {
     let mut rows = Rows::with(&[(BRYN, "notes", "two")]);
@@ -1512,8 +1512,8 @@ fn another_key_keeps_the_draft() {
 /// An input of the terminal, by a name for a failure.
 type Input = (String, Box<dyn Fn(&mut Client)>);
 
-/// Each default key of the modal context that does not run `modal-run` or `draft-delete`, and
-/// a character, a paste, a key with no binding, a click and the wheel.
+/// Each default key of the modal context but the ones of `modal-run` and `draft-delete`. Also a
+/// character, a paste, a key with no binding, a click and the wheel.
 fn other_inputs() -> Vec<Input> {
     let keymap = Keymap::modal();
     let keys = keymap
@@ -1549,7 +1549,7 @@ fn other_inputs() -> Vec<Input> {
     inputs
 }
 
-/// Invariant I5 of the design.
+/// Only `modal-run` deletes a draft.
 #[test]
 fn no_other_key_deletes() {
     for (name, input) in other_inputs() {

@@ -87,7 +87,7 @@ These are the limits:
 - The client does not save a text that you type while there is no current world.
 - The steps of `editor-undo` do not come back with the draft.
 
-The drafts are in the file `mu/drafts.db` under `XDG_DATA_HOME`. If `XDG_DATA_HOME` is unset, empty or relative, the file is `.local/share/mu/drafts.db` under `HOME`. Only you can read the file. If the client cannot use it, a warning starts with `the drafts are not saved` and gives the reason. If the file does not open, the client keeps each text only until it ends, and it leaves the file as it is. If a save fails, the client tries it again at the next save and when you quit. If the text of an editor is still not saved when you quit, the client writes one line to stderr after its screen closes. The line starts with `mu client: warning:` and gives the reason. If each text is saved, or no editor holds a text, the client writes no line about the drafts.
+The drafts are in the file `mu/drafts.db` under `XDG_DATA_HOME`. If `XDG_DATA_HOME` is unset, empty or relative, the file is `.local/share/mu/drafts.db` under `HOME`. Only you can read the file. If the client cannot use it, a warning starts with `the drafts are not saved` and gives the reason. If the file does not open, the client keeps each text only until it ends, and it leaves the file as it is. If a save fails, the client tries it again at the next save and when you quit. If the text of an editor is still not saved when you quit, the client writes one line to stderr after its screen closes. The line starts with `mu client: warning:` and gives the reason. If the client saves each text, or no editor holds a text, it writes no line about the drafts.
 
 If the file opens but the client cannot read a draft in it, a warning says that a stored draft did not load.
 
@@ -913,7 +913,7 @@ Earlier versions of the client switched to a place with Alt and a digit. To get 
 
 ### The keys of a modal
 
-A modal is a box that the client draws over its panes, such as the help. While a modal is open, the keys of `[keys]` do not apply. The table `[keys.modal]` binds the keys of the help, the list of commands, the history search, the search view and the list of the drafts instead. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does.
+A modal is a box that the client draws over its panes, such as the help. While a modal is open, the keys of `[keys]` do not apply. The table `[keys.modal]` applies instead. It binds the keys of the help, the list of commands, the history search, the search view and the list of the drafts. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does.
 
 ```toml
 # clients/global.toml
@@ -945,7 +945,7 @@ A modal is a box that the client draws over its panes, such as the help. While a
 
 The modal entries do not run as commands, and `[keys]` cannot bind them. If a layer removes every key of `modal-close`, no key closes a modal. If `[keys.modal]` binds a plain letter, such as `q` above, you cannot type that letter in the filter or the search text.
 
-One key of `[keys]` still applies in the history search. The key of `history-search` moves the selection up by one row. If `[keys.modal]` binds the same key, that binding wins. But a binding to an entry of the search view, such as the default `search-range` on Ctrl+R, does nothing in the history search, so the key still moves the selection up. A key that types a character, such as `~`, goes to the search text instead.
+One key of `[keys]` still applies in the history search. The key of `history-search` moves the selection up by one row. If `[keys.modal]` binds the same key, that binding wins. But a binding to an entry that acts only in another modal does nothing in the history search. The default `search-range` on Ctrl+R is one, and so are the entries of the list of the drafts. Such a key still moves the selection up. A key that types a character, such as `~`, goes to the search text instead.
 
 In the search view, the key of `search-open` does nothing, unless `[keys.modal]` binds the same key. A key of `search-open` that types a character goes to the search text.
 

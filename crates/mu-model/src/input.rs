@@ -271,8 +271,9 @@ pub enum DraftAnswer {
         /// The draft, or none if no draft is free, or why the step failed.
         result: Result<Option<Draft>, ReadError>,
     },
-    /// The end of another step: whether it changed the file, or the reason that it, or an earlier
-    /// write that ran again, failed. The end of a draft that the file never held changes nothing.
+    /// The end of a [`DraftStep::Put`], a [`DraftStep::End`] or a [`DraftStep::Flush`]. It gives
+    /// whether a write changed the file, or why a write that is left failed. The end of a draft that
+    /// the file never held changes nothing.
     Written(Result<bool, String>),
     /// The end of a [`DraftStep::List`].
     Listed {
@@ -287,16 +288,18 @@ pub enum DraftAnswer {
         ask: DraftAsk,
         /// The draft, or why the editor did not get it.
         result: Result<Draft, DraftRefusal>,
-        /// The writes that failed before and ran again, as [`Self::Written`] gives them.
+        /// Whether this step or a write that ran again changed the file, or why a write that is
+        /// left failed.
         writes: Result<bool, String>,
     },
     /// The end of a [`DraftStep::Remove`].
     Removed {
         /// The number of the ask.
         ask: DraftAsk,
-        /// Why the draft is still there.
+        /// Nothing if the delete worked, or why it did not.
         result: Result<(), DraftRefusal>,
-        /// The writes that failed before and ran again, as [`Self::Written`] gives them.
+        /// Whether this step or a write that ran again changed the file, or why a write that is
+        /// left failed.
         writes: Result<bool, String>,
     },
 }

@@ -993,8 +993,9 @@ pub struct Returned {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DraftAsk(pub(crate) u64);
 
-/// The answer to an ask for the drafts. If an ask did not work, a warning of the snapshot says
-/// why.
+/// The answer to an ask for the drafts. If a list, a pull or a delete did not work, a warning of
+/// the snapshot says why. Of the failed reads for editors in a row, only the first one gives a
+/// warning.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DraftReply {
     /// The answer to [`Core::ask_draft`](crate::Core::ask_draft).
@@ -1022,7 +1023,7 @@ pub enum DraftReply {
     Deleted {
         /// The number of the ask.
         ask: DraftAsk,
-        /// Why the draft is still there, if the delete did not work.
+        /// Nothing if the delete worked, or why it did not.
         result: Result<(), DraftRefusal>,
     },
 }

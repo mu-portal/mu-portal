@@ -263,10 +263,10 @@ impl Model {
         self.take_returned();
     }
 
-    /// Gives the new id of a world what the client holds for its id before, with each move of a
-    /// world that the client did not see yet: its editors with their held sends, the press on its
-    /// tab, and an open search view or draft list. A rename of a world needs no move, because the id stays.
-    /// Gives the id that the world `before` has after these moves.
+    /// Gives the new id of a world what the client holds for its id before. This is its editors with
+    /// their held sends, the press on its tab, and an open search view or draft list. It does so for
+    /// each move of a world that the client did not see yet. A rename of a world needs no move,
+    /// because the id stays. Gives the id that the world `before` has after these moves.
     fn follow_moves(&mut self, mut before: Option<WorldId>) -> Option<WorldId> {
         for each in &self.seen.moves {
             if each.number > self.moved {
@@ -370,8 +370,8 @@ impl Model {
 
     /// Follows a change of the current world to another world, or to no world. Each edit, the
     /// matches, the completion menu, the history search, the search view and the draft list belong
-    /// to the world that was current. With `first`, there was no current world, so the text of each loose editor moves into the editor of the
-    /// current world.
+    /// to the world that was current. With `first`, there was no current world, so the text of each
+    /// loose editor moves into the editor of the current world.
     fn follow_focus(&mut self, first: bool) {
         self.edits.end();
         self.editors.completion_mut().edited();
@@ -611,8 +611,9 @@ impl Model {
             .collect()
     }
 
-    /// Whether the screen changes with the clock: the layout on the screen or the draft list shows a
-    /// time, or a quit that a key armed runs out. The core gives a change when a notice goes.
+    /// Whether the screen changes with the clock. That is so while the layout or the draft list
+    /// shows a time, or while a quit that a key armed runs out. The core gives a change when a
+    /// notice goes.
     pub(crate) fn needs_tick(&self) -> bool {
         self.shows_a_time()
             || self.modal.as_ref().and_then(Modal::draft_list).is_some()

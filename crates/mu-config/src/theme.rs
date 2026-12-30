@@ -77,9 +77,9 @@ pub enum Part {
     /// A marked row of the search view, added to the style of each cell.
     ModalMarked,
     /// The hint of an empty filter, the labels of the page of an entry, the sign of a line break
-    /// in the history search, and the header and the footer of a quote in the review step.
+    /// in a row, and the header and the footer of a quote in the review step.
     ModalFilter,
-    /// The name of an entry and a value of the argument step.
+    /// The name of an entry, a value of the argument step, and the editor of a listed draft.
     ModalName,
     /// The text of the argument of an entry.
     ModalArgument,

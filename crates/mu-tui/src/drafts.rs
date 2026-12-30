@@ -23,7 +23,8 @@ const SAVE_PAUSE: Duration = Duration::from_secs(1);
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EditorDraft {
     id: Known,
-    /// The text that the client gave the core last, or none after an empty one.
+    /// The last save, or none after an empty text. With none, the next save writes each text that is
+    /// not empty, and an empty one ends the draft of the editor.
     saved: Option<Saved>,
     /// The walk through the input history that the editor shows.
     walk: Option<Walk>,
@@ -99,7 +100,7 @@ impl EditorDraft {
         }
     }
 
-    /// Whether the save of `text` for the editor `key` changes the file.
+    /// Whether `text` or the key `key` of the editor differs from the last save.
     fn needs_save(&self, key: &PaneKey, text: &str) -> bool {
         match &self.saved {
             // A pulled draft has no last save, but the file has it.
@@ -269,9 +270,9 @@ impl Model {
     }
 
     /// Saves each editor of a world at the end of the client, and runs the saves that failed one more
-    /// time. A text whose draft did not come yet becomes a draft of its own, and so does a text that
-    /// came during a pull or a delete. If the target of a pull is empty now, its old draft ends. A
-    /// pull that worked freed that draft, and then the end changes nothing.
+    /// time. A text whose draft did not come yet becomes a draft of its own. So does a text that came
+    /// during a pull or a delete. If the target of a pull is empty now, its old draft ends. A pull
+    /// that worked freed that draft, and then the end changes nothing.
     pub(crate) fn save_last_drafts(&mut self) {
         for (_, _, state) in self.editors.of_worlds() {
             let text = state.draft_text();
@@ -464,9 +465,10 @@ impl Model {
         }
     }
 
-    /// The end of a pull. The text of the draft goes to the editor that asked, from the editor of
-    /// this client that held it, which is then empty, or else from the file. If the pull did not
-    /// work, no editor changes, and an open list loads again.
+    /// The end of a pull. The editor that asked gets the text of the draft. If another editor of
+    /// this client held the draft, the text comes from it, and it is then empty. If not, the text
+    /// comes from the file. If the pull did not work, no editor changes, and an open list loads
+    /// again.
     fn draft_pulled(&mut self, ask: DraftAsk, result: Result<Draft, DraftRefusal>) {
         let focus = self.input_key();
         let mut target = None;

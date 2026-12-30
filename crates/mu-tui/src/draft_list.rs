@@ -1,5 +1,5 @@
-//! The draft list: the content of the modal that lists the drafts of this device, narrows them by
-//! a world and with typed text, and says which draft to pull or to delete.
+//! The draft list: the content of the modal that lists the drafts of this device. A world and a
+//! typed text narrow them. It says which draft to pull or to delete.
 
 use mu_model::rank::rank_words;
 use mu_model::{DraftAsk, DraftHolder, DraftId, ListedDraft, WorldId, clean};
@@ -280,8 +280,9 @@ impl DraftList {
         self.drafts.get(row.draft)
     }
 
-    /// Shows the drafts of the next scope: the current world, all worlds, each other world with a
-    /// draft in the order of the worlds, and each unknown world with a draft.
+    /// Shows the drafts of the next scope. The order is the current world, all worlds, each other
+    /// world with a draft, and each unknown world with a draft. The other worlds keep the order of
+    /// the client.
     pub(crate) fn next_scope(&mut self) {
         if !self.takes_input() {
             return;
@@ -374,8 +375,8 @@ impl DraftList {
         }
     }
 
-    /// The text at the right end of the search row: what ends a question, or the count of the
-    /// drafts of the other worlds while the list shows one world.
+    /// The text at the right end of the search row. While a row asks, it says what ends the
+    /// question. In a list of one world, it is the count of the drafts of the other worlds.
     pub(crate) fn note(&self) -> Option<String> {
         if matches!(self.state, State::Asks(_)) {
             return Some("any other key keeps the draft".to_owned());
@@ -384,8 +385,8 @@ impl DraftList {
         (others > 0).then(|| format!("{others} more in other worlds"))
     }
 
-    /// The line of the row `at` in a list `width` cells wide: the editor, the world in a list of all
-    /// worlds, the age, and the text as in the history search. The widths come from `profile`.
+    /// The line of the row `at` in a list `width` cells wide. It has the editor, the world in a list
+    /// of all worlds, the age, and the text. The widths come from `profile`.
     pub(crate) fn line(
         &self,
         at: usize,
