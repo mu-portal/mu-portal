@@ -25,6 +25,11 @@ Between two releases, `Cargo.toml` SHALL hold a development version: a version t
 - **WHEN** the task `lint:changes` runs with the version `0.2.0-dev` in `Cargo.toml`
 - **THEN** it fails, and it names the version `0.2.0-dev` and the file `Cargo.toml`
 
+#### Scenario: A development version that skips a step
+- **GIVEN** a tree whose newest version file is `.changes/v0.1.0.md`
+- **WHEN** the task `lint:changes` runs with the version `0.1.2-dev`, `0.3.0-dev` or `2.0.0-dev` in `Cargo.toml`
+- **THEN** it fails, and it names the version and the file `Cargo.toml`
+
 ### Requirement: A release commit gets the Rust check on both systems
 WHEN a pull request or a push to `main` replaces the development version in `Cargo.toml` with the version of a release, the CI workflow SHALL run the job `rust` on Linux and on macOS.
 
