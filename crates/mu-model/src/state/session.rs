@@ -373,7 +373,7 @@ pub(crate) struct Session {
     /// The texts of sends that did not go, in the order of their return.
     returned: Vec<Returns>,
     /// The cause of the loss of the server, from the end of the event stream until the stream
-    /// goes on or starts again.
+    /// goes on or starts again, or why the server does not accept this client.
     lost: Option<String>,
     /// True after the server said that it does not accept this client.
     refused: bool,
@@ -722,14 +722,15 @@ impl Session {
     }
 
     /// Notes that the stream ended with `cause`. `true` for the first end since the stream ran,
-    /// because one loss gives one notice. The first cause stays.
+    /// because one loss gives one notice. A later end keeps the first cause.
     pub(crate) fn lose(&mut self, cause: &str) -> bool {
         let first = self.lost.is_none();
         self.lost.get_or_insert_with(|| cause.to_owned());
         first
     }
 
-    /// Notes that the server does not accept this client. `true` for the first time.
+    /// Notes that the server does not accept this client, and keeps `cause` in place of an
+    /// earlier one. `true` for the first time.
     pub(crate) fn refuse(&mut self, cause: &str) -> bool {
         self.lost = Some(cause.to_owned());
         !std::mem::replace(&mut self.refused, true)

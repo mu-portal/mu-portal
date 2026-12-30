@@ -17,7 +17,7 @@ use crate::geometry::{
     TAB_DIVIDER, TITLE_GAP, anchor_in, content, default_place, front, model_input, scroll_place,
     solved_now, tab_cells, title_cells, world_tab_cells,
 };
-use crate::history_search::{self, Search};
+use crate::history_search::{self, ELLIPSIS, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text, style_of};
 use crate::search_view::SearchView;
@@ -207,28 +207,31 @@ fn draw_too_small(model: &Model, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(text), row);
 }
 
-/// The columns and the rows of the box of a load, with its frame.
+/// The columns of the box of a load, and its rows with a last part of one row, with its frame.
 const LOAD_BOX: (u16, u16) = (44, 5);
 
-/// The most rows of the last part of the box of a load. The notice of a lost server holds the
-/// whole cause.
-const LOAD_STATE_ROWS: usize = 3;
-
 /// The box of `load` in the middle of an empty screen: the bar, the count, and the
-/// short hint of an armed quit or else `disconnected` with its cause. The frame sets no cursor,
+/// short hint of an armed quit or else `disconnected` with its cause. The box grows with that
+/// text up to the height of the screen, and marks a text that it cuts. The frame sets no cursor,
 /// so the cursor hides.
 fn draw_load(model: &Model, load: LoadInfo, frame: &mut Frame) {
     let (columns, rows) = LOAD_BOX;
     let hint = model.quit_hint(HintForm::Row).or_else(|| {
         let cause = model.seen.lost.as_deref()?;
-        Some(format!("disconnected: {}", cause.replace('\n', " ")))
+        Some(format!(
+            "disconnected: {}",
+            cause.replace(char::is_control, " ")
+        ))
     });
     let hint = hint.unwrap_or_default();
     // The frame and the padding take 2 columns each.
     let width = frame.area().width.min(columns).saturating_sub(4);
     let mut wrapped = Vec::new();
     wrap(&hint, width, &model.caps.profile, &mut wrapped);
-    wrapped.truncate(LOAD_STATE_ROWS);
+    // The last part takes each row that the rest of the box leaves on the screen.
+    let most = usize::from(frame.area().height.saturating_sub(rows - 1));
+    let is_cut = wrapped.len() > most;
+    wrapped.truncate(most);
     let state_rows = u16::try_from(wrapped.len()).unwrap_or(1).max(1);
     let rows = rows + state_rows - 1;
     let area = frame
@@ -258,10 +261,16 @@ fn draw_load(model: &Model, load: LoadInfo, frame: &mut Frame) {
     let text = Paragraph::new(format!("{} of {} events", load.read, load.all))
         .style(model.part(Part::Modal));
     frame.render_widget(text, count);
-    let lines: Vec<Line> = wrapped
+    let mut lines: Vec<Line> = wrapped
         .iter()
         .map(|row| Line::from(&hint[row.start..row.end]))
         .collect();
+    if is_cut && let (Some(row), Some(line)) = (wrapped.last(), lines.last_mut()) {
+        let profile = &model.caps.profile;
+        let room = usize::from(width.saturating_sub(1));
+        let (kept, _) = profile.cut(&hint[row.start..row.end], room, false);
+        *line = Line::from(format!("{kept}{ELLIPSIS}"));
+    }
     let text = Paragraph::new(lines).style(model.part(Part::NoticeWarning));
     frame.render_widget(text, state);
 }
