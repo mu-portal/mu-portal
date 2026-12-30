@@ -44,7 +44,10 @@ None.
 
 ## Accepted
 
-None.
+| id | severity | disposition | reason | ticket |
+|---|---|---|---|---|
+| R-3 | suggestion | deferred | Decide logs these rows: none of them changes the behaviour or meets a requirement of the change | https://github.com/mu-portal/mu-portal/issues/1135 |
+| R-4 | suggestion | deferred | Decide logs these rows: none of them changes the behaviour or meets a requirement of the change | https://github.com/mu-portal/mu-portal/issues/1135 |
 
 ## Rounds
 
@@ -97,10 +100,10 @@ None.
 
 | id | first | last | severity | scope | consequence | location | disposition | basis | fixed_after | override | judge | claim |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| R-1 | 1 | 1 | should-fix | in-change | unmet-requirement | ["artifact",["specs/developer-workflow/spec.md","Scenario: CI runs the tests with a slow connect"],"with that feature, each connect of the server to a game takes 100 ms longer"] |  |  |  |  |  | The scenario states a delay of 100 ms. The test that task 1.5 names checks only the step, its condition and the words of the task. The review-only statement covers only that no other step is delayed, so neither a test nor a stated review covers the 100 ms. |
-| R-2 | 1 | 1 | suggestion | in-change |  | ["artifact",["specs/developer-workflow/spec.md","Scenario: CI runs the tests with a slow connect"],"each connect of the server to a game takes 100 ms longer"] |  |  |  |  | severity? should-fix 0.67 | The scenario says that each connect takes 100 ms longer. A connect that fails, such as a refused port, returns before the delay, so it takes no longer. |
-| R-3 | 1 | 1 | suggestion | beyond-scope |  | ["artifact",["specs/entry-view/spec.md","Requirement: The filter shows the matches in one ranked list"],"The match SHALL ignore case, unless the filter holds an uppercase letter."] |  |  |  |  | severity? should-fix 0.60 | The requirement says that the match ignores case with no uppercase letter in the filter. No scenario of it types a lowercase filter against an entry text with an uppercase letter, and Not covered does not list this. The new title makes clear that the scenario shows only the other half of the rule. |
-| R-4 | 1 | 1 | suggestion | beyond-scope |  | ["artifact",["specs/world-editing/spec.md","Requirement: A call that the server cannot finish exits with status 1"],"the server could not apply the world or could not read the configuration directory again"] |  |  |  |  |  | The requirement has two causes for status 1. Both scenarios show the second read that fails. No scenario shows an add whose world the server cannot apply, and Not covered does not list it. |
+| R-1 | 1 | 1 | should-fix | in-change | unmet-requirement | ["artifact",["specs/developer-workflow/spec.md","Scenario: CI runs the tests with a slow connect"],"with that feature, each connect of the server to a game takes 100 ms longer"] | fixed | cf1e84f593e2a1bde60a2cbd61393c7941aac15c | 1 |  |  | The scenario states a delay of 100 ms. The test that task 1.5 names checks only the step, its condition and the words of the task. The review-only statement covers only that no other step is delayed, so neither a test nor a stated review covers the 100 ms. |
+| R-2 | 1 | 1 | suggestion | in-change |  | ["artifact",["specs/developer-workflow/spec.md","Scenario: CI runs the tests with a slow connect"],"each connect of the server to a game takes 100 ms longer"] | fixed | c263000a896cc97bf7a3e846814a405800abf31e | 1 |  | severity? should-fix 0.67 | The scenario says that each connect takes 100 ms longer. A connect that fails, such as a refused port, returns before the delay, so it takes no longer. |
+| R-3 | 1 | 1 | suggestion | beyond-scope |  | ["artifact",["specs/entry-view/spec.md","Requirement: The filter shows the matches in one ranked list"],"The match SHALL ignore case, unless the filter holds an uppercase letter."] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/1135; reason: Decide logs these rows: none of them changes the behaviour or meets a requirement of the change |  |  | severity? should-fix 0.60 | The requirement says that the match ignores case with no uppercase letter in the filter. No scenario of it types a lowercase filter against an entry text with an uppercase letter, and Not covered does not list this. The new title makes clear that the scenario shows only the other half of the rule. |
+| R-4 | 1 | 1 | suggestion | beyond-scope |  | ["artifact",["specs/world-editing/spec.md","Requirement: A call that the server cannot finish exits with status 1"],"the server could not apply the world or could not read the configuration directory again"] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/1135; reason: Decide logs these rows: none of them changes the behaviour or meets a requirement of the change |  |  |  | The requirement has two causes for status 1. Both scenarios show the second read that fails. No scenario shows an add whose world the server cannot apply, and Not covered does not list it. |
 
 ## Reviewed files
 
