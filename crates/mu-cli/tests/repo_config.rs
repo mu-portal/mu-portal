@@ -1715,6 +1715,35 @@ fn a_hook_step_checks_the_release_workflow() {
 }
 
 #[test]
+fn cargo_and_renovate_wait_the_same_time() {
+    let renovate: Json =
+        serde_json::from_str(&repo_file("renovate.json")).expect("renovate.json is JSON");
+    let cargo = toml(&repo_file(".cargo/config.toml"));
+    let age = cargo["registry"]["global-min-publish-age"]
+        .as_str()
+        .expect("a text");
+    let waits: BTreeSet<(&str, &str)> = renovate["packageRules"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter_map(|rule| {
+            let wait = rule["minimumReleaseAge"].as_str()?;
+            let updates = rule["matchUpdateTypes"].as_array()?;
+            Some(
+                updates
+                    .iter()
+                    .filter_map(move |kind| Some((kind.as_str()?, wait))),
+            )
+        })
+        .flatten()
+        .collect();
+    assert_eq!(
+        waits,
+        BTreeSet::from(["major", "minor", "patch"].map(|kind| (kind, age)))
+    );
+}
+
+#[test]
 fn one_release_of_dist() {
     let mise = toml(&repo_file("mise.toml"));
     assert_eq!(
