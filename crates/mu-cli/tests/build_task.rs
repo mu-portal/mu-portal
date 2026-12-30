@@ -148,6 +148,7 @@ fn build_task_keeps_the_older_mu_after_a_failure() {
     for (tool, script) in [
         ("cargo", "printf stale > target/debug/mu; exit 1"),
         ("cargo", ":"),
+        ("cp", "exit 1"),
         ("security", "exit 1"),
         ("codesign", "exit 1"),
     ] {

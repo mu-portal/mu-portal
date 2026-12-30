@@ -88,3 +88,4 @@ The page `contributing/changelog.md` states the rule and the steps, and review a
 - A tag on a later commit than the merge commit of the release. If the newest Rust check ran on Linux only, the gate refuses it. Nothing starts a macOS check for it.
 - A platform difference that comes from a file with no condition, such as a shell or Lua file in a crate. The author can ask for macOS in the pull request.
 - A test version, such as `0.2.0-rc.1`. It comes from a branch that never merges, and the gate asks for no Rust check there.
+- The scenario "CI runs the build task" of the requirement "One task builds mu for use". Review alone covers it. The owner approved in `table.md` of the change `config-tests-to-pytest`, row 10, that its test goes away. This change only corrects a name in the scenario.
