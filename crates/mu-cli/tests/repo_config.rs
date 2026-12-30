@@ -1613,6 +1613,15 @@ fn games_workflow_runs_on_linux() {
     assert_eq!(linux_gaps(&repo_file(GAMES_WORKFLOW)), none);
 }
 
+/// GitHub finds the workflow of a `workflow_run` by its name, and a wrong name gives no error.
+#[test]
+fn games_report_follows_the_games_workflow() {
+    let report = yaml(&repo_file(".github/workflows/games-report.yml"));
+    let games = yaml(&repo_file(GAMES_WORKFLOW));
+    let followed = &report["on"]["workflow_run"]["workflows"];
+    assert_eq!(followed, &serde_json::json!([games["name"]]));
+}
+
 #[test]
 fn games_workflow_is_not_required() {
     let none: Vec<String> = Vec::new();
