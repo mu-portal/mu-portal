@@ -4434,6 +4434,7 @@ fn a_quit_crosses_the_live_point() {
     let mut model = catching_up(1);
     update(&mut model, ctrl_c());
     replay(&mut model, [1]);
+    assert!(asks(&mut model));
     let effects = update(&mut model, ctrl_c());
     assert!(!effects.contains(&Effect::Quit), "{effects:?}");
     assert!(asks(&mut model));
@@ -4458,6 +4459,17 @@ fn a_letter_while_the_quit_of_a_catch_up_waits() {
     replay(&mut model, 1..=3);
     assert_eq!(model.input(), "");
     assert!(says_dropped(&mut model) && !asks(&mut model));
+}
+
+#[test]
+fn a_paste_while_the_quit_of_a_catch_up_waits() {
+    let mut model = catching_up(3);
+    update(&mut model, ctrl_c());
+    paste(&mut model, "hello");
+    press(&mut model, KeyCode::Escape, Modifiers::NONE);
+    replay(&mut model, 1..=3);
+    assert_eq!(model.input(), "");
+    assert!(says_dropped(&mut model));
 }
 
 #[test]

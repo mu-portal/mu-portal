@@ -8920,7 +8920,49 @@ fn each_part_of_the_box_has_its_style() {
     );
 }
 
-/// The cells of `text` in the box of a catch-up, on a screen of 80 by 24.
+#[test]
+fn each_part_of_the_confirm_box_has_its_style() {
+    let mut app = two_worlds();
+    let mut reply = config_with(TWO_EDITORS, &[], "{world}", &[], &[]);
+    for (part, color) in [
+        ("modal", "green"),
+        ("modal-frame", "blue"),
+        ("modal-title", "magenta"),
+        ("notice-warning", "yellow"),
+    ] {
+        reply
+            .theme
+            .insert(format!("{part}.fg"), format!("\"{color}\""));
+    }
+    reply
+        .theme
+        .insert("modal-backdrop.dim".to_owned(), "true".to_owned());
+    app.apply_config(reply);
+    run_command(&mut app, "one");
+    press(&mut app, ctrl('c'));
+    for (text, color, modifier) in [
+        ("╭", Color::Blue, Modifier::empty()),
+        ("leave the client?", Color::Magenta, Modifier::BOLD),
+        (
+            "1 line not sent yet is dropped",
+            Color::Yellow,
+            Modifier::empty(),
+        ),
+        (
+            "enter or space leaves, esc stays",
+            Color::Green,
+            Modifier::empty(),
+        ),
+    ] {
+        let expected = vec![(color, modifier); text.chars().count()];
+        assert_eq!(looks(&cells_in_box(&mut app, text)), expected, "{text}");
+    }
+    let terminal = sized(&mut app, 80, 24);
+    let corner = &terminal.backend().buffer()[(0, 0)];
+    assert!(corner.modifier.contains(Modifier::DIM), "{corner:?}");
+}
+
+/// The cells of `text` in the box of a catch-up or of a quit, on a screen of 80 by 24.
 fn cells_in_box(app: &mut Client, text: &str) -> Vec<Cell> {
     let terminal = sized(app, 80, 24);
     let buffer = terminal.backend().buffer();
