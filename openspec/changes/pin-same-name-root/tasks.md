@@ -13,4 +13,4 @@
 
 ## 3. The whole workspace
 
-- [ ] 3.1 Run every check of the workspace. Make sure that the test `common_name_only` of `crates/mu-cli/tests/tls.rs` passes in the Linux Rust job of the pull request, on the runner whose image trusts a certificate with the name `localhost`. Verify with `mise run check`. Covers: A certificate that no certificate with the name of its issuer signed has a fallback cause
+- [x] 3.1 Run every check of the workspace. Make sure that the test `common_name_only` of `crates/mu-cli/tests/tls.rs` passes in the Linux Rust job of the pull request, on the runner whose image trusts a certificate with the name `localhost`. Verify with `mise run check`. Covers: A certificate that no certificate with the name of its issuer signed has a fallback cause
