@@ -657,6 +657,17 @@ async fn mode_2027_already_on() {
 const BEGIN_UPDATE: &[u8] = b"\x1b[?2026h";
 const END_UPDATE: &[u8] = b"\x1b[?2026l";
 
+/// Asserts that `output` holds `needle` before the start of its first frame.
+fn assert_before_the_first_frame(output: &[u8], needle: &[u8]) {
+    let first = |needle: &[u8]| {
+        output
+            .windows(needle.len())
+            .position(|window| window == needle)
+    };
+    let (sent, frame) = (first(needle), first(BEGIN_UPDATE));
+    assert!(sent.is_some() && sent < frame, "{}", output.escape_ascii());
+}
+
 /// The position of the last `needle` in `output`.
 fn last_at(output: &[u8], needle: &[u8]) -> Option<usize> {
     output
@@ -840,8 +851,7 @@ async fn a_mode_at_the_start_and_at_exit(mode: &str) {
     let session = Session::with_worlds(TWO_WORLDS).await;
     let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
     client.wait_greeting().await;
-    // The greeting is in the first frame with a world, so the mode came before it.
-    assert!(holds(&client.output(), on.as_bytes()));
+    assert_before_the_first_frame(&client.output(), on.as_bytes());
     assert!(!holds(&client.output(), off.as_bytes()));
     client.quit().await;
     client.wait_output("the mode off", off.as_bytes()).await;
@@ -961,7 +971,7 @@ async fn terminal_with_kitty_keyboard() {
         Answers::Kitty,
     );
     client.wait_greeting().await;
-    assert!(holds(&client.output(), PUSH_FLAG));
+    assert_before_the_first_frame(&client.output(), PUSH_FLAG);
     assert!(!holds(&client.output(), POP_FLAG));
     client.quit().await;
     client.wait_output("the pop of the flag", POP_FLAG).await;

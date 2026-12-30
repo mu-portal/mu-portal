@@ -8307,6 +8307,7 @@ fn ctrl_c_ends_the_sequence() {
     let mut app = two_worlds();
     press_all(&mut app, &[ctrl_g(), ctrl('c')]);
     assert!(app.waiting().is_empty() && !asks(&mut app));
+    assert!(app.modal().is_none());
     press_all(&mut app, &[ctrl('c')]);
     assert!(asks(&mut app));
 }
