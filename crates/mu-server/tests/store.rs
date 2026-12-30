@@ -2809,7 +2809,7 @@ impl mu_core::SecretStore for Endless {
 #[tokio::test(start_paused = true)]
 async fn a_reload_during_the_start_of_a_connect_says_that_the_port_waits() {
     let dir = tempfile::tempdir().unwrap();
-    let game = |port: u16| format!("host = \"localhost\"\nport = {port}\n");
+    let game = |port: u16| format!("extends = \"tinymux\"\nhost = \"localhost\"\nport = {port}\n");
     write(dir.path(), "games/alpha.toml", &game(4201));
     let login = "[login]\nname = \"Aria\"\nsecret = \"env:PW\"\n";
     write(dir.path(), "characters/alpha/aria.toml", login);
