@@ -881,6 +881,8 @@ impl ResolvedWorld {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     fn secs(seconds: u64) -> Duration {
@@ -903,6 +905,31 @@ mod tests {
                 t0 + secs(next),
                 "{last_write:?} {last_keepalive:?}"
             );
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn keepalive_deadline_is_one_period_after_the_latest_time(
+            seconds in 1..=86_400_u32,
+            connected in 0..=200_000_u64,
+            last_write in proptest::option::of(0..=200_000_u64),
+            last_keepalive in proptest::option::of(0..=200_000_u64),
+        ) {
+            let t0 = Instant::now();
+            let at = |offset| t0 + secs(offset);
+            let deadline = Keepalive::new(seconds).unwrap().deadline(
+                at(connected),
+                last_write.map(at),
+                last_keepalive.map(at),
+            );
+            let ends: Vec<Instant> = [Some(connected), last_write, last_keepalive]
+                .into_iter()
+                .flatten()
+                .map(|time| at(time) + secs(u64::from(seconds)))
+                .collect();
+            prop_assert!(ends.iter().all(|end| deadline >= *end), "before a period ended");
+            prop_assert!(ends.contains(&deadline), "not at the end of a period");
         }
     }
 
