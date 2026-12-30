@@ -527,7 +527,11 @@ impl PinningVerifier {
 }
 
 /// Whether the roots rejected a certificate only for a cause that a pin can stand in for: an
-/// unknown issuer, a certificate that signs itself, a wrong key purpose, or the dates. `webpki`
+/// unknown issuer, a certificate that signs itself, a wrong key purpose, the dates, or a
+/// certificate that no certificate with the name of its issuer signed. `webpki` checks a
+/// signature with the key of each trusted certificate that has the name of the issuer, so a
+/// trusted certificate with that name and another key gives a signature error and no unknown
+/// issuer. Debian and Ubuntu make such a certificate with the host name of the machine. `webpki`
 /// refuses a certificate that signs itself and says that it is an authority with
 /// `CaUsedAsEndEntity`. Each other error of `webpki` that rustls does not name, such as a broken
 /// name constraint or a certificate of X.509 version 1, refuses the certificate. On macOS the platform verifier gives most
@@ -543,7 +547,9 @@ fn is_fallback_cause(error: &rustls::Error) -> bool {
             | CertificateError::NotValidYet
             | CertificateError::NotValidYetContext { .. }
             | CertificateError::InvalidPurpose
-            | CertificateError::InvalidPurposeContext { .. },
+            | CertificateError::InvalidPurposeContext { .. }
+            | CertificateError::BadSignature
+            | CertificateError::UnsupportedSignatureAlgorithmForPublicKeyContext { .. },
         ) => true,
         rustls::Error::InvalidCertificate(CertificateError::Other(other)) => {
             match other.0.downcast_ref::<webpki::Error>() {
@@ -594,6 +600,10 @@ fn fallback_cause(error: &rustls::Error) -> String {
         rustls::Error::InvalidCertificate(
             CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. },
         ) => "it is not valid yet".to_owned(),
+        rustls::Error::InvalidCertificate(
+            CertificateError::BadSignature
+            | CertificateError::UnsupportedSignatureAlgorithmForPublicKeyContext { .. },
+        ) => "no certificate with the name of its issuer signed it".to_owned(),
         rustls::Error::InvalidCertificate(CertificateError::Other(other))
             if matches!(
                 other.0.downcast_ref::<webpki::Error>(),
@@ -634,9 +644,6 @@ fn cause(error: &rustls::Error) -> String {
         rustls::Error::InvalidCertificate(
             CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. },
         ) => "the certificate is not for this host".to_owned(),
-        rustls::Error::InvalidCertificate(CertificateError::BadSignature) => {
-            "the signature of the certificate is bad".to_owned()
-        }
         other => format!("the certificate is refused: {other}"),
     }
 }
