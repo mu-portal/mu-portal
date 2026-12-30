@@ -232,11 +232,13 @@ fn item_args<'a>(verb: &'a str, vault: &'a str, id: &'a str) -> [&'a str; 8] {
 }
 
 /// The error of a run of `op` that failed: the first line of its stderr, with each of `secrets`
-/// masked.
+/// masked. The error names `reference` itself, so a `…` takes its place in the line, and the cut
+/// keeps more of the cause.
 pub(crate) fn failure(reference: &SecretRef, output: &Output, secrets: &[&Secret]) -> SecretError {
+    let stderr = String::from_utf8_lossy(&output.stderr).replace(&reference.to_string(), "…");
     SecretError::Store {
         reference: reference.clone(),
-        cause: cause(&output.stderr, secrets)
+        cause: cause(stderr.as_bytes(), secrets)
             .unwrap_or_else(|| format!("op ended with {}", output.status)),
     }
 }
@@ -348,6 +350,22 @@ pub(crate) mod tests {
         let error = failure(&reference, &output(""), &[]);
         assert!(
             error.to_string().contains("op://MUSH/aria/password"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_failure_names_the_reference_one_time_and_keeps_the_cause() {
+        let text = format!("op://MUSH/{}/password", "i".repeat(100));
+        let reference: SecretRef = text.parse().unwrap();
+        let stderr = format!(
+            "[ERROR] 2026/01/02 03:04:05 could not read secret '{text}': error initializing \
+             client: dial tcp 192.0.2.1:443: connect: network is unreachable"
+        );
+        let error = failure(&reference, &output(&stderr), &[]).to_string();
+        assert_eq!(error.matches(&text).count(), 1, "{error}");
+        assert!(
+            error.ends_with("connect: network is unreachable"),
             "{error}"
         );
     }
