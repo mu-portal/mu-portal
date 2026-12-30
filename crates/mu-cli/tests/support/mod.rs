@@ -464,8 +464,8 @@ pub fn fails_naming(output: &Output, names: &[&str]) {
     }
 }
 
-/// The code identity of `mu`, in a local build and in a released build. Another value takes the
-/// access from each Keychain item that a signed build made.
+/// The code identity of `mu` in a local build. Another value takes the access from each Keychain
+/// item that a signed build made. The tests of a release in `scripts/` hold it too.
 pub const SIGNING_IDENTIFIER: &str = "io.github.mu-portal.mu-portal";
 
 /// The script of a task of `mise.toml` whose `run` is one string.

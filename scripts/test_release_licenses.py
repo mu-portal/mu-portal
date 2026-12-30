@@ -42,7 +42,8 @@ PARTS = {
     "The runtime of zig": "zig/LICENSE",
 }
 
-# The files that the crates bring. Only the first ones hold a license or a notice.
+# The files that the crates bring. The task takes the first five. The others are code, a readme, a
+# hidden file and a file of a build tool.
 CRATE_FILES = {
     "luau0-src/LICENSE": "Copyright of luau",
     "luau0-src/luau/lua_LICENSE.txt": "Copyright of Lua",

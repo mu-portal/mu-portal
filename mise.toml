@@ -223,7 +223,7 @@ description = "Say if the job rust of a pull request needs macOS. For the job af
 run = "uv run --script scripts/rust_systems.py"
 
 [tasks."test:scripts"]
-description = "Run the tests of the scripts in scripts/"
+description = "Run the tests in scripts/: of the scripts, the shell tasks and the configuration"
 run = "pytest scripts"
 
 [tasks."test:config"]

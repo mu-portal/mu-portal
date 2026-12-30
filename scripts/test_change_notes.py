@@ -109,12 +109,14 @@ def work(git: Git) -> Git:
 
 @pytest.fixture
 def lint_change_note(work: Git, task_script: TaskScript) -> Callable[..., Answer]:
-    """Runs `lint:change-note` on the branch `work`."""
+    """Runs `lint:change-note` on the branch `work`, with the settings of the fixture `git`."""
+    env = {name: value for name, value in os.environ.items() if name.startswith("GIT_")}
+    env |= {name: os.environ[name] for name in ["PATH", "XDG_CONFIG_HOME"]}
 
     def run(title: str, body: str = "") -> Answer:
         return subprocess.run(
             ["/bin/sh", "-c", task_script("lint:change-note")],
-            env={**os.environ, "PR_TITLE": title, "PR_BODY": body, "CHANGE_NOTE_BASE": "main"},
+            env=env | {"PR_TITLE": title, "PR_BODY": body, "CHANGE_NOTE_BASE": "main"},
             capture_output=True,
             text=True,
         )

@@ -142,8 +142,8 @@ esac"""
         assert not (self.tools.path / "target/upload").exists()
 
     def left_nothing(self) -> None:
-        """Asserts that the working directory is gone, and that the script deleted the
-        keychain."""
+        """Asserts that the working directory is gone, and that the script asked macOS to delete
+        each keychain that it made."""
         assert list(self.temporary.iterdir()) == []
         made, deleted = (
             [call[-1] for call in self.tools.calls("security") if call[0] == verb]
@@ -282,7 +282,7 @@ def test_a_secret_is_missing(signing: Make, name: str) -> None:
 )
 def test_a_release_from_a_branch(signing: Make, fails_naming: FailsNaming, ref: str) -> None:
     branch = signing()
-    fails_naming(branch.sign(RELEASE | {"GITHUB_REF": ref}), "needs its tag", ref)
+    fails_naming(branch.sign(RELEASE | {"GITHUB_REF": ref}), "needs its tag", f"'{ref}'")
     assert branch.calls("codesign") == []
     branch.uploads_nothing()
 
@@ -347,7 +347,7 @@ def test_the_content_of_the_package(
     files = {
         str(file.relative_to(packed)): file.read_text()
         for file in packed.rglob("*")
-        if not file.is_dir()
+        if file.is_symlink() or not file.is_dir()
     }
     texts = {f"usr/local/share/doc/mu-portal/{file}": file for file in TEXTS}
     assert files == {"usr/local/bin/mu": "mu signed", **texts}

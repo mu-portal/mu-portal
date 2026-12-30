@@ -73,7 +73,7 @@ steps {
         check = "mise run test:audit"
     }
     ["scripts"] {
-        // The tests run tasks of mise.toml, and these tasks read the other files.
+        // The tests read these files, or run tasks of mise.toml that read them.
         glob = List(
             "scripts/**",
             "packaging/**",

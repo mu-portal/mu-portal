@@ -6,8 +6,9 @@
 """Refuse a release whose commit has no passed `ci-ok`, or whose code has no passed Rust check.
 
 CI skips the job `rust` for a commit that changes only skipped paths, such as a page or a script. So
-the check `ci-ok` of such a commit says nothing about the code. This script starts at the commit of the release and follows the first
-parent of each commit of `main` to the newest one that ran the job. It changes nothing.
+the check `ci-ok` of such a commit says nothing about the code. This script starts at the commit of
+the release and follows the first parent of each commit of `main` to the newest one that ran the job.
+It changes nothing.
 The run of a pull request can leave macOS out, so the run for the push to `main` can be the first one
 that shows a difference there. A passed job counts only if it also ran on macOS.
 It reads only the run of CI for the push to `main`. The same commit can be the head of a pull

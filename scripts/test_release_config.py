@@ -14,7 +14,8 @@ import pytest
 
 type Workflow = dict[str, Any]
 
-# dist writes this workflow from dist-workspace.toml. It calls the others.
+# dist writes this workflow from dist-workspace.toml. It calls the
+# others, but release-start.yml starts it.
 GENERATED = "release.yml"
 
 

@@ -43,8 +43,8 @@ def workflow(repo: Path) -> Callable[[str], dict[str, Any]]:
 
 @pytest.fixture(scope="session")
 def signing_identifier() -> str:
-    """The code identity of a signed `mu`. Another value takes the access from each Keychain item
-    that a signed build made."""
+    """The code identity of a signed `mu` in a release. Another value takes the access from each
+    Keychain item that a signed build made. The Rust tests of the task `build` hold it too."""
     return "io.github.mu-portal.mu-portal"
 
 
@@ -55,8 +55,8 @@ def release_targets() -> dict[str, str]:
 
 
 class StandIns:
-    """A directory with stand-ins for tools. Each one writes its name and its arguments as one line
-    of JSON to the file `calls`."""
+    """A directory with stand-ins for tools. Each one writes its base name and its arguments as one
+    line of JSON to the file `calls`. So two stand-ins have two base names."""
 
     # A stand-in that cannot write its call fails, so no call goes unseen.
     LOG = (
@@ -65,6 +65,7 @@ class StandIns:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.names: set[str] = set()
         (path / "bin").mkdir()
 
     def write(self, file: str, text: str) -> Path:
@@ -75,14 +76,16 @@ class StandIns:
 
     def tool(self, file: str, script: str) -> None:
         """Puts a stand-in at `file`, such as `bin/cargo`, that runs `script` after its log."""
+        self.names.add(Path(file).name)
         self.write(file, f"#!/bin/sh\n{self.LOG}\n{script}\n").chmod(0o755)
 
     def run(
         self, script: str, env: dict[str, str] | None = None, directory: str = "."
     ) -> subprocess.CompletedProcess[str]:
         """Runs a script with the stand-ins first on `PATH`, and with no other variable than
-        `env`. The shell gets no `errexit`, because the settings of a user can take it away. A
-        script that hangs fails the test after a minute."""
+        `env`. A `PATH` in `env` replaces this one, and then the script finds no stand-in. The
+        shell gets no `errexit`, because the settings of a user can take it away. A script that
+        hangs fails the test after a minute."""
         path = {"PATH": f"{self.path}/bin:/usr/bin:/bin", "CALLS": f"{self.path}/calls"}
         return subprocess.run(
             ["/bin/sh", "-c", script],
@@ -95,6 +98,7 @@ class StandIns:
 
     def calls(self, name: str) -> list[list[str]]:
         """The arguments of each call of the stand-in `name`."""
+        assert name in self.names, f"no stand-in has the name {name}"
         calls = self.path / "calls"
         lines = calls.read_text().splitlines() if calls.exists() else []
         return [args for tool, *args in map(json.loads, lines) if tool == name]
@@ -127,6 +131,8 @@ def git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., str]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    # Git reads the file `git/ignore` there, whatever the other two say.
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{role}_NAME", "Test")
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.org")

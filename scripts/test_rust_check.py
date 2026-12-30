@@ -118,10 +118,10 @@ def refuses(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str])
     ("commits", "checked"),
     [
         pytest.param([PASSED], "c0", id="the commit itself"),
-        pytest.param([SKIPPED, SKIPPED, PASSED, rust("failure")], "c2", id="two text commits"),
+        pytest.param([SKIPPED, SKIPPED, PASSED, rust("failure")], "c2", id="two skipped commits"),
     ],
 )
-def test_only_text_after_a_checked_commit(
+def test_only_skipped_paths_after_a_checked_commit(
     github: GitHub, commits: list[Checks], checked: str
 ) -> None:
     github(*commits)
