@@ -41,5 +41,3 @@ None.
 ## Impact
 
 `.github/workflows/ci.yml`, `scripts/rust_systems.py`, the comment of `scripts/rust_check.py`, `scripts/test_config.py`, `scripts/test_change_notes.py`, the task `lint:changes` in `mise.toml` and its globs in `hk.pkl`, `Cargo.toml`, `Cargo.lock`, and the Contributing pages build and changelog.
-
-The change `config-tests-to-pytest` rewrites the same requirement about macOS. The spec deltas here start from its text, so its archive must merge first.

@@ -22,5 +22,4 @@
 
 - On the pull request of the change, make sure that both systems ran, because it changes a workflow and `Cargo.toml`.
 - After the merge, read the log of the job `affected` for the push, and make sure that it names a reason. Then read the first push to `main` with only Rust files and no condition, and make sure that it has no job `rust (macos-latest)` and a green `ci-ok`.
-- The archive of `config-tests-to-pytest` merges before this change.
 - After the merge, archive the change in its own pull request.

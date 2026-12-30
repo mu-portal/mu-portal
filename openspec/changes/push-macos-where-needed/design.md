@@ -57,7 +57,6 @@ The page `contributing/changelog.md` states the rule and the steps, and review a
 - A platform difference with no condition in the text reaches `main` → it shows at the latest in the pull request of the release, before the tag.
 - The owner tags a later commit whose check ran on Linux only → the gate refuses it and names the commit. The page says to tag the merge commit of the release.
 - The first release after this change needs a development version before it → this change sets `0.2.0-dev`, so the first release commit is a normal one.
-- The change `config-tests-to-pytest` holds a delta of the same requirement → its archive merges first, because the delta here renames the requirement.
 
 ## Requirement map
 
