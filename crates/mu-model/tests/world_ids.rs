@@ -477,3 +477,31 @@ fn a_refusal_with_another_code() {
         (vec!["beta/bryn: the world is gone".to_owned()], vec![])
     );
 }
+
+/// The first message of the watch of the server `instance`.
+fn watch(rig: &Rig, instance: &str) {
+    rig.feed(ClientEvent::ListChanges {
+        instance_id: instance.to_owned().into(),
+        count: 0,
+    });
+}
+
+/// A server with no journal file restarts, so each world has another id. The watch of the
+/// configuration is back before the stream, so the list comes before the Reset.
+#[test]
+fn a_list_of_a_restarted_server_that_comes_before_its_reset() {
+    let rig = aria_and_bryn();
+    watch(&rig, "one");
+    rig.list(&[ARIA, BRYN]);
+    watch(&rig, "two");
+    let new = [ARIA, BRYN].map(|name| listed_as(name, other_id(name)));
+    list(&rig, new.to_vec());
+    let snapshot = rig.snapshot();
+    let pane = snapshot.pane(&PaneKey::main(snapshot.focus)).unwrap();
+    let shown = rig.core.lines(pane, None, 1000).lines;
+    let shown: Vec<String> = shown.into_iter().map(|line| line.text).collect();
+    assert_eq!(
+        (snapshot.focus, shown),
+        (Some(other_id(ARIA)), vec!["hello".to_owned()])
+    );
+}

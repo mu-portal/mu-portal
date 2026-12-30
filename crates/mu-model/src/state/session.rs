@@ -394,6 +394,8 @@ pub(crate) struct Session {
     /// The server instance and its count of the changes of the list of the worlds that the
     /// watch gave last, or none before the first message and after a failed list.
     list_changes: Option<(InstanceId, u64)>,
+    /// The last server instance that the watch named. A failed list keeps it.
+    instance: Option<InstanceId>,
     listing: Listing,
     /// True until the first list of the worlds ends. While it is set, no world gets the focus.
     first_list: bool,
@@ -678,6 +680,20 @@ impl Session {
     /// list. A count names a list only on its own `instance`: a new instance counts from 0, and
     /// its configuration can differ with the same count.
     pub(crate) fn list_changed(&mut self, instance: InstanceId, count: u64) -> bool {
+        let restarted = self
+            .instance
+            .replace(instance.clone())
+            .is_some_and(|before| before != instance);
+        if restarted {
+            // The watch can name the new server before the stream gives its Reset. Its journal
+            // can give a world another id, so the list moves each world by its name, as after a
+            // Reset. A list that is with the server can be of the server before.
+            for world in &mut self.worlds {
+                world.open = true;
+            }
+            self.list_changes = Some((instance, count));
+            return self.ask_after_reset();
+        }
         let mark = Some((instance, count));
         if mark == self.list_changes {
             return false;
