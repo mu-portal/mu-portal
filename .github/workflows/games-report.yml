@@ -5,7 +5,10 @@ name: Games report
 # it writes a comment for each more failure. It is a file of its own, because each job of games.yml
 # runs the live tests.
 on:
-  workflow_run:
+  # zizmor reports this trigger, because it gives a token to a run that a fork can start. This
+  # workflow checks out no code, its token can only write issues, and it acts only on the scheduled
+  # run.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [Games]
     types: [completed]
 

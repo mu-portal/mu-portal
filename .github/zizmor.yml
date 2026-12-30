@@ -1,0 +1,16 @@
+# dist generates release.yml, so nobody corrects it by hand, and its line numbers move. So each entry
+# covers the whole file. Each other workflow gets every check.
+rules:
+  # dist gives the workflow the permission to write contents, because one job makes the release.
+  excessive-permissions:
+    ignore:
+      - release.yml
+  # dist hands all secrets to each workflow of the project that it calls.
+  secrets-inherit:
+    ignore:
+      - release.yml
+  # dist puts the tag into its commands. Only a person who can write to the repository can start the
+  # workflow with a tag.
+  template-injection:
+    ignore:
+      - release.yml
