@@ -1262,6 +1262,27 @@ async fn the_bindings_and_the_entry_of_a_layer_get_the_new_name() {
 }
 
 #[tokio::test]
+async fn only_a_binding_of_the_world_gets_the_new_name() {
+    let taking = "[keys]\nf5 = \"world-switch alpha/aria\"\nf6 = \"world-connect alpha/aria\"\n\
+                  f7 = \"world-disconnect alpha/aria\"\nf8 = \"players-refresh alpha/aria\"\n";
+    let staying = "[keys]\nf5 = \"output-set main worlds alpha/aria\"\n\
+                   f6 = \"pane-tab-send alpha/aria\"\nf7 = \"world-switch alpha/ariana\"\n";
+    for (new, before, after) in [
+        (
+            "beta/bryn",
+            taking,
+            taking.replace("alpha/aria", "beta/bryn"),
+        ),
+        ("alpha/bryn", staying, staying.to_owned()),
+    ] {
+        let dir = ConfigDir::base().file("clients/global.toml", before);
+        let server = serving(dir.path()).start().await;
+        ok(&rename(&server, "alpha/aria", new).await);
+        assert_eq!(read(dir.path(), "clients/global.toml"), after, "{new}");
+    }
+}
+
+#[tokio::test]
 async fn an_old_entry_of_the_new_name_is_replaced() {
     let dir = with_layouts(&["bare", "side", "wide"])
         .file(
