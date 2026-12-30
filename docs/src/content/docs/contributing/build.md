@@ -153,7 +153,7 @@ Each test builds the image of its game from `crates/mu-server/tests/games/`. The
 
 The workflow `.github/workflows/games.yml` runs the same task on Linux. It runs for a pull request that changes a game image, the telnet engine, the Lua host, the world types or the code that finds the names of players. It also runs every Monday, and when you start it by hand. The rules for `main` do not require it.
 
-If the run of a Monday fails, the workflow `.github/workflows/games-report.yml` opens an issue with the label `games-failed`. While that issue is open, each more failed run of a Monday adds a comment. Close the issue when the cause is repaired. Give the label to no other issue, because the workflow finds its issue by the label.
+If the run of a Monday fails or is cancelled, the workflow `.github/workflows/games-report.yml` opens an issue with the label `games-failed`. While that issue is open, each more such run adds a comment. Close the issue after you repair the cause. Give the label to no other issue, because the workflow finds its issue by the label.
 
 Renovate reads the `tests/` directories, so it updates the pins in the game images. If a test fixture holds a package manifest, add its path to `ignorePaths` in `renovate.json`.
 
