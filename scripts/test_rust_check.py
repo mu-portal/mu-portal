@@ -256,10 +256,8 @@ def test_the_exit_status_of_the_script(
     assert message in script.stderr
 
 
-def test_the_script_asks_for_the_required_check() -> None:
-    ruleset = json.loads(
-        (Path(__file__).parents[1] / ".github/rulesets/main.json").read_text()
-    )
+def test_the_script_asks_for_the_required_check(repo: Path) -> None:
+    ruleset = json.loads((repo / ".github/rulesets/main.json").read_text())
     contexts = [
         check["context"]
         for rule in ruleset["rules"]

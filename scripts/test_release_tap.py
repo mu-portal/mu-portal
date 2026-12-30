@@ -4,13 +4,11 @@ Run: mise run test:scripts. git runs for real.
 """
 
 import subprocess
-import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[1]
 CASK = "Casks/mu-portal.rb"
 
 
@@ -21,8 +19,9 @@ def cask(version: str, more: str = "") -> str:
 class Tap:
     """The tap on GitHub, and a job that has its checkout."""
 
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: Path, script: str) -> None:
         self.directory = directory
+        self.script = script
         self.remote = directory / "tap.git"
         self.env = {
             "PATH": "/usr/bin:/bin",
@@ -93,9 +92,8 @@ class Tap:
         (updated.parent / "commits").write_text(read or self.read())
         self.git("clone", "--quiet", str(self.remote), str(job / "target/homebrew-tap"))
         meanwhile()
-        mise = tomllib.loads((REPO / "mise.toml").read_text())
         return subprocess.run(
-            ["sh", "-c", mise["tasks"]["release:tap"]["run"]],
+            ["sh", "-c", self.script],
             cwd=job,
             env=self.env | {"RELEASE_VERSION": f"v{version}", "TAP_APP_SLUG": "the-app"},
             capture_output=True,
@@ -104,18 +102,18 @@ class Tap:
 
 
 @pytest.fixture
-def tap(tmp_path: Path) -> Tap:
+def tap(tmp_path: Path, task_script: Callable[[str], str]) -> Tap:
     """A tap with a final version on main and a test version on the branch `test`."""
-    tap = Tap(tmp_path)
+    tap = Tap(tmp_path, task_script("release:tap"))
     tap.commit("main", CASK, cask("0.9.0"))
     tap.commit("test", CASK, cask("0.10.0-rc.1"))
     return tap
 
 
 @pytest.fixture
-def new_tap(tmp_path: Path) -> Tap:
+def new_tap(tmp_path: Path, task_script: Callable[[str], str]) -> Tap:
     """A tap with no cask and no branch `test`."""
-    return Tap(tmp_path)
+    return Tap(tmp_path, task_script("release:tap"))
 
 
 def test_a_final_version(tap: Tap) -> None:

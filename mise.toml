@@ -25,8 +25,9 @@ node = "26.15.1"
 "npm:@fission-ai/openspec" = "2.4.2"
 pnpm = "12.31.0"
 protoc = "37.1"
-# uv installs it, with the Python of this table.
-"pypi:pytest" = "9.2.0"
+# uv installs it, with the Python of this table. The tests read the workflows with PyYAML.
+# renovate.json finds the release of PyYAML by the exact text of this option.
+"pypi:pytest" = { version = "9.2.0", with = ["pyyaml==6.0.5"] }
 python = "3.15.3"
 taplo = "0.10.0"
 uv = "0.14.0"

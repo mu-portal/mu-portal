@@ -39,6 +39,19 @@
     },
     {
       "customType": "regex",
+      "description": "The PyYAML release that uv installs beside pytest. It is an option of the tool pypi:pytest, and the mise manager reads only the version of a tool",
+      "managerFilePatterns": [
+        "/^mise\\.toml$/"
+      ],
+      "matchStrings": [
+        "with = \\[\"pyyaml==(?<currentValue>[0-9.]+)\"\\]"
+      ],
+      "depNameTemplate": "pyyaml",
+      "datasourceTemplate": "pypi",
+      "versioningTemplate": "pep440"
+    },
+    {
+      "customType": "regex",
       "description": "The hk package pins in hk.pkl",
       "managerFilePatterns": [
         "/^hk\\.pkl$/"
