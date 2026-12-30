@@ -64,7 +64,7 @@ IF a match of `quit_pattern` fails or takes too long, THEN the line SHALL go to 
 ## ADDED Requirements
 
 ### Requirement: A connect by the server gets attempts after a failed read
-The server connects a world by itself at its start, after a restore, and at a reload that adds it or turns `autoconnect` on. IF such a connect cannot read the secret for a cause that the user need not repair, THEN the world SHALL go to the state `reconnecting`, record a disconnect event, and get the attempts of a reconnect. This connect SHALL NOT count as an attempt. IF only the user can repair the cause, or `reconnect.mode` is `off`, THEN the world SHALL stay `disconnected` with no event.
+The server can connect a world by itself: at its start, after a restore, an add or a rename, and when a reload turns `autoconnect` on. IF such a connect cannot read the secret for a cause that the user need not repair, THEN the world SHALL be `reconnecting`, record a disconnect event, and get the attempts of a reconnect. This connect SHALL NOT count as an attempt. IF only the user can repair the cause, or `reconnect.mode` is `off`, THEN the world SHALL stay `disconnected` with no event.
 
 #### Scenario: A store that cannot be reached at the start
 - **GIVEN** a world on a paused clock with a login, `autoconnect = true` and `reconnect.initial = 1`, whose secret store fails the first 2 reads because it cannot be reached, and then gives the secret

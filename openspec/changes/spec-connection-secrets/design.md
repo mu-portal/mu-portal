@@ -4,11 +4,12 @@
 
 See `proposal.md` for the reason. The code that the spec deltas describe is merged. The operator read each new text on 2026-12-30 and agreed to it. A trial of the built binary on the same day gave the output that the new scenarios of `mu secret check` and `mu config reload` state.
 
-Four scenarios have no test that decides all of their THEN lines:
+Five scenarios have no test that decides all of their THEN lines:
 
 - "The text of op repeats the reference" has only a unit test of the function that cleans the text.
 - "A new world whose variable is not set" has a binary test that does not look at the name of the variable, the missing promise of another try, or the state of the world.
 - "A new world whose store cannot be reached" and "Autoconnect turns on while the store cannot be reached" have no test of `mu config reload`.
+- "A reload of the rules" has only unit tests of the function that clears the reported errors.
 
 ## Goals / Non-Goals
 
@@ -33,11 +34,11 @@ The requirement about the attempts covers an automatic attempt that fails at the
 
 ### D3: The new tests run the built binary with the fake `op`
 
-The new tests are in the files that hold the tests of the same verb: `crates/mu-cli/tests/secret_verb.rs` and `crates/mu-cli/tests/world_reload.rs`. They use the fake `op` of the server tests in its mode `fail`.
+The new tests are in the files that hold the tests of the same thing: `crates/mu-cli/tests/secret_verb.rs`, `crates/mu-cli/tests/world_reload.rs` and, for the reload of the rules, `crates/mu-cli/tests/live_settings.rs`. The first two files use the fake `op` of the server tests in its mode `fail`.
 
-Three test files hold the same function `fake_op`, which links the fake into a folder. `world_reload.rs` needs it too. So the function moves to `crates/mu-cli/tests/support/mod.rs`, and the three copies go away. The alternative is a fourth copy.
+Four test files link the fake into a folder and write the table `secrets.onepassword` of `server.toml`, each with its own copy of the code. `world_reload.rs` needs both too. So `crates/mu-cli/tests/support/mod.rs` gets one function for the link and one for the table, and the copies go away. The alternative is one more copy of each.
 
-A test that expects the state `reconnecting` sets `reconnect.initial = 3600`. The next attempt then starts an hour later, so it cannot change the state before the test reads it.
+A test that expects the state `reconnecting` sets `reconnect.initial = 600` and `reconnect.max = 600`. The next attempt then starts at least 10 minutes later, so it cannot change the state before the test reads it.
 
 ### D4: What enforces the rules, and the telemetry
 
@@ -45,7 +46,7 @@ Tests enforce each requirement, and `tasks.md` names them. The change adds no en
 
 ## Risks / Trade-offs
 
-- [Another change edits the same requirement before the archive] → The archive compares the requirement with the main spec, and a merge of the newest `main` shows the conflict.
+- [Another change edits the same requirement before the archive] → The archive compares the requirement with the main spec, and a merge of the newest `main` shows the conflict. Task 3.1 does this merge and the comparison.
 
 ## Requirement map
 
@@ -64,17 +65,22 @@ Tests enforce each requirement, and `tasks.md` names them. The change adds no en
 ## Reuse
 
 - The fake `op`: `crates/mu-server/tests/support/fake_op.py`.
-- The shared function `fake_op`: moves from `crates/mu-cli/tests/secret_verb.rs`, `crates/mu-cli/tests/connection.rs` and `crates/mu-cli/tests/world_rename.rs` to `crates/mu-cli/tests/support/mod.rs`.
+- The shared functions `fake_op` and `op_table`: move from `crates/mu-cli/tests/secret_verb.rs`, `crates/mu-cli/tests/connection.rs`, `crates/mu-cli/tests/world_rename.rs` and `crates/mu-cli/tests/world_edit.rs` to `crates/mu-cli/tests/support/mod.rs`.
 - The test of `mu secret check`: follows `an_error_of_op` in `crates/mu-cli/tests/secret_verb.rs`.
+- The test of the reload of the rules: follows `a_rule_change_during_a_capture` in `crates/mu-cli/tests/live_settings.rs`.
 - The tests of the reload: follow `a_new_world_that_cannot_connect_is_told` in `crates/mu-cli/tests/world_reload.rs`.
 
 ## Invariants
 
-- I1: The error of a failed read of `op` holds the reference one time, whatever the text of `op` repeats. Enforced: `crates/mu-server/src/secrets/onepassword.rs`. Test: `a_failure_names_the_reference_one_time_and_keeps_the_cause`.
+- I1: The error of a failed read of `op` holds the reference one time, whatever the text of `op` repeats. Enforced: `crates/mu-server/src/secrets/onepassword.rs`. Test: `a_failure_that_repeats_the_reference_two_times`.
 - I2: The framer has at most one open request. Enforced: `crates/mu-core/src/framer.rs`. Test: `at_most_one_request_is_open`.
+- I3: The script error of a bad name holds at most 64 bytes of the name. Enforced: `crates/mu-core/src/rules.rs`. Test: `a_bad_name_at_the_limit_stays_whole`.
 
 ## Not covered
 
 - An error of a connect that does not name the secret reference. The code names it, and the follow-up issue #613 stays open for a change.
 - A game that never answers a `CHARSET` request. The request stays open with no time limit, and the follow-up issue #515 stays open.
+- A game that gives no answer to a closed `CHARSET` request, and then rejects the next one. The framer takes the rejection for the late answer. So it gives no message, and the next request stays open. This also belongs to #515.
+- A test of a failed read of the secret after a restore, an add or a rename. Each one connects the world with the same function as the start of the server, which has the tests.
+- A test of a reload of a world with `reconnect.mode = "off"` whose store cannot be reached. The line then promises no other try. The test of the start with `off` covers the decision about the attempts.
 - A directory that another user can write only after the start of the server. The code looks at the directories one time, at the start.

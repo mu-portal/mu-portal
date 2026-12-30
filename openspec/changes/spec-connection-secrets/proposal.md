@@ -11,7 +11,7 @@ Six follow-up issues changed code, and the specs still describe the state before
 - #729: a connect that the server makes by itself gets the attempts of a reconnect after a failed read of the secret. It also starts the count of the waits again. A reload reports such a failed read.
 - #515: the message of a refused character set says that mu still uses the set. A late answer to a closed request gives no message.
 - #394: the watcher of the scripts does not start if another user can write the configuration directory or its `scripts/`.
-- #465: the script error of a bad stream name holds at most the first 64 bytes of the name.
+- #465: the script error of a bad stream name holds at most the first 64 bytes of the name. After a reload that changes the line rules, a bad name gives a new error.
 
 Not in this change:
 
@@ -41,4 +41,4 @@ None.
 
 ## Impact
 
-Six spec files, and tests in `crates/mu-cli/tests/` for the scenarios that have none. No code of `mu` changes, and no change that a user can see, so no change note.
+Six spec files, and tests in `crates/mu-cli/tests/`, `crates/mu-core/src/rules.rs` and `crates/mu-server/src/secrets/onepassword.rs` for the scenarios that have none. The tests of the fake `op` get one shared helper. No code of `mu` changes, and no change that a user can see, so no change note.
