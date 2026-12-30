@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use mu_config::{
-    Binding, Key, KeyContext, KeyName, KeySequence, KeyValue, Modifiers, Step, check_keys,
-    default_keys, drop_shadowed, key_tables, parse_default_keys,
+    Binding, Key, KeyContext, KeyName, KeySequence, KeyTables, KeyValue, Modifiers, Step,
+    check_keys, default_keys, drop_shadowed, key_tables, parse_default_keys,
 };
 use proptest::prelude::*;
 
@@ -433,6 +433,30 @@ fn the_modal_table_is_apart_from_the_bindings() {
         (1, Some("modal-close"))
     );
     assert_eq!(tables.to_keys(), keys);
+}
+
+/// The bindings of one key context. A key has at most three letters, so none is the name of the
+/// table of a context.
+fn context_bindings() -> impl Strategy<Value = BTreeMap<String, String>> {
+    proptest::collection::btree_map("[a-z]{1,3}", "[a-z-]{1,12}", 0..4)
+}
+
+proptest! {
+    #[test]
+    fn the_four_key_tables_read_back(
+        panes in context_bindings(),
+        modal in context_bindings(),
+        completion in context_bindings(),
+        arrange in context_bindings(),
+    ) {
+        let tables = KeyTables {
+            panes,
+            modal,
+            completion,
+            arrange,
+        };
+        prop_assert_eq!(key_tables(&tables.to_keys()).ok(), Some(tables));
+    }
 }
 
 /// A key of a key name, as the name writes it, whether Shift can go with it, and whether any
