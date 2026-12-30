@@ -269,12 +269,15 @@ impl Model {
 
     /// Saves each editor of a world at the end of the client, and runs the saves that failed one more
     /// time. A text whose draft did not come yet becomes a draft of its own, and so does a text that
-    /// came during a pull or a delete.
+    /// came during a pull or a delete. If the target of a pull is empty now, its old draft ends. A
+    /// pull that worked freed that draft, and then the end changes nothing.
     pub(crate) fn save_last_drafts(&mut self) {
         for (_, _, state) in self.editors.of_worlds() {
             let text = state.draft_text();
             let pending = &mut state.draft.pending;
-            if pending.take_if(|pending| pending.text != text).is_some() {
+            if let Some(pending) = pending.take_if(|pending| pending.text != text)
+                && !(pending.is_target && text.is_empty())
+            {
                 state.renew_draft();
             }
         }

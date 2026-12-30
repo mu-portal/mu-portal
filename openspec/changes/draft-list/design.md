@@ -70,7 +70,7 @@ A failed step says whether the file is open. This gives three cases:
 
 ### D4: The core says which text is not saved
 
-`Core::unsaved_draft() -> Option<String>` gives the reason of the last answer that left a failed write, and none after an answer that left none. A text over the limit is not in it. The client holds the live texts, so it looks for one that is over `DRAFT_MAX` itself. The set of the core has only the places that got a warning, and a place stays there after a rename. The text of the warning is a public function of the core, `draft_too_large(editor)`, so it has one copy.
+`Core::unsaved_draft() -> Option<String>` gives the reason of the last answer that left a failed write, and none after an answer that left none. A client that got no place for the file has a reason of its own while it holds a text. A text over the limit is not in it. The client holds the live texts, so it looks for one that is over `DRAFT_MAX` itself. The set of the core has only the places that got a warning, and a place stays there after a rename. The text of the warning is a public function of the core, `draft_too_large(editor)`, so it has one copy.
 
 `save_last` in `run` saves, flushes and waits. Then it returns the text for a save that did not end, or `unsaved_draft()`, or the warning for the first editor with a text over the limit. It no longer compares the ids of the alerts.
 
@@ -92,7 +92,7 @@ Before each `list_drafts`, the model saves each editor that needs it. So the end
 
 The scope is `World(WorldId)` or `All`. `draft-next-world` finds the next scope in a list that it makes from the present worlds and the drafts.
 
-The model gives it the names of the worlds and the time at each frame, so the ages and a new name of a world are right while it is open. The age has whole minutes, hours or days, rounded down. The columns of the editor and of the world take at most a quarter of the row each.
+The model gives it the names of the worlds and the time at each frame, so the ages and a new name of a world are right while it is open. The age has whole minutes, hours or days, rounded down. The column of the editor takes at most a quarter of the row. The column of the world takes at most a quarter too, or more while the text keeps a quarter. So the name of an unknown world is whole on a screen of 80 columns.
 
 The parts that the history search has already move, and both use them:
 

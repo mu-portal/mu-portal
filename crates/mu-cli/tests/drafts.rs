@@ -255,6 +255,30 @@ async fn a_quit_with_a_file_that_is_no_database() {
     }
 }
 
+#[tokio::test]
+async fn a_quit_with_no_data_directory() {
+    let session = Session::with_worlds(TWO_WORLDS).await;
+    for (text, is_named) in [("one", true), ("", false)] {
+        let mut client = PtyClient::start_args(
+            session.server.socket(),
+            session.server.dir().path(),
+            Answers::Default,
+            &[],
+            &[("XDG_DATA_HOME", None), ("HOME", None)],
+        );
+        client.wait_greeting().await;
+        client.send(text.as_bytes());
+        editor_shows(&client, &[text]).await;
+        client.send(b"\x03\x03");
+        let status = client.exit_within(BOUND).await.expect("the client exits");
+        assert!(status.success(), "{status:?}");
+        let output = String::from_utf8_lossy(&client.output()).into_owned();
+        let line = format!("{NOT_SAVED}this client has no file for the drafts");
+        assert_eq!(output.contains(&line), is_named, "{text:?}: {output:?}");
+        assert_eq!(output.contains(NOT_SAVED), is_named, "{text:?}: {output:?}");
+    }
+}
+
 /// Waits until the screen shows `text` in one row.
 async fn wait_text(client: &PtyClient, text: &str) {
     client

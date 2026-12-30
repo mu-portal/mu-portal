@@ -14,7 +14,7 @@ use crate::state::State;
 /// The most bytes of a draft.
 pub const DRAFT_MAX: usize = 1024 * 1024;
 
-/// Why no draft is listed, pulled or deleted without a file.
+/// Why no draft is saved, listed, pulled or deleted without a file.
 const NO_FILE: &str = "this client has no file for the drafts";
 
 /// The drafts of one client.
@@ -35,6 +35,8 @@ pub(crate) struct Drafts {
     read_failed: bool,
     /// Why a write that is left failed.
     unsaved: Option<String>,
+    /// The drafts of a client without a file. None of them is saved.
+    without_file: HashSet<DraftId>,
     /// The warning of a write that failed. It goes when a write changes the file and no failed write
     /// is left.
     warning: Option<AlertId>,
@@ -63,7 +65,8 @@ impl Drafts {
 
     /// Why a write that is left failed.
     pub(crate) fn unsaved(&self) -> Option<String> {
-        self.unsaved.clone()
+        let no_file = (!self.without_file.is_empty()).then(|| NO_FILE.to_owned());
+        self.unsaved.clone().or(no_file)
     }
 
     /// Takes out the answers, oldest first.
@@ -140,7 +143,13 @@ impl State {
         text: String,
     ) -> Option<DraftId> {
         if !self.drafts.has_file {
-            return None;
+            if text.is_empty() {
+                id.map(|id| self.drafts.without_file.remove(&id));
+                return None;
+            }
+            let id = id.unwrap_or_else(DraftId::generate);
+            self.drafts.without_file.insert(id);
+            return Some(id);
         }
         let world = self.session.moved(world);
         let place = (world, editor);

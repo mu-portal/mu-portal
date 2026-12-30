@@ -244,12 +244,21 @@ fn a_core_with_no_file() {
         rig.core.take_drafts(),
         [DraftReply::Found { ask, draft: None }]
     );
-    let saved = rig
-        .core
-        .save_draft(None, id(ARIA), editor("editor"), "one".to_owned());
+    let save = |draft, text: &str| {
+        let place = (id(ARIA), editor("editor"));
+        rig.core
+            .save_draft(draft, place.0, place.1, text.to_owned())
+    };
+    assert_eq!(rig.core.unsaved_draft(), None);
+    let saved = save(None, "one");
+    assert!(saved.is_some());
     rig.core.flush_drafts();
+    let reason = "this client has no file for the drafts".to_owned();
+    assert_eq!(rig.core.unsaved_draft(), Some(reason));
     let now = rig.core.snapshot();
-    assert_eq!((saved, now.drafts_waiting, now.alert), (None, 0, None));
+    assert_eq!((now.drafts_waiting, now.alert), (0, None));
+    assert_eq!((save(saved, "two"), save(saved, "")), (saved, None));
+    assert_eq!(rig.core.unsaved_draft(), None);
 }
 
 #[tokio::test]
@@ -414,13 +423,16 @@ async fn a_file_that_does_not_open() {
     set_mode(&path, 0o600);
     let mut client = Client::new(dir.path());
     assert_eq!(client.ask("editor").await, [None]);
-    let warning = client.alert().expect("a warning");
-    assert_eq!(warning.level, Level::Warning);
+    let warning = client.core.snapshot().alert.expect("a warning");
+    assert_eq!(warning.notice.level, Level::Warning);
     let start = format!("the drafts are not saved: {}", path.display());
-    assert!(warning.text.starts_with(&start), "{}", warning.text);
+    let text = &warning.notice.text;
+    assert!(text.starts_with(&start), "{text}");
     client.save(None, "one").await;
     client.core.flush_drafts();
     client.saved().await;
+    let last = client.core.snapshot().alert.expect("a warning");
+    assert_eq!(last.id, warning.id);
     assert_eq!(fs::read_to_string(&path).unwrap(), "not a database");
 }
 
@@ -663,8 +675,23 @@ async fn a_pull_from_another_world() {
         ]
     );
     drop(client);
+    wait_free(dir.path(), moved).await;
     let mut next = Client::new(dir.path());
     assert_eq!(next.ask("editor").await, [Some("one".to_owned())]);
+}
+
+/// Waits until no running client holds `draft`. A client frees its drafts on the thread of the file,
+/// after its driver ended.
+async fn wait_free(dir: &Path, draft: DraftId) {
+    let mut store = mu_drafts::DraftStore::open(dir).unwrap();
+    let mut is_free = || {
+        let drafts = store.list().unwrap();
+        let mut drafts = drafts.iter();
+        drafts.any(|it| it.id == draft && it.holder == DraftHolder::Nobody)
+    };
+    while !is_free() {
+        tokio::task::yield_now().await;
+    }
 }
 
 #[tokio::test]
@@ -698,10 +725,11 @@ async fn a_pull_waits_for_the_save_of_the_text_that_it_leaves() {
     client.ask("editor").await;
     set_mode(dir.path(), 0o500);
     let own = client.save(None, "two").await;
-    let refused = client.pull(moved, own).await.unwrap_err();
-    assert!(matches!(refused, DraftRefusal::Failed(_)), "{refused:?}");
-    let warning = client.alert().expect("a warning").text;
-    assert!(warning.starts_with("the draft did not move: "), "{warning}");
+    let reason = client.core.unsaved_draft().expect("a reason");
+    let refused = client.pull(moved, own).await;
+    assert_eq!(refused, Err(DraftRefusal::Failed(reason.clone())));
+    let warning = notice(Level::Warning, &format!("the draft did not move: {reason}"));
+    assert_eq!(client.alert(), Some(warning));
     set_mode(dir.path(), 0o700);
     let kept = (moved.to_string(), "notes".to_owned(), "one".to_owned());
     assert_eq!(rows(dir.path()), [kept]);
@@ -713,6 +741,47 @@ async fn a_pull_waits_for_the_save_of_the_text_that_it_leaves() {
     let drafts = client.listed().await;
     let own = ("two".to_owned(), DraftHolder::Nobody);
     assert_eq!(drafts, [("one".to_owned(), DraftHolder::ThisClient), own]);
+}
+
+/// The file refuses only a new text, so the pull itself could work.
+#[tokio::test]
+async fn a_pull_does_not_leave_an_older_text() {
+    let dir = data_dir();
+    let moved = free_draft(dir.path(), id(ARIA), "notes", "one");
+    let mut client = Client::new(dir.path());
+    let own = client.save(None, "two").await;
+    let conn = rusqlite::Connection::open(dir.path().join("drafts.db")).unwrap();
+    conn.execute_batch(
+        "CREATE TRIGGER no_text BEFORE UPDATE OF text ON drafts
+         BEGIN SELECT RAISE(ABORT, 'no new text'); END",
+    )
+    .unwrap();
+    client.save(own, "two and more").await;
+    let before = rows(dir.path());
+    let refused = client.pull(moved, own).await;
+    let reason = client.core.unsaved_draft().expect("a reason");
+    assert!(reason.contains("no new text"), "{reason}");
+    assert_eq!(refused, Err(DraftRefusal::Failed(reason)));
+    assert_eq!(rows(dir.path()), before);
+}
+
+#[tokio::test]
+async fn an_open_file_whose_reads_fail() {
+    let dir = data_dir();
+    for name in ["editor", "notes"] {
+        free_draft(dir.path(), id(ARIA), name, "one");
+    }
+    let conn = rusqlite::Connection::open(dir.path().join("drafts.db")).unwrap();
+    conn.execute("UPDATE drafts SET id = 'bad ' || editor", [])
+        .unwrap();
+    let mut client = Client::new(dir.path());
+    assert_eq!(client.ask("editor").await, [None]);
+    let first = client.core.snapshot().alert.expect("a warning");
+    let text = &first.notice.text;
+    assert!(text.starts_with("a stored draft did not load: "), "{text}");
+    assert_eq!(client.ask("notes").await, [None]);
+    let last = client.core.snapshot().alert.expect("a warning");
+    assert_eq!(last.id, first.id);
 }
 
 #[tokio::test]

@@ -16,10 +16,10 @@ expression: look(&mut app)
 
 
 ╭Drafts: all worlds────────────────────────────────────────────────────────────╮
-│ notes   alpha/aria           3 d ago  one⏎and rain                           │
-│ editor  beta/bryn            in use   in another client                      │
-│ say     …own world F6G7H8J9  2 m ago  a lost pose                            │
-│ notes   alpha/aria           now      Enter deletes this: two                │
+│ notes   alpha/aria              3 d ago  one⏎and rain                        │
+│ editor  beta/bryn               in use   in another client                   │
+│ say     unknown world F6G7H8J9  2 m ago  a lost pose                         │
+│ notes   alpha/aria              now      Enter deletes this: two             │
 │ > type to filter                               any other key keeps the draft │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────────────

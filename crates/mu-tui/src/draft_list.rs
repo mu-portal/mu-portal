@@ -413,7 +413,9 @@ impl DraftList {
         let mut spans = column(&editor(draft), columns, styles.name, false, profile);
         if self.scope == Scope::All {
             let world = |each: &ListedDraft| self.name_of(each.world);
-            let columns = widest(&world).min(quarter);
+            // The name takes more than a quarter while the text keeps a quarter.
+            let others = columns + widest(&age) + 3 * GAP + quarter;
+            let columns = widest(&world).min(quarter.max(width.saturating_sub(others)));
             // The end of an unknown world tells it from the others.
             let keeps_end = self.known(draft.world).is_none();
             let style = styles.argument;

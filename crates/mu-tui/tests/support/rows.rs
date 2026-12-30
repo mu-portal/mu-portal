@@ -232,7 +232,9 @@ impl Rows {
             }
             DraftStep::End { id } => {
                 let count = self.all.len();
-                self.all.retain(|row| row.id != id);
+                // A client ends only a draft that it holds.
+                let is_own = |row: &Row| row.id == id && row.holder == DraftHolder::ThisClient;
+                self.all.retain(|row| !is_own(row));
                 self.all.len() < count
             }
             other => panic!("no write of one draft: {other:?}"),

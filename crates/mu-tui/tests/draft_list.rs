@@ -494,10 +494,8 @@ fn a_world_that_the_server_does_not_list() {
     rows.add(unknown_world(), "notes", "one", NOON);
     let mut app = client(&mut rows);
     open(&mut app, &mut rows, Some("*"));
-    // On a wide screen, the column of the world has room for the whole text.
-    let shown = list_at(&mut app, 120);
     let world = format!("unknown world {}", UNKNOWN.1);
-    assert_eq!(shown, [format!("notes  {world}  now  one")]);
+    assert_eq!(list(&mut app), [format!("notes  {world}  now  one")]);
 }
 
 #[test]
@@ -539,9 +537,10 @@ fn a_wide_character_in_the_name_of_a_world() {
     let mut rows = Rows::with(&[(wide, "notes", "one"), (ARIA, "notes", "two")]);
     let mut app = client_of(&mut rows, &[ARIA, wide]);
     open(&mut app, &mut rows, Some("*"));
-    let shown = list(&mut app);
-    // 76 columns, so the world has 19. A character of 2 columns does not fit in the last one.
-    assert!(shown[0].contains("gamma/漢字漢字漢字\u{2026}"), "{shown:?}");
+    let shown = list_at(&mut app, 53);
+    // 49 columns. The others and a quarter for the text take 33, so the world has 16. A character
+    // of 2 columns does not fit in the last one before the sign.
+    assert!(shown[0].contains("gamma/漢字漢字\u{2026} "), "{shown:?}");
     let column = |row: &str, text: &str| {
         let before = &row[..row.find(text).expect("the text")];
         mu_tui::width::Profile::default().width_of(before)
@@ -1076,6 +1075,27 @@ async fn a_quit_during_the_pull_with_no_new_text() {
     assert_eq!(rows.sorted(), ["one", "two"]);
 }
 
+#[tokio::test]
+async fn a_quit_during_the_pull_after_a_clear() {
+    // The old text ends if the pull does not work. If it works, the old text stays a draft.
+    let cases = [
+        (DraftHolder::Another, vec!["two"]),
+        (DraftHolder::Nobody, vec!["one", "two"]),
+    ];
+    for (holder, left) in cases {
+        let mut rows = Rows::with(&[(BRYN, "notes", "two")]);
+        let mut app = client(&mut rows);
+        type_text(&mut app, "one");
+        start_pull(&mut app, &mut rows, Some(BRYN));
+        rows.row("two").holder = holder;
+        key(&mut app, KeyCode::Escape);
+        ctrl(&mut app, 'u');
+        assert_eq!(text(&app, "editor"), "");
+        assert_eq!(rows.quit(&mut app).await, None);
+        assert_eq!(rows.sorted(), left);
+    }
+}
+
 #[test]
 fn two_clients() {
     let mut rows = one_and_two();
@@ -1273,11 +1293,14 @@ fn a_pull_into_a_text_over_the_limit() {
     let mut app = client(&mut rows);
     paste(&mut app, &"a".repeat(DRAFT_MAX + 1));
     open(&mut app, &mut rows, Some(BRYN));
+    // The warning of the save before the list goes first.
+    update(&mut app, Msg::Tick(NOON + HOUR));
+    assert_eq!(app.alert(), None);
     pull(&mut app, &mut rows, "two");
     assert_eq!(text(&app, "editor").len(), DRAFT_MAX + 1);
     assert!(list(&mut app)[0].ends_with("two"));
-    let alert = app.alert().expect("a warning");
-    assert!(alert.contains("editor"), "{alert}");
+    let warning = mu_model::draft_too_large(&block("editor"));
+    assert_eq!(app.alert(), Some(warning));
 }
 
 #[test]
@@ -1415,6 +1438,22 @@ fn no_other_key_deletes() {
 }
 
 #[test]
+fn a_character_and_a_paste_keep_the_draft() {
+    let inputs: [fn(&mut Client); 2] = [|app| type_text(app, "t"), |app| paste(app, "t")];
+    for input in inputs {
+        let mut rows = one_and_two();
+        let mut app = client(&mut rows);
+        open(&mut app, &mut rows, Some("*"));
+        select(&mut app, "two");
+        ctrl(&mut app, 'x');
+        input(&mut app);
+        enter(&mut app, &mut rows);
+        assert_eq!(text(&app, "editor"), "two");
+        assert_eq!(rows.sorted(), ["one", "two"]);
+    }
+}
+
+#[test]
 fn a_delete_of_a_draft_in_use() {
     let mut rows = one_and_two();
     rows.row("one").holder = DraftHolder::Another;
@@ -1532,6 +1571,8 @@ fn a_second_enter_before_the_answer() {
     key(&mut app, KeyCode::Enter);
     key(&mut app, KeyCode::Enter);
     rows.run(&mut app);
+    // A second step would get the answer that the draft is gone.
+    assert_eq!(app.alert(), None);
     assert_eq!(
         (rows.only(), text(&app, "editor")),
         (Some("one"), String::new())
