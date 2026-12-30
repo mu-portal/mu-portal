@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f8171c8326fe4aa9b133520c67b6fb3506a67b16ec1785d1c2bad07a9dd0e273 # shrinks to starting = false, steps = [Act(Input(Event(Event(Event { seq: 0, world: "game0/ann", kind: EVENT_KIND_CONNECTED, source: SOURCE_GAME, text: "", time_ms: 0, id: "", streams: [], player_names: [], listed_names: [], image_urls: [], page_names: [], world_id: "01JG3ZK0A1B2C3D4E5F6G7H800" })))), Act(Input(Event(Lost(Ended)))), Reply(None)]

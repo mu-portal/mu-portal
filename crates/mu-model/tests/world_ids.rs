@@ -477,3 +477,99 @@ fn a_refusal_with_another_code() {
         (vec!["beta/bryn: the world is gone".to_owned()], vec![])
     );
 }
+
+/// The first message of the watch of the server `instance`.
+fn watch(rig: &Rig, instance: &str) {
+    rig.feed(ClientEvent::ListChanges {
+        instance_id: instance.to_owned().into(),
+        count: 0,
+    });
+}
+
+/// The count of the lists that the core asked for since the last call.
+fn asked_lists(rig: &Rig) -> usize {
+    let effects = rig.take().0;
+    let lists = effects.iter().filter(|each| **each == Effect::ListWorlds);
+    lists.count()
+}
+
+/// The core of [`aria_and_bryn`] on a server that stopped. The watch of the next server is back
+/// before the event stream.
+fn watched_before_the_stream() -> Rig {
+    let rig = aria_and_bryn();
+    watch(&rig, "one");
+    rig.list(&[ARIA, BRYN]);
+    rig.lose();
+    rig.take();
+    watch(&rig, "two");
+    rig
+}
+
+/// Gives the list of the worlds with the ids of another journal.
+fn list_of_the_new_server(rig: &Rig) {
+    let new = [ARIA, BRYN].map(|name| listed_as(name, other_id(name)));
+    list(rig, new.to_vec());
+}
+
+/// The next server has another journal, so each world has another id. Only the Reset tells the
+/// core so, and a list before it would give worlds that look new.
+#[test]
+fn the_watch_of_a_new_server_comes_before_the_reset() {
+    let rig = watched_before_the_stream();
+    let before = asked_lists(&rig);
+    rig.reset(0);
+    let after = asked_lists(&rig);
+    list_of_the_new_server(&rig);
+    assert_eq!(
+        (before, after, rig.snapshot().focus, worlds(&rig).len()),
+        (0, 1, Some(other_id(ARIA)), 2)
+    );
+}
+
+#[test]
+fn the_watch_of_a_new_server_comes_before_the_resume() {
+    let rig = watched_before_the_stream();
+    let before = asked_lists(&rig);
+    rig.resume();
+    assert_eq!((before, asked_lists(&rig)), (0, 1));
+}
+
+/// The new server refuses the old id of a world before the Reset comes.
+#[test]
+fn an_unknown_id_before_the_reset_asks_for_no_list() {
+    let rig = aria_and_bryn();
+    rig.send("look");
+    rig.lose();
+    rig.take();
+    let recorded = rig.take_recorded();
+    let [Effect::RecordTyped { call, .. }] = recorded[..] else {
+        panic!("not one record: {recorded:?}");
+    };
+    rig.port.feed(Input::Typed {
+        call,
+        result: Err(CallError {
+            refusal: Some(Refusal::NotFound),
+            reason: "unknown world".to_owned(),
+        }),
+    });
+    let before = asked_lists(&rig);
+    rig.reset(0);
+    assert_eq!((before, asked_lists(&rig)), (0, 1));
+}
+
+/// A list is with the server when the client loses it, and the new server gives the reply
+/// before the Reset.
+#[test]
+fn a_reply_of_the_new_server_before_the_reset() {
+    let rig = aria_and_bryn();
+    rig.run(Command::ListWorlds);
+    rig.lose();
+    list_of_the_new_server(&rig);
+    let early = rig.snapshot().focus;
+    rig.reset(0);
+    list_of_the_new_server(&rig);
+    assert_eq!(
+        (early, rig.snapshot().focus, worlds(&rig).len()),
+        (Some(id(ARIA)), Some(other_id(ARIA)), 2)
+    );
+}

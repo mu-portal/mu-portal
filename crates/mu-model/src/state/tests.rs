@@ -1,7 +1,7 @@
 //! The rules that the sub-models hold together, with random orders of the inputs.
 
 use jiff::tz::TimeZone;
-use mu_client::ClientEvent;
+use mu_client::{ClientEvent, LostCause};
 use mu_proto::{Event, EventKind, Source, World as ProtoWorld};
 use proptest::prelude::*;
 
@@ -112,6 +112,8 @@ fn list_step() -> impl Strategy<Value = ListStep> {
             count,
         }))),
         Just(()).prop_map(move |()| input(reset())),
+        Just(()).prop_map(move |()| input(Input::Event(ClientEvent::Lost(LostCause::Ended)))),
+        Just(()).prop_map(move |()| input(Input::Event(ClientEvent::Resumed { last_seq: 0 }))),
         Just(ListStep::Act(Box::new(Act::Run(Command::ListWorlds)))),
         prop::option::of(prop::collection::vec(0_u8..4, 0..4)).prop_map(ListStep::Reply),
     ]
@@ -160,11 +162,13 @@ proptest! {
                 }
             }
             let effects = state.take_out().effects;
-            asked += effects
+            let new = effects
                 .iter()
                 .filter(|effect| **effect == Effect::ListWorlds)
                 .count();
+            asked += new;
             prop_assert!(asked <= 1, "{asked} lists are with the server");
+            prop_assert!(new == 0 || state.session.lost().is_none(), "a list of a lost server");
         }
     }
 }
