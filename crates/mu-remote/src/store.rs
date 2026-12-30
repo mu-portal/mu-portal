@@ -198,10 +198,13 @@ impl PairingFile {
 
     /// The server in `row`, or the error of a value that this build does not write.
     fn server_of(&self, row: &Row<'_>) -> rusqlite::Result<Result<JoinedServer, PrivateFileError>> {
-        let key = KeyHash::new(row.get(0)?);
-        let (name, iroh, choice): (String, [u8; 32], String) =
-            (row.get(1)?, row.get(2)?, row.get(3)?);
-        let (relays, addresses): (String, String) = (row.get(4)?, row.get(5)?);
+        let key = KeyHash::new(row.get("key_hash")?);
+        let (name, iroh, choice): (String, [u8; 32], String) = (
+            row.get("name")?,
+            row.get("iroh_key")?,
+            row.get("relay_choice")?,
+        );
+        let (relays, addresses): (String, String) = (row.get("relays")?, row.get("addresses")?);
         let server = || {
             Some(JoinedServer {
                 name: DeviceName::new(&name).ok()?,
@@ -233,7 +236,7 @@ fn list<T: DeserializeOwned>(text: &str) -> Option<Vec<T>> {
 fn read_key(path: &Path, conn: &Connection) -> Result<Option<PrivateKey>, PrivateFileError> {
     let row: Option<(String, Vec<u8>)> = conn
         .query_row("SELECT kind, private_key FROM device", [], |row| {
-            Ok((row.get(0)?, row.get(1)?))
+            Ok((row.get("kind")?, row.get("private_key")?))
         })
         .optional()
         .map_err(at(path))?;

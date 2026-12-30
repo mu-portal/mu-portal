@@ -530,7 +530,10 @@ fn report_notes(notes: Vec<Note>) -> bool {
 /// Loads the scripts of `world` for a verb that asks no server. Only the journal of a server
 /// gives the id of a world, so `mu.world.id` holds the id of no world there, which is 26 zeros.
 fn load_with_no_server(world: &ResolvedWorld) -> (LuaHost, Vec<Note>) {
-    LuaHost::load(world, &mu_core::IdCell::fixed(mu_core::Ulid::nil()))
+    LuaHost::load(
+        world,
+        &mu_core::IdCell::fixed(world.name.clone(), mu_core::Ulid::nil()),
+    )
 }
 
 /// Runs `mu world input`: one Lua state for the whole of stdin, and the origin `player`.
