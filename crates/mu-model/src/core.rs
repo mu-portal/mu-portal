@@ -367,10 +367,11 @@ impl Core {
         self.act(|state| state.pull_draft(id, world, editor, leave))
     }
 
-    /// Asks to delete the draft `id`. A draft that another client holds stays.
+    /// Asks to delete the draft `id`, whose text in the list is `shown`. A draft that another
+    /// client holds stays. So does a draft that this client does not hold and whose text changed.
     #[must_use]
-    pub fn delete_draft(&self, id: DraftId) -> DraftAsk {
-        self.act(|state| state.delete_draft(id))
+    pub fn delete_draft(&self, id: DraftId, shown: String) -> DraftAsk {
+        self.act(|state| state.delete_draft(id, shown))
     }
 
     /// Why a draft is not saved, or none if each one is: a failed save is left, a save did not end,

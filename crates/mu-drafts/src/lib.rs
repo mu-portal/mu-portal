@@ -108,6 +108,9 @@ pub enum TakeError {
     /// The file does not hold the draft any more.
     #[error("this draft is gone")]
     Gone,
+    /// The text of the draft is not the one that the list showed. Only a remove gives it.
+    #[error("another client changed this draft")]
+    Changed,
     /// The file did not work.
     #[error(transparent)]
     Failed(#[from] DraftsError),
@@ -336,15 +339,28 @@ impl DraftStore {
         Ok(Draft { id, text })
     }
 
-    /// Removes the draft `id`, which no client or this client holds.
+    /// Removes the draft `id`, which no client or this client holds. `shown` is the text of the
+    /// draft in the list. If no client holds the draft, its text has to be that one.
     ///
     /// # Errors
     ///
     /// A [`TakeError`]. The file then keeps each draft as it was.
-    pub fn remove(&mut self, id: DraftId) -> Result<(), TakeError> {
+    pub fn remove(&mut self, id: DraftId, shown: &str) -> Result<(), TakeError> {
         let sqlite = at(&self.path);
         let transaction = exclusive(&mut self.conn, &self.path)?;
-        check_holder(&transaction, &self.path, &self.locks, id)?;
+        let is_own = check_holder(&transaction, &self.path, &self.locks, id)?;
+        if !is_own {
+            let text: String = transaction
+                .query_row(
+                    "SELECT text FROM drafts WHERE id = ?1",
+                    [id.to_string()],
+                    |row| row.get("text"),
+                )
+                .map_err(&sqlite)?;
+            if text != shown {
+                return Err(TakeError::Changed);
+            }
+        }
         transaction
             .execute("DELETE FROM drafts WHERE id = ?1", [id.to_string()])
             .map_err(&sqlite)?;
@@ -393,7 +409,9 @@ impl DraftStore {
                 match check_holder(&self.conn, &self.path, &self.locks, id) {
                     Err(TakeError::InUse) => DraftsError::Held(self.path.clone()),
                     Err(TakeError::Failed(error)) => error,
-                    Ok(()) | Err(TakeError::Gone) => DraftsError::NotHeld(self.path.clone()),
+                    Ok(_) | Err(TakeError::Gone | TakeError::Changed) => {
+                        DraftsError::NotHeld(self.path.clone())
+                    }
                 },
             );
         }
@@ -443,13 +461,14 @@ fn newest_free(
     Ok(None)
 }
 
-/// Refuses the draft `id` if the file does not hold it or another running client does.
+/// Refuses the draft `id` if the file does not hold it or another running client does. Gives
+/// whether this client holds it.
 fn check_holder(
     conn: &Connection,
     path: &Path,
     locks: &Locks,
     id: DraftId,
-) -> Result<(), TakeError> {
+) -> Result<bool, TakeError> {
     let holder: Option<String> = conn
         .query_row(
             "SELECT holder FROM drafts WHERE id = ?1",
@@ -460,7 +479,8 @@ fn check_holder(
         .map_err(at(path))?
         .ok_or(TakeError::Gone)?;
     match locks.holder(holder.as_deref())? {
-        DraftHolder::Nobody | DraftHolder::ThisClient => Ok(()),
+        DraftHolder::Nobody => Ok(false),
+        DraftHolder::ThisClient => Ok(true),
         DraftHolder::Another => Err(TakeError::InUse),
     }
 }

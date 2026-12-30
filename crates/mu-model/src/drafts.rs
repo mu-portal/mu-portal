@@ -129,9 +129,9 @@ impl Writer {
                     writes,
                 }
             }
-            DraftStep::Remove { ask, id } => {
+            DraftStep::Remove { ask, id, shown } => {
                 let changed = failed.run(store);
-                let result = store.remove(id).map_err(refusal);
+                let result = store.remove(id, &shown).map_err(refusal);
                 if result.is_ok() {
                     failed.forget(id);
                 }
@@ -238,6 +238,7 @@ fn refusal(error: TakeError) -> DraftRefusal {
     match error {
         TakeError::InUse => DraftRefusal::InUse,
         TakeError::Gone => DraftRefusal::Gone,
+        TakeError::Changed => DraftRefusal::Changed,
         TakeError::Failed(error) => DraftRefusal::Failed(error.to_string()),
     }
 }

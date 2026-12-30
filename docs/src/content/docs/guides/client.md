@@ -115,7 +115,7 @@ Each row shows the name of the editor, the age of the draft and the start of its
 
 A pull moves the draft. The editor gets the text, and the draft now belongs to this editor and the current world. If the editor held a text, that text stays a draft, and the list shows it. So you can pull it back. If the draft came from another editor of this client, that editor is empty after the pull.
 
-A delete needs two keys. After Ctrl+X, the row says `Enter deletes this:`. Press Enter to delete the draft. Any other key keeps it. A deleted draft does not come back.
+A delete needs two keys. After Ctrl+X, the row says `Enter deletes this:`. Press Enter to delete the draft. Any other key keeps it. A deleted draft does not come back. If another client changed the draft after the list opened, the draft stays, and the list shows its new text.
 
 A row with `in use` is a draft of another running client. You cannot pull it or delete it until that client ends.
 

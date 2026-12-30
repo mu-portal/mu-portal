@@ -1622,6 +1622,22 @@ fn a_delete_of_a_draft_in_use() {
 }
 
 #[test]
+fn a_delete_of_a_draft_that_another_client_changed() {
+    let mut rows = Rows::with(&[(ARIA, "notes", "one")]);
+    let mut app = client(&mut rows);
+    open(&mut app, &mut rows, None);
+    rows.row("one").text = "two".to_owned();
+    ctrl(&mut app, 'x');
+    enter(&mut app, &mut rows);
+    assert_eq!(
+        app.alert().as_deref(),
+        Some("another client changed this draft")
+    );
+    assert_eq!(list(&mut app), ["notes  1000 d ago  two"]);
+    assert_eq!(rows.only(), Some("two"));
+}
+
+#[test]
 fn the_selection_stays_near_a_deleted_row() {
     let texts = ["t0", "t1", "t2", "t3"];
     let drafts = texts.map(|text| (ARIA, "notes", text));

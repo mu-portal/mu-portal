@@ -132,10 +132,10 @@ impl State {
         ask
     }
 
-    /// Asks to delete the draft `id`.
-    pub(crate) fn delete_draft(&mut self, id: DraftId) -> DraftAsk {
+    /// Asks to delete the draft `id`, whose text in the list is `shown`.
+    pub(crate) fn delete_draft(&mut self, id: DraftId, shown: String) -> DraftAsk {
         let ask = self.drafts.ask();
-        self.draft_ask(DraftStep::Remove { ask, id });
+        self.draft_ask(DraftStep::Remove { ask, id, shown });
         ask
     }
 
@@ -316,6 +316,7 @@ impl State {
         let text = match refusal {
             DraftRefusal::InUse => "another client uses this draft".to_owned(),
             DraftRefusal::Gone => "this draft is gone".to_owned(),
+            DraftRefusal::Changed => "another client changed this draft".to_owned(),
             DraftRefusal::Failed(reason) => format!("{what}: {reason}"),
         };
         self.notice(Level::Warning, &text);

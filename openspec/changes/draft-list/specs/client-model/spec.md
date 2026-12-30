@@ -56,7 +56,7 @@ WHEN a client asks to pull a draft into an editor, the core SHALL give the draft
 - **THEN** it gets `one`
 
 ### Requirement: The core deletes a draft for a client
-WHEN a client asks to delete a draft, the core SHALL remove it from the file and answer. A draft that another running client holds SHALL stay, and the answer SHALL say that it is in use. A failed save of a deleted draft SHALL NOT run again.
+WHEN a client asks to delete a draft, the core SHALL remove it from the file and answer. A draft that another running client holds SHALL stay, and the answer SHALL say that it is in use. A draft that this client does not hold, and whose text is not the text that the list showed, SHALL stay, and the answer SHALL say that it changed. A failed save of a deleted draft SHALL NOT run again.
 
 #### Scenario: A free draft
 - **GIVEN** the free drafts `one` and `two`
@@ -67,6 +67,11 @@ WHEN a client asks to delete a draft, the core SHALL remove it from the file and
 - **GIVEN** a draft `one` that another running client holds
 - **WHEN** the client deletes `one`
 - **THEN** the answer says that the draft is in use, and the file holds `one`
+
+#### Scenario: A free draft that changed
+- **GIVEN** the list showed the free draft `one`, and then another client changed it to `two` and ended
+- **WHEN** the client deletes that draft
+- **THEN** the answer says that the draft changed, and the file holds `two`
 
 #### Scenario: A failed save of the deleted draft
 - **GIVEN** this client holds `one`, a save of a new text of it failed, and the file takes writes again

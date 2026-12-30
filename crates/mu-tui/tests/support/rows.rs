@@ -129,10 +129,15 @@ impl Rows {
                     writes,
                 }
             }
-            DraftStep::Remove { ask, id } => {
+            DraftStep::Remove { ask, id, shown } => {
                 let changed = self.retry();
-                let result = self.found(id).map(|at| {
+                let result = self.found(id).and_then(|at| {
+                    let row = &self.all[at];
+                    if row.holder == DraftHolder::Nobody && row.text != shown {
+                        return Err(DraftRefusal::Changed);
+                    }
                     self.all.remove(at);
+                    Ok(())
                 });
                 let writes = self.written(changed || result.is_ok());
                 DraftAnswer::Removed {

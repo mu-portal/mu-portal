@@ -543,7 +543,7 @@ fn a_pull_and_a_remove_leave_a_held_draft() {
     let before = holder.list().unwrap();
     let error = pull(&mut store, id, None, 2).unwrap_err();
     assert!(matches!(error, TakeError::InUse), "{error}");
-    let error = store.remove(id).unwrap_err();
+    let error = store.remove(id, "one").unwrap_err();
     assert!(matches!(error, TakeError::InUse), "{error}");
     assert_eq!(holder.list().unwrap(), before);
 }
@@ -564,7 +564,7 @@ fn a_pull_that_fails_changes_nothing() {
             TakeError::InUse => id == held,
             TakeError::Gone => id == gone,
             TakeError::Failed(DraftsError::NotHeld(_)) => id == moved,
-            TakeError::Failed(_) => false,
+            TakeError::Changed | TakeError::Failed(_) => false,
         };
         assert!(is_right, "{id} {leave}");
         assert_eq!(store.list().unwrap(), before);
@@ -580,13 +580,37 @@ fn a_remove_takes_a_free_draft_and_a_draft_of_this_client() {
     let mut store = DraftStore::open(dir.path()).unwrap();
     let own = put(&store, "editor", "two", 2);
     put(&store, "editor", "three", 3);
-    store.remove(free).unwrap();
-    store.remove(own).unwrap();
-    assert!(matches!(store.remove(own), Err(TakeError::Gone)));
+    store.remove(free, "one").unwrap();
+    store.remove(own, "two").unwrap();
+    assert!(matches!(store.remove(own, "two"), Err(TakeError::Gone)));
     assert_eq!(
         listed(&mut store),
         [("three".to_owned(), DraftHolder::ThisClient)]
     );
+}
+
+#[test]
+fn a_remove_leaves_a_free_draft_that_changed() {
+    let dir = data_dir();
+    let ended = DraftStore::open(dir.path()).unwrap();
+    let id = put(&ended, "editor", "two", 1);
+    drop(ended);
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let error = store.remove(id, "one").unwrap_err();
+    assert!(matches!(error, TakeError::Changed), "{error}");
+    assert_eq!(
+        listed(&mut store),
+        [("two".to_owned(), DraftHolder::Nobody)]
+    );
+}
+
+#[test]
+fn a_remove_of_an_own_draft_that_changed() {
+    let dir = data_dir();
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let id = put(&store, "editor", "two", 1);
+    store.remove(id, "one").unwrap();
+    assert_eq!(listed(&mut store), []);
 }
 
 #[test]
@@ -627,7 +651,8 @@ enum Step {
     New(String),
     Put(usize, String),
     Pull(usize, Option<usize>),
-    Remove(usize),
+    /// With the text that the list showed, or with none for the text of now.
+    Remove(usize, Option<String>),
     End(usize),
 }
 
@@ -638,7 +663,8 @@ fn step() -> impl Strategy<Value = Step> {
         (draft.clone(), "[a-z]{1,3}").prop_map(|(at, text)| Step::Put(at, text)),
         (draft.clone(), proptest::option::of(draft.clone()))
             .prop_map(|(at, leave)| Step::Pull(at, leave)),
-        draft.clone().prop_map(Step::Remove),
+        (draft.clone(), proptest::option::of("[a-z]{1,3}"))
+            .prop_map(|(at, shown)| Step::Remove(at, shown)),
         draft.prop_map(Step::End),
     ]
 }
@@ -673,9 +699,14 @@ fn run(
                 assert_eq!(texts.get(&id.to_string()), Some(&draft.text));
             }
         }
-        Step::Remove(at) => {
+        Step::Remove(at, shown) => {
             let Some(id) = known(at) else { return };
-            if store.remove(id).is_ok() {
+            let now = store.list().unwrap().into_iter().find(|it| it.id == id);
+            let text = now.as_ref().map_or_default(|it| it.text.clone());
+            let shown = shown.unwrap_or(text);
+            if store.remove(id, &shown).is_ok() {
+                let now = now.expect("the draft");
+                assert!(now.holder == DraftHolder::ThisClient || now.text == shown);
                 assert!(texts.remove(&id.to_string()).is_some());
             }
         }

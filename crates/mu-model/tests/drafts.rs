@@ -153,9 +153,9 @@ impl Client {
         }
     }
 
-    /// The answer to a delete of `draft`.
-    async fn delete(&mut self, draft: DraftId) -> Result<(), DraftRefusal> {
-        let ask = self.core.delete_draft(draft);
+    /// The answer to a delete of `draft`, whose text in the list is `shown`.
+    async fn delete(&mut self, draft: DraftId, shown: &str) -> Result<(), DraftRefusal> {
+        let ask = self.core.delete_draft(draft, shown.to_owned());
         match one(self.replies().await) {
             DraftReply::Deleted { ask: of, result } if of == ask => result,
             other => panic!("another answer: {other:?}"),
@@ -558,7 +558,7 @@ async fn each_step_of_the_file_counts() {
     assert_eq!(client.pull(held, draft).await, Err(DraftRefusal::InUse));
     let gone = DraftId::generate();
     assert_eq!(client.pull(gone, draft).await, Err(DraftRefusal::Gone));
-    client.delete(draft.unwrap()).await.unwrap();
+    client.delete(draft.unwrap(), "a secret").await.unwrap();
     let ok = "ok".to_owned();
     let mut outcomes = vec![ok; 8];
     outcomes[2] = "error".to_owned();
@@ -655,7 +655,7 @@ fn a_core_with_no_file_lists_pulls_and_deletes_nothing() {
     let ask = rig.core.pull_draft(draft, id(ARIA), editor("editor"), None);
     let result = Err(DraftRefusal::Failed(reason()));
     assert_eq!(rig.core.take_drafts(), [DraftReply::Pulled { ask, result }]);
-    let ask = rig.core.delete_draft(draft);
+    let ask = rig.core.delete_draft(draft, "one".to_owned());
     let result = Err(DraftRefusal::Failed(reason()));
     assert_eq!(
         rig.core.take_drafts(),
@@ -722,8 +722,29 @@ async fn a_pull_of_a_draft_that_is_in_use_or_gone() {
     assert_eq!(client.pull(gone, own).await, Err(DraftRefusal::Gone));
     let warning = notice(Level::Warning, "this draft is gone");
     assert_eq!(client.alert(), Some(warning));
-    assert_eq!(client.delete(held).await, Err(DraftRefusal::InUse));
+    assert_eq!(client.delete(held, "one").await, Err(DraftRefusal::InUse));
     assert_eq!(rows(dir.path()), before);
+}
+
+#[tokio::test]
+async fn a_delete_of_a_draft_that_another_client_changed() {
+    let dir = data_dir();
+    let free = free_draft(dir.path(), id(ARIA), "notes", "one");
+    let mut client = Client::new(dir.path());
+    let free_one = ("one".to_owned(), DraftHolder::Nobody);
+    assert_eq!(client.listed().await, [free_one]);
+    let mut another = mu_drafts::DraftStore::open(dir.path()).unwrap();
+    another.take(id(ARIA), &editor("notes")).unwrap();
+    another
+        .put(free, id(ARIA), &editor("notes"), "two", 2)
+        .unwrap();
+    drop(another);
+    let refused = client.delete(free, "one").await;
+    assert_eq!(refused, Err(DraftRefusal::Changed));
+    let warning = notice(Level::Warning, "another client changed this draft");
+    assert_eq!(client.alert(), Some(warning));
+    let free_two = ("two".to_owned(), DraftHolder::Nobody);
+    assert_eq!(client.listed().await, [free_two]);
 }
 
 #[tokio::test]
@@ -814,7 +835,7 @@ async fn a_delete_takes_one_draft() {
     let gone = free_draft(dir.path(), id(ARIA), "editor", "one");
     let kept = free_draft(dir.path(), id(ARIA), "editor", "two");
     let mut client = Client::new(dir.path());
-    assert_eq!(client.delete(gone).await, Ok(()));
+    assert_eq!(client.delete(gone, "one").await, Ok(()));
     assert_eq!(rows(dir.path()), [row(Some(kept), "two")]);
 }
 
@@ -826,7 +847,7 @@ async fn a_delete_drops_the_failed_save_of_its_draft() {
     set_mode(dir.path(), 0o500);
     client.save(draft, "two").await;
     set_mode(dir.path(), 0o700);
-    client.delete(draft.unwrap()).await.unwrap();
+    client.delete(draft.unwrap(), "one").await.unwrap();
     assert_eq!((client.core.unsaved_draft(), client.alert()), (None, None));
     let other = client.save(None, "three").await;
     assert_eq!(rows(dir.path()), [row(other, "three")]);
@@ -842,7 +863,7 @@ async fn a_delete_of_a_draft_whose_save_cannot_work() {
     conn.execute("UPDATE drafts SET holder = NULL", []).unwrap();
     client.save(draft, "two").await;
     assert!(client.core.unsaved_draft().is_some());
-    client.delete(draft.unwrap()).await.unwrap();
+    client.delete(draft.unwrap(), "one").await.unwrap();
     assert_eq!((client.core.unsaved_draft(), client.alert()), (None, None));
 }
 
@@ -856,7 +877,7 @@ async fn the_replies_come_in_the_order_of_the_asks() {
         core.list_drafts(),
         core.ask_draft(id(ARIA), editor("editor")),
         core.pull_draft(free, id(BRYN), editor("editor"), None),
-        core.delete_draft(free),
+        core.delete_draft(free, "one".to_owned()),
         core.list_drafts(),
     ];
     client.until(|now| now.drafts_found == 5).await;

@@ -443,7 +443,7 @@ impl Model {
         if self.waits_for_drafts() {
             return;
         }
-        let ask = self.core().delete_draft(id);
+        let ask = self.core().delete_draft(id, shown.clone());
         self.begin_source(ask, id, Some(shown));
         if let Some(list) = self.draft_list() {
             list.wait();

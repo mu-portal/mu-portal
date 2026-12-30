@@ -1037,6 +1037,8 @@ pub enum DraftRefusal {
     InUse,
     /// The file does not hold the draft any more.
     Gone,
+    /// The text of the draft is not the one that the list showed. Only a delete gives it.
+    Changed,
     /// The file did not work, for this reason.
     Failed(String),
 }

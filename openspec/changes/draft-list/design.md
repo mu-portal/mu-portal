@@ -30,11 +30,11 @@ See `proposal.md` for the reason and `explore.md` for the choices of the owner. 
 |---|---|
 | `list() -> Vec<ListedDraft>` | Reads each draft, the newest first, then the higher id first. The holder is `Nobody`, `ThisClient` or `Another`, by the lock files |
 | `pull(id, world, editor, leave, now_ms) -> Result<Draft, TakeError>` | Checks the holder of `id`. Sets the holder of `leave` to null. Gives `id` the world, the editor, the own holder and a new time |
-| `remove(id) -> Result<(), TakeError>` | Checks the holder of `id`, and deletes the row |
+| `remove(id, shown) -> Result<(), TakeError>` | Checks the holder of `id`. If no client holds it, compares its text with `shown`, the text that the list showed. Deletes the row |
 
 One function on the lock files, `Locks::holder`, tells `Nobody`, `ThisClient` or `Another` from the holder of a row. `take` uses it too, in place of its own check.
 
-`TakeError` is `InUse`, `Gone` or `Failed(DraftsError)`. `leave` is the id of the draft that the editor held, or none for an empty editor. If this client does not hold `leave`, the pull fails and changes nothing.
+`TakeError` is `InUse`, `Gone`, `Changed` or `Failed(DraftsError)`. Only `remove` gives `Changed`: another client can take a free draft, change it and end while the list is open. A draft that this client holds has no compare, because a failed save of it runs again just before the delete. `leave` is the id of the draft that the editor held, or none for an empty editor. If this client does not hold `leave`, the pull fails and changes nothing.
 
 The new time is `now_ms`, or one more than the newest time of that world and editor if that is later. `put` never lowers the time of a row that exists. So the next start gives the pulled draft, also after a later save and after a clock that went back.
 
@@ -50,7 +50,7 @@ Alternative: `pull` also writes the old text. The save of the old text goes thro
 |---|---|
 | `list_drafts()` | Asks for the list |
 | `pull_draft(id, world, editor, leave)` | Asks for the pull |
-| `delete_draft(id)` | Asks for the delete |
+| `delete_draft(id, shown)` | Asks for the delete of the draft that the list showed with the text `shown` |
 
 `take_drafts()` gives `Vec<DraftReply>` in place of `Vec<FoundDraft>`. `DraftReply` is `Found`, `Listed`, `Pulled` or `Deleted`, and each one has its ask. One queue keeps the order: an editor has its own draft before the first list comes. `drafts_found` of the snapshot counts the replies.
 
@@ -58,7 +58,7 @@ The core maps the world of each listed draft with `Session::moved`, so a draft o
 
 Before a pull, the thread runs each failed write again. If the write of `id` or of `leave` still fails, the pull fails with that reason. After a pull or a delete that works, the thread drops each failed write of the pulled or the deleted draft. A pull and a delete that fail do not run again. Their answers also say whether a write changed the file and whether a failed one is left, as the answer to a write does. The core applies D3 and D4 to each of these answers.
 
-The core gives the warnings: `another client uses this draft`, `this draft is gone`, `the draft did not move: <reason>`, `the draft is not deleted: <reason>` and `the drafts did not load: <reason>`. With no file, `list_drafts` answers with a failure.
+The core gives the warnings: `another client uses this draft`, `this draft is gone`, `another client changed this draft`, `the draft did not move: <reason>`, `the draft is not deleted: <reason>` and `the drafts did not load: <reason>`. With no file, `list_drafts` answers with a failure.
 
 ### D3: One rule for the warnings of the file
 
@@ -114,7 +114,7 @@ When the pull worked, the model does this:
 
 1. If another editor of this client holds the id, it takes the draft text of that editor and empties the editor. The draft text is the live text, or the text before the walk if the editor shows an entry of the history with no edit. Otherwise it takes the text of the reply.
 2. It puts the text in the target. If the text of the target changed since Enter, that text goes below, with `put_below`.
-3. It ends the walk through the history of the world of each editor that it changed, with the new call `Core::end_walk`. Otherwise Down puts the old text over the pulled one. The text that the walk kept goes into the history, as at a send, unless it is still a draft. So Up gives it back, also in another editor of that world.
+3. It ends the walk through the history of the world of each editor that it changed, with the new call `Core::end_walk`. Otherwise Down puts the old text over the pulled one. The text that the walk kept goes into the history, as at a send, unless it is still a draft. So Up gives it back, also in another editor of that world. The core names this change of the history, so an open history search shows the text at once.
 4. It gives the target the id, and no last save, so the next save writes the row with the present text, world and name.
 5. The emptied editor has no id and keeps its last save. So the next check saves an empty text, which changes no row.
 
@@ -138,7 +138,7 @@ When the delete worked, the model looks for an editor with that id. If its draft
 
 ### D9: No new span and no new metric
 
-The counter `mu.client.drafts` counts each step of the file, so it counts the three new steps. `InUse` and `Gone` count as `ok`, because the file worked. No field holds a text, a name or an id.
+The counter `mu.client.drafts` counts each step of the file, so it counts the three new steps. `InUse`, `Gone` and `Changed` count as `ok`, because the file worked. No field holds a text, a name or an id.
 
 ## Risks / Trade-offs
 
@@ -200,10 +200,11 @@ The counter `mu.client.drafts` counts each step of the file, so it counts the th
 
 - A text that was never saved, because it is over the limit or the file takes no write. It has no row in the file, so the list does not show it. It is still in its editor.
 - A text typed with no current world. It is no draft until a world is current.
-- A draft that another client adds, changes or deletes while the list is open. The list shows it after the next load.
+- A draft that another client adds, changes or deletes while the list is open. The list shows it after the next load. A pull gives the new text, and a delete refuses it.
 - The place of the cursor and the undo steps of a pulled text. The cursor is at the end, and the undo starts new.
 - A crash between the pull in the file and the frame that shows it. The draft has the new editor, and the next start gives it to that editor.
 - A crash after the pull of a draft of another editor whose newer text was not saved yet. The last second of that text can be lost, as for each text.
+- A quit before the answer to a pull whose target editor got another name, or whose world got another id, after the pull started. The draft stays under the old name or the old id. No text is lost, and the list shows it.
 - A thread of the file that did not start. Each save fails, and a quit writes a line also with nothing to save.
 - A pull or a delete that fails or does not end while the client quits. The draft stays in the file, no text is lost, and the quit writes no line about it.
 - A row of the file with an id or a name that this build does not write. The list does not load, and the warning names the draft.

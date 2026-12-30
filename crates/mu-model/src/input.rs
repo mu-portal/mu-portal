@@ -229,6 +229,8 @@ pub enum DraftStep {
         ask: DraftAsk,
         /// The id of the draft.
         id: DraftId,
+        /// The text of the draft in the list.
+        shown: String,
     },
 }
 
