@@ -4,13 +4,15 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Output, Stdio};
+use std::process::Output;
 
 use mu_core::tls::Fingerprint;
 use mu_fake_server::certificates::{GameTls, Signed, params, self_signed};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use support::process::{BOUND, ServerBuilder, ServerProcess, named, server_url, wait_until};
-use support::{ConfigDir, files_under, game, lines_of, mu_command, mu_with, stderr, stdout};
+use support::{
+    ConfigDir, files_under, game, lines_of, mu_command, mu_with, output_with_stdin, stderr, stdout,
+};
 
 mod support;
 
@@ -52,23 +54,11 @@ fn serving(dir: &Path) -> ServerBuilder {
 
 /// Runs `mu world import beipmu <file> <flags>` on the server, with stdin of exactly `input`.
 async fn import(server: &ServerProcess, file: &Path, flags: &[&str], input: &str) -> Output {
-    use tokio::io::AsyncWriteExt as _;
-
     let url = server_url(server.socket());
     let mut args = vec!["world", "import", "beipmu", file.to_str().unwrap()];
     args.extend(flags);
     args.extend(["--server", url.as_str()]);
-    let mut command = tokio::process::Command::from(mu_command(&args, &[]));
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let mut stdin = child.stdin.take().unwrap();
-    // An import that asks nothing can end before it reads stdin.
-    let _ = stdin.write_all(input.as_bytes()).await;
-    drop(stdin);
-    child.wait_with_output().await.unwrap()
+    output_with_stdin(mu_command(&args, &[]), input.as_bytes()).await
 }
 
 /// `mu world show <world>` on the files of `dir`, with no server.

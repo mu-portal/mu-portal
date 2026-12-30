@@ -173,6 +173,19 @@ The task leaves a slow `target/debug/mu` behind. Build again before you use that
 
 If a test fails only in this run, make it wait for the state of the world in the server before it acts. Do not add a sleep to the test.
 
+## A bug fix starts with a failing test
+
+Before you change the code for a bug, write a test that fails for the cause that you named. Then do these steps, each one time:
+
+1. Run the test and make sure that it fails for that cause.
+2. Make the fix.
+3. Run the test again and make sure that it passes.
+4. Run `mise run check`.
+
+A test that fails only now and then has a fault of timing: two things occur in an order that the test did not expect. Do not run such a test many times to find the fault or to prove the fix. Many runs only show how frequently the fault occurs, and each run uses the processor and the memory of the machine.
+
+Write a test that forces the order that fails. Such a test fails each time before the fix and passes each time after it, so one run before and one run after are the proof. If you cannot force that order, say so in the pull request and name what prevents it.
+
 ## What the tests cover
 
 The project tests what it owns: its code, its configuration and its requirements. A test does not prove that a tool works. For example, a test makes sure that the `lint` task turns each warning into an error. No test proves that Clippy finds a defect.
