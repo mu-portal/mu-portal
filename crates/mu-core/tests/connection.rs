@@ -1629,6 +1629,29 @@ async fn a_new_quit_pattern_after_one_that_failed() {
     assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
 }
 
+/// Whether a new port of `alpha/aria` waits for the next connect.
+async fn a_new_port_waits(portal: &Portal, port: u16) -> bool {
+    let world = ResolvedWorld {
+        port,
+        ..quit_world(None)
+    };
+    let game = ScriptedGame::new(Script::new());
+    portal
+        .replace(WorldSetup::new(world, None, Arc::new(game)))
+        .unwrap();
+    portal.settings_wait(&world_name("alpha/aria")).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn settings_wait_only_for_the_end_of_a_connection() {
+    let portal = quitting(quit_world(None), ScriptedGame::new(Script::new())).await;
+    let aria = world_name("alpha/aria");
+    assert!(a_new_port_waits(&portal, 4201).await);
+    portal.disconnect(&aria).await.unwrap();
+    assert!(!portal.settings_wait(&aria).await);
+    assert!(!a_new_port_waits(&portal, 4202).await);
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_error_of_a_quit_pattern_follows_the_write() {
     let portal = quitting(

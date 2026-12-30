@@ -17,6 +17,7 @@ jiff = { workspace = true }
 linkify = { workspace = true }
 mu-client = { path = "../mu-client" }
 mu-config = { path = "../mu-config" }
+mu-drafts = { path = "../mu-drafts" }
 mu-proto = { path = "../mu-proto" }
 tokio = { workspace = true }
 tracing = { workspace = true }
@@ -26,5 +27,7 @@ url = { workspace = true }
 hex = { workspace = true }
 mu-client = { path = "../mu-client", features = ["fake"] }
 proptest = { workspace = true }
+rusqlite = { workspace = true }
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber = { workspace = true }

@@ -1,6 +1,7 @@
 //! The verb `mu client`.
 
 use std::cell::{Cell, RefCell};
+use std::env::var_os;
 use std::fs::{File, OpenOptions};
 use std::io::{self, IsTerminal as _};
 use std::os::unix::process::CommandExt as _;
@@ -17,6 +18,7 @@ use mu_model::Setup;
 use tokio::net::UnixStream;
 
 use crate::bootstrap::{BootstrapArgs, Place, Server};
+use crate::journal::data_dir;
 use crate::socket::socket_dir;
 
 /// The log of a server that a client started, in the socket directory.
@@ -143,14 +145,24 @@ pub fn run(args: &ClientArgs) -> ExitCode {
         let result = screen(&server, &reach, &device).await;
         server.close().await;
         match result {
-            Ok(()) => ExitCode::SUCCESS,
+            Ok(warning) => {
+                if let Some(warning) = warning {
+                    crate::warn("client", &warning);
+                }
+                ExitCode::SUCCESS
+            }
             Err(error) => fail(&error),
         }
     })
 }
 
-/// Reaches the server, and runs the terminal client on it to its end.
-async fn screen(server: &Server, reach: &Reach, device: &DeviceName) -> Result<(), String> {
+/// Reaches the server, and runs the terminal client on it to its end. Gives the warning that came
+/// after the last frame.
+async fn screen(
+    server: &Server,
+    reach: &Reach,
+    device: &DeviceName,
+) -> Result<Option<String>, String> {
     let (client, steps) = terminal_clients(server);
     let name = server.shown();
     let failed = |error: ClientError| format!("{name}: {error}");
@@ -178,6 +190,7 @@ async fn screen(server: &Server, reach: &Reach, device: &DeviceName) -> Result<(
     let (core, port) = mu_model::core(Setup {
         zone: zone.clone(),
         configuration: Some(config),
+        drafts: data_dir(var_os("XDG_DATA_HOME"), var_os("HOME")),
         ..Setup::new(Kind::Tui, device.as_str().to_owned())
     });
     let drive = |listener| mu_model::drive(port, client, listener);

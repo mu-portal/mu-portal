@@ -11,14 +11,15 @@ use jiff::tz::TimeZone;
 use mu_client::{ClientEvent, ConfigFollow, NamedWorld, PresenceState, WorldId};
 use mu_config::Echo;
 use mu_config::layout::{BlockKind, BlockName, Group, Layout};
+use mu_config::pattern::{RuleError, Watch};
 use mu_config::stream::StreamName;
-use mu_proto::GetClientConfigResponse;
+use mu_proto::{GetClientConfigResponse, LineStyles};
 
 use crate::drive::Taken;
 use crate::edge::{
     AlertInfo, CLIENT_OWNER, Configuration, EditKind, EntryInfo, LayoutId, LayoutInfo, Level,
     LineKind, NoticeInfo, Owner, Page, PaneId, PaneInfo, PaneKey, ReturnedFor, Snapshot, StatePart,
-    StyledText, TabKey, TabPart, WorldInfo,
+    TabKey, TabPart, WorldInfo,
 };
 use crate::input::{Effect, Input};
 use crate::key::{key_of, world_block};
@@ -26,9 +27,11 @@ use crate::load::Load;
 use crate::outbox::Outbox;
 
 pub(crate) mod dividers;
+pub(crate) mod drafts;
 pub(crate) mod fill;
 pub(crate) mod layout_set;
 pub(crate) mod layout_writes;
+pub(crate) mod line_styles;
 pub(crate) mod lines;
 pub(crate) mod notices;
 pub(crate) mod paced;
@@ -42,11 +45,12 @@ pub(crate) mod tabs;
 #[cfg(test)]
 mod tests;
 
-use dividers::{Links, Stamp};
+use dividers::Links;
+use drafts::Drafts;
 use fill::Fills;
 use layout_set::LayoutSet;
 use layout_writes::LayoutWrites;
-use lines::Panes;
+use lines::{NewLine, Panes};
 use notices::{Notices, Shown};
 use paced::PacedSends;
 use pictures::Pictures;
@@ -89,6 +93,8 @@ pub(crate) struct State {
     pub(crate) notices: Notices,
     /// The calls for pictures and their answers.
     pub(crate) pictures: Pictures,
+    /// The drafts of the editors.
+    pub(crate) drafts: Drafts,
     /// The search of the journal, the lines around a line, and their call.
     pub(crate) searches: Searches,
     /// The fills of the histories from the journal, and the `typed` events of each world.
@@ -143,7 +149,7 @@ impl State {
             worlds: Vec::new(),
             listing: false,
             list_failure: None,
-            lost: false,
+            lost: None,
             unsent: 0,
             focus: None,
             moves: Vec::new(),
@@ -160,6 +166,8 @@ impl State {
             configuration: Configuration::default(),
             returned: Vec::new(),
             pictures: 0,
+            drafts_found: 0,
+            drafts_waiting: 0,
             search: None,
             around: None,
             search_failed: false,
@@ -176,6 +184,7 @@ impl State {
             writes: LayoutWrites::default(),
             notices: Notices::default(),
             pictures: Pictures::default(),
+            drafts: Drafts::default(),
             searches: Searches::default(),
             fills: Fills::default(),
             follow: ConfigFollow::new(),
@@ -284,6 +293,7 @@ impl State {
             StatePart::Configuration,
             StatePart::Returned,
             StatePart::Pictures,
+            StatePart::Drafts,
             StatePart::Search,
             StatePart::Around,
         ] {
@@ -293,6 +303,10 @@ impl State {
 
     /// Ends a step with `end`, which gets the parts of the step that differ from the last change.
     fn flush(&mut self, end: impl FnOnce(&mut Outbox, &dyn Fn(StatePart) -> bool)) {
+        // A client reads the lines of a load from a page after it, so a load matches no line.
+        if self.load.is_none() {
+            self.style_new_lines();
+        }
         if self.outbox.is_marked(StatePart::Layout) {
             self.make_world_pane();
         }
@@ -302,6 +316,62 @@ impl State {
             end(&mut self.outbox, &|part| differs(part, &seen, &self.seen));
         } else {
             end(&mut self.outbox, &|_| false);
+        }
+    }
+
+    /// Lays the styles of the rules over the lines of this step. The time of the matches adds up
+    /// until [`Self::take_out`].
+    fn style_new_lines(&mut self) {
+        let Self {
+            session,
+            panes,
+            outbox,
+            ..
+        } = self;
+        let lines = outbox
+            .lines_mut()
+            .filter_map(|(pane, line)| Some((panes.game(pane, line.number)?, line)));
+        let failed = line_styles::lay(&mut Watch, line_styles::Of::NewLines, session, lines);
+        self.rules_failed(failed);
+    }
+
+    /// Shows a warning for each error of `failed`, whose rules are off now, and marks the panes of
+    /// each world with an error.
+    fn rules_failed(&mut self, failed: Vec<(WorldId, Vec<RuleError>)>) {
+        for (world, errors) in failed {
+            self.restyle(world);
+            for error in errors {
+                self.warn_of_rule(world, &error.text);
+            }
+        }
+    }
+
+    /// Marks each pane that can hold a line of `world`, because the rules give its lines other
+    /// styles.
+    fn restyle(&mut self, world: WorldId) {
+        for pane in self.panes.restyle(world) {
+            self.outbox.mark(StatePart::Pane(pane));
+        }
+    }
+
+    /// Shows the warning `text` about a style rule of `world`.
+    fn warn_of_rule(&mut self, world: WorldId, text: &str) {
+        let name = self.session.name_of(world).unwrap_or_default();
+        let text = format!("{name}: {text}");
+        self.keep_notice(Owner::World(world), Level::Warning, &text);
+    }
+
+    /// Takes the style rules `listed` of `world` from a list of the worlds.
+    pub(crate) fn learn_styles(&mut self, world: WorldId, listed: LineStyles) {
+        let Some(index) = self.session.find(world) else {
+            return;
+        };
+        let Some(unread) = self.session.at_mut(index).styles_mut().learn(listed) else {
+            return;
+        };
+        self.restyle(world);
+        for text in unread {
+            self.warn_of_rule(world, &text);
         }
     }
 
@@ -316,8 +386,8 @@ impl State {
         let grouped: Vec<(PaneId, PaneKey)> = self
             .panes
             .iter()
-            .filter(|(_, key, _)| key.tab.is_none() && self.group_of(key).is_some())
-            .map(|(id, key, _)| (id, key.clone()))
+            .filter(|(_, key, ..)| key.tab.is_none() && self.group_of(key).is_some())
+            .map(|(id, key, ..)| (id, key.clone()))
             .collect();
         for (id, key) in &grouped {
             self.tabs.of(key, *id);
@@ -328,10 +398,11 @@ impl State {
             panes: self
                 .panes
                 .iter()
-                .map(|(id, key, bounds)| PaneInfo {
+                .map(|(id, key, bounds, styles)| PaneInfo {
                     id,
                     key: key.clone(),
                     bounds,
+                    styles,
                     tabs: self
                         .tabs
                         .get(key)
@@ -384,7 +455,7 @@ impl State {
                 .collect(),
             listing: self.session.first_list(),
             list_failure: self.session.list_failure().map(str::to_owned),
-            lost: self.session.lost(),
+            lost: self.session.lost().map(str::to_owned),
             unsent: count(
                 self.session.sends().len() + self.paced.kept_of_all() + self.paced.left_of_all(),
             ),
@@ -418,6 +489,8 @@ impl State {
                 })
                 .collect(),
             pictures: count(self.pictures.waiting()),
+            drafts_found: count(self.drafts.found()),
+            drafts_waiting: count(self.drafts.waiting()),
             search: self.searches.search_info(),
             around: self.searches.around_info(),
             search_failed: self.searches.failed(),
@@ -494,6 +567,7 @@ impl State {
 
     /// Takes out the effects, and the next change.
     pub(crate) fn take_out(&mut self) -> Taken {
+        line_styles::start_passes(&mut self.session);
         Taken {
             effects: self.outbox.take_effects(),
             change: self.outbox.take_change(),
@@ -516,9 +590,25 @@ impl State {
         world.history().walk_place()
     }
 
-    /// A page of the pane `id`, as [`Panes::page`] gives it.
-    pub(crate) fn page(&self, id: PaneId, before: Option<u64>, count: u32) -> Page {
-        self.panes.page(id, before, count)
+    /// A page of the pane `id`, as [`Panes::page`] gives it, with the styles of the rules. Also
+    /// says whether a rule went off. Then the panes and the notices changed at the time `now`.
+    pub(crate) fn page(
+        &mut self,
+        now: i64,
+        id: PaneId,
+        before: Option<u64>,
+        count: u32,
+    ) -> (Page, bool) {
+        let mut page = self.panes.page(id, before, count);
+        let Self { session, panes, .. } = self;
+        let lines = page.lines.iter_mut();
+        let lines = lines.filter_map(|line| Some((panes.game(id, line.number)?, line)));
+        let failed = line_styles::lay(&mut Watch, line_styles::Of::Page, session, lines);
+        let has_failed = !failed.is_empty();
+        if has_failed {
+            self.call(now, |state| state.rules_failed(failed));
+        }
+        (page, has_failed)
     }
 
     /// The current world.
@@ -690,7 +780,8 @@ impl State {
             for key in keys.iter().filter(|key| !kept.is_in(key)) {
                 let id = pane_at(panes, outbox, key);
                 let text = kept.text().into();
-                push_at(panes, outbox, id, (owner, label), kind, &text, None);
+                let line = NewLine::new(kind, &text);
+                push_at(panes, outbox, id, (owner, label), &line);
             }
             keys
         });
@@ -731,19 +822,11 @@ impl State {
         route(&self.layouts, &self.session, world, names)
     }
 
-    /// Adds the line `text` of `owner`, a world or `Client`, at the bottom of the pane `id`. A line
-    /// of an event has the stamp `stamp`.
-    pub(crate) fn push_at(
-        &mut self,
-        id: PaneId,
-        owner: &Owner,
-        kind: LineKind,
-        text: &StyledText,
-        stamp: Option<&Stamp>,
-    ) {
+    /// Adds `line` of `owner`, a world or `Client`, at the bottom of the pane `id`.
+    pub(crate) fn push_at(&mut self, id: PaneId, owner: &Owner, line: &NewLine<'_>) {
         let label = label_of(&self.session, owner);
         let (panes, outbox) = (&mut self.panes, &mut self.outbox);
-        push_at(panes, outbox, id, (owner, label), kind, text, stamp);
+        push_at(panes, outbox, id, (owner, label), line);
     }
 
     /// The panes of the tabs of a line of `world` in the pane of the output `key`: one for each
@@ -862,7 +945,11 @@ impl State {
         let (keys, _) = self.route(owner.world(), &notices_stream());
         for key in &keys {
             let pane = self.pane_at(key);
-            self.push_at(pane, owner, LineKind::Notice(level), &text.into(), None);
+            self.push_at(
+                pane,
+                owner,
+                &NewLine::new(LineKind::Notice(level), &text.into()),
+            );
         }
         keys.into_iter().collect()
     }
@@ -875,7 +962,7 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Worlds => {
             a.worlds != b.worlds
                 || a.moves != b.moves
-                || (a.listing, a.lost, a.unsent) != (b.listing, b.lost, b.unsent)
+                || (a.listing, &a.lost, a.unsent) != (b.listing, &b.lost, b.unsent)
                 || a.list_failure != b.list_failure
         }
         StatePart::Focus => a.focus != b.focus,
@@ -886,6 +973,9 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Configuration => a.configuration != b.configuration,
         StatePart::Returned => a.returned != b.returned,
         StatePart::Pictures => a.pictures != b.pictures,
+        StatePart::Drafts => {
+            (a.drafts_found, a.drafts_waiting) != (b.drafts_found, b.drafts_waiting)
+        }
         StatePart::Search => a.search != b.search || a.search_failed != b.search_failed,
         StatePart::Around => a.around != b.around,
         // The snapshot holds no history, so a mark is a change.
@@ -932,19 +1022,17 @@ fn label_of<'a>(session: &'a Session, owner: &Owner) -> &'a str {
     world.unwrap_or(CLIENT_OWNER)
 }
 
-/// Adds the line `text` at the bottom of the pane `id`. `owner` is the owner of the line and its
+/// Adds `line` at the bottom of the pane `id`. `owner` is the owner of the line and its
 /// text for a shared pane, as [`label_of`] gives it.
 fn push_at(
     panes: &mut Panes,
     outbox: &mut Outbox,
     id: PaneId,
     owner: (&Owner, &str),
-    kind: LineKind,
-    text: &StyledText,
-    stamp: Option<&Stamp>,
+    line: &NewLine<'_>,
 ) {
     let (owner, label) = owner;
-    let line = panes.push(id, owner, label, kind, text, stamp);
+    let line = panes.push(id, owner, label, line);
     if let (Some(line), Some(bounds)) = (line, panes.bounds(id)) {
         outbox.line(id, bounds.oldest, line);
     }

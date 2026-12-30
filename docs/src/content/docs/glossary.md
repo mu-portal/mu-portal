@@ -18,7 +18,7 @@ Some entries end with two more lines. "Not" names the terms that are easy to mix
 | [line](#line) | One line of text | One or more streams, and a world, except a notice about no world |
 | [prompt](#prompt) | An unfinished last line of a game | A world |
 | [stream](#stream) | A named set of lines | A world |
-| [line rule](#line-rule) | A pattern that sends a line to streams | `global.toml`, a world type, a game or a character |
+| [line rule](#line-rule) | A pattern that sends a line to streams, or that gives it a style | `global.toml`, a world type, a game or a character |
 | [notice](#notice) | A line from the client about the client | The stream `notices` |
 | [system line](#system-line) | A line about a world | A world |
 | [echo line](#echo-line) | The row that shows a text that you sent | The stream `sent` |
@@ -47,6 +47,7 @@ This table shows how the terms for the screen relate. Each term has an entry bel
 | [stack](#stack) | Two or more outputs | One pane |
 | [output](#output) | A block | A pane |
 | [editor](#editor) | A block | A pane |
+| [draft](#draft) | The text that you did not send yet | An editor, in one world |
 | [statusline](#statusline) | A block | A pane |
 | [world tab row](#world-tab-row) | A row of tabs, the block `tabs` | A pane |
 | [world tab](#world-tab) | A tab | The world tab row |
@@ -245,6 +246,12 @@ An editor is the [block](#block) `editor`: the place where you type. A layout ca
 - Not: the [echo line](#echo-line), which shows each text that you sent.
 - Do not say: "prompt" for the editor, "composer".
 
+## draft
+
+A draft is the text in an [editor](#editor) that you did not send yet, for one [world](#world). The [client](#client) saves it on the [device](#device), so it comes back after a restart of the client. The draft ends when you send the text or delete it. The guide [The client configuration](/guides/client/#the-drafts) describes the drafts.
+
+- Not: the [history](#history), which holds the texts that you sent. The server keeps the history, and the client keeps a draft.
+
 ## group
 
 A group is the field `group` of an [output](#output). It puts the lines of the output in [pane tabs](#pane-tab): one for each [stream](#stream), or one for each set of other persons. The first tab is `all`. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the tabs of a group.
@@ -299,7 +306,7 @@ A stream is a named set of lines. The lines of a world are in the stream `main`,
 
 ## line rule
 
-A line rule is a pattern that sends a line of a game to one or more [streams](#stream). A line that no rule sends elsewhere is in the stream `main`. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
+A line rule is a pattern that sends a line of a game to one or more [streams](#stream). It can also give a style to the line or to the text that it matches. A line that no rule sends elsewhere is in the stream `main`. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
 
 - Do not say: "trigger", "stream rule".
 

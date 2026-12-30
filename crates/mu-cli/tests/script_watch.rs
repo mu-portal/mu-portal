@@ -9,7 +9,7 @@ use mu_fake_server::{Listening, ScriptedGame};
 use mu_proto::{EventKind, Source};
 use rustix::process::Signal;
 use support::process::{BOUND, PW, ServerBuilder, ServerProcess, Session, named, wait_until};
-use support::{ConfigDir, connected, game, game_gets, reload, reload_lines};
+use support::{ConfigDir, applied_line, connected, game, game_gets, reload, reload_lines};
 
 mod support;
 
@@ -135,11 +135,6 @@ async fn script_error(session: &mut Session, world: &str) {
             event.world == world && event.kind == EventKind::EVENT_KIND_SCRIPT_ERROR
         })
         .await;
-}
-
-/// The stdout line of `mu config reload` for a swap of the scripts of `world`.
-fn applied_line(world: &str) -> String {
-    format!("{world}: {}", mu_core::SCRIPTS_APPLIED)
 }
 
 /// Stops `server` and gives every line of its stderr.
@@ -554,5 +549,5 @@ async fn a_bad_value_of_the_setting() {
         .arg("maybe")
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(2), "{}", support::ended(&output));
 }

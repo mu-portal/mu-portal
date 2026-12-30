@@ -1040,6 +1040,90 @@ fn a_hide_of_an_anchor_writes_the_plan_again() {
     );
 }
 
+const NARROW_SCRATCH: [&str; 3] = [
+    "output",
+    "editor below main",
+    "editor as scratch right of editor, 37%, max 3",
+];
+
+fn lost(block: &str, percent: u8) -> Vec<(BlockName, PartSize)> {
+    vec![(name_of(block), PartSize::Percent(percent))]
+}
+
+#[test]
+fn a_hide_names_the_size_of_another_block_that_it_drops() {
+    let [main, editor, scratch] = NARROW_SCRATCH;
+    let changed = layout(&[
+        main,
+        editor,
+        scratch,
+        "output as log above scratch",
+        "editor as c right of scratch",
+    ])
+    .hide(&name_of("log"))
+    .expect("good");
+    assert_eq!(changed.lost, lost("scratch", 37));
+}
+
+#[test]
+fn a_hide_that_leaves_a_block_with_no_size_drops_the_size() {
+    let [main, editor, scratch] = NARROW_SCRATCH;
+    let changed = layout(&[main, editor, scratch, "tabs above scratch"])
+        .hide(&name_of("scratch"))
+        .expect("good");
+    assert_eq!(changed.lost, lost("scratch", 37));
+    assert_eq!(
+        changed.layout.lines(),
+        ["output", "editor below main", "tabs right of editor"]
+    );
+}
+
+#[test]
+fn a_hide_of_the_only_block_with_no_size_drops_the_first_size() {
+    let changed = layout(&[
+        "output",
+        "editor below main",
+        "output as notices right of main, 30%",
+        "output as b left of main, 20%",
+    ])
+    .hide(&name_of("main"))
+    .expect("good");
+    assert_eq!(changed.lost, lost("b", 20));
+}
+
+#[test]
+fn a_split_left_with_one_part_names_its_size_also_if_a_move_builds_the_split_again() {
+    let changed = layout(&[
+        "output",
+        "editor below main",
+        "output as notices right of main, 30%",
+    ])
+    .place(step_of("output right of notices"))
+    .expect("good");
+    assert_eq!(changed.lost, lost("notices", 30));
+}
+
+#[test]
+fn a_size_that_other_blocks_keep_does_not_move() {
+    let [main, editor, scratch] = NARROW_SCRATCH;
+    let shared = layout(&[main, editor, scratch, "output as log above scratch"]);
+    assert_eq!(shared.moving_size(&name_of("scratch")), None);
+    let alone = layout(&NARROW_SCRATCH);
+    assert_eq!(
+        alone.moving_size(&name_of("scratch")),
+        Some(PartSize::Percent(37))
+    );
+}
+
+#[test]
+fn a_move_keeps_no_record_of_a_size_that_moves_with_its_block() {
+    let [main, editor, scratch] = NARROW_SCRATCH;
+    let changed = layout(&[main, editor, scratch, "tabs above scratch"])
+        .place(step_of("editor as scratch left of editor, 37%, max 3"))
+        .expect("good");
+    assert_eq!(changed.lost, []);
+}
+
 #[test]
 fn a_border_gives_a_whole_percent() {
     let changed = layout(sidebar_lines())

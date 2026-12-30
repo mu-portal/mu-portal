@@ -10,8 +10,8 @@ use rustix::process::Signal;
 use support::pairing::{Device, config_in, device_file, host, on, on_host_dir, paired_with};
 use support::presence::{game_says, wait_position, wait_tabs, wait_text};
 use support::process::{
-    Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, restart,
-    wait_until,
+    Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, lists_no_world,
+    restart, wait_until,
 };
 use support::{ConfigDir, fails_naming, game_file, stderr, stdout};
 
@@ -71,7 +71,13 @@ fn made_no_file(device: &Device) {
 
 #[track_caller]
 fn ok(output: &std::process::Output) {
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(output));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}\n{}",
+        stderr(output),
+        support::ended(output)
+    );
 }
 
 #[tokio::test]
@@ -115,7 +121,7 @@ async fn the_scope_owner_can_remove_a_world() {
     let output = device.mu(&["world", "remove", "alpha/aria"]).await;
     ok(&output);
     assert_eq!(stdout(&output), "alpha/aria: removed\n");
-    assert_eq!(server.client().list_worlds().await.unwrap().len(), 0);
+    lists_no_world(server.socket()).await;
 }
 
 #[tokio::test]

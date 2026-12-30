@@ -24,7 +24,7 @@ use support::process::{
     PW, Raw, ServerBuilder, ServerProcess, Session, named, private_tempdir, refusal, server_url,
     unlisted,
 };
-use support::{ConfigDir, game_file, mu_async, reload, stderr, write_journal_fixture};
+use support::{ConfigDir, game_file, mu_async, reload, write_journal_fixture};
 use tempfile::TempDir;
 
 mod support;
@@ -810,7 +810,7 @@ async fn a_line_of_a_restored_journal() {
         &[],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     stop(session.server).await;
 
     let waiting = games
@@ -830,7 +830,7 @@ async fn a_line_of_a_restored_journal() {
         &[],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     stop(waiting).await;
 
     let server = games.server_on(&dir).start().await;

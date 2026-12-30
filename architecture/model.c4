@@ -148,7 +148,7 @@ model {
       description 'Server engine. It does not know the wire format.'
     }
     muConfig = crate 'mu-config' {
-      description 'Shared configuration: the fields of a client layer, the key names, the entry names, the default keys, the stream names and the walk of game text.'
+      description 'Shared configuration: the fields of a client layer, the key names, the entry names, the default keys, the stream names, the walk of game text, the lock of a file, the pattern engine and the styles of the line rules.'
     }
     muIdentity = crate 'mu-identity' {
       description 'What the server and a device share: the keys, the TLS between them, the pairing link and the start of an iroh endpoint.'
@@ -164,6 +164,9 @@ model {
     }
     muClient = crate 'mu-client' {
       description 'API client, with the resume of the event stream.'
+    }
+    muDrafts = crate 'mu-drafts' {
+      description 'The file of the drafts of a device: the unsent text of each editor of a client.'
     }
     muModel = crate 'mu-model' {
       description 'The screen rules that each client shares, with no terminal: the worlds, the current world, the lines, the history, the layouts and the shared commands. It also holds the search of the journal for each client: the lines that a search found, and the lines around one of them. It holds the paced send for each client: several texts that go to one world one after the other, with a wait between two of them. It turns lines of the journal into the texts of a quote for each client.'
@@ -184,7 +187,11 @@ model {
     muRemote -> muClient 'depends on'
     muRemote -> muConfig 'depends on'
     muClient -> muProto 'depends on'
+    muDrafts -> muClient 'depends on'
+    muDrafts -> muConfig 'depends on'
+    muDrafts -> muIdentity 'depends on'
     muModel -> muClient 'depends on'
+    muModel -> muDrafts 'depends on'
     muModel -> muProto 'depends on'
     muModel -> muConfig 'depends on'
     muTui -> muModel 'depends on'

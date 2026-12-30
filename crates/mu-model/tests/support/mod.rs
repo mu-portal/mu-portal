@@ -105,6 +105,11 @@ impl Rig {
     /// Starts the driver of the core against a server of the test. The driver makes each call
     /// that waits, so a test reads the request of an effect. It needs a runtime.
     pub fn serve(self) -> Served {
+        self.serve_to(Arc::new(Deaf))
+    }
+
+    /// [`Self::serve`] with `listener` for the changes.
+    pub fn serve_to(self, listener: Arc<dyn Listener>) -> Served {
         let (events, heard_events) = mpsc::unbounded_channel();
         let (presence, heard_presence) = mpsc::unbounded_channel();
         let (reports, _) = mpsc::unbounded_channel();
@@ -116,7 +121,7 @@ impl Rig {
             reports,
             asked: took,
         });
-        tokio::spawn(drive(self.port, PortalClient::over(server), Arc::new(Deaf)));
+        tokio::spawn(drive(self.port, PortalClient::over(server), listener));
         Served {
             asked,
             _events: events,

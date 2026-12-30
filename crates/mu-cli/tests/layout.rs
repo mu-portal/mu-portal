@@ -46,7 +46,8 @@ async fn bad_layout<S: AsRef<str>>(lines: &[S], texts: &[&str]) {
         .collect();
     assert!(
         matching.len() == 1 && output.status.code() == Some(1) && stdout(&output).is_empty(),
-        "{stderr}"
+        "{stderr}\n{}",
+        support::ended(&output)
     );
 }
 
@@ -175,7 +176,7 @@ async fn a_layout_that_no_file_and_no_built_in_has() {
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("gone"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -192,7 +193,7 @@ async fn an_open_socket_directory() {
             && stdout(&output).is_empty()
             && stderr(&output).contains("0755"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -205,7 +206,7 @@ async fn no_server() {
     assert!(
         output.status.code() == Some(1) && !socket.exists(),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -306,7 +307,7 @@ async fn the_length_of_an_id() {
     let dir = mine(&lines(64));
     let server = start(dir.path()).await;
     let output = layout(&server, &["plan-show", "mine"]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     bad_layout(&lines(65), &["line 3", "64"]).await;
 }
 
@@ -361,8 +362,8 @@ const NO_MAIN: &[&str] = &["output as side", "editor below side"];
 async fn no_main_output() {
     let tail = "[outputs.side]\nshow = [\"pages\", \"chan-*\", \"notices\"]";
     let output = show_file(&with_tail(NO_MAIN, tail)).await;
+    support::succeeded(&output);
     let text = stdout(&output);
-    assert!(output.status.success(), "{}", stderr(&output));
     for line in ["1. output as side", "2. editor below side"] {
         assert!(text.lines().any(|each| each == line), "{text}");
     }
@@ -472,7 +473,8 @@ async fn bad_file(content: &str, texts: &[&str]) {
         .count();
     assert!(
         matching == 1 && output.status.code() == Some(1) && stdout(&output).is_empty(),
-        "{stderr}"
+        "{stderr}\n{}",
+        support::ended(&output)
     );
 }
 
@@ -572,7 +574,7 @@ async fn a_pattern_that_matches_no_world() {
     assert!(
         output.status.success() && stdout(&output).contains("worlds = [\"zeta/*\"]"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -611,7 +613,7 @@ async fn the_only_notices_output_of_one_game() {
 async fn the_only_notices_output_of_every_world() {
     let tail = "[outputs.side]\nshow = [\"pages\", \"notices\"]\nworlds = [\"alpha/*\", \"*\"]";
     let output = show_file(&with_tail(ONLY_SIDE, tail)).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
 }
 
 #[tokio::test]
@@ -869,7 +871,7 @@ async fn no_device_file() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
     let output = layout(&server, &["use", "default", "--device", "laptop"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     let text = fs::read_to_string(device_file(dir.path())).unwrap();
     assert_eq!(text.trim(), "layout = \"default\"");
 }
@@ -882,7 +884,7 @@ async fn an_unknown_layout() {
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("gone"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
     assert!(!device_file(dir.path()).exists());
 }
@@ -926,7 +928,7 @@ async fn a_use_from_the_command_line() {
     );
     client.wait_greeting().await;
     let output = layout(&session.server, &["use", "default", "--device", "laptop"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     client
         .wait_rows("the statusline", |rows| {
             rows.get(23)
@@ -949,7 +951,7 @@ async fn a_use_for_one_world() {
         &["use", "bare", "--world", "alpha/aria", "--device", "laptop"],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     let text = fs::read_to_string(device_file(dir.path())).unwrap();
     for line in [
         "# my laptop",
@@ -970,7 +972,7 @@ async fn a_use_for_a_game() {
         &["use", "bare", "--game", "alpha", "--device", "laptop"],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     let shown = show_config(&server).await;
     for line in [
         "world-layouts.alpha = \"bare\" # clients/devices/laptop.toml",
@@ -994,7 +996,7 @@ async fn forget_the_layout_of_a_world() {
         &["forget", "--world", "alpha/aria", "--device", "laptop"],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     let text = fs::read_to_string(device_file(dir.path())).unwrap();
     assert!(
         text.lines().any(|line| line == "alpha = \"default\"") && !text.contains("alpha/aria"),
@@ -1014,7 +1016,7 @@ async fn a_use_with_a_bad_world_id() {
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("a/b/c"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
     assert!(!device_file(dir.path()).exists());
 }
@@ -1043,7 +1045,7 @@ async fn an_edit_places_a_block() {
         ],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     let shown = layout(&server, &["plan-show", "mine"]).await;
     let text = stdout(&shown);
     assert!(
@@ -1063,7 +1065,7 @@ async fn an_edit_of_a_built_in_layout() {
         &["block-hide", "default", "tabs", "--device", "laptop"],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(
         place_of(dir.path(), "laptop"),
         ["output", "editor below main", "statusline below editor",]
@@ -1102,7 +1104,7 @@ async fn an_edit_of_the_built_in_layout_of_one_world() {
         ],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(place_of(dir.path(), "laptop.alpha.aria").len(), 4);
     let shown = show_config(&server).await;
     for line in [
@@ -1114,6 +1116,23 @@ async fn an_edit_of_the_built_in_layout_of_one_world() {
 }
 
 #[tokio::test]
+async fn an_edit_from_the_command_line_names_a_lost_size() {
+    let dir = mine(&[
+        "output",
+        "editor below main",
+        "editor as scratch right of editor, 37%, max 3",
+        "tabs above scratch",
+    ]);
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-hide", "mine", "scratch"]).await;
+    assert!(
+        output.status.success() && stderr(&output).contains("the size 37% of scratch went away"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
 async fn a_bad_edit() {
     let dir = mine(TWO_LINES);
     let server = start(dir.path()).await;
@@ -1121,7 +1140,7 @@ async fn a_bad_edit() {
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("editor"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
     assert_eq!(place_of(dir.path(), "mine"), TWO_LINES);
 }
@@ -1140,7 +1159,7 @@ async fn an_insert_from_the_command_line() {
         ],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     let shown = layout(&server, &["plan-show", "mine"]).await;
     let text = stdout(&shown);
     for line in ["2. output as notices right of main", "3. editor below main"] {
@@ -1155,7 +1174,7 @@ async fn edited(content: &str, commands: &[&[&str]]) -> Vec<String> {
     let server = start(dir.path()).await;
     for command in commands {
         let output = layout(&server, command).await;
-        assert!(output.status.success(), "{}", stderr(&output));
+        support::succeeded(&output);
     }
     let shown = layout(&server, &["plan-show", "mine"]).await;
     stdout(&shown).lines().map(str::to_owned).collect()
@@ -1260,7 +1279,7 @@ async fn refused_on(content: &str, args: &[&str], word: &str) {
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains(word),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
     assert_eq!(fs::read_to_string(dir.path().join(FILE)).unwrap(), content);
 }
@@ -1341,7 +1360,7 @@ async fn refused_command(args: &[&str], word: &str) -> Option<i32> {
     assert!(
         !output.status.success() && stderr(&output).contains(word),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
     assert_eq!(
         fs::read_to_string(dir.path().join(FILE)).unwrap(),
@@ -1399,7 +1418,7 @@ async fn a_delete_by_id() {
     ]);
     let server = start(dir.path()).await;
     let output = layout(&server, &["plan-delete", "mine", "side"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(place_of(dir.path(), "mine"), TWO_LINES);
 }
 
@@ -1518,7 +1537,7 @@ async fn describe_of_an_unknown_layout() {
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("gone"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -1563,7 +1582,7 @@ async fn an_edit_gives_the_same_file_as_the_command() {
     let second = with_mine();
     let server = start(second.path()).await;
     let output = layout(&server, &["block-hide", "mine", "tabs"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(
         place_of(first.path(), "mine"),
         place_of(second.path(), "mine")
@@ -1583,13 +1602,13 @@ async fn a_size_of_fill_from_the_command_line() {
     ]);
     let server = start(dir.path()).await;
     let output = layout(&server, &["block-size", "mine", "notices", "40%"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(
         place_of(dir.path(), "mine")[2],
         "output as notices right of main, 40%"
     );
     let output = layout(&server, &["block-size", "mine", "notices", "fill"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(
         place_of(dir.path(), "mine")[2],
         "output as notices right of main"
@@ -1605,7 +1624,7 @@ async fn a_width_from_the_shell() {
     ]);
     let server = start(dir.path()).await;
     let output = layout(&server, &["block-size", "mine", "scratch", "37%"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(
         place_of(dir.path(), "mine")[2],
         "editor as scratch right of editor, 37%, max 3"
@@ -1623,7 +1642,7 @@ async fn a_fill_of_the_first_block_from_the_shell() {
     let before = fs::read_to_string(&file).expect("the layout file");
     let server = start(dir.path()).await;
     let output = layout(&server, &["block-size", "mine", "main", "fill"]).await;
-    assert!(!output.status.success());
+    assert!(!output.status.success(), "{}", support::ended(&output));
     let text = stderr(&output);
     assert_eq!(text.lines().count(), 1, "{text}");
     assert!(text.contains("main") && text.contains("notices"), "{text}");
@@ -1640,7 +1659,7 @@ async fn a_save_through_a_linked_directory() {
         .expect("a link");
     let server = start(config.path()).await;
     let output = layout(&server, &["block-place", "mine", "tabs above main"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(
         place_of(real.path(), "mine"),
         ["output", "editor below main", "tabs above main"]
@@ -1702,7 +1721,7 @@ async fn describe_of_a_bad_layout_file_says_what_is_wrong() {
     let dir = mine(&["output"]);
     let server = start(dir.path()).await;
     let output = layout(&server, &["block-list", "mine"]).await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     let text = stderr(&output);
     assert!(text.contains("clients/layouts/mine.toml"), "{text}");
     assert!(text.contains("editor"), "{text}");
@@ -1751,7 +1770,7 @@ async fn forget_of_an_entry_that_is_not_there_fails() {
         &["forget", "--world", "alpha/ari", "--device", "laptop"],
     )
     .await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     assert!(stderr(&output).contains("alpha/ari"), "{}", stderr(&output));
     assert!(!dir.path().join("clients/devices/laptop.toml").exists());
 }
@@ -1803,7 +1822,7 @@ async fn a_comment_gives_another_version() {
     fs::write(&path, format!("{text}# mine\n")).unwrap();
     let url = server_url(server.socket());
     let reload = mu_async(&["config", "reload", "--server", &url], &[]).await;
-    assert!(reload.status.success(), "{}", stderr(&reload));
+    support::succeeded(&reload);
     assert_ne!(before, version_of(&server, "mine").await);
 }
 
@@ -1960,7 +1979,7 @@ async fn an_edit_keeps_a_hand_edit() {
     fs::write(dir.path().join(FILE), layout_file(&edited)).unwrap();
     let side = "output as side right of main";
     let output = layout(&server, &["block-place", "mine", side]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(
         place_of(dir.path(), "mine"),
         [&edited[..], &[side]].concat()
@@ -1976,7 +1995,7 @@ async fn an_edit_of_a_file_that_became_bad() {
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains(FILE),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
     assert_eq!(
         fs::read_to_string(dir.path().join(FILE)).unwrap(),
@@ -1993,7 +2012,7 @@ async fn an_edit_of_a_file_that_is_gone() {
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("mine"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
     assert!(!dir.path().join(FILE).exists());
 }
@@ -2004,7 +2023,7 @@ async fn an_edit_of_a_new_file() {
     let server = start(dir.path()).await;
     let dir = dir.file(FILE, &layout_file(TWO_LINES));
     let output = layout(&server, &["block-place", "mine", "tabs at top"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(
         place_of(dir.path(), "mine"),
         ["output", "editor below main", "tabs at top"]
@@ -2042,7 +2061,12 @@ async fn an_edit_does_not_replace_another_layout() {
     let server = start(dir.path()).await;
     let output = hide_tabs(&server, &[]).await;
     let error = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{error}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{error}\n{}",
+        support::ended(&output)
+    );
     assert!(
         error.contains("a layout named laptop exists. Use --replace to replace it"),
         "{error}"
@@ -2056,7 +2080,7 @@ async fn an_edit_replaces_a_layout_on_request() {
     let dir = with_laptop();
     let server = start(dir.path()).await;
     let output = hide_tabs(&server, &["--replace"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(
         place_of(dir.path(), "laptop"),
         ["output", "editor below main", "statusline below editor"]
@@ -2070,7 +2094,7 @@ async fn the_replace_flag_with_a_free_name() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
     let output = hide_tabs(&server, &["--replace"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(place_of(dir.path(), "laptop").len(), 3);
 }
 
@@ -2079,7 +2103,7 @@ async fn the_replace_flag_with_a_player_layout() {
     let dir = mine(&["output", "editor below main", "tabs at top"]);
     let server = start(dir.path()).await;
     let output = layout(&server, &["block-hide", "mine", "tabs", "--replace"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(place_of(dir.path(), "mine"), TWO_LINES);
 }
 
@@ -2099,7 +2123,7 @@ async fn a_new_verb() {
             && shown.lines().any(|line| line == "1. output")
             && shown.lines().any(|line| line == "2. editor below main"),
         "{shown}{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -2111,7 +2135,7 @@ async fn an_old_verb_of_mu_layout() {
     assert!(
         output.status.code() == Some(2) && stderr(&output).contains("hide"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -2121,7 +2145,7 @@ async fn an_old_verb_of_mu_world() {
     assert!(
         output.status.code() == Some(2) && stderr(&output).contains("password"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -2146,9 +2170,10 @@ async fn the_current_world_in_an_output() {
             stderr(&focus).contains("focus")
         ),
         (Some(0), Some(1), true),
-        "{}{}",
+        "{}{}\n{}",
         stderr(&current),
-        stderr(&focus)
+        stderr(&focus),
+        support::ended(&current)
     );
 }
 
@@ -2171,8 +2196,9 @@ async fn the_two_groups_in_a_file() {
         output.status.code() == Some(0)
             && text.lines().any(|line| line == "group = \"stream\"")
             && text.lines().any(|line| line == "group = \"player\""),
-        "{text}\n{}",
-        stderr(&output)
+        "{text}\n{}\n{}",
+        stderr(&output),
+        support::ended(&output)
     );
 }
 
@@ -2204,7 +2230,7 @@ async fn rename_from_the_shell() {
     let dir = mine(SIDE);
     let server = start(dir.path()).await;
     let output = layout(&server, &["block-rename", "mine", "side", "comms"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(
         place_of(dir.path(), "mine")[2],
         "output as comms right of main"
@@ -2222,7 +2248,7 @@ async fn a_rename_to_the_same_name_writes_nothing() {
         let new = block.to_uppercase();
         let args = ["block-rename", name, block, &new, "--device", "laptop"];
         let output = layout(&server, &args).await;
-        assert!(output.status.success(), "{}", stderr(&output));
+        support::succeeded(&output);
     }
     assert_eq!(std::fs::read_to_string(&file).unwrap(), commented);
     assert!(!dir.path().join("clients/devices/laptop.toml").exists());
@@ -2236,7 +2262,7 @@ async fn a_rename_to_a_taken_name() {
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("main"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
     assert_eq!(place_of(dir.path(), "mine"), SIDE);
 }
@@ -2254,6 +2280,6 @@ async fn a_rename_onto_a_leftover_table_says_so() {
     let dir = ConfigDir::empty().file("clients/layouts/mine.toml", &text);
     let server = start(dir.path()).await;
     let output = layout(&server, &["block-rename", "mine", "main-2", "channels"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert!(stderr(&output).contains("channels"), "{}", stderr(&output));
 }

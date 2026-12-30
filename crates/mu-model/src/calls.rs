@@ -10,8 +10,11 @@ use mu_proto::__buffa::oneof::search_lines_request::Start;
 use mu_proto::{LineKind, SearchLinesRequest};
 use tokio::sync::mpsc;
 
+use crate::drafts::DraftFile;
 use crate::edge::{Picture, PictureAnswer, PictureFailure, PictureResult, SearchKinds};
-use crate::input::{CallError, ControlError, Effect, FillKind, Input, LayoutError, SearchFrom};
+use crate::input::{
+    CallError, ControlError, DraftStep, Effect, FillKind, Input, LayoutError, SearchFrom,
+};
 use crate::plan::plan_message;
 
 /// The kind of a task of the client: a call to the server, or a timer of the client.
@@ -105,7 +108,7 @@ impl From<Panic> for io::Error {
 /// The sending ends of the replies of the tasks of the client.
 #[derive(Clone, Debug)]
 pub(crate) struct Replies {
-    inputs: mpsc::UnboundedSender<Input>,
+    pub(crate) inputs: mpsc::UnboundedSender<Input>,
     panics: mpsc::UnboundedSender<Call>,
 }
 
@@ -170,11 +173,14 @@ pub(crate) struct Calls {
     /// The kind of the client and the name of its device, which choose its configuration.
     pub(crate) kind: Kind,
     pub(crate) device: String,
+    /// The file of the drafts, if the program gave a place for it.
+    pub(crate) drafts: Option<DraftFile>,
     pub(crate) replies: Replies,
 }
 
 impl Calls {
-    /// Performs `effect` on a task, which gives the answer to the replies.
+    /// Performs `effect` on a task, and a step of the drafts on the thread of their file. The
+    /// answer goes to the replies.
     pub(crate) fn perform(&self, effect: Effect) {
         let client = self.client.clone();
         match effect {
@@ -241,6 +247,7 @@ impl Calls {
             Effect::AskPicture { event, url } => {
                 self.spawn(Call::Picture, picture_of(client, event, url));
             }
+            Effect::Draft(step) => self.draft(step),
             Effect::SearchLines {
                 world,
                 query,
@@ -274,6 +281,13 @@ impl Calls {
                     result: result.map_err(|error| CallError::of(&error)),
                 }
             }),
+        }
+    }
+
+    /// Gives `step` to the file of the drafts. The core gives no step without that file.
+    fn draft(&self, step: DraftStep) {
+        if let Some(drafts) = &self.drafts {
+            drafts.perform(step);
         }
     }
 
@@ -610,6 +624,7 @@ mod tests {
             client: PortalClient::over(Silent),
             kind: Kind::Tui,
             device: "laptop".to_owned(),
+            drafts: None,
             replies,
         };
         let start = tokio::time::Instant::now();
@@ -670,6 +685,7 @@ mod tests {
                 client: PortalClient::over(server),
                 kind: Kind::Tui,
                 device: "laptop".to_owned(),
+                drafts: None,
                 replies,
             };
             Self {

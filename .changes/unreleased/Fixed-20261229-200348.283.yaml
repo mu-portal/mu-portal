@@ -1,0 +1,3 @@
+kind: Fixed
+body: A URL in a line of more than 8 KiB is a link also if `<`, `>`, `"`, `|` or a backtick follows it, not only a space.
+time: 2026-12-29T20:03:48.283699-05:00

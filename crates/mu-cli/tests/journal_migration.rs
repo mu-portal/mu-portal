@@ -213,7 +213,12 @@ async fn refused(builder: ServerBuilder, path: &Path) -> String {
     let before = fs::read(path).unwrap();
     let output = builder.output().await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert_eq!(fs::read(path).unwrap(), before, "{text}");
     text
 }
@@ -645,7 +650,12 @@ async fn a_directory_that_takes_no_new_file() {
     let after = fs::read(&path).unwrap();
     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(
         text.contains(&beside(&path, ".new").display().to_string()),
         "{text}"

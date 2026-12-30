@@ -329,6 +329,27 @@ impl From<ThemeValue> for toml::Value {
     }
 }
 
+impl ThemeValue {
+    /// The TOML text of the value, as a reply of the server carries it.
+    #[must_use]
+    pub fn to_reply(&self) -> String {
+        toml::Value::from(self.clone()).to_string()
+    }
+
+    /// The value of a text that [`ThemeValue::to_reply`] writes.
+    ///
+    /// # Errors
+    ///
+    /// The text is no TOML value.
+    pub fn from_reply(text: &str) -> Result<Self, FieldError> {
+        text.parse::<toml::Value>()
+            .map(Self::from)
+            .map_err(|_| FieldError {
+                reason: format!("{text:?} is no TOML value"),
+            })
+    }
+}
+
 /// The names of the 16 colors, by index.
 pub const COLOR_NAMES: [&str; 16] = [
     "black",
@@ -470,11 +491,23 @@ impl Style {
     ///
     /// What is wrong with the field or the value.
     fn set(&mut self, part: Part, field: &str, value: &ThemeValue) -> Result<(), FieldError> {
+        if field == "leader" {
+            self.leader = Some(leader(part, value)?);
+            return Ok(());
+        }
+        self.set_look(field, value)
+    }
+
+    /// Sets the color or the attribute `field` to `value`.
+    ///
+    /// # Errors
+    ///
+    /// What is wrong with the field or the value.
+    pub(crate) fn set_look(&mut self, field: &str, value: &ThemeValue) -> Result<(), FieldError> {
         match field {
             "fg" => self.fg = Some(Color::parse(value)?),
             "bg" => self.bg = Some(Color::parse(value)?),
             "underline-color" => self.underline_color = Some(Color::parse(value)?),
-            "leader" => self.leader = Some(leader(part, value)?),
             _ => {
                 let slot = self.attribute(field).ok_or_else(|| FieldError {
                     reason: format!(
@@ -704,25 +737,25 @@ impl Theme {
                 self.style(*part)
                     .values()
                     .into_iter()
-                    .map(|(field, value)| {
-                        (
-                            format!("{}.{field}", part.name()),
-                            toml::Value::from(value).to_string(),
-                        )
-                    })
+                    .map(|(field, value)| (format!("{}.{field}", part.name()), value.to_reply()))
             })
             .collect()
     }
 
     /// The theme of the map of a reply, which [`Theme::to_reply`] writes.
     ///
+    /// The server of the reply can be newer than this client. So an entry of a part or of a field
+    /// that this client does not know is skipped, also a `leader` of a part that takes none here.
+    /// [`Theme::from_table`] refuses each of them, because in a layer it is a typing error.
+    ///
     /// # Errors
     ///
-    /// The path of the first bad entry, and what is wrong with it.
+    /// The path of the first entry that names no field, or whose value is bad for a field that
+    /// this client knows, and what is wrong with it.
     pub fn from_reply(reply: &BTreeMap<String, String>) -> Result<Self, (String, FieldError)> {
-        let mut table = ThemeTable::new();
+        let mut theme = Self::default();
         for (key, text) in reply {
-            let (part, field) = key.split_once('.').ok_or_else(|| {
+            let (name, field) = key.split_once('.').ok_or_else(|| {
                 (
                     path(key, None),
                     FieldError {
@@ -730,20 +763,20 @@ impl Theme {
                     },
                 )
             })?;
-            let value = text.parse::<toml::Value>().map_err(|_| {
-                (
-                    path(part, Some(field)),
-                    FieldError {
-                        reason: format!("{text:?} is no TOML value"),
-                    },
-                )
-            })?;
-            table
-                .entry(part.to_owned())
-                .or_default()
-                .insert(field.to_owned(), ThemeValue::from(value));
+            let Some(part) = Part::named(name) else {
+                continue;
+            };
+            if !FIELDS.contains(&field) || (field == "leader" && !part.has_leader()) {
+                continue;
+            }
+            let value =
+                ThemeValue::from_reply(text).map_err(|error| (path(name, Some(field)), error))?;
+            theme
+                .style_mut(part)
+                .set(part, field, &value)
+                .map_err(|error| (path(name, Some(field)), error))?;
         }
-        Self::from_table(&table)
+        Ok(theme)
     }
 }
 

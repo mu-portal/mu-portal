@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
 use mu_config::{KeyContext, Label, Segment, TimeDividers};
+use mu_drafts::Draft;
 
 use crate::WorldId;
 
@@ -236,7 +237,8 @@ pub struct Line {
     /// The text, with no control character and no hidden character. The URL of an image line can
     /// hold a hidden character, because the server knows the picture by that URL.
     pub text: String,
-    /// The runs of the text with a style, in order.
+    /// The runs of the text with a style, in order: the styles of the game with the styles of the
+    /// line rules over them.
     pub runs: Vec<StyleRun>,
     /// Whether the core left a hidden character out of the text. Only a line of the kind
     /// [`LineKind::Game`] says so.
@@ -266,8 +268,8 @@ pub struct Snapshot {
     pub listing: bool,
     /// The reason of the last list of the worlds, if it failed.
     pub list_failure: Option<String>,
-    /// Whether the core lost the server.
-    pub lost: bool,
+    /// The cause of the loss of the server, if the core lost it.
+    pub lost: Option<String>,
     /// The count of the texts that the server did not answer yet, of all the worlds. It holds the
     /// typed texts that wait for the end of a paced send, and the texts of a paced send that did
     /// not go yet.
@@ -308,6 +310,10 @@ pub struct Snapshot {
     pub returned: Vec<ReturnedFor>,
     /// The count of the answers that [`Core::take_pictures`](crate::Core::take_pictures) gives.
     pub pictures: u32,
+    /// The count of the answers that [`Core::take_drafts`](crate::Core::take_drafts) gives.
+    pub drafts_found: u32,
+    /// The count of the writes of the drafts that did not end. A failed write ended too.
+    pub drafts_waiting: u32,
     /// The search of the journal, if one is open.
     pub search: Option<SearchInfo>,
     /// The lines around a line of the journal, if they are open.
@@ -595,6 +601,9 @@ pub struct PaneInfo {
     pub key: PaneKey,
     /// The numbers of its lines.
     pub bounds: Bounds,
+    /// A number that rises when the line rules can give the lines of the pane other styles. A client
+    /// then reads the lines that it holds again.
+    pub styles: u64,
     /// The tabs of the pane, with the tab `all` first, or none for a pane whose output has no
     /// group and for the pane of a tab.
     pub tabs: Vec<TabInfo>,
@@ -745,8 +754,8 @@ pub struct NewLines {
 /// A part of the state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StatePart {
-    /// The worlds, the list of them, the moves of a world to another id, whether the core lost the
-    /// server, and the texts that the server did not answer yet.
+    /// The worlds, the list of them, the moves of a world to another id, the cause of a loss of
+    /// the server, and the texts that the server did not answer yet.
     Worlds,
     /// The current world.
     Focus,
@@ -765,6 +774,8 @@ pub enum StatePart {
     Returned,
     /// The answers for pictures that wait for the client.
     Pictures,
+    /// The drafts: the answers that wait for the client, and the saves that did not end.
+    Drafts,
     /// The search of the journal: it opened or closed, it got lines, its read started or ended, or
     /// the reason of a failed call waits. The change holds none of the lines.
     Search,
@@ -971,6 +982,19 @@ pub struct Returned {
     pub world: WorldId,
     /// The text.
     pub text: String,
+}
+
+/// The number of an ask for a draft. A rename of the editor or another id of its world keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DraftAsk(pub(crate) u64);
+
+/// The answer to an ask for a draft.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoundDraft {
+    /// The number of the ask.
+    pub ask: DraftAsk,
+    /// The draft, which this client holds from now on, or none.
+    pub draft: Option<Draft>,
 }
 
 /// The answer to a request for a picture.

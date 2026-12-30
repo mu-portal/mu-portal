@@ -284,14 +284,30 @@ impl ServerBuilder {
 
     /// Starts the server and waits until it serves.
     pub async fn start(self) -> ServerProcess {
-        let process = self.spawn();
-        let line = wait_until(
-            BOUND,
-            "serving line",
-            process.wait_stderr(|line| line.starts_with(SERVING)),
-        )
-        .await
-        .unwrap_or_else(|| panic!("the server exited: {:?}", process.stderr()));
+        let mut process = self.spawn();
+        // Not `wait_until`: its panic would lose the status and the stderr of the server.
+        let serving =
+            tokio::time::timeout(BOUND, process.wait_stderr(|line| line.starts_with(SERVING)))
+                .await;
+        let line = match serving {
+            Ok(Some(line)) => line,
+            Ok(None) => {
+                let ended = tokio::time::timeout(BOUND, process.child.wait()).await;
+                let status = match ended {
+                    Ok(Ok(status)) => status.to_string(),
+                    other => format!("no exit status: {other:?}"),
+                };
+                panic!(
+                    "the server closed its stderr, {status}: {:?}",
+                    process.stderr()
+                );
+            }
+            Err(tokio::time::error::Elapsed { .. }) => panic!(
+                "no serving line within {BOUND:?}, status {:?}: {:?}",
+                process.child.try_wait(),
+                process.stderr()
+            ),
+        };
         let socket = served(&line).expect("a serving line").0;
         ServerProcess { socket, ..process }
     }
@@ -357,15 +373,15 @@ impl ServerBuilder {
                 None => command.env_remove(name),
             }
         }
-        let child = pair.slave.spawn_command(command).unwrap();
+        let mut child = pair.slave.spawn_command(command).unwrap();
         drop(pair.slave);
-        let output = Arc::new(watch::channel(Vec::new()).0);
+        let (output, mut receiver) = watch::channel(Vec::new());
         let mut reader = pair.master.try_clone_reader().unwrap();
-        let bytes = Arc::clone(&output);
+        // The thread holds the one sender, so the wait below ends at the end of the output.
         std::thread::spawn(move || {
             let mut buffer = [0_u8; 4096];
             while let Ok(n @ 1..) = reader.read(&mut buffer) {
-                bytes.send_modify(|all| all.extend_from_slice(&buffer[..n]));
+                output.send_modify(|all| all.extend_from_slice(&buffer[..n]));
             }
         });
         let serving = |all: &[u8]| {
@@ -373,15 +389,20 @@ impl ServerBuilder {
                 .split('\n')
                 .find_map(|line| served(line.trim_end_matches('\r')))
         };
-        let mut receiver = output.subscribe();
-        let found = wait_until(BOUND, "serving line", async {
-            receiver
-                .wait_for(|all| serving(all).is_some())
-                .await
-                .map(|all| serving(&all))
-        })
-        .await;
-        let socket = found.ok().flatten().expect("a serving line").0;
+        let found = tokio::time::timeout(BOUND, receiver.wait_for(|all| serving(all).is_some()))
+            .await
+            .map(|found| found.ok().and_then(|all| serving(&all)));
+        let Ok(Some((socket, ..))) = found else {
+            // An end of the output means that the server ends. A timeout means that it runs.
+            let status = match found {
+                Ok(_) => format!("{:?}", child.wait()),
+                Err(_elapsed) => format!("{:?}", child.try_wait()),
+            };
+            panic!(
+                "no serving line, status {status}: {}",
+                String::from_utf8_lossy(&receiver.borrow())
+            );
+        };
         PtyServer {
             socket,
             child,
@@ -546,6 +567,11 @@ impl Relay {
         relay
     }
 
+    /// A relay on `relay.sock` in the directory of `server`, in front of its socket.
+    pub fn before(server: &ServerProcess) -> Self {
+        Self::start(&server.dir().path().join("relay.sock"), server.socket())
+    }
+
     /// The socket of the relay.
     pub fn socket(&self) -> &Path {
         &self.front
@@ -685,6 +711,22 @@ pub fn server_url(socket: &Path) -> String {
     format!("unix://{}", url.path())
 }
 
+/// Checks, within [`BOUND`], that the server at `socket` answers `ListWorlds` with no world.
+pub async fn lists_no_world(socket: &Path) {
+    let worlds = wait_until(
+        BOUND,
+        "ListWorlds reply",
+        PortalClient::unix(socket).list_worlds(),
+    )
+    .await;
+    assert_eq!(
+        worlds.map(|worlds| worlds.len()),
+        Ok(0),
+        "ListWorlds on {}",
+        socket.display()
+    );
+}
+
 /// Runs `mu server restart --force` on the server at `socket`, and waits until the new run
 /// serves.
 pub async fn restart(socket: &Path) {
@@ -697,14 +739,10 @@ pub async fn restart(socket: &Path) {
     )
     .await
     .expect("the mu binary runs");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    super::succeeded(&output);
 }
 
-/// A server with its client and one open event stream, and every event the stream gave.
+/// A server with its client and one open event stream, and every item the stream gave.
 pub struct Session {
     /// The server.
     pub server: ServerProcess,
@@ -712,6 +750,7 @@ pub struct Session {
     pub client: PortalClient,
     events: std::pin::Pin<Box<dyn futures::Stream<Item = mu_client::ClientEvent> + Send>>,
     seen: Vec<mu_proto::Event>,
+    items: Vec<mu_client::ClientEvent>,
 }
 
 impl Session {
@@ -724,12 +763,58 @@ impl Session {
     pub fn on(server: ServerProcess) -> Self {
         let client = server.client();
         let events = Box::pin(client.events(None));
+        Self::with_stream(server, client, events)
+    }
+
+    /// A new stream from the first event through `socket`, such as the socket of a relay.
+    /// [`Self::client`] still calls `server`.
+    pub fn through(server: ServerProcess, socket: &Path) -> Self {
+        let client = server.client();
+        let events = Box::pin(PortalClient::unix(socket).events(None));
+        Self::with_stream(server, client, events)
+    }
+
+    fn with_stream(
+        server: ServerProcess,
+        client: PortalClient,
+        events: std::pin::Pin<Box<dyn futures::Stream<Item = mu_client::ClientEvent> + Send>>,
+    ) -> Self {
         Self {
             server,
             client,
             events,
             seen: Vec::new(),
+            items: Vec::new(),
         }
+    }
+
+    /// Reads the stream to the next item of any kind that `check` accepts, not only an event.
+    /// Unlike [`Self::until`], it does not look at what the stream gave before.
+    pub async fn next_item(
+        &mut self,
+        what: &str,
+        check: impl Fn(&mu_client::ClientEvent) -> bool,
+    ) -> mu_client::ClientEvent {
+        wait_until(BOUND, what, async {
+            loop {
+                let item = futures::StreamExt::next(&mut self.events)
+                    .await
+                    .expect("the stream has no end");
+                if let mu_client::ClientEvent::Event(event) = &item {
+                    self.seen.push(event.clone());
+                }
+                self.items.push(item.clone());
+                if check(&item) {
+                    return item;
+                }
+            }
+        })
+        .await
+    }
+
+    /// Every item that the stream gave so far.
+    pub fn items(&self) -> &[mu_client::ClientEvent] {
+        &self.items
     }
 
     /// Starts a server with these fake worlds and waits for the greeting of each.
@@ -755,7 +840,9 @@ impl Session {
         if let Some(event) = self.seen.iter().find(|event| check(event)) {
             return event.clone();
         }
+        let items = &mut self.items;
         let events = futures::StreamExt::filter_map(&mut self.events, |item| {
+            items.push(item.clone());
             std::future::ready(match item {
                 mu_client::ClientEvent::Event(event) => Some(event),
                 _ => None,
@@ -1024,6 +1111,9 @@ pub struct PtyClient {
     exit: Option<tokio::sync::oneshot::Receiver<portable_pty::ExitStatus>>,
     // The pseudo-terminal must stay open while the client runs.
     master: Box<dyn portable_pty::MasterPty + Send>,
+    pid: rustix::process::Pid,
+    /// The data directory of the client, unless its test names another one.
+    _data: TempDir,
 }
 
 impl PtyClient {
@@ -1106,7 +1196,10 @@ impl PtyClient {
         command.args(["client", "--server", url]);
         command.args(args);
         command.cwd(cwd);
-        let changes = super::test_env().into_iter().chain(
+        // No two clients share a file of the drafts, unless `env` names one directory for both.
+        let data = private_tempdir();
+        let own_data = ("XDG_DATA_HOME".into(), Some(data.path().into()));
+        let changes = super::test_env().into_iter().chain([own_data]).chain(
             env.iter()
                 .map(|(name, value)| ((*name).into(), value.map(OsStr::to_owned))),
         );
@@ -1120,8 +1213,9 @@ impl PtyClient {
         command.env_remove("LINES");
         command.env_remove("COLUMNS");
         let child = pair.slave.spawn_command(command).unwrap();
-        drop(pair.slave);
         let killer = child.clone_killer();
+        let pid = child.process_id().and_then(|id| i32::try_from(id).ok());
+        let pid = pid.and_then(rustix::process::Pid::from_raw).unwrap();
         let screen = Arc::new(
             watch::channel(vt100::Parser::new(
                 std::num::NonZeroU16::new(24).unwrap(),
@@ -1158,8 +1252,10 @@ impl PtyClient {
             output,
             writer,
             killer,
-            exit: Some(exit_after(child, reading)),
+            exit: Some(exit_after(child, pair.slave, reading)),
             master: pair.master,
+            pid,
+            _data: data,
         }
     }
 
@@ -1341,6 +1437,11 @@ impl PtyClient {
             .unwrap();
     }
 
+    /// Sends the signal SIGKILL to the client.
+    pub fn kill(&self) {
+        rustix::process::kill_process(self.pid, rustix::process::Signal::KILL).unwrap();
+    }
+
     /// Waits up to `bound` for the exit of the client. None means that it still runs. After the
     /// exit, the output and the screen are whole.
     pub async fn exit_within(&mut self, bound: Duration) -> Option<portable_pty::ExitStatus> {
@@ -1357,13 +1458,20 @@ impl PtyClient {
 
 /// The exit status of `child`, after `reading` read the terminal of `child` to its end. So a
 /// test that saw the exit reads all the output, and the whole screen.
+///
+/// `terminal` is the end of the pseudo-terminal that `child` writes to, and it stays open until
+/// `child` ended. With no other holder of that end, macOS drops the output that nobody read soon
+/// after `child` exits. With the end held, `child` stays in its exit until the output is read.
 fn exit_after(
     mut child: Box<dyn portable_pty::Child + Send + Sync>,
+    terminal: Box<dyn portable_pty::SlavePty + Send>,
     reading: std::thread::JoinHandle<()>,
 ) -> tokio::sync::oneshot::Receiver<portable_pty::ExitStatus> {
     let (exited, exit) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {
         if let Ok(status) = child.wait() {
+            // On Linux the reader gets the end of the output only after each holder closed it.
+            drop(terminal);
             reading
                 .join()
                 .expect("the reader of the terminal does not panic");
@@ -1501,7 +1609,6 @@ impl PtyVerb {
             }
         }
         let child = pair.slave.spawn_command(command).unwrap();
-        drop(pair.slave);
         let output = Arc::new(watch::channel(Vec::new()).0);
         let mut reader = pair.master.try_clone_reader().unwrap();
         let bytes = Arc::clone(&output);
@@ -1514,7 +1621,7 @@ impl PtyVerb {
         Self {
             output,
             writer: pair.master.take_writer().unwrap(),
-            exit: Some(exit_after(child, reading)),
+            exit: Some(exit_after(child, pair.slave, reading)),
             tty: pair
                 .master
                 .tty_name()

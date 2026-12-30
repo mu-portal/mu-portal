@@ -83,6 +83,19 @@ The state is behind one lock. No call of a client waits for the server, and no l
 
 Each client keeps what only its own screen knows: the scroll position, the selection and the typed text.
 
+The core saves a copy of the typed text, so that it survives the end of the client. The client says when a text changed and which text is the draft, and the core writes it to the [file of the drafts](/contributing/stored-data/#the-file-of-the-drafts). At the start of an editor, the client asks the core for its draft. The text on the screen stays in the client, and the core never changes it.
+
+### The client core finds the text that a line rule styles
+
+A [line rule](/glossary/#line-rule) can give a style to a line of a game, or to the text that it matches. Two layers share the work:
+
+- The server holds the rules, with the other rules of a world. The list of the worlds gives each client the rules that count for a style, in the order of the check.
+- `mu-model` runs the patterns on the lines of a pane and lays the styles over the colors of the game. A page and a new line give a client the final styles, so each client only draws them.
+
+The journal and the store of the panes hold only the style that the game gave. So a new rule also colors the lines from before it, and a rule that goes leaves no trace. A style in the stored line has two costs: an old line keeps an old color, and the stored lines need a new format. The clients share one finder, so two clients show one line in the same way.
+
+`mu-model` and the server compile a pattern with the same code and the same limits. A pattern that fails on a client loses its style there, and the server and its streams go on.
+
 ### The cost of the copy
 
 An owned value costs a copy. The example `copy_cost` of `mu-model` measures it on a pane with 100,000 lines, which are the lines of the recorded games again and again. This is the result of a release build on an Apple M4 Max with 64 GB of memory, with 1001 runs of each.

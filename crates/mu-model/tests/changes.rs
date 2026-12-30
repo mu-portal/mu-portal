@@ -311,7 +311,8 @@ impl Follower {
                 mine.worlds.clone_from(&now.worlds);
                 mine.moves.clone_from(&now.moves);
                 mine.list_failure.clone_from(&now.list_failure);
-                (mine.listing, mine.lost, mine.unsent) = (now.listing, now.lost, now.unsent);
+                (mine.listing, mine.unsent) = (now.listing, now.unsent);
+                mine.lost.clone_from(&now.lost);
             }
             StatePart::Focus => mine.focus = now.focus,
             StatePart::Layout => {
@@ -328,6 +329,10 @@ impl Follower {
             StatePart::Configuration => mine.configuration.clone_from(&now.configuration),
             StatePart::Returned => mine.returned.clone_from(&now.returned),
             StatePart::Pictures => mine.pictures = now.pictures,
+            StatePart::Drafts => {
+                mine.drafts_found = now.drafts_found;
+                mine.drafts_waiting = now.drafts_waiting;
+            }
             StatePart::Search => {
                 (mine.search, mine.search_failed) = (now.search, now.search_failed);
             }

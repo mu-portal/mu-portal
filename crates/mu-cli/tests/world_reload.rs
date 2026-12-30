@@ -8,8 +8,8 @@ use support::process::{
     BOUND, PW, ServerBuilder, ServerProcess, Session, named, server_url, wait_until,
 };
 use support::{
-    ConfigDir, connected, game, game_file, game_gets, mu_async, reload, reload_lines, stderr,
-    stdout,
+    ConfigDir, applied_line, connected, game, game_file, game_gets, mu_async, reload, reload_lines,
+    stderr, stdout,
 };
 
 mod support;
@@ -87,7 +87,9 @@ async fn a_new_world_that_cannot_connect_is_told() {
             stdout(&output).contains("beta/bryn: added"),
             game.connects()
         ),
-        (Some(0), true, true, 0)
+        (Some(0), true, true, 0),
+        "{}",
+        support::ended(&output)
     );
     drop(dir);
 }
@@ -159,7 +161,7 @@ async fn a_write_applies_no_world() {
         (used.status.code(), states(&server).await),
         (Some(0), vec![down("alpha/aria")]),
         "{}",
-        stderr(&used)
+        support::ended(&used)
     );
     drop(dir);
 }
@@ -200,7 +202,12 @@ async fn a_bad_character_file_keeps_its_connection() {
     let server = serving(&dir).start().await;
     let dir = dir.file("characters/alpha/aria.toml", "port = 0\n");
     let reloaded = reload(server.socket()).await;
-    assert_eq!(reloaded.status.code(), Some(1), "{}", stderr(&reloaded));
+    assert_eq!(
+        reloaded.status.code(),
+        Some(1),
+        "{}",
+        support::ended(&reloaded)
+    );
     server
         .client()
         .connect(&named(&server.client(), "alpha/aria").await)
@@ -465,7 +472,7 @@ async fn each_field_that_can_wait() {
     assert_eq!(
         lines,
         [
-            SCRIPTS_APPLIED,
+            applied_line(WORLD).as_str(),
             "alpha/aria: changed, host, port, tls and login apply at the next connect"
         ]
     );
@@ -660,7 +667,7 @@ async fn a_world_write_leaves_the_other_worlds() {
         (added.status.code(), states(&server).await),
         (Some(0), vec![down("alpha/aria"), down("beta/bryn")]),
         "{}",
-        stderr(&added)
+        support::ended(&added)
     );
 }
 
@@ -871,14 +878,15 @@ async fn a_new_port_beside_a_changed_script() {
     drop(dir);
 }
 
-const SCRIPTS_APPLIED: &str = "alpha/aria: scripts changed, applied";
-
 #[tokio::test]
 async fn a_changed_script() {
     let dir = ConfigDir::base().file(A, &adds("!"));
     let server = serving(&dir).start().await;
     let dir = dir.file(A, &adds("?"));
-    assert_eq!(reload_lines(server.socket()).await, [SCRIPTS_APPLIED]);
+    assert_eq!(
+        reload_lines(server.socket()).await,
+        [applied_line(WORLD).as_str()]
+    );
     drop(dir);
 }
 
@@ -892,7 +900,7 @@ async fn a_script_and_a_field() {
     let changed = "alpha/aria: changed, applied";
     assert_eq!(
         reload_lines(server.socket()).await,
-        [SCRIPTS_APPLIED, changed]
+        [applied_line(WORLD).as_str(), changed]
     );
     drop(dir);
 }
@@ -902,7 +910,10 @@ async fn a_changed_script_that_logs_at_its_load() {
     let (game, _listening, dir, server) = connected_with(&adds("!")).await;
     let logs = format!("print('loaded')\nmu.log.warn('new')\n{}", adds("?"));
     let dir = dir.file(A, &logs);
-    assert_eq!(reload_lines(server.socket()).await, [SCRIPTS_APPLIED]);
+    assert_eq!(
+        reload_lines(server.socket()).await,
+        [applied_line(WORLD).as_str()]
+    );
     assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     assert_eq!(script_errors_until(server, "script a: new").await.len(), 1);
     drop(dir);
@@ -926,7 +937,7 @@ async fn an_add_with_a_changed_script_after_a_hand_delete() {
     let dir = dir.file(A, &adds("?"));
     let url = server_url(server.socket());
     let output = mu_async(&["world", "add", WORLD, "--server", url.as_str()], &[]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     drop(dir);
 }

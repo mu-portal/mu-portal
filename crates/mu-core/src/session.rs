@@ -1,6 +1,7 @@
 //! The task of one world: its transport, framer, hooks and handlers.
 
 use mu_config::ansi::{has_visible_text, plain};
+use mu_config::line_style::StyleRules;
 use mu_config::stream::Streams;
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -131,6 +132,8 @@ pub(crate) enum Request {
     /// New settings. An open connection or a connect takes at once each one that it can, and the
     /// session holds the rest for the next connect. With no connection, it takes them all.
     Replace(Box<Settings>),
+    /// Asks whether settings of a replace wait for the next connect.
+    Waits(oneshot::Sender<bool>),
     /// New hooks, which the session uses from its next line on, with an open connection too.
     Hooks(NewHooks),
     /// The world left the configuration. The answer tells whether the world is still listed:
@@ -332,6 +335,7 @@ pub(crate) struct Published {
     pub(crate) names: Arc<NameSettings>,
     pub(crate) images: ImagesMode,
     pub(crate) quote: Quote,
+    pub(crate) line_styles: StyleRules,
 }
 
 impl Settings {
@@ -342,6 +346,7 @@ impl Settings {
             names: Arc::clone(&self.names),
             images: self.images,
             quote: self.world.quote.clone(),
+            line_styles: self.rules.styles(self.match_kib),
         }
     }
 
@@ -721,6 +726,9 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
             })) => session.on_command(envelope, reply, &span).await,
             Step::Request(Some(Request::Frame(frame))) => session.on_frame(frame).await,
             Step::Request(Some(Request::Replace(settings))) => session.on_replace(settings).await,
+            Step::Request(Some(Request::Waits(reply))) => {
+                let _ = reply.send(session.pending.is_some());
+            }
             Step::Request(Some(Request::Hooks(new))) => session.on_hooks(new).await,
             Step::Request(Some(Request::Release(reply))) => {
                 let notes = std::mem::take(&mut session.held_notes);

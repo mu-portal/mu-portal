@@ -9,6 +9,7 @@ use ratatui::style::Style;
 use ratatui::widgets::{StatefulWidget, Widget};
 use ratatui_textarea::{CursorMove, TextArea, WrapMode};
 
+use crate::drafts::EditorDraft;
 use crate::pane::Caps;
 
 /// The state of one editor.
@@ -19,6 +20,8 @@ pub struct EditorState {
     caps: Arc<Caps>,
     /// The area that the last render drew in.
     area: Rect,
+    /// What the client knows about the draft of the text.
+    pub(crate) draft: EditorDraft,
 }
 
 impl EditorState {
@@ -29,6 +32,7 @@ impl EditorState {
             textarea: textarea(&[String::new()], &caps),
             caps,
             area: Rect::default(),
+            draft: EditorDraft::default(),
         }
     }
 
@@ -51,8 +55,9 @@ impl EditorState {
     }
 
     /// Puts `text` in the editor, with one line for each part between two LF and the cursor at
-    /// the end. The history of the edits starts again.
+    /// the end. The history of the edits starts again, and a walk through the input history ends.
     pub(crate) fn set_text(&mut self, text: &str) {
+        self.draft.set();
         let lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
         self.textarea = textarea(&lines, &self.caps);
     }
@@ -61,8 +66,24 @@ impl EditorState {
     /// first line.
     pub(crate) fn set_text_at_start(&mut self, text: &str) {
         self.set_text(text);
+        self.move_to_start();
+    }
+
+    /// Moves the cursor to the start of the first line.
+    pub(crate) fn move_to_start(&mut self) {
         self.textarea.move_cursor(CursorMove::Top);
         self.textarea.move_cursor(CursorMove::Head);
+    }
+
+    /// Puts `text` below the text of the editor, on a line of its own, with the cursor at the end.
+    /// An empty editor then holds only `text`.
+    pub(crate) fn put_below(&mut self, text: &str) {
+        let kept = self.text();
+        if kept.is_empty() {
+            self.set_text(text);
+        } else if !text.is_empty() {
+            self.set_text(&format!("{kept}\n{text}"));
+        }
     }
 
     /// The rows that the text takes in an area of `width` columns.
@@ -104,6 +125,7 @@ impl EditorState {
 
     /// The text area, for an edit.
     pub(crate) fn textarea(&mut self) -> &mut TextArea<'static> {
+        self.draft.touch();
         &mut self.textarea
     }
 }

@@ -274,7 +274,7 @@ pub struct Row {
     pub parts: Vec<RowPart>,
     /// The parts that the screen has no room for, in the order in which the fit dropped them.
     pub dropped: Vec<RowPart>,
-    /// The reason of a refused change. The row shows it alone.
+    /// The message of the last step, or the reason of a refused text. The row shows it alone.
     pub reason: Option<String>,
 }
 
@@ -438,7 +438,7 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
                 });
                 Some(RowPart {
                     keys: key.into_iter().collect(),
-                    word: kind.name().to_owned(),
+                    word: kind.word().to_owned(),
                     act,
                     keep: false,
                     columns: 0..0,
@@ -479,7 +479,7 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
             let at = addable(scene.layout).iter().position(|new| &new.1 == name);
             let slot = at.and_then(|at| Slot::at(order.len() + at));
             let mark = slot.and_then(|slot| pick_key(keymap, slot));
-            named(mark.map(|mark| mark.to_uppercase()), kind.name())
+            named(mark.map(|mark| mark.to_uppercase()), kind.word())
         }
     };
     let onto = marked.then(|| note("mark", "onto"));

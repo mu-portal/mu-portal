@@ -274,6 +274,12 @@ impl PaneState {
         self.keep_live();
     }
 
+    /// Takes the number of the styles of the pane. With another number, the pane reads the styles of
+    /// its lines again. Each position stays, because a style changes no text.
+    pub(crate) fn set_styles(&mut self, styles: u64) {
+        self.window.set_styles(styles);
+    }
+
     /// Moves each position on a line that the pane lost to the oldest live line.
     fn keep_live(&mut self) {
         let first = self.first();

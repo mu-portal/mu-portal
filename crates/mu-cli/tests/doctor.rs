@@ -69,9 +69,10 @@ fn exits(output: &Output, expected: i32) {
     assert_eq!(
         output.status.code(),
         Some(expected),
-        "stdout: {}\nstderr: {}",
+        "stdout: {}\nstderr: {}\n{}",
         stdout(output),
-        stderr(output)
+        stderr(output),
+        support::ended(output)
     );
 }
 
@@ -579,7 +580,7 @@ async fn a_failed_fix_names_the_doctor() {
     write_journal_fixture("journal-format-1.db", &journal);
     let mut lock = journal.as_os_str().to_owned();
     lock.push(".lock");
-    let _lock = mu_core::lock::lock_file(Path::new(&lock)).unwrap();
+    let _lock = mu_config::lock::lock_file(Path::new(&lock)).unwrap();
     let output = doctor(
         &path.join("s.sock"),
         &["--fix", "--journal-file", show(&journal)],
@@ -627,7 +628,7 @@ async fn mu_doctor_before_and_after_the_step() {
     holds(&old[0], &["problem", "output-worlds", "mu migrate --apply"]);
     let url = server_url(&socket);
     let migrated = mu_async(&["migrate", "--apply", "--server", url.as_str()], &env).await;
-    assert!(migrated.status.success(), "{}", stderr(&migrated));
+    support::succeeded(&migrated);
     let after = doctor(&socket, &[], &env).await;
     assert!(
         !stdout(&after).contains("clients/layouts/mine.toml"),

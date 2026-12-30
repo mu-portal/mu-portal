@@ -1344,7 +1344,8 @@ impl proto::ViewService for PortalApi {
             .into_iter()
             .map(|(world, id, status)| {
                 let names = self.portal.names(&world);
-                convert::world(
+                let line_styles = self.portal.line_styles(&world).unwrap_or_default();
+                let listed = convert::world(
                     &world,
                     id,
                     status,
@@ -1354,7 +1355,11 @@ impl proto::ViewService for PortalApi {
                         .as_deref()
                         .map_or("", |names| names.names.reply().as_str()),
                     &self.portal.quote(&world).unwrap_or_default(),
-                )
+                );
+                proto::World {
+                    line_styles: Some(convert::line_styles(&line_styles)).into(),
+                    ..listed
+                }
             })
             .collect();
         ready(Response::ok(proto::ListWorldsResponse {
@@ -1797,6 +1802,15 @@ impl proto::LayoutService for PortalApi {
                 plan: plan(edited.plan).into(),
                 rewritten: edited.rewritten,
                 leftover: leftover(edited.leftover).into(),
+                lost: edited
+                    .lost
+                    .into_iter()
+                    .map(|(block, size)| proto::LostSize {
+                        block: block.to_string(),
+                        size: size.to_string(),
+                        ..Default::default()
+                    })
+                    .collect(),
                 version: version_text(edited.version.as_ref()),
                 ..Default::default()
             })

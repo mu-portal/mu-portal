@@ -396,9 +396,10 @@ fn signing_checks(mise: &str) -> BTreeSet<String> {
 }
 
 /// The runner of the `rust` job: the variable `MACOS_RUNNER` can replace `macos-latest`, but not for
-/// a pull request from a fork.
+/// a push to `main` and not for a pull request from a fork.
 const RUST_RUNNER: &str = "${{ matrix.os == 'macos-latest' \
-    && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) \
+    && github.event_name == 'pull_request' \
+    && github.event.pull_request.head.repo.full_name == github.repository \
     && vars.MACOS_RUNNER || matrix.os }}";
 
 /// What keeps the `rust` job of a workflow from a run of the `build` task on Linux and on macOS.
@@ -1473,7 +1474,7 @@ fn games_profile_has_the_longer_bound() {
 
 /// The paths of the pull request filter of the games workflow: the files whose change most
 /// likely breaks a live game. The weekly run catches a change to another file.
-const GAMES_PATHS: [&str; 21] = [
+const GAMES_PATHS: [&str; 22] = [
     "crates/mu-server/tests/games/**",
     "crates/mu-server/tests/live_games.rs",
     "crates/mu-server/src/host.rs",
@@ -1491,6 +1492,7 @@ const GAMES_PATHS: [&str; 21] = [
     "crates/mu-core/src/rules.rs",
     "crates/mu-core/src/world/names.rs",
     "crates/mu-config/src/player_name.rs",
+    "crates/mu-config/src/pattern.rs",
     "Cargo.lock",
     "mise.toml",
     ".config/nextest.toml",

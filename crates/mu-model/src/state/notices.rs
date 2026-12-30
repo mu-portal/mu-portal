@@ -270,6 +270,11 @@ impl Notices {
             .max_by_key(|alert| (alert.shown.since, alert.shown.owner != Owner::Client))
     }
 
+    /// The id of the last alert.
+    pub(crate) const fn last_alert(&self) -> AlertId {
+        self.last_alert
+    }
+
     /// Removes the alert `id`, also while another one hides it or while its world is not the
     /// current world. An older notice that it hid then shows, if its time did not end. If the alert
     /// is gone, nothing changes.

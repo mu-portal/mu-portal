@@ -19,7 +19,7 @@ pub use block::{BLOCKS, BlockKind, BlockRow, SizeRule};
 pub use builtin::{BUILT_IN, BuiltIn, DEFAULT_LAYOUT, LayoutFile};
 pub use change::{
     Change, Changed, FILL, Leftover, LineRef, PANE_COLUMNS_MIN, PANE_ROWS_MIN, RESIZE_STEP,
-    REWRITTEN, leftover_notice, new_block_name,
+    REWRITTEN, leftover_notice, lost_notice, new_block_name,
 };
 pub use parse::{LINE_MAX, LineError};
 pub use solve::{Area, Border, Placed, RuleCell, Solved, preview, rule_cells, solve};
@@ -32,7 +32,7 @@ pub(crate) use step::{is_name_byte, name_chars};
 pub use table::{
     GROUP_NONE, Group, OutputTable, TABLES_MAX, TableChange, TableFile, group_value, list_text,
 };
-pub use tree::{Block, Node, Part};
+pub use tree::{Block, LostSize, Node, Part};
 
 /// The lines `lines` of a plan with their numbers from 1, as each listing of a plan shows them.
 #[must_use]

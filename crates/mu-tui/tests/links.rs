@@ -154,7 +154,7 @@ fn a_mark_with_no_target_is_no_link() {
 
 #[test]
 fn an_escape_sequence_in_a_cell_does_not_reach_the_terminal() {
-    let raw = format!("{OPEN}id=1;https://evil.example/{END}a");
+    let raw = format!("{OPEN}id=1;https://evil.example.org/{END}a");
     for symbols in [
         vec![raw.clone()],
         vec![raw.clone(), marked("1", "a")],
@@ -525,7 +525,7 @@ fn a_hidden_character_in_a_url() {
 
 #[test]
 fn a_link_of_the_game() {
-    let line = "\x1b]8;;https://evil.example/\x1b\\click\x1b]8;;\x1b\\";
+    let line = "\x1b]8;;https://evil.example.org/\x1b\\click\x1b]8;;\x1b\\";
     let screen = client(&LAYOUT, line, &["main"]);
     let shown = (0..24).any(|y| screen.row(y).iter().any(|(text, _)| text.trim() == "click"));
     assert_eq!((shown, screen.all_urls()), (true, vec![]));
@@ -713,7 +713,7 @@ fn full_draw(buffer: &Buffer, targets: Targets) -> BTreeMap<(u16, u16), Seen> {
 fn text() -> impl Strategy<Value = String> {
     let part = prop::sample::select(vec![
         "https://example.com/",
-        "http://b.example/",
+        "http://b.example.org/",
         "a",
         "日",
         "é",
@@ -747,9 +747,12 @@ proptest! {
         let mut buffer = Buffer::empty(Rect::new(0, 0, width, height));
         OutputPane.render(buffer.area, &mut buffer, &mut pane);
         let full = full_draw(&buffer, pane.take_links());
-        for (at, cell) in screen.cells() {
-            let want = full.get(&at).cloned().unwrap_or_else(Seen::blank);
-            prop_assert_eq!(&cell, &want, "{:?}", at);
+        let shown = screen.cells();
+        for at in (0..height).flat_map(|y| (0..width).map(move |x| (x, y))) {
+            // A cell with no entry was never written, so it is blank.
+            let [cell, want] = [&shown, &full]
+                .map(|cells| cells.get(&at).cloned().unwrap_or_else(Seen::blank));
+            prop_assert_eq!(cell, want, "{:?}", at);
         }
     }
 }

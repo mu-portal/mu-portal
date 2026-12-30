@@ -7,13 +7,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use mu_config::layout::BlockName;
 use mu_config::layout::Layout;
+use mu_drafts::DraftId;
 use tokio::sync::Notify;
 
 use crate::WorldId;
 use crate::edge::{
-    Change, Command, EditId, EditKind, EntryInfo, FoundLine, Held, Level, Matches, Page, PaneId,
-    PictureAnswer, QuoteEnds, QuotePlan, Returned, SearchKinds, Seen, SendMode, Sent, Snapshot,
-    Toward,
+    Change, Command, DraftAsk, EditId, EditKind, EntryInfo, FoundDraft, FoundLine, Held, Level,
+    Matches, Page, PaneId, PictureAnswer, QuoteEnds, QuotePlan, Returned, SearchKinds, Seen,
+    SendMode, Sent, Snapshot, Toward,
 };
 use crate::input::Effect;
 use crate::state::State;
@@ -80,9 +81,17 @@ impl Core {
     /// none. A page holds at most 1000 lines, in order. The page of the newest lines also holds
     /// the unfinished line. A pane that the core does not hold gives an empty page, and so does a
     /// count of 0.
+    ///
+    /// A line of a game has the styles of the line rules of its world. If a rule fails on a line of
+    /// the page, it goes off with a warning, which comes as a change.
     #[must_use]
     pub fn lines(&self, pane: PaneId, before: Option<u64>, count: u32) -> Page {
-        self.shared.state().page(pane, before, count)
+        let now = self.shared.now();
+        let (lines, has_failed) = self.shared.state().page(now, pane, before, count);
+        if has_failed {
+            self.shared.wake.notify_one();
+        }
+        lines
     }
 
     /// Runs the typed `text` as a command, or sends it to the current world of `seen`, which is
@@ -285,6 +294,40 @@ impl Core {
     #[must_use]
     pub fn take_pictures(&self) -> Vec<PictureAnswer> {
         self.act(|state| state.pictures.take())
+    }
+
+    /// Asks for the newest draft of the editor `editor` of `world` that no running client holds.
+    /// [`Self::take_drafts`] gives the answer with the number that this gives. The client asks one
+    /// time for each of its editors.
+    #[must_use]
+    pub fn ask_draft(&self, world: WorldId, editor: BlockName) -> DraftAsk {
+        self.act(|state| state.ask_draft(world, editor))
+    }
+
+    /// Takes the answers for drafts, each one time, the oldest first.
+    #[must_use]
+    pub fn take_drafts(&self) -> Vec<FoundDraft> {
+        self.act(|state| state.drafts.take())
+    }
+
+    /// Saves `text`, the unsent text of the editor `editor` of `world`, as the draft `id`, or as a
+    /// new draft for none. Gives the id for the next save. An empty text ends the draft and gives
+    /// none. A text over 1 MiB saves nothing and gives `id`. The snapshot counts the saves that did
+    /// not end.
+    #[must_use]
+    pub fn save_draft(
+        &self,
+        id: Option<DraftId>,
+        world: WorldId,
+        editor: BlockName,
+        text: String,
+    ) -> Option<DraftId> {
+        self.act(|state| state.save_draft(id, world, editor, text))
+    }
+
+    /// Runs each save of a draft that failed one more time. The client calls it before it quits.
+    pub fn flush_drafts(&self) {
+        self.act(State::flush_drafts);
     }
 
     /// Starts a search of the journal for the lines of `world` that match `text`, or for the lines

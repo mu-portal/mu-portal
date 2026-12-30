@@ -22,7 +22,9 @@ use crate::edge::{
 use crate::input::{CallError, ControlError, Effect, Input, LayoutError, NextLayout};
 use crate::load::Load;
 use crate::state::State;
+use crate::state::dividers::Stamp;
 use crate::state::layout_writes::{Save, Start, Write};
+use crate::state::lines::NewLine;
 use crate::state::paced::Step;
 use crate::state::renames::Move;
 use crate::state::session::ListAge;
@@ -59,6 +61,7 @@ impl State {
             Input::Config(reply) => self.on_config(reply),
             Input::Presence(presence) => self.on_presence(*presence),
             Input::Picture(answer) => self.pictures.answered(answer),
+            Input::Draft(answer) => self.draft_answered(answer),
             Input::Searched(result) => self.on_searched(result),
             Input::Typed {
                 world,
@@ -133,12 +136,12 @@ impl State {
                 self.fetch_if(stale);
             }
             ClientEvent::Lost(cause) => {
+                let cause = match cause {
+                    LostCause::Ended => "the server closed the stream".to_owned(),
+                    LostCause::Failed(error) => error.to_string(),
+                };
                 // One loss gives one notice, until the stream resumes or starts again.
-                if self.session.lose() {
-                    let cause = match cause {
-                        LostCause::Ended => "the server closed the stream".to_owned(),
-                        LostCause::Failed(error) => error.to_string(),
-                    };
+                if self.session.lose(&cause) {
                     self.notice(Level::Error, &format!("{LOST_SERVER}: {cause}"));
                 }
                 self.return_waiting(LOST_SERVER);
@@ -301,28 +304,7 @@ impl State {
             let Some((kind, rows)) = self.rows(index, event) else {
                 return;
             };
-            let images: Vec<StyledText> = if self.pictures.draws() {
-                event
-                    .image_urls
-                    .iter()
-                    .map(|url| url.as_str().into())
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            for key in &keys {
-                let all = self.pane_at(key);
-                let tabs = self.tab_panes(key, id, streams.names(), &event.page_names);
-                for pane in std::iter::once(all).chain(tabs) {
-                    for text in &rows {
-                        self.push_at(pane, &owner, kind, text, stamp.as_ref());
-                    }
-                    for url in &images {
-                        let kind = LineKind::Image { event: event.seq };
-                        self.push_at(pane, &owner, kind, url, stamp.as_ref());
-                    }
-                }
-            }
+            self.push_rows(id, event, &streams, &keys, stamp.as_ref(), (kind, &rows));
         }
         // A line that any output shows gives no hint, and a quiet stream of the layout of its
         // world gives none too. A stream of mu gives no hint. None of these takes a place in the
@@ -395,6 +377,47 @@ impl State {
         keys.iter().any(|key| {
             loud_keys.contains(key) && !(prompt && matches!(key.owner, Owner::Worlds(_)))
         })
+    }
+
+    /// Adds the rows of the event `event` of the world `id`, and then its pictures, to each pane of
+    /// `keys` and to the tabs of the event in it, as `tab_panes` gives them.
+    fn push_rows(
+        &mut self,
+        id: WorldId,
+        event: &Event,
+        streams: &Streams,
+        keys: &[PaneKey],
+        stamp: Option<&Stamp>,
+        (kind, rows): (LineKind, &[StyledText]),
+    ) {
+        let owner = Owner::World(id);
+        let images: Vec<StyledText> = if self.pictures.draws() {
+            event
+                .image_urls
+                .iter()
+                .map(|url| url.as_str().into())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let game = (event.kind.as_known() == Some(EventKind::EVENT_KIND_LINE)
+            && event.source.as_known() == Some(Source::SOURCE_GAME))
+        .then_some(id);
+        for key in keys {
+            let all = self.pane_at(key);
+            let tabs = self.tab_panes(key, id, streams.names(), &event.page_names);
+            for pane in std::iter::once(all).chain(tabs) {
+                for text in rows {
+                    let line = NewLine::new(kind, text).stamped(stamp).sent_by(game);
+                    self.push_at(pane, &owner, &line);
+                }
+                for url in &images {
+                    let kind = LineKind::Image { event: event.seq };
+                    let line = NewLine::new(kind, url).stamped(stamp);
+                    self.push_at(pane, &owner, &line);
+                }
+            }
+        }
     }
 
     /// The kind and the rows of `event`, an event of the world at `index` that is no prompt. None
@@ -503,7 +526,9 @@ impl State {
                     None => self.world(id, &listed.name).index(),
                 },
             };
+            let styles = listed.line_styles.as_option().cloned();
             self.session.at_mut(index).learn(listed);
+            self.learn_styles(id, styles.unwrap_or_default());
         }
         self.session.learn(&ids, closes);
         let session = &self.session;
@@ -786,8 +811,9 @@ impl State {
     /// The server does not accept this client, and the client connects no more: one warning that
     /// says what the user can do.
     fn not_accepted(&mut self, refused: &NotAccepted) {
-        if self.session.refuse() {
-            self.notice(Level::Warning, &refused.to_string());
+        let cause = refused.to_string();
+        if self.session.refuse(&cause) {
+            self.notice(Level::Warning, &cause);
         }
         self.return_waiting(LOST_SERVER);
     }

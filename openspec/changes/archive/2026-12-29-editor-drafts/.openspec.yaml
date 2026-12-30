@@ -1,0 +1,11 @@
+schema: spec-driven-reviewed
+created: 2026-12-29
+goal: "The content of an editor must be kept for each client and each world across
+  a restart (the owner, 2026-12-28). The unsent text of each input editor
+  survives a quit, a crash and a restart of the terminal client. After the next
+  start, each editor of each world holds the text that it held before. 1. A
+  draft survives a quit and a restart of the client. It also survives a crash,
+  but a draft that is a few seconds old can be lost then. 2. The client keeps
+  one draft for each editor of each world, on the device where the person typed
+  it. 3. A sent or cleared editor leaves no old draft behind. (issue 997, its
+  need and its ask.)"

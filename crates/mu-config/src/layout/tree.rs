@@ -4,7 +4,7 @@ use super::block::{BlockKind, SizeRule};
 use super::step::{
     BlockName, Dir, EDITOR_MAX, PERCENT_MAX, PERCENT_MIN, PartSize, Place, Side, Size, Step,
 };
-use super::{LEVELS_MAX, LayoutError};
+use super::{LEVELS_MAX, LayoutError, write};
 
 /// One block in a pane.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,6 +77,17 @@ impl Node {
         }
     }
 
+    /// Whether a part of the tree has a size from the line of `owner`.
+    pub(super) fn sized_by(&self, owner: &BlockName) -> bool {
+        match self {
+            Self::Pane(_) => false,
+            Self::Split { parts, .. } => parts.iter().any(|part| {
+                (part.size.is_some() && part.owner.as_ref() == Some(owner))
+                    || part.node.sized_by(owner)
+            }),
+        }
+    }
+
     /// The path to the pane that holds `name`: the index of a part at each split.
     pub(super) fn path_of(&self, name: &BlockName) -> Option<Vec<usize>> {
         match self {
@@ -131,9 +142,24 @@ impl Node {
     }
 }
 
+/// A size that a change drops, with the block whose line gave it.
+pub type LostSize = (BlockName, PartSize);
+
+/// Takes the size of `part` away, and puts it on `lost` if it had one.
+fn lose(part: &mut Part, lost: &mut Vec<LostSize>) {
+    if let (Some(owner), Some(size)) = (&part.owner, part.size.take()) {
+        lost.push((owner.clone(), size));
+    }
+}
+
 /// The tree with no block `name`. An empty pane and a split of one part go away, and a split never
 /// holds a split of its own direction. The result is `None` if `name` was the only block.
-pub(super) fn without(node: Node, name: &BlockName) -> Option<Node> {
+///
+/// `lost` gets each size that goes from a part whose blocks stay: the split in the part joins the
+/// split around it, or no block can stand for the part with that size. A split that is left with
+/// one part drops the size of that part. If each part of a split has a size, the first one loses
+/// its size.
+pub(super) fn without(node: Node, name: &BlockName, lost: &mut Vec<LostSize>) -> Option<Node> {
     match node {
         Node::Pane(mut blocks) => {
             blocks.retain(|block| &block.name != name);
@@ -141,25 +167,34 @@ pub(super) fn without(node: Node, name: &BlockName) -> Option<Node> {
         }
         Node::Split { dir, parts } => {
             let mut kept: Vec<Part> = Vec::new();
-            for part in parts {
-                match without(part.node, name) {
+            for mut part in parts {
+                let node = std::mem::replace(&mut part.node, Node::Pane(Vec::new()));
+                match without(node, name, lost) {
                     None => {}
                     Some(Node::Split {
                         dir: inner_dir,
                         parts: inner,
-                    }) if inner_dir == dir => kept.extend(inner),
-                    Some(node) => kept.push(Part {
-                        size: part.size,
-                        owner: part.owner,
-                        node,
-                    }),
+                    }) if inner_dir == dir => {
+                        lose(&mut part, lost);
+                        kept.extend(inner);
+                    }
+                    Some(node) => {
+                        if !write::stands(&node, part.size.map(|_| dir)) {
+                            lose(&mut part, lost);
+                        }
+                        part.node = node;
+                        kept.push(part);
+                    }
                 }
             }
             if kept.len() < 2 {
-                return kept.pop().map(|part| part.node);
+                return kept.pop().map(|mut part| {
+                    lose(&mut part, lost);
+                    part.node
+                });
             }
             if kept.iter().all(|part| part.size.is_some()) {
-                kept[0].size = None;
+                lose(&mut kept[0], lost);
             }
             Some(Node::Split { dir, parts: kept })
         }
@@ -192,7 +227,7 @@ fn made(step: &Step, line: usize) -> Result<Block, LayoutError> {
     {
         return bad(
             size,
-            &format!("bad size: `{}` always takes 1 row", step.kind.name()),
+            &format!("bad size: `{}` always takes 1 row", step.kind.word()),
         );
     }
     if let Some(size) = max
@@ -229,7 +264,7 @@ pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result
         if step.place != Place::First {
             return Err(LayoutError::at(
                 line,
-                step.kind.name(),
+                step.kind.word(),
                 "the first line is one block with no place",
             ));
         }
@@ -252,7 +287,7 @@ pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result
         Place::First => {
             return Err(LayoutError::at(
                 line,
-                step.kind.name(),
+                step.kind.word(),
                 "unknown form: only the first line has no place",
             ));
         }
@@ -269,7 +304,7 @@ pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result
             if !stacks(step.kind) || !blocks.iter().all(|each| stacks(each.kind)) {
                 return Err(LayoutError::at(
                     line,
-                    step.kind.name(),
+                    step.kind.word(),
                     "only `output` blocks share a pane",
                 ));
             }

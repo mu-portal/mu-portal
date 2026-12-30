@@ -57,7 +57,7 @@ While the screen is too small, only Ctrl+C, Ctrl+D, or another single key of the
 
 The server keeps the lines of your worlds in a journal. When the client starts, it reads the journal from its oldest line to its newest one. It also reads the whole journal again when the server starts a new journal. During that time, the client draws no line. Then it draws its layout one time, with each pane at its bottom. All lines of the journal are in the panes, so you can scroll back to them.
 
-If the journal takes longer than 100 milliseconds to load, the client shows a box with the title `loading the journal`. The box has a progress bar and a count, for example `50 of 200 events`. If the connection to the server is lost, the box shows `disconnected`. The loading continues when the server is back.
+If the journal takes longer than 100 milliseconds to load, the client shows a box with the title `loading the journal`. The box has a progress bar and a count, for example `50 of 200 events`. If the connection to the server is lost, the box shows `disconnected` and the cause, for example `disconnected: the server closed the stream`. The box keeps the first cause of the loss, and the loading continues when the server is back. If the server does not accept your device, the box shows how to repair that, and the loading does not continue. Quit, and follow that text.
 
 While the box shows, the client drops what you type and paste. If it dropped text, a warning says so when the loading ends. The first send from that editor does not go to the world, so you can read the line. Press the key again to send it.
 
@@ -68,6 +68,26 @@ If the client layers bind no key to `client-quit`, no key acts while the journal
 The box takes the parts `modal`, `modal-frame`, `modal-title` and `notice-warning` of the theme. The loaded part of the bar takes `modal-title`, and the rest of the bar takes `modal-frame`.
 
 If the journal loads again while you use the client, an open modal closes. Arrange mode and a drag of a border end with no save, and a notice says that the journal loaded again. The editor keeps its text.
+
+## The drafts
+
+A draft is the text in an editor that you did not send yet. The client saves the draft of each editor in each world on your device. So a draft comes back after you quit the client, after a crash and after a restart of the machine.
+
+The client saves a change within about 1 second, and it saves again when you quit. A crash can lose the text of the last second. When you send the text or delete it, the draft goes. An entry of the history that you did not edit is no draft: the client keeps the text that you typed before it.
+
+A draft belongs to one world and to the name of one editor, such as `editor` or `notes`. When you go to a world for the first time after a start, each editor on the screen gets its newest draft. The cursor is at the end. If you typed text before the draft came, the draft goes first and your text goes on the line below it. A new name of the world does not lose the draft.
+
+Each running client has its own drafts. A second client on the same device does not show or change the drafts of the first one. After a client ends, its drafts are free, and the next client that you start gets them.
+
+These are the limits:
+
+- The drafts stay on the device. Another device does not show them.
+- A draft waits if its editor is not in your layout, or if the server does not list its world. It has no limit of time, and the client shows no notice about it. The draft comes back when that world has an editor of that name on the screen.
+- The client does not save a text of more than 1 MiB. A warning then names the editor, and the draft that the client saved before stays.
+- The client does not save a text that you type while there is no current world.
+- The steps of `editor-undo` do not come back with the draft.
+
+The drafts are in the file `mu/drafts.db` under `XDG_DATA_HOME`. If `XDG_DATA_HOME` is unset, empty or relative, the file is `.local/share/mu/drafts.db` under `HOME`. Only you can read the file. If the client cannot use it, a warning starts with `the drafts are not saved` and gives the reason. If the file does not open, the client keeps each text only until it ends, and it leaves the file as it is. If a save fails, the client tries it again at the next save and when you quit. If the last save fails when you quit, the client writes the warning to stderr after its screen closes.
 
 ## A fault in the client
 
@@ -514,7 +534,7 @@ The search sits above the editor. If its frame, one text and the search row do n
 
 Press Ctrl+F to read and search the lines of the current world. The view reads the journal of the server. So it also shows a line of an earlier day, and a line that the pane does not hold anymore. The command `/search-open` opens the view too. A text after the command is the search text, as in `/search-open dragon cave`. You can also open the view from the list of commands. With no current world, the view does not open, and the client shows a warning.
 
-The search view is a modal with the title `Search`, as wide as the screen. It shows the lines of the world in the order of the journal, with the oldest at the top. The newest line is in the last row, and the selection starts there. Each line of the game shows as the pane shows it, with the colors of the game and with its wrap. A line that you sent starts with `> ` and has the source bar `▎` in [the status column](#the-status-column) on its left. A line of the game that starts with `> ` has no source bar. A line of the game with hidden characters has the sign `�` there. The pane of the world does not scroll, and the text of the editor stays in the editor.
+The search view is a modal with the title `Search`, as wide as the screen. It shows the lines of the world in the order of the journal, with the oldest at the top. The newest line is in the last row, and the selection starts there. Each line of the game shows with the colors of the game and with the wrap of the pane. The [styles of the line rules](/guides/configuration/#colors-for-a-name-or-a-line) do not show there. A line that you sent starts with `> ` and has the source bar `▎` in [the status column](#the-status-column) on its left. A line of the game that starts with `> ` has no source bar. A line of the game with hidden characters has the sign `�` there. The pane of the world does not scroll, and the text of the editor stays in the editor.
 
 The top row of the frame shows the world, the kinds of line, and the date and the time of the selected line, such as `Search: alpha/aria, all lines, 2026-11-29 21:14`. The time is in the time zone of your computer. While the client waits for the first lines, the view shows `loading`. If the world has no line of the kinds of the view, the view shows `no line`.
 
@@ -626,6 +646,8 @@ When you press Enter, the pane of the world returns to its bottom, and each othe
 
 The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows and the statusline. It also holds the hint with no world, the lines of the client, the time dividers and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `link`, `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
 
+The theme cannot color a name or a line of a game. A line rule does that, in the output panes only. The section [Colors for a name or a line](/guides/configuration/#colors-for-a-name-or-a-line) tells how.
+
 ```toml
 # clients/global.toml
 [theme.tab-focus]
@@ -652,7 +674,7 @@ underline = true
 | `statusline` | Each cell of the statusline. A notice in it adds its fields to it |
 | `hint` | The hint when the server has no world |
 | `notice-info` | A notice of the level info |
-| `notice-warning` | A notice of the level warning, and the last row of the box that shows while the journal loads |
+| `notice-warning` | A notice of the level warning, and the rows under the count in the box that shows while the journal loads |
 | `notice-error` | A notice of the level error |
 | `system` | An event of the system, and a credential that you sent |
 | `modal` | A line of a modal, such as the help, and the count in the box that shows while the journal loads |

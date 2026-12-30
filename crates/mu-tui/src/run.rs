@@ -1,5 +1,5 @@
 //! The loop of the terminal client: the events of the terminal, the changes of the core and the
-//! timers of the client.
+//! timers of the client, and the last save of the drafts.
 
 use std::collections::VecDeque;
 use std::io::{self, Write};
@@ -93,7 +93,7 @@ impl Changes {
 ///
 /// Each message takes the time of `clock`, in milliseconds, before its update. The program
 /// passes [`mu_model::system_ms`]. The times that the client shows are in `zone`, which is the zone
-/// of `core`.
+/// of `core`. Gives the warning of [`save_last`], which no frame can show.
 ///
 /// # Errors
 ///
@@ -104,7 +104,7 @@ pub async fn run<D>(
     clock: fn() -> i64,
     zone: TimeZone,
     drive: impl FnOnce(Arc<dyn Listener>) -> D,
-) -> io::Result<()>
+) -> io::Result<Option<String>>
 where
     D: Future<Output = Panic> + Send + 'static,
 {
@@ -138,17 +138,31 @@ where
             // The core adds the image lines, so it learns of the terminal before its driver starts.
             let early = first_msgs(model.core(), cell, outcome, input);
             let (queue, changes) = queue(CHANGES_MAX);
-            // The end of the loop drops the set, which stops the driver.
+            // The driver runs until this set drops, after the last save of the drafts.
             let mut driver = JoinSet::new();
             driver.spawn(drive(Arc::new(queue)));
-            let sources = Sources {
+            let mut sources = Sources {
                 terminal: EventStream::new(reader, |_| true),
                 changes,
                 driver,
                 timers: FuturesUnordered::new(),
             };
-            let result =
-                event_loop(&mut terminal, sources, early, &mut model, clock, &restore).await;
+            let result = event_loop(
+                &mut terminal,
+                &mut sources,
+                early,
+                &mut model,
+                clock,
+                &restore,
+            )
+            .await;
+            let result = match result {
+                Ok(()) => {
+                    let warning = save_last(&mut model, async || sources.changed().await).await;
+                    restore.check().map(|()| warning)
+                }
+                Err(error) => Err(error),
+            };
             if model.keeps_grapheme_mode() {
                 restore.set_grapheme_mode(false);
             }
@@ -226,11 +240,46 @@ impl Sources {
         }
         Ok(true)
     }
+
+    /// Waits for the next changes of the core and drops them. Gives false if none can come, because
+    /// the driver ended.
+    async fn changed(&mut self) -> bool {
+        let mut dropped = VecDeque::new();
+        tokio::select! {
+            () = self.changes.next(&mut dropped), if !self.changes.changes.is_closed() => true,
+            _ = self.driver.join_next() => false,
+        }
+    }
+}
+
+/// The longest wait of the client for the last saves of the drafts.
+const LAST_SAVE_WAIT: Duration = Duration::from_secs(2);
+
+/// Saves the draft of each editor of a world at the end of the client, and waits for the end of the
+/// saves, for at most 2 seconds. The driver of the core has to run. `changed` waits for the next
+/// change of the core, and gives false if none can come. Gives the warning that came in this time,
+/// or the warning that a save did not end.
+pub async fn save_last(
+    model: &mut Model,
+    mut changed: impl AsyncFnMut() -> bool,
+) -> Option<String> {
+    let core = model.core().clone();
+    let shown = core.snapshot().alert.map(|alert| alert.id);
+    model.save_last_drafts();
+    let ended = async { while core.snapshot().drafts_waiting > 0 && changed().await {} };
+    // After the limit, the client ends with the saves that worked.
+    let _ = tokio::time::timeout(LAST_SAVE_WAIT, ended).await;
+    let now = core.snapshot();
+    if now.drafts_waiting > 0 {
+        return Some("the drafts are not saved: the last save did not end".to_owned());
+    }
+    let new = now.alert.filter(|alert| Some(alert.id) > shown);
+    new.map(|alert| alert.notice.text)
 }
 
 async fn event_loop(
     terminal: &mut Screen,
-    mut sources: Sources,
+    sources: &mut Sources,
     mut early: VecDeque<Msg>,
     model: &mut Model,
     clock: fn() -> i64,
@@ -350,6 +399,7 @@ pub fn ended(timer: Timer, clock: impl Fn() -> i64) -> Msg {
         Timer::Tick => Msg::Tick(clock()),
         Timer::Ghost(generation) => Msg::Ghost(generation),
         Timer::Loading => Msg::Loading,
+        Timer::Drafts => Msg::Drafts,
     }
 }
 

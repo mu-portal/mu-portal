@@ -932,6 +932,35 @@ fn new_line_while_scrolled_back() {
 }
 
 #[test]
+fn new_styles_reload_the_window() {
+    let mut app = numbered(40);
+    press(&mut app, key(KeyCode::PageUp));
+    let before = pane_rows(&mut app);
+    let top = before[0].clone();
+    let mut listed = world_of("alpha/aria");
+    listed.line_styles = mu_proto::LineStyles {
+        match_kib: 8,
+        rules: vec![mu_proto::StyleRule {
+            name: "all".to_owned(),
+            pattern: r"\d+".to_owned(),
+            style: std::iter::once(("bold".to_owned(), "true".to_owned())).collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .into();
+    update(&mut app, Msg::Listed(Ok(vec![listed])));
+    let styled = cells_of(&mut app, &top);
+    assert_eq!(pane_rows(&mut app), before);
+    assert!(
+        styled
+            .iter()
+            .all(|cell| cell.modifier.contains(Modifier::BOLD)),
+        "{styled:?}"
+    );
+}
+
+#[test]
 fn enter_returns_to_the_bottom() {
     let mut app = numbered(40);
     press(&mut app, key(KeyCode::PageUp));
@@ -9340,6 +9369,72 @@ fn the_box_shows_disconnected() {
         holds(&rows, "2 of 8 events") && !holds(&rows, "disconnected"),
         "{rows:#?}"
     );
+}
+
+#[test]
+fn the_box_names_the_cause_of_a_lost_server() {
+    let mut app = two_worlds();
+    stream(&mut app, [reset_to(1, 6)]);
+    stream(&mut app, events(1..=2));
+    let error = mu_client::ClientError::NoAnswer {
+        limit: std::time::Duration::from_secs(15),
+    };
+    stream(
+        &mut app,
+        [ClientEvent::Lost(mu_client::LostCause::Failed(error))],
+    );
+    let rows = screen(&mut app);
+    // The cause is longer than one row of the box, so it takes the next one.
+    assert!(
+        holds(&rows, "│ disconnected: the server gave no answer") && holds(&rows, "│ in 15 s"),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn a_refusal_takes_the_place_of_the_cause_in_the_box() {
+    let mut app = in_a_catch_up();
+    let refused = mu_client::NotAccepted(
+        "the key of the server is not the key of home-server.example.com: run mu pair on its \
+         host, and then mu join here"
+            .to_owned(),
+    );
+    stream(&mut app, [ClientEvent::Lost(mu_client::LostCause::Ended)]);
+    stream(&mut app, [ClientEvent::NotAccepted(refused)]);
+    let rows = screen(&mut app);
+    assert!(
+        holds(&rows, "│ join here") && !holds(&rows, "closed the"),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn a_second_end_keeps_the_first_cause_in_the_box() {
+    let mut app = in_a_catch_up();
+    stream(&mut app, [ClientEvent::Lost(mu_client::LostCause::Ended)]);
+    let error = mu_client::ClientError::NoAnswer {
+        limit: std::time::Duration::from_secs(15),
+    };
+    stream(
+        &mut app,
+        [ClientEvent::Lost(mu_client::LostCause::Failed(error))],
+    );
+    let rows = screen(&mut app);
+    assert!(
+        holds(&rows, "closed the") && !holds(&rows, "no answer"),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn a_cause_too_long_for_the_screen_ends_with_an_ellipsis() {
+    let mut app = in_a_catch_up();
+    let refused = mu_client::NotAccepted("no such device. ".repeat(20));
+    stream(&mut app, [ClientEvent::NotAccepted(refused)]);
+    let rows = rows_sized(&mut app, MIN_COLUMNS, MIN_ROWS);
+    assert!(holds(&rows, "…"), "{rows:#?}");
+    // The frame of the box stays on the screen.
+    assert!(rows[7].starts_with('╰'), "{rows:#?}");
 }
 
 #[test]

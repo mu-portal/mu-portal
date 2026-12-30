@@ -367,6 +367,23 @@ fn a_bad_value_of_a_reply() {
     );
 }
 
+// A server that is newer than the client sends parts and fields that the client does not know.
+#[test]
+fn a_reply_of_a_newer_server_gives_the_theme_of_the_known_parts() {
+    let entry = |key: &str, value: &str| (key.to_owned(), value.to_owned());
+    let reply = BTreeMap::from([
+        entry("new-part.fg", "\"red\""),
+        entry("new-part.leader", "\"!\""),
+        entry("tab.blink", "true"),
+        entry("tab.shadow.fg", "\"red\""),
+        entry("tab.leader", "\"!\""),
+        entry("tab.fg", "\"green\""),
+    ]);
+    let mut expected = Theme::default();
+    expected.style_mut(Part::Tab).fg = Some(Color::Named(2));
+    assert_eq!(Theme::from_reply(&reply), Ok(expected));
+}
+
 fn a_color() -> impl Strategy<Value = Color> {
     prop_oneof![
         Just(Color::Default),

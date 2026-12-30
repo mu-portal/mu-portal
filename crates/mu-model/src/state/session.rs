@@ -12,6 +12,7 @@ use crate::edge::{TextStyle, WorldMove, WorldStatus};
 use crate::history::{HISTORY_LIMIT, History};
 use crate::names::KnownNames;
 use crate::quote::QuoteValues;
+use crate::state::line_styles::WorldStyles;
 
 /// One world, with what the events and the lists of the worlds gave.
 #[derive(Debug)]
@@ -28,6 +29,8 @@ pub(crate) struct World {
     /// The quote values of the world, from the list of the worlds. The defaults for a world that
     /// no list held yet, and for a list with no quote values.
     quote: QuoteValues,
+    /// The line rules that decide the styles of its lines, from the list of the worlds.
+    styles: WorldStyles,
     /// True once a list of the worlds held this world, so `line_break` is known.
     listed: bool,
     /// True while the last list of the worlds did not hold this world. The tabs, the moves of
@@ -63,6 +66,7 @@ impl World {
             style: TextStyle::default(),
             line_break: None,
             quote: QuoteValues::default(),
+            styles: WorldStyles::default(),
             listed: false,
             gone: false,
             open: false,
@@ -115,6 +119,16 @@ impl World {
     /// The quote values of the world.
     pub(crate) const fn quote(&self) -> &QuoteValues {
         &self.quote
+    }
+
+    /// The style rules of the world.
+    pub(crate) const fn styles(&self) -> &WorldStyles {
+        &self.styles
+    }
+
+    /// The style rules of the world, for a match or for other rules.
+    pub(crate) const fn styles_mut(&mut self) -> &mut WorldStyles {
+        &mut self.styles
     }
 
     /// Whether a list of the worlds held this world, so that [`Self::line_break`] is known.
@@ -372,8 +386,9 @@ pub(crate) struct Session {
     sends: Sends,
     /// The texts of sends that did not go, in the order of their return.
     returned: Vec<Returns>,
-    /// True from the end of the event stream until the stream goes on or starts again.
-    lost: bool,
+    /// The cause of the loss of the server, from the end of the event stream until the stream
+    /// goes on or starts again, or why the server does not accept this client.
+    lost: Option<String>,
     /// True after the server said that it does not accept this client.
     refused: bool,
     /// The server instance and its count of the changes of the list of the worlds that the
@@ -542,6 +557,11 @@ impl Session {
         self.worlds[index].open = false;
     }
 
+    /// Each world, in their order, to change.
+    pub(crate) fn worlds_mut(&mut self) -> impl Iterator<Item = &mut World> {
+        self.worlds.iter_mut()
+    }
+
     /// Each world, in their order.
     pub(crate) fn worlds(&self) -> impl Iterator<Item = &World> {
         self.worlds.iter()
@@ -700,7 +720,7 @@ impl Session {
     /// its name another id. `true` if the panes can hold lines of a journal, so the caller clears
     /// them.
     pub(crate) fn reset(&mut self) -> bool {
-        self.lost = false;
+        self.lost = None;
         for world in &mut self.worlds {
             world.reset();
             world.open = true;
@@ -710,31 +730,34 @@ impl Session {
 
     /// Notes that an event came, so the stream runs and a pane can hold a line of a journal.
     /// `true` if the client had lost the server.
-    pub(crate) const fn event_came(&mut self) -> bool {
+    pub(crate) fn event_came(&mut self) -> bool {
         self.journal = JournalLines::Possible;
-        std::mem::replace(&mut self.lost, false)
+        self.lost.take().is_some()
     }
 
     /// Notes that the stream goes on after a loss.
-    pub(crate) const fn resume(&mut self) {
-        self.lost = false;
+    pub(crate) fn resume(&mut self) {
+        self.lost = None;
     }
 
-    /// Notes that the stream ended. `true` for the first end since the stream ran, because one
-    /// loss gives one notice.
-    pub(crate) const fn lose(&mut self) -> bool {
-        !std::mem::replace(&mut self.lost, true)
+    /// Notes that the stream ended with `cause`. `true` for the first end since the stream ran,
+    /// because one loss gives one notice. A later end keeps the first cause.
+    pub(crate) fn lose(&mut self, cause: &str) -> bool {
+        let first = self.lost.is_none();
+        self.lost.get_or_insert_with(|| cause.to_owned());
+        first
     }
 
-    /// Notes that the server does not accept this client. `true` for the first time.
-    pub(crate) const fn refuse(&mut self) -> bool {
-        self.lost = true;
+    /// Notes that the server does not accept this client, and keeps `cause` in place of an
+    /// earlier one. `true` for the first time.
+    pub(crate) fn refuse(&mut self, cause: &str) -> bool {
+        self.lost = Some(cause.to_owned());
         !std::mem::replace(&mut self.refused, true)
     }
 
-    /// Whether the client lost the server.
-    pub(crate) const fn lost(&self) -> bool {
-        self.lost
+    /// The cause of the loss of the server, if the client lost it.
+    pub(crate) fn lost(&self) -> Option<&str> {
+        self.lost.as_deref()
     }
 
     /// The sends of each world that the server did not answer yet.
