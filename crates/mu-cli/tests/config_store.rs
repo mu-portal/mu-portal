@@ -1415,7 +1415,7 @@ const OLD_VALUES: &str = "# my keys\n[keys]\n\"alt+2\" = \"world-switch-2\"\n\"f
 async fn the_step_key_arguments_rewrites_the_values() {
     let dir = ConfigDir::empty().file("clients/global.toml", OLD_VALUES);
     let output = migrate_config(&dir, &["--apply"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     let text = fs::read_to_string(dir.path().join("clients/global.toml")).unwrap();
     let copy = fs::read_to_string(dir.path().join("clients/global.toml.before-key-arguments"));
     for line in [
@@ -1434,7 +1434,7 @@ async fn the_step_key_arguments_rewrites_the_values() {
 async fn the_layer_loads_after_the_step_key_arguments() {
     let dir = ConfigDir::empty().file("clients/global.toml", OLD_VALUES);
     let migrated = migrate_config(&dir, &["--apply"]).await;
-    assert!(migrated.status.success(), "{}", stderr(&migrated));
+    support::succeeded(&migrated);
     let output = show_dir(&dir).await;
     assert_eq!(stderr(&output), "");
 }
@@ -1456,7 +1456,7 @@ async fn migrate_config(dir: &ConfigDir, flags: &[&str]) -> Output {
 async fn the_migration_rewrites_the_names() {
     let dir = ConfigDir::empty().file("clients/global.toml", OLD_LAYER);
     let output = migrate_config(&dir, &["--apply"]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     let text = fs::read_to_string(dir.path().join("clients/global.toml")).unwrap();
     let copy = fs::read_to_string(dir.path().join("clients/global.toml.before-command-names"));
     for line in [
@@ -1486,7 +1486,7 @@ async fn a_leader_sequence_keeps_its_keys() {
                 .lines()
                 .any(|line| line == "\"leader f n\" = \"world-next\""),
         "{text}{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -1499,9 +1499,8 @@ async fn a_layer_with_new_names_only() {
     let output = migrate_config(&dir, &[]).await;
     assert!(
         output.status.success() && !stdout(&output).contains("clients/global.toml"),
-        "{}{}",
-        stdout(&output),
-        stderr(&output)
+        "{}",
+        support::ended(&output)
     );
 }
 
@@ -1509,7 +1508,7 @@ async fn a_layer_with_new_names_only() {
 async fn the_layer_loads_after_the_migration() {
     let dir = ConfigDir::empty().file("clients/global.toml", OLD_LAYER);
     let migrated = migrate_config(&dir, &["--apply"]).await;
-    assert!(migrated.status.success(), "{}", stderr(&migrated));
+    support::succeeded(&migrated);
     let output = show_dir(&dir).await;
     assert_eq!(stderr(&output), "");
 }
@@ -2562,7 +2561,7 @@ async fn rename_aria(server: &ServerProcess) {
         &url,
     ];
     let output = mu_async(&args, &[]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
 }
 
 #[tokio::test]

@@ -926,7 +926,7 @@ async fn an_add_with_a_changed_script_after_a_hand_delete() {
     let dir = dir.file(A, &adds("?"));
     let url = server_url(server.socket());
     let output = mu_async(&["world", "add", WORLD, "--server", url.as_str()], &[]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     drop(dir);
 }

@@ -1555,7 +1555,7 @@ async fn no_names_of_a_removed_world() {
         .unwrap();
     let url = support::process::server_url(session.server.socket());
     let output = support::mu_async(&["world", "remove", "alpha/aria", "--server", &url], &[]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(session.client.list_worlds().await.unwrap(), []);
     let after = Session::on(session.server).line("alpha/aria", PAGE).await;
     assert_eq!(

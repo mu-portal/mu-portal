@@ -284,14 +284,18 @@ impl ServerBuilder {
 
     /// Starts the server and waits until it serves.
     pub async fn start(self) -> ServerProcess {
-        let process = self.spawn();
-        let line = wait_until(
+        let mut process = self.spawn();
+        let serving = wait_until(
             BOUND,
             "serving line",
             process.wait_stderr(|line| line.starts_with(SERVING)),
         )
-        .await
-        .unwrap_or_else(|| panic!("the server exited: {:?}", process.stderr()));
+        .await;
+        let Some(line) = serving else {
+            // The stderr of the server closed, so the server ends.
+            let status = process.wait_exit().await;
+            panic!("the server exited, {status}: {:?}", process.stderr());
+        };
         let socket = served(&line).expect("a serving line").0;
         ServerProcess { socket, ..process }
     }
@@ -697,11 +701,7 @@ pub async fn restart(socket: &Path) {
     )
     .await
     .expect("the mu binary runs");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    super::succeeded(&output);
 }
 
 /// A server with its client and one open event stream, and every event the stream gave.

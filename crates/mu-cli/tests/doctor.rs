@@ -627,7 +627,7 @@ async fn mu_doctor_before_and_after_the_step() {
     holds(&old[0], &["problem", "output-worlds", "mu migrate --apply"]);
     let url = server_url(&socket);
     let migrated = mu_async(&["migrate", "--apply", "--server", url.as_str()], &env).await;
-    assert!(migrated.status.success(), "{}", stderr(&migrated));
+    support::succeeded(&migrated);
     let after = doctor(&socket, &[], &env).await;
     assert!(
         !stdout(&after).contains("clients/layouts/mine.toml"),

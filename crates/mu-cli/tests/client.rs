@@ -2359,7 +2359,7 @@ async fn a_reload_changes_the_layout() {
         &[],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     wait_row(&client, 24, "the editor", |row| row.trim() == "draft").await;
     drop(config);
 }
@@ -2991,7 +2991,7 @@ async fn a_layout_that_changed_after_the_warning_stays() {
         &url,
     ];
     let edit = mu_async(&args, &[]).await;
-    assert!(edit.status.success(), "{}", support::stderr(&edit));
+    support::succeeded(&edit);
     let other = [BARE, &["tabs at top"]].concat();
     dismiss(&mut client).await;
     command(&mut client, "/block-hide tabs");
@@ -6947,7 +6947,7 @@ async fn a_rename_from_the_shell() {
         &[],
     )
     .await;
-    assert!(output.status.success(), "{}", support::stderr(&output));
+    support::succeeded(&output);
     client
         .wait_rows("the line in the pane of channels", |rows| {
             let right = packed(&sides(rows).1);
