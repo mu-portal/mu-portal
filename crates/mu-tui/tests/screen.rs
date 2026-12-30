@@ -2,9 +2,11 @@
 //! sequences of the restore and the synchronized update of each frame.
 
 use std::io::{self, ErrorKind, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
+use mu_config::pattern::{Guard as _, Ran, Watch};
 use mu_model::Panic;
 use mu_tui::draw_frame;
 use mu_tui::links::Links;
@@ -225,6 +227,50 @@ fn the_hook_marks_first_and_ends_last() {
     assert_eq!(
         (*seen.lock().unwrap(), ended),
         (Some((Some(Panic::Task), false)), true)
+    );
+}
+
+/// A match that panics under the guard of the client.
+fn a_match_that_panics() {
+    let timed = Watch.run("me", || -> Result<(), _> { panic!("a match that panics") });
+    assert!(matches!(timed.ran, Ran::Panicked(_)));
+}
+
+#[test]
+fn a_panic_in_a_match_runs_no_hook() {
+    let restore = Arc::new(Restore::default());
+    let ran = Arc::new(AtomicBool::new(false));
+    std::panic::set_hook(Box::new({
+        let ran = Arc::clone(&ran);
+        move |_| ran.store(true, Ordering::Relaxed)
+    }));
+    chain_panic_hook(&restore);
+    a_match_that_panics();
+    let _ = std::panic::take_hook();
+    assert_eq!(
+        (ran.load(Ordering::Relaxed), restore.panicked()),
+        (false, None)
+    );
+}
+
+#[test]
+fn a_panic_after_a_match_runs_the_hook() {
+    let restore = Arc::new(Restore::default());
+    let ran = Arc::new(AtomicBool::new(false));
+    std::panic::set_hook(Box::new({
+        let ran = Arc::clone(&ran);
+        move |_| ran.store(true, Ordering::Relaxed)
+    }));
+    chain_panic_hook(&restore);
+    let _ = std::thread::spawn(|| {
+        a_match_that_panics();
+        panic!("a task that panics")
+    })
+    .join();
+    let _ = std::panic::take_hook();
+    assert_eq!(
+        (ran.load(Ordering::Relaxed), restore.panicked()),
+        (true, Some(Panic::Task))
     );
 }
 

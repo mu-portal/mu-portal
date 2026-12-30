@@ -17,6 +17,7 @@ use termina::escape::csi::{
 };
 use termina::{EventReader, PlatformTerminal, Terminal as _};
 
+use mu_config::pattern::in_match;
 use mu_model::{Call, Panic};
 
 use crate::kitty;
@@ -123,11 +124,15 @@ impl Restore {
 
 /// Wraps the panic hook of the process, so that each panic first records its task in `restore`,
 /// then runs the hook before, and then records the end of the hook. The hook of termina runs
-/// only if it opens the terminal, so the record does not depend on it.
+/// only if it opens the terminal, so the record does not depend on it. The hook does nothing for a
+/// panic in a guarded match, which the guard catches.
 pub fn chain_panic_hook(restore: &Arc<Restore>) {
     let before = std::panic::take_hook();
     let restore = Arc::clone(restore);
     std::panic::set_hook(Box::new(move |info| {
+        if in_match() {
+            return;
+        }
         restore.note_panic();
         before(info);
         restore.end_hook();

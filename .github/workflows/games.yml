@@ -26,6 +26,7 @@ on:
       - crates/mu-core/src/rules.rs
       - crates/mu-core/src/world/names.rs
       - crates/mu-config/src/player_name.rs
+      - crates/mu-config/src/pattern.rs
       - Cargo.lock
       - mise.toml
       - .config/nextest.toml

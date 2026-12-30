@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use connectrpc::ConnectError;
 use mu_config::PlayerName;
+use mu_config::line_style::StyleRules;
 use mu_core::{
     Event, EventKind, Found, LineBreak, PortalError, Quote, Source, Ulid, WorldName, WorldState,
     WorldStatus,
@@ -111,6 +112,28 @@ pub fn world(
         name_commands: name_commands.to_vec(),
         reply_form: reply_form.to_owned(),
         quote: Some(quote_values(quote)).into(),
+        ..Default::default()
+    }
+}
+
+/// The schema message of the line rules that decide the styles of the lines of a world.
+#[must_use]
+pub fn line_styles(styles: &StyleRules) -> proto::LineStyles {
+    proto::LineStyles {
+        match_kib: styles.match_kib,
+        rules: styles
+            .rules
+            .iter()
+            .map(|rule| proto::StyleRule {
+                name: rule.name.clone(),
+                pattern: rule.pattern.as_str().to_owned(),
+                stop: rule.stop,
+                style: rule.style.as_ref().map_or_else(Default::default, |style| {
+                    style.to_reply().into_iter().collect()
+                }),
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     }
 }
