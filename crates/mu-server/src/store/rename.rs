@@ -552,7 +552,7 @@ impl Rename<'_> {
             login: item.login.clone(),
             host: world.host.clone(),
             port: world.port,
-            tls: world.tls.enabled,
+            tls: world.tls.enabled(),
         };
         self.secrets
             .store(&info, NewPassword::Given(item.password.clone()))
@@ -886,14 +886,22 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
     if new.port != old.port {
         return Err(differs("port", &new.port, &old.port));
     }
-    if new.tls.enabled != old.tls.enabled {
-        return Err(differs("tls.enabled", &new.tls.enabled, &old.tls.enabled));
+    if new.tls.enabled() != old.tls.enabled() {
+        return Err(differs(
+            "tls.enabled",
+            &new.tls.enabled(),
+            &old.tls.enabled(),
+        ));
     }
-    if new.tls.pin != old.tls.pin {
+    if new.tls.pin() != old.tls.pin() {
         let shown = |pin: Option<Fingerprint>| {
             pin.map_or_else(|| "not set".to_owned(), |pin| pin.to_string())
         };
-        return Err(differs("tls.pin", &shown(new.tls.pin), &shown(old.tls.pin)));
+        return Err(differs(
+            "tls.pin",
+            &shown(new.tls.pin()),
+            &shown(old.tls.pin()),
+        ));
     }
     Ok(())
 }
