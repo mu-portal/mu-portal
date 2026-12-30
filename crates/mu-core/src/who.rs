@@ -77,14 +77,19 @@ impl<T: Clock> ListReader<T> {
         Self { list, open: None }
     }
 
+    /// Reads the next lines with the patterns of `list`. An open reply stays open.
+    pub(crate) fn set_list(&mut self, list: Arc<WhoList>) {
+        self.list = list;
+    }
+
     /// The time of the first line of the open reply.
     pub(crate) fn first_at(&self) -> Option<T> {
         self.open.map(|(at, _)| at)
     }
 
     /// What the line `text` with no colors is, which came at `now`. A reply whose time ran out
-    /// ends before the line. `guard` holds the patterns that are off, and lasts as long as the
-    /// connection of the world.
+    /// ends before the line. `guard` holds the patterns that are off, and lasts until the world
+    /// connects again or gets a new list.
     pub(crate) fn read(
         &mut self,
         guard: &mut MatchGuard,

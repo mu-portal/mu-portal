@@ -592,6 +592,8 @@ mu sends `command` after the login, and when you ask with [`/players-refresh`](/
 
 A reply ends at its last line, after 500 lines, or 10 seconds after its first line. If a hidden reply ends with no last line, the server records one script error that names `names.who.last`. If no first line comes within 10 seconds, mu stops waiting. A `command` that you type yourself shows its reply as usual.
 
+A pattern of the list that fails goes off until the world connects again. A reload that changes the table `names.who` turns each of its patterns on again.
+
 ## Quotes of the log
 
 The client can send lines of the log of a world back to the game. Such a send is a quote. The part [A quote of the log](/guides/client/#a-quote-of-the-log) of the client guide tells how to make one. The table `[quote]` tells mu how a world takes a quote. A built-in type sets the table for its server, so most games need no change. A game file, a type in `types/`, a character file or `global.toml` can set each field:
@@ -1073,6 +1075,7 @@ The open session takes each new value at once, except `host`, `port`, `tls` and 
 Some new values act on an open connection as follows:
 
 - A change of a line rule ends each capture, and turns each rule on again.
+- A change of the table `names.who` turns each pattern of the list on again.
 - A change of a `style` shows in each client at once, also on the lines that a pane already holds.
 - A new `keepalive` or `anti_idle` time counts from the reload.
 - With `reconnect.mode = "off"`, a world that waits to reconnect, or that reads its password for an attempt, stops.
