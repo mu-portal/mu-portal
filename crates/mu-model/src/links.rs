@@ -54,6 +54,11 @@ fn is_lost(c: char) -> bool {
     c == char::REPLACEMENT_CHARACTER || c.is_control()
 }
 
+/// Whether the finder ends a URL in front of `c`, whatever follows it.
+fn ends_a_url(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '<' | '>' | '"' | '|' | '`')
+}
+
 /// The bytes of the first URL that `finder` finds in `text` from the byte `from` on.
 ///
 /// A finder ends a URL in front of a fragment that follows its host at once. So a second search
@@ -88,7 +93,7 @@ pub fn links_in(text: &str) -> Vec<Link> {
     while let Some(range) = next_url(&finder, start, from) {
         from = range.end;
         let rest = &start[range.end..];
-        if is_cut && !rest.contains(char::is_whitespace) {
+        if is_cut && !rest.contains(ends_a_url) {
             break;
         }
         if rest.starts_with(is_lost) {
@@ -154,10 +159,10 @@ mod tests {
     #[test]
     fn a_host_outside_ascii() {
         assert_eq!(
-            found("https://bücher.example/"),
+            found("https://bücher.example.com/"),
             [(
-                "https://bücher.example/",
-                "https://xn--bcher-kva.example/".to_owned()
+                "https://bücher.example.com/",
+                "https://xn--bcher-kva.example.com/".to_owned()
             )]
         );
     }
@@ -270,6 +275,20 @@ mod tests {
     }
 
     #[test]
+    fn a_complete_url_in_a_line_that_the_limit_cuts() {
+        let url = "https://example.com/map";
+        for end in [' ', '<', '>', '"', '|', '`'] {
+            let text = format!("{url}{end}{}", "a".repeat(TEXT_MAX));
+            assert_eq!(found(&text), same(url), "{end:?}");
+        }
+        // A URL can go on after each of these.
+        for part in ['.', ',', ')', '\''] {
+            let text = format!("{url}{part}{}", "a".repeat(TEXT_MAX));
+            assert_eq!(found(&text), [], "{part:?}");
+        }
+    }
+
+    #[test]
     fn a_character_across_the_end_of_the_searched_text() {
         let text = format!("https://example.com/map {:a<1$}é", "", TEXT_MAX - 25);
         assert!(!text.is_char_boundary(TEXT_MAX));
@@ -308,7 +327,7 @@ mod tests {
             "/",
             "#",
             "https://example.org/b",
-            "http://b.example",
+            "http://b.example.org",
         ]);
         prop::collection::vec(part, 0..8).prop_map(|parts| parts.concat())
     }
