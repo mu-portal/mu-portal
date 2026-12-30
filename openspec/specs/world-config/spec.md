@@ -8,7 +8,7 @@ Each scenario starts from a base directory `<dir>`, and names only what it chang
 ## Requirements
 
 ### Requirement: Each character file makes one world
-Each character file SHALL make the world `<game>/<character>`, and its game SHALL be `games/<game>.toml`. A file name that is not a part of a world name SHALL be an error that names the file. So SHALL a character with no game file, and any other file that ends in `.toml`. So SHALL an entry that cannot be read, such as a link to nothing.
+Each character file SHALL make the world `<game>/<character>`, and its game SHALL be `games/<game>.toml`. A file name that is not a part of a world name SHALL be an error that names the file. So SHALL a character with no game file, and any other file that ends in `.toml`. So SHALL an entry that cannot be read, such as a link to nothing. This rule does not cover a link to nothing under `scripts`, which counts by its name.
 
 #### Scenario: Worlds from character files
 - **GIVEN** a directory with `games/alpha.toml`, `games/beta.toml`, `characters/alpha/aria.toml`, `characters/alpha/ann.toml` and `characters/beta/bryn.toml`
@@ -253,7 +253,7 @@ Each layer SHALL set only the fields of a world. The connection fields are `host
 - **THEN** stderr names `games/alpha.toml` and `charset`
 - **AND** the exit status is 1
 
-### Requirement: The tables and arrays of a layer
+### Requirement: The tables of a layer
 The tables of a layer SHALL be `login`, `keepalive`, `anti_idle`, `reconnect`, `tls`, `names`, `quote`, `images`, `rules` and `disable`. `login` holds `template`, `name` and `secret`. `keepalive` holds `mode` and `seconds`, and `anti_idle` also `command`. `reconnect` holds `mode`, `initial`, `max`, `attempts`, `secret_factor` and `secret_max`. `tls` holds `enabled` and `pin`.
 
 #### Scenario: A pin from the game and TLS from the global layer
@@ -1463,3 +1463,21 @@ The type `evennia` SHALL give the streams `pages` and `main` to a page in a MUSH
   - `From afar, Cara(C) waves.`
   - `From afar (to Ann, Bob (B)), Cara waves.`
 - **THEN** the first fields of the lines on stdout are, in order: `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Jo Ann`, `Cara`, `Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, an empty field, `Jo Ann`, `Cara`, `Ann+Bob+Cara`
+
+### Requirement: A link to nothing under scripts counts by its name
+A link to nothing is a symbolic link to a path that does not exist. IF the name of a link to nothing under `scripts` starts with `.`, or does not end in `.lua` in any case, THEN the server SHALL ignore the link, also in the place of the directory of a layer. IF the link has another name, THEN the configuration SHALL have an error that names the link.
+
+#### Scenario: A link to nothing in the place of a layer directory
+- **GIVEN** a directory `<dir>` with the world `alpha/aria`, and one of the paths `scripts/global`, `scripts/games` and `scripts/games/alpha` in it is a symbolic link to a path that does not exist
+- **WHEN** the user runs `mu world list --config <dir>`
+- **THEN** stdout holds the line `alpha/aria`, stderr is empty, and the exit status is 0
+
+#### Scenario: The lock file of an editor
+- **GIVEN** a directory `<dir>` with the world `alpha/aria`, and `scripts/global/.#a.lua` in it is a symbolic link to a path that does not exist
+- **WHEN** the user runs `mu world list --config <dir>`
+- **THEN** stdout holds the line `alpha/aria`, stderr is empty, and the exit status is 0
+
+#### Scenario: A link to nothing with the name of a Lua file
+- **GIVEN** a directory `<dir>` with the world `alpha/aria`, and `scripts/global/b.lua` in it is a symbolic link to a path that does not exist
+- **WHEN** the user runs `mu world list --config <dir>`
+- **THEN** stderr names `scripts/global/b.lua`, and the exit status is 1

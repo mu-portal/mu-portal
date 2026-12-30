@@ -289,7 +289,7 @@ IF the secret of `<old>` is a 1Password reference, and the server cannot learn w
 - **AND** `characters/alpha/aria.toml` holds what it held, and `characters/alpha/bryn.toml` does not exist
 
 ### Requirement: A failed step undoes the steps before it
-IF a step of a rename fails after another step made a change, THEN the server SHALL undo each finished step, in the reverse order. The error SHALL name the step that failed. After the undo, the world `<old>` SHALL be as before the rename. IF an undo fails, THEN the error SHALL also name each path and each reference that the rename left.
+IF a step of a rename fails after another step made a change, THEN the server SHALL undo each finished step, in the reverse order. The error SHALL name the step that failed. After the undo, the world `<old>` SHALL be as before the rename. IF an undo fails, THEN the error SHALL also name each path and each reference that the rename left. IF the server cannot add the world `<old>` again, THEN the error SHALL say that the world is out of the server until the next `mu config reload`.
 
 #### Scenario: A layer file that the server cannot write
 - **GIVEN** the test runs as a user that is not root, with a server that has the Keychain in memory
@@ -313,6 +313,17 @@ IF a step of a rename fails after another step made a change, THEN the server SH
 - **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
 - **THEN** stderr names `clients/global.toml` and the reference of the new item, and the exit status is 1
 - **AND** `characters/alpha/aria.toml` holds what it held
+
+#### Scenario: An undo that cannot add the world again
+- **GIVEN** a server with the disconnected world `alpha/aria`, and a journal that fails the rename with the text `the disk is full`, and after that fails each read of the id of a world with the same text
+- **WHEN** the server renames `alpha/aria` to `beta/bryn`
+- **THEN** the rename fails, and its error says that the undo left the world `alpha/aria` out of the server until the next `mu config reload`, and contains `the disk is full`
+- **AND** the server does not list `alpha/aria`
+
+#### Scenario: A reload adds the world that a failed undo left out
+- **GIVEN** a rename of the world `alpha/aria` with the id `<id>` failed, its undo left the world out of the server, and the journal works again
+- **WHEN** the server reads its configuration directory again, as `mu config reload` asks
+- **THEN** the server lists `alpha/aria` with the id `<id>`
 
 ### Requirement: A rename that the server cannot finish exits with status 1
 A rename can give the journal the new name and then fail in one of its last steps. These steps delete the old character file, apply the world, read the configuration directory again and delete the old item. IF one of them fails, THEN the command SHALL print the lines of the rename, write each notice to stderr and exit with status 1. The server SHALL NOT undo the rename.
