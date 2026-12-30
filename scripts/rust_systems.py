@@ -84,7 +84,7 @@ def files_with_condition(commit: str) -> set[str]:
 
 
 def reason_for_macos(files_text: str, base: str, body: str) -> str | None:
-    """Why the pull request needs macOS, or None if it does not. Raises Doubt with no sure answer."""
+    """Why the change needs macOS, or None if it does not. Raises Doubt with no sure answer."""
     if REQUEST.search(body):
         return "The description asks for macOS"
     files = changed_files(files_text)
@@ -93,7 +93,7 @@ def reason_for_macos(files_text: str, base: str, body: str) -> str | None:
             return f"{name!r} can change the build"
     if not base:
         raise Doubt("There is no base commit")
-    # The base shows a condition that the pull request removes.
+    # The base shows a condition that the change removes.
     conditions = files_with_condition("HEAD") | files_with_condition(base)
     for name in files:
         if name in conditions:

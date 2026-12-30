@@ -90,7 +90,7 @@ A version follows [Semantic Versioning](https://semver.org), and its tag is `v<v
 The kinds of the unreleased change notes decide the number of the next release. If all notes are `Fixed` or `Security`, the release raises the patch number. A note of another kind raises the minor number. To see the number, run `changie next auto`. The owner can choose another number.
 
 - Before the first major release, a minor release can change any behavior.
-- Between two releases, `Cargo.toml` holds a development version. This is the next version with `-dev` at its end, such as `0.2.0-dev`. So `mu version` shows that a build is not a release. It is only a forecast, because a later note can raise another number.
+- Between two releases, `Cargo.toml` holds a development version. This is the next version with `-dev` at its end, `<version>-dev`. So `mu version` shows that a build is not a release. It is only a forecast, because a later note can raise another number.
 - A release commit replaces the development version, so it always changes `Cargo.toml`. For that reason, CI runs the job `rust` of a release commit [on Linux and on macOS](/contributing/build/#when-the-rust-job-runs-on-macos).
 - A test version has a part after a hyphen, such as `v<version>-rc.1`. It tests the release itself, and GitHub marks it as a pre-release.
 
@@ -135,11 +135,11 @@ Before the first final version, make a test version with a signature, and instal
 
 1. Collect the notes into one version file: `changie batch auto`. To choose another number than the one of the notes, write `changie batch v<version>`.
 2. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
-3. Write the version in `Cargo.lock`: `cargo update --workspace`
+3. Write the version in `Cargo.lock` and in `spikes/Cargo.lock`: `cargo update --workspace`, then `cargo update --workspace --manifest-path spikes/Cargo.toml`
 4. Open a pull request with the title `chore(release): v<version>`, and merge it.
 5. Wait until the check `ci-ok` of the merge commit passes. Its job `rust` runs on Linux and on macOS.
 6. Tag the merge commit `v<version>`, and push the tag. Do not tag a later commit, because its check can leave macOS out. The pushed tag starts the release.
-7. In a new pull request, set the next development version in `Cargo.toml`, and run `cargo update --workspace`. `changie next patch --prerelease dev` prints the version. Write it without the `v`. No check finds a forgotten development version, so do this step at once.
+7. In a new pull request, set the next development version in `Cargo.toml`, and run the two commands of step 3. `changie next patch --prerelease dev` prints the version. Write it without the `v`. No check finds a forgotten development version, so do this step at once.
 8. After the first final version only: install `mu` with Homebrew and with mise by the page [Install](/start/install/). If both work, remove the note about the test versions from that page.
 9. After the first final version only: the owner turns on immutable releases. From then on, nobody can change the files of a new release after it is out, or use its tag again. The setting does not protect the releases that are already out.
 
@@ -163,8 +163,8 @@ What to do then depends on the cause:
 
 - If the job still runs, wait until it passes. Then run the release again.
 - If the job was cancelled, or failed for a reason outside the code, run it again. Then run the release again.
-- If the job did not run on macOS, the tag is probably on a later commit than the merge commit of the release. Delete the tag, and tag the merge commit.
-- If the code is wrong, correct it on `main` first. Then delete the tag, and tag a newer commit.
+- If the job did not run on macOS, the tag is on a later commit than the merge commit of the release. If the check of the merge commit passed, delete the tag and tag the merge commit.
+- If the code is wrong, delete the tag, and correct the code on `main`. Then make a new release with the next number. Do not tag the commit of the correction, because its check can leave macOS out.
 
 `dist`, the tool that builds the release, also refuses a tag that differs from the version in `Cargo.toml`. After the builds, the task `release:verify` checks each archive on its own platform. It compares the checksum, the files and what `mu version --verbose` reports. Then it starts a server, asks for its status and stops it.
 
