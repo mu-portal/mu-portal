@@ -4,7 +4,7 @@
 use mu_config::layout::BlockName;
 use mu_model::{
     Draft, DraftAnswer, DraftHolder, DraftId, DraftRefusal, DraftStep, Input, ListedDraft, Port,
-    ReadError, WorldId,
+    ReadError, UnsavedDrafts, WorldId,
 };
 use mu_tui::save_last;
 
@@ -255,12 +255,14 @@ impl Rows {
         changed
     }
 
-    fn written(&self, changed: bool) -> Result<bool, String> {
+    fn written(&self, changed: bool) -> Result<bool, UnsavedDrafts> {
         if self.left.is_empty() {
-            Ok(changed)
-        } else {
-            Err(FAULT.to_owned())
+            return Ok(changed);
         }
+        Err(UnsavedDrafts {
+            ids: self.left.iter().filter_map(id_of).collect(),
+            reason: FAULT.to_owned(),
+        })
     }
 
     /// Runs the steps of `app` until none is left.

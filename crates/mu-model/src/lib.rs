@@ -46,7 +46,7 @@ pub use edge::{
 };
 pub use input::{
     CallError, ControlError, DraftAnswer, DraftStep, Effect, FillKind, Input, LayoutError,
-    NextLayout, ReadError, SearchFrom,
+    NextLayout, ReadError, SearchFrom, UnsavedDrafts,
 };
 pub use mu_client::{NamedWorld, WorldId};
 pub use mu_convert::{layout_file, output_group, plan_message};

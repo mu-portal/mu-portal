@@ -8,7 +8,7 @@ use mu_config::layout::BlockName;
 use mu_drafts::{DraftId, ListedDraft};
 
 use crate::edge::{AlertId, DraftAsk, DraftRefusal, DraftReply, Level, StatePart};
-use crate::input::{DraftAnswer, DraftStep, Effect, ReadError};
+use crate::input::{DraftAnswer, DraftStep, Effect, ReadError, UnsavedDrafts};
 use crate::state::State;
 
 /// The most bytes of a draft.
@@ -36,8 +36,8 @@ pub(crate) struct Drafts {
     failed: bool,
     /// Whether the last read of a draft for an editor failed, so the person knows of it.
     read_failed: bool,
-    /// Why a write that is left failed.
-    unsaved: Option<String>,
+    /// The drafts whose failed write is left.
+    unsaved: Option<UnsavedDrafts>,
     /// The drafts of a client without a file. None of them is saved.
     without_file: HashSet<DraftId>,
     /// The warning of a write that failed. It goes when a step changes the file and no failed write
@@ -66,13 +66,27 @@ impl Drafts {
         self.writes.len()
     }
 
-    /// Why a write that is left failed, or that a write did not end, or that there is no file for a
-    /// text that an editor holds.
+    /// The drafts that are not saved, and why: the ones whose failed write is left, or each one of
+    /// a client without a file. A write that still runs is no failure.
+    fn not_saved(&self) -> Option<(&HashSet<DraftId>, &str)> {
+        let left = self.unsaved.as_ref();
+        let no_file = || (!self.without_file.is_empty()).then_some((&self.without_file, NO_FILE));
+        left.map(|left| (&left.ids, left.reason.as_str()))
+            .or_else(no_file)
+    }
+
+    /// The ids of the drafts that are not saved.
+    pub(crate) fn unsaved_ids(&self) -> HashSet<DraftId> {
+        self.not_saved().map_or_default(|(ids, _)| ids.clone())
+    }
+
+    /// Why a draft is not saved, or that a write did not end.
     pub(crate) fn unsaved(&self) -> Option<String> {
-        let no_file = (!self.without_file.is_empty()).then_some(NO_FILE);
-        let no_end = self.writes.contains(&true).then_some(NO_END);
-        let other = no_file.or(no_end).map(str::to_owned);
-        self.unsaved.clone().or(other)
+        let no_end = || self.writes.contains(&true).then_some(NO_END);
+        self.not_saved()
+            .map(|(_, reason)| reason)
+            .or_else(no_end)
+            .map(str::to_owned)
     }
 
     /// Takes out the answers, oldest first.
@@ -258,7 +272,7 @@ impl State {
 
     /// Takes the state of the writes after a step. A first failure gives a warning. The warning
     /// goes when a step changed the file and no failed write is left.
-    fn drafts_written(&mut self, writes: Result<bool, String>) {
+    fn drafts_written(&mut self, writes: Result<bool, UnsavedDrafts>) {
         match writes {
             Ok(changed) => {
                 self.drafts.unsaved = None;
@@ -271,11 +285,11 @@ impl State {
                     self.outbox.mark(StatePart::Notices);
                 }
             }
-            Err(reason) => {
-                if self.warn_not_saved(&reason) {
+            Err(unsaved) => {
+                if self.warn_not_saved(&unsaved.reason) {
                     self.drafts.warning = Some(self.notices.last_alert());
                 }
-                self.drafts.unsaved = Some(reason);
+                self.drafts.unsaved = Some(unsaved);
             }
         }
     }

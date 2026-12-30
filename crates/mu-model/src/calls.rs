@@ -181,7 +181,7 @@ pub(crate) struct Calls {
 impl Calls {
     /// Performs `effect` on a task, and a step of the drafts on the thread of their file. The
     /// answer goes to the replies.
-    pub(crate) fn perform(&self, effect: Effect) {
+    pub(crate) fn perform(&mut self, effect: Effect) {
         let client = self.client.clone();
         match effect {
             Effect::Send(send) => self.spawn(Call::Send, async move {
@@ -285,8 +285,8 @@ impl Calls {
     }
 
     /// Gives `step` to the file of the drafts. The core gives no step without that file.
-    fn draft(&self, step: DraftStep) {
-        if let Some(drafts) = &self.drafts {
+    fn draft(&mut self, step: DraftStep) {
+        if let Some(drafts) = &mut self.drafts {
             drafts.perform(step);
         }
     }
@@ -622,7 +622,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_paced_wait_gives_its_input_after_its_time() {
         let (replies, mut answers) = reply_channel();
-        let calls = Calls {
+        let mut calls = Calls {
             client: PortalClient::over(Silent),
             kind: Kind::Tui,
             device: "laptop".to_owned(),
