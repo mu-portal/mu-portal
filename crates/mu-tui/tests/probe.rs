@@ -497,18 +497,25 @@ fn reply_stream() -> Vec<(Vec<u8>, Answer)> {
     replies
 }
 
-/// Input that a user can give while the probe waits for a reply.
-const TYPED: &[&str] = &[
-    "a",
-    "\r",
-    "\u{e9}",
-    "\u{1f44d}",
-    "\x1b",
-    "\x1bx",
-    "\x1bOP",
-    "\x1b[A",
-    "\x1b[200~one\x1b[201~",
-];
+/// Input that a user can give while the probe waits for a reply, and the event of each when a
+/// reply comes after it.
+fn typed_inputs() -> Vec<(&'static str, Event)> {
+    let code = |code: KeyCode| Event::Key(code.into());
+    vec![
+        ("a", key('a', Modifiers::NONE)),
+        ("\r", code(KeyCode::Enter)),
+        ("\u{e9}", key('é', Modifiers::NONE)),
+        ("\u{1f44d}", key('👍', Modifiers::NONE)),
+        ("\x1b", code(KeyCode::Escape)),
+        ("\x1bx", key('x', Modifiers::ALT)),
+        // The ESC of the reply breaks each of these two.
+        ("\x1b[", key('[', Modifiers::ALT)),
+        ("\x1b_", key('_', Modifiers::ALT)),
+        ("\x1bOP", code(KeyCode::Function(1))),
+        ("\x1b[A", code(KeyCode::Up)),
+        ("\x1b[200~one\x1b[201~", Event::Paste("one".to_owned())),
+    ]
+}
 
 proptest! {
     #[test]
@@ -524,7 +531,8 @@ proptest! {
         );
     }
 
-    // The paste is still open when the probe ends, because its end mark is cut at any byte.
+    // The paste is still open when the probe ends: the input stops at any byte of the text or of
+    // the end mark, before the mark is whole. The text holds no ESC.
     #[test]
     fn open_paste_cut_anywhere_gives_its_whole_characters(
         text in "[a-z0-9\\[~\r\n\u{e9}\u{6f22}\u{1f44d}]{0,40}",
@@ -547,27 +555,32 @@ proptest! {
     #[test]
     fn replies_and_keys_split_anywhere_frame_as_one_read(
         typed in proptest::collection::vec(
-            proptest::option::of(proptest::sample::select(TYPED)),
+            proptest::option::of(proptest::sample::select(typed_inputs())),
             reply_stream().len(),
         ),
         cuts in proptest::collection::vec(any::<Index>(), 0..12),
     ) {
         let replies = reply_stream();
         let mut bytes = Vec::new();
-        for ((reply, _), typed) in replies.iter().zip(&typed) {
-            bytes.extend_from_slice(typed.unwrap_or_default().as_bytes());
+        let mut events = Vec::new();
+        for ((reply, _), typed) in replies.iter().zip(typed) {
+            if let Some((input, event)) = typed {
+                bytes.extend_from_slice(input.as_bytes());
+                events.push(event);
+            }
             bytes.extend_from_slice(reply);
         }
         let whole = framed(&[&bytes]);
         let split = framed(&reads_of(&bytes, &cuts));
         let answers: Vec<Answer> = replies.into_iter().map(|(_, answer)| answer).collect();
         prop_assert_eq!(&whole.answers, &answers);
-        prop_assert_eq!(Outcome::learn(&split.answers), Outcome::learn(&whole.answers));
+        prop_assert_eq!(&whole.events, &events);
         prop_assert_eq!(split.answers, whole.answers);
         prop_assert_eq!(split.events, whole.events);
     }
 
-    // A silent terminal, with any time for each read and any time before the first one.
+    // A silent terminal: each read takes from 1 ms to TICK, and up to WAIT passes before the
+    // first one.
     #[test]
     fn silent_terminal_keeps_the_bound_for_each_schedule(
         before in 0..=millis(WAIT),
@@ -593,7 +606,8 @@ proptest! {
         )
         .unwrap();
         let elapsed = elapsed.get();
-        // The last read ends by the deadline, and no read that can end by it stays out.
+        // The probe stops by the deadline, and only when a read of a full TICK can no longer end
+        // by it.
         prop_assert!(elapsed <= WAIT && elapsed + TICK > WAIT, "{elapsed:?}");
     }
 }
