@@ -3791,6 +3791,7 @@ fn mush_pages_of_evennia() {
             ("From afar, to Aria and Carol: Bob waves", "Bob"),
             ("From afar, (To Aria and Carol), Jo Ann pages: hi", "Jo Ann"),
             ("From afar, (To Aria and Carol), Bob waves", "Bob"),
+            ("From afar, to Aria and Carol: Jo Ann pages: hi", "Jo Ann"),
         ],
     );
 }
@@ -4198,6 +4199,9 @@ fn mush_pages_of_evennia_name_their_persons() {
         "From afar, Jo Ann (J) pages: hi",
         "From afar, Cara(C) waves.",
         "From afar (to Ann, Bob (B)), Cara waves.",
+        "From afar, to Ann and Bob: Jo Ann pages: hi",
+        "From afar, To (Ann, Bob): Jo Ann (J) pages: hi",
+        "From afar, to Ann and Bob: Cara pages: hi",
     ];
     assert_eq!(
         pages_of("evennia", &received),
@@ -4214,6 +4218,9 @@ fn mush_pages_of_evennia_name_their_persons() {
             "",
             "Jo Ann",
             "Cara",
+            "Ann+Bob+Cara",
+            "Ann+Bob+Jo Ann",
+            "Ann+Bob+Jo Ann",
             "Ann+Bob+Cara"
         ]
     );
