@@ -1,0 +1,33 @@
+name: Games report
+
+# GitHub tells only the person who last changed the `cron` line about a failed scheduled run. So
+# this workflow opens an issue when the weekly run of games.yml fails. While that issue is open,
+# it writes a comment for each more failure. It is a file of its own, because each job of games.yml
+# runs the live tests.
+on:
+  workflow_run:
+    workflows: [Games]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  report:
+    name: report
+    # GitHub gives a run that reaches the time limit of a job the result `cancelled`, so each
+    # result other than `success` counts.
+    if: github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: drivendataorg/failed-build-issue-action@20c082d7b8ad9e32464211b83fe07b1175164335 # v1.4.0
+        with:
+          # The action finds the open issue by this label, so no other issue can have it.
+          label-name: games-failed
+          label-description: The weekly run of the live game tests failed
+          title-template: The weekly run of the live game tests failed
+          body-template: |
+            The [weekly run]({{payload.workflow_run.html_url}}) of the live game tests ended with `{{payload.workflow_run.conclusion}}` at the commit {{payload.workflow_run.head_sha}}.
+
+            A game image or the behavior of a game can be the cause, and not only a change of this repository. Close this issue after you repair the cause. Until then, each failed weekly run adds a comment.

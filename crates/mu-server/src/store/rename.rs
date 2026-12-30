@@ -21,9 +21,9 @@ use mu_core::{
 use super::edit::FileEdit;
 use super::worlds::{blocking, only_character, resolved, still_named, task_failed};
 use super::{
-    LAYOUTS_DIR, LayoutStep, LayoutVersion, Notice, Served, Store, WorldChange, WorldEdit,
-    WorldNotices, WriteError, keep_step, layer_dirs, layer_rule, layout_file, layout_state,
-    with_note,
+    EditDone, LAYOUTS_DIR, LayoutStep, LayoutVersion, Notice, Served, Store, WorldChange,
+    WorldEdit, WorldNotices, WriteError, keep_step, layer_dirs, layer_rule, layout_file,
+    layout_state, with_note,
 };
 use crate::host::WorldRecipe;
 use crate::migrate;
@@ -158,6 +158,27 @@ fn busy(old: &WorldName) -> WriteError {
     ))
 }
 
+/// The refusal of a rename whose world `old` connected after the checks. `back` is the add that
+/// takes it back into the engine. The error says if the world stays out, or if it is back and the
+/// server could not connect it.
+fn kept(old: &WorldName, back: EditDone) -> WriteError {
+    let Some(failure) = back.failure else {
+        return busy(old);
+    };
+    let text = failure.text;
+    WriteError::Failed(if back.not_added {
+        format!(
+            "{old}: the world connected during the rename, and the server could not take it back: \
+             {text}, so the world stays out of the server until the next mu config reload"
+        )
+    } else {
+        format!(
+            "{old}: the world connected during the rename, so it keeps its name, and the server \
+             could not connect it again: {text}"
+        )
+    })
+}
+
 impl Store {
     /// Gives the world `old` the name `new`. The rename is for the world with the id `id`, which
     /// the caller found under `old`. It moves the character file, the scripts of the
@@ -212,7 +233,13 @@ impl Store {
             let (root, world, up) = rename.engine_checks(&applied)?;
             let plan = rename.plan(&root, world.clone(), up).await?;
             let item = rename.made_item(&plan).await?;
-            rename.retire(&world).await?;
+            if let Err(error) = rename.retire(&world).await {
+                if portal.state(&old).is_err() {
+                    // The next reload finds the world as new, and adds it again.
+                    applied.remove(&old);
+                }
+                return Err(error);
+            }
             let mut undo = vec![Undo::World(Box::new(world))];
             let old_item = match rename.steps(&root, &plan, item, &mut undo).await {
                 Ok(old_item) => old_item,
@@ -410,7 +437,8 @@ impl Rename<'_> {
     }
 
     /// Takes the world out of the engine, so no client connects it during the rename. A world
-    /// that connected after the checks stays, and the rename is refused.
+    /// that connected after the checks stays, and the rename is refused. If the server cannot take
+    /// it back, the error says so.
     async fn retire(&self, world: &ResolvedWorld) -> Result<(), WriteError> {
         let done = WorldEdit::Remove(self.old.clone())
             .apply(self.portal, self.recipe, self.store)
@@ -418,10 +446,10 @@ impl Rename<'_> {
         match done.change {
             Some(WorldChange::Removed) => Ok(()),
             Some(_) => {
-                let _ = WorldEdit::Add(world.clone())
+                let back = WorldEdit::Add(world.clone())
                     .apply(self.portal, self.recipe, self.store)
                     .await;
-                Err(busy(self.old))
+                Err(kept(self.old, back))
             }
             None => Err(WriteError::Failed(format!(
                 "{}: the engine could not take the world out: {}",
@@ -524,7 +552,7 @@ impl Rename<'_> {
             login: item.login.clone(),
             host: world.host.clone(),
             port: world.port,
-            tls: world.tls.enabled,
+            tls: world.tls.enabled(),
         };
         self.secrets
             .store(&info, NewPassword::Given(item.password.clone()))
@@ -858,14 +886,22 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
     if new.port != old.port {
         return Err(differs("port", &new.port, &old.port));
     }
-    if new.tls.enabled != old.tls.enabled {
-        return Err(differs("tls.enabled", &new.tls.enabled, &old.tls.enabled));
+    if new.tls.enabled() != old.tls.enabled() {
+        return Err(differs(
+            "tls.enabled",
+            &new.tls.enabled(),
+            &old.tls.enabled(),
+        ));
     }
-    if new.tls.pin != old.tls.pin {
+    if new.tls.pin() != old.tls.pin() {
         let shown = |pin: Option<Fingerprint>| {
             pin.map_or_else(|| "not set".to_owned(), |pin| pin.to_string())
         };
-        return Err(differs("tls.pin", &shown(new.tls.pin), &shown(old.tls.pin)));
+        return Err(differs(
+            "tls.pin",
+            &shown(new.tls.pin()),
+            &shown(old.tls.pin()),
+        ));
     }
     Ok(())
 }
@@ -1021,4 +1057,50 @@ fn plan_rename(
         secret,
         world: resolved,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn add_back(failure: Option<&str>, not_added: bool) -> EditDone {
+        EditDone {
+            world: aria(),
+            change: None,
+            failure: failure.map(|reason| Notice::new("alpha/aria", reason)),
+            scripts: Vec::new(),
+            not_added,
+        }
+    }
+
+    fn aria() -> WorldName {
+        "alpha/aria".parse().unwrap()
+    }
+
+    #[test]
+    fn a_world_that_connects_during_a_rename() {
+        assert_eq!(
+            kept(&aria(), add_back(None, false)).to_string(),
+            busy(&aria()).to_string()
+        );
+    }
+
+    #[test]
+    fn a_world_that_the_server_cannot_take_back() {
+        assert_eq!(
+            kept(&aria(), add_back(Some("the disk is full"), true)).to_string(),
+            "alpha/aria: the world connected during the rename, and the server could not take it \
+             back: alpha/aria: the disk is full, so the world stays out of the server until the \
+             next mu config reload"
+        );
+    }
+
+    #[test]
+    fn a_world_that_is_back_and_does_not_connect() {
+        assert_eq!(
+            kept(&aria(), add_back(Some("no password"), false)).to_string(),
+            "alpha/aria: the world connected during the rename, so it keeps its name, and the \
+             server could not connect it again: alpha/aria: no password"
+        );
+    }
 }

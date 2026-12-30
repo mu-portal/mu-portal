@@ -1,9 +1,12 @@
 //! The hold of a server that waits for a restore of its journal, and the turn of the one restore
 //! that runs.
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use thiserror::Error;
+
+use crate::world_name::WorldName;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
@@ -18,6 +21,66 @@ enum State {
 /// Whether the worlds are held for a restore. The portal and each session share it.
 #[derive(Debug)]
 pub(crate) struct Hold(Mutex<State>);
+
+/// The worlds that the server connects by itself, each until its connect has its answer.
+#[derive(Debug, Default)]
+pub(crate) struct Owed(Mutex<OwedWorlds>);
+
+#[derive(Debug, Default)]
+struct OwedWorlds {
+    /// A release did not find its worlds yet.
+    finding: bool,
+    worlds: BTreeSet<WorldName>,
+}
+
+impl Owed {
+    fn lock(&self) -> MutexGuard<'_, OwedWorlds> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn add(&self, worlds: impl IntoIterator<Item = WorldName>) {
+        self.lock().worlds.extend(worlds);
+    }
+
+    /// A release starts to look for its worlds.
+    pub(crate) fn find(&self) {
+        self.lock().finding = true;
+    }
+
+    /// The release found `worlds`.
+    pub(crate) fn found(&self, worlds: impl IntoIterator<Item = WorldName>) {
+        let mut owed = self.lock();
+        owed.finding = false;
+        owed.worlds.extend(worlds);
+    }
+
+    pub(crate) fn remove(&self, world: &WorldName) {
+        self.lock().worlds.remove(world);
+    }
+
+    /// The worlds. None while a release looks for them.
+    pub(crate) fn get(&self) -> Option<BTreeSet<WorldName>> {
+        let owed = self.lock();
+        (!owed.finding).then(|| owed.worlds.clone())
+    }
+
+    /// Adds `world` until the drop of the guard, also if the caller of the connect goes away.
+    pub(crate) fn during<'a>(&'a self, world: &'a WorldName) -> OwedGuard<'a> {
+        self.add([world.clone()]);
+        OwedGuard { owed: self, world }
+    }
+}
+
+pub(crate) struct OwedGuard<'a> {
+    owed: &'a Owed,
+    world: &'a WorldName,
+}
+
+impl Drop for OwedGuard<'_> {
+    fn drop(&mut self) {
+        self.owed.remove(self.world);
+    }
+}
 
 /// A restore that gets no turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]

@@ -457,6 +457,15 @@ fn dependency_policy_gaps(deny: &str) -> Vec<&'static str> {
         .flatten()
         .filter_map(toml::Value::as_str)
         .collect();
+    // An exception allows a license for one crate.
+    let excepted = licenses
+        .and_then(|licenses| licenses.get("exceptions"))
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|exception| exception.get("allow")?.as_array())
+        .flatten()
+        .filter_map(toml::Value::as_str);
     let ignores_private = licenses
         .and_then(|licenses| licenses.get("private"))
         .and_then(|private| private.get("ignore"))
@@ -469,6 +478,8 @@ fn dependency_policy_gaps(deny: &str) -> Vec<&'static str> {
     }
     if allowed
         .iter()
+        .copied()
+        .chain(excepted)
         .any(|license| COPYLEFT.iter().any(|prefix| license.starts_with(prefix)))
     {
         gaps.push("a copyleft license is allowed");
@@ -1602,6 +1613,15 @@ fn games_workflow_runs_on_linux() {
     assert_eq!(linux_gaps(&repo_file(GAMES_WORKFLOW)), none);
 }
 
+/// GitHub finds the workflow of a `workflow_run` by its name, and a wrong name gives no error.
+#[test]
+fn games_report_follows_the_games_workflow() {
+    let report = yaml(&repo_file(".github/workflows/games-report.yml"));
+    let games = yaml(&repo_file(GAMES_WORKFLOW));
+    let followed = &report["on"]["workflow_run"]["workflows"];
+    assert_eq!(followed, &serde_json::json!([games["name"]]));
+}
+
 #[test]
 fn games_workflow_is_not_required() {
     let none: Vec<String> = Vec::new();
@@ -2099,14 +2119,33 @@ fn reads_a_secret(text: &str) -> bool {
 /// A part of a release workflow, with the path of the workflow and the id of the job.
 type InJob = (&'static str, String, Json);
 
+/// The calls of the release workflows that `dist` generates, each with the workflow that it
+/// calls. It writes `secrets: inherit` for each one.
+const DIST_CALLS: [(&str, &str); 3] = [
+    ("custom-release-build", BUILD_WORKFLOW),
+    ("custom-release-verify", VERIFY_WORKFLOW),
+    ("custom-release-tap", TAP_WORKFLOW),
+];
+
 /// Each step of a release that names a secret, and each environment. The token of the run does not
-/// count. Panics if a secret stands in another place of a workflow.
+/// count. Panics if a secret stands in another place of a workflow, or if a job that `dist` did
+/// not generate passes secrets.
 fn secrets_of_a_release() -> (Vec<InJob>, Vec<InJob>) {
     let mut named = Vec::new();
     let mut environments = Vec::new();
     for path in RELEASE_WORKFLOWS {
         let workflow = yaml(&repo_file(path));
         for (id, job) in jobs(&workflow) {
+            // `secrets: inherit` passes each secret, and no text of the job says `secrets`.
+            let generated = path == RELEASE_WORKFLOW
+                && DIST_CALLS
+                    .iter()
+                    .any(|(call, called)| id == call && job["uses"] == format!("$/{called}"));
+            assert!(
+                job.get("secrets")
+                    .is_none_or(|passed| generated && passed == "inherit"),
+                "{path}: {id} passes secrets"
+            );
             if !job["environment"].is_null() {
                 environments.push((path, id.clone(), job["environment"].clone()));
             }

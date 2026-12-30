@@ -530,7 +530,10 @@ fn report_notes(notes: Vec<Note>) -> bool {
 /// Loads the scripts of `world` for a verb that asks no server. Only the journal of a server
 /// gives the id of a world, so `mu.world.id` holds the id of no world there, which is 26 zeros.
 fn load_with_no_server(world: &ResolvedWorld) -> (LuaHost, Vec<Note>) {
-    LuaHost::load(world, &mu_core::IdCell::fixed(mu_core::Ulid::nil()))
+    LuaHost::load(
+        world,
+        &mu_core::IdCell::fixed(world.name.clone(), mu_core::Ulid::nil()),
+    )
 }
 
 /// Runs `mu world input`: one Lua state for the whole of stdin, and the origin `player`.
@@ -726,8 +729,8 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
     Some(match path {
         "host" => world.host.clone().into(),
         "port" => i64::from(world.port).into(),
-        "tls.enabled" => world.tls.enabled.into(),
-        "tls.pin" => world.tls.pin?.to_string().into(),
+        "tls.enabled" => world.tls.enabled().into(),
+        "tls.pin" => world.tls.pin()?.to_string().into(),
         "autoconnect" => world.autoconnect.into(),
         "charset" => world.charset.name().to_ascii_lowercase().into(),
         "columns" => i64::from(world.columns).into(),
@@ -881,8 +884,7 @@ mod tests {
                 },
             )
             .unwrap(),
-            tls: TlsSettings {
-                enabled: true,
+            tls: TlsSettings::On {
                 pin: Some(vec!["AB"; 32].join(":").parse().unwrap()),
             },
             ..ResolvedWorld::new("alpha/aria".parse().unwrap())

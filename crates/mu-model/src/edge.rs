@@ -198,9 +198,11 @@ pub struct StyledText {
 /// for it. The row is no line, and it has no number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Divider {
-    /// The new date, if the two lines have different dates.
+    /// The new date, if the date of the line is not the date of the last line of an event above
+    /// it. A notice is of no event, so the comparison skips it.
     pub day: Option<NewDay>,
-    /// The reconnect, if the world of the line lost its connection since its last line in the pane.
+    /// The reconnect, if the world of the line was away for 5 minutes or more, in all, since its
+    /// last line in the pane.
     pub reconnect: Option<Reconnect>,
 }
 
@@ -209,7 +211,7 @@ pub struct Divider {
 pub struct NewDay {
     /// The time of the line, in milliseconds since the Unix epoch.
     pub time_ms: i64,
-    /// Whether the line above it is of another year.
+    /// Whether the line that [`Divider::day`] compares it with is of another year.
     pub other_year: bool,
 }
 

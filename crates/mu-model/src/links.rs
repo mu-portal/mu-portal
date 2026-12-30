@@ -3,11 +3,8 @@
 
 use std::ops::Range;
 
-use linkify::{LinkFinder, LinkKind};
+use mu_config::urls::urls_in;
 use url::Url;
-
-/// The most bytes of a text that [`links_in`] searches.
-const TEXT_MAX: usize = 8 * 1024;
 
 /// The most bytes of a target. Ghostty reads at most 2,048 bytes of one OSC sequence, and a
 /// terminal client puts more than the target into it.
@@ -54,62 +51,23 @@ fn is_lost(c: char) -> bool {
     c == char::REPLACEMENT_CHARACTER || c.is_control()
 }
 
-/// Whether no URL that the finder gives goes on past a `c` that follows it. The finder ends a URL
-/// in front of each of the signs, and at most white space. It takes other white space into the
-/// URL, so that space does not follow it.
-fn ends_a_url(c: char) -> bool {
-    c.is_whitespace() || matches!(c, '<' | '>' | '"' | '|' | '`')
-}
-
-/// The bytes of the first URL that `finder` finds in `text` from the byte `from` on.
-///
-/// A finder ends a URL in front of a fragment that follows its host at once. So a second search
-/// reads the same text with a `/` in front of the fragment, and the rules of the finder give the
-/// end.
-fn next_url(finder: &LinkFinder, text: &str, from: usize) -> Option<Range<usize>> {
-    let found = finder.links(&text[from..]).next()?;
-    let range = from + found.start()..from + found.end();
-    let rest = &text[range.end..];
-    if !rest.starts_with('#') {
-        return Some(range);
-    }
-    let fragment = rest.split(char::is_whitespace).next().unwrap_or_default();
-    let with_slash = format!("{}/{fragment}", &text[from..range.end]);
-    let end = finder
-        .links(&with_slash)
-        .next()
-        .map_or(range.end, |whole| range.end.max(from + whole.end() - 1));
-    Some(range.start..end)
-}
-
 /// The links in the first 8 KiB of `text`, in order. A URL that this limit can cut is no link, and
 /// neither is one with a lost character in it or directly after it, which can be a part of it.
 #[must_use]
 pub fn links_in(text: &str) -> Vec<Link> {
-    let start = &text[..text.floor_char_boundary(TEXT_MAX)];
-    let is_cut = start.len() < text.len();
-    let mut finder = LinkFinder::new();
-    finder.kinds(&[LinkKind::Url]);
-    let mut links = Vec::new();
-    let mut from = 0;
-    while let Some(range) = next_url(&finder, start, from) {
-        from = range.end;
-        let rest = &start[range.end..];
-        if is_cut && !rest.contains(ends_a_url) {
-            break;
-        }
-        if rest.starts_with(is_lost) {
-            continue;
-        }
-        if let Some(target) = Target::new(&start[range.clone()]) {
-            links.push(Link { range, target });
-        }
-    }
-    links
+    urls_in(text)
+        .filter(|range| !text[range.end..].starts_with(is_lost))
+        .filter_map(|range| {
+            let target = Target::new(&text[range.clone()])?;
+            Some(Link { range, target })
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
+    use linkify::{LinkFinder, LinkKind};
+    use mu_config::urls::TEXT_MAX;
     use proptest::prelude::*;
 
     use super::*;

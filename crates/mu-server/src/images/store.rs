@@ -390,12 +390,12 @@ fn read(conn: &Connection, url: &str, now_ms: i64) -> rusqlite::Result<Option<St
         |row| {
             Ok(Stored {
                 picture: Picture {
-                    content_id: row.get(0)?,
-                    png: row.get(1)?,
-                    width: row.get(2)?,
-                    height: row.get(3)?,
+                    content_id: row.get("content_id")?,
+                    png: row.get("png")?,
+                    width: row.get("width")?,
+                    height: row.get("height")?,
                 },
-                fetched_ms: row.get(4)?,
+                fetched_ms: row.get("fetched_ms")?,
             })
         },
     )
