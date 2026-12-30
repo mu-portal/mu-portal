@@ -1,0 +1,3 @@
+kind: Fixed
+body: If a game accepts an old request for a character set, a later refusal of a new set shows its message again.
+time: 2026-12-29T19:52:30.693366-05:00
