@@ -1154,10 +1154,10 @@ impl Session {
                 }
                 if new_list {
                     live.list_guard = pattern_guard();
-                    live.list = live.list.take().zip(list).map(|(mut pending, list)| {
+                    // With no new list, the old patterns still find the end of an open reply.
+                    if let (Some(pending), Some(list)) = (live.list.as_mut(), list) {
                         pending.reader.set_list(Arc::clone(list));
-                        pending
-                    });
+                    }
                 }
             }
         }

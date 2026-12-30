@@ -88,8 +88,8 @@ impl<T: Clock> ListReader<T> {
     }
 
     /// What the line `text` with no colors is, which came at `now`. A reply whose time ran out
-    /// ends before the line. `guard` holds the patterns that are off, and lasts as long as the
-    /// connection of the world.
+    /// ends before the line. `guard` holds the patterns that are off, and lasts until the world
+    /// connects again or gets a new list.
     pub(crate) fn read(
         &mut self,
         guard: &mut MatchGuard,

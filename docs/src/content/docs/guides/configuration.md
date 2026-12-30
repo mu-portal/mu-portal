@@ -1010,6 +1010,7 @@ The open session takes each new value at once, except `host`, `port`, `tls` and 
 Some new values act on an open connection as follows:
 
 - A change of a line rule ends each capture, and turns each rule on again.
+- A change of the table `names.who` turns each pattern of the list on again.
 - A new `keepalive` or `anti_idle` time counts from the reload.
 - With `reconnect.mode = "off"`, a world that waits to reconnect, or that reads its password for an attempt, stops.
 - A new `columns` or `rows` value goes to a game that asked for the window size.

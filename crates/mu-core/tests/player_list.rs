@@ -400,9 +400,14 @@ fn names_with_a_slow_first() -> Names {
 
 /// Gives the open connection of the world the list of [`names`], as a reload does.
 fn repair(portal: &Portal) {
+    reload(portal, names(false));
+}
+
+/// Gives the open connection of the world `names`, as a reload does.
+fn reload(portal: &Portal, names: Names) {
     portal
         .replace(WorldSetup::new(
-            resolved(false, names(false)),
+            resolved(false, names),
             None,
             Arc::new(ScriptedGame::new(Script::new())),
         ))
@@ -459,4 +464,32 @@ async fn a_reload_during_a_wait_reads_the_reply_with_the_new_patterns() {
         ["__player_names", "__player_names", "__player_names", "main"]
     );
     assert_eq!(script_errors(&portal).len(), 1);
+}
+
+/// The streams of the lines of a reply, with a reload that gives `names` after its first line.
+async fn streams_of_a_reload_in_a_reply(names: Names) -> Vec<String> {
+    let game = ScriptedGame::new(
+        Script::new()
+            .wait_for("WHO\r\n")
+            .send("first\r\n")
+            .wait_for("look\r\n")
+            .send("row Bob\r\nlast\r\nafter\r\n"),
+    );
+    let portal = connected(resolved(false, names(true)), &game).await;
+    let aria = world_name("alpha/aria");
+    portal.refresh_player_names(&aria).await.unwrap();
+    line(&portal, "first").await;
+    reload(&portal, names);
+    portal.send(&aria, "look").await.unwrap();
+    streams_of(&portal, &["first", "row Bob", "last", "after"]).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_reply_goes_on_after_a_reload() {
+    for new in [names(false), Names::default()] {
+        assert_eq!(
+            streams_of_a_reload_in_a_reply(new).await,
+            ["__player_names", "__player_names", "__player_names", "main"]
+        );
+    }
 }
