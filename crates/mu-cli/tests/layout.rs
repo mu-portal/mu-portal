@@ -1114,6 +1114,23 @@ async fn an_edit_of_the_built_in_layout_of_one_world() {
 }
 
 #[tokio::test]
+async fn an_edit_from_the_command_line_names_a_lost_size() {
+    let dir = mine(&[
+        "output",
+        "editor below main",
+        "editor as scratch right of editor, 37%, max 3",
+        "tabs above scratch",
+    ]);
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-hide", "mine", "scratch"]).await;
+    assert!(
+        output.status.success() && stderr(&output).contains("the size 37% of scratch went away"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
 async fn a_bad_edit() {
     let dir = mine(TWO_LINES);
     let server = start(dir.path()).await;
