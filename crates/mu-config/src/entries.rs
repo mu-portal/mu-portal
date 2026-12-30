@@ -299,6 +299,15 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     },
 ];
 
+/// The entries whose argument is the name of a world. An argument of `world-switch` can also be the
+/// place of a world, which is a number and so never a name.
+pub const WORLD_ENTRIES: [&str; 4] = [
+    "world-switch",
+    "world-connect",
+    "world-disconnect",
+    "players-refresh",
+];
+
 /// The old name and the new name of each entry that the step `command-names` renames or
 /// removes. A new name is `none`, an entry, or an old value of [`KEY_ARGUMENT_VALUES`]. The new
 /// name `none` makes a key do nothing. No client reads it at run time, so an

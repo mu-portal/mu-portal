@@ -346,6 +346,20 @@ fn the_entry_table_matches_the_registry() {
 }
 
 #[test]
+fn the_world_entries_are_the_ones_that_take_a_world() {
+    let taking: Vec<&str> = ENTRIES
+        .iter()
+        .filter(|entry| {
+            entry
+                .arg
+                .is_some_and(|arg| matches!(arg.kind, ArgKind::World | ArgKind::WorldOrPlace))
+        })
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(taking, mu_config::WORLD_ENTRIES);
+}
+
+#[test]
 fn a_tab_step_offers_the_names_of_the_blocks() {
     let kinds = ["pane-tab-next", "pane-tab-prev"].map(|name| {
         let entry = ENTRIES.iter().find(|entry| entry.name == name).unwrap();

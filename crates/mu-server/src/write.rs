@@ -6,7 +6,7 @@ use std::io::{self, Read as _, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
-use mu_config::WorldPattern;
+use mu_config::{KEYS_TABLE, WorldPattern, world_of_binding};
 use rustix::fs::OFlags;
 use toml_edit::{DocumentMut, Item, Key, RawString, Table, Value, value};
 
@@ -391,6 +391,35 @@ pub fn rename_in_worlds(text: &str, old: &str, new: &str) -> Result<Option<Strin
                 set_text(pattern, new);
                 changed = true;
             }
+        }
+    }
+    Ok(changed.then(|| file.to_string()))
+}
+
+/// The text of a client layer with the world name `new` in the place of `old` in each binding of
+/// `[keys]` whose entry takes a world. The other tables of keys bind no such entry. A binding whose
+/// entry takes another text stays, also if that text holds `old`, and so does each other part of
+/// `text`. None when no binding names `old`.
+///
+/// # Errors
+///
+/// The text of the error for a text that is no TOML.
+pub fn rename_in_keys(text: &str, old: &str, new: &str) -> Result<Option<String>, String> {
+    let mut file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
+    let keys = file
+        .get_mut(KEYS_TABLE)
+        .and_then(Item::as_table_like_mut)
+        .into_iter()
+        .flat_map(|keys| keys.iter_mut());
+    let mut changed = false;
+    for held in keys.filter_map(|(_, item)| item.as_value_mut()) {
+        let renamed = held
+            .as_str()
+            .filter(|binding| world_of_binding(binding) == Some(old))
+            .map(|binding| binding.replacen(old, new, 1));
+        if let Some(renamed) = renamed {
+            set_text(held, &renamed);
+            changed = true;
         }
     }
     Ok(changed.then(|| file.to_string()))

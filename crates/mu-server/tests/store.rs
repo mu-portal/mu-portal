@@ -2330,7 +2330,7 @@ async fn a_rename_keeps_a_keychain_item_of_the_user() {
     );
 }
 
-use mu_server::write::{move_key, rename_in_worlds, secret_of, with_secret};
+use mu_server::write::{move_key, rename_in_keys, rename_in_worlds, secret_of, with_secret};
 
 /// One line of a layout file that a rename of `alpha/aria` to `beta/bryn` keeps, and that can
 /// stand before a table of an output or in it.
@@ -2441,6 +2441,65 @@ fn a_text_that_does_not_name_the_world_is_not_changed() {
     ] {
         assert_eq!(
             rename_in_worlds(text, "alpha/aria", "alpha/bryn"),
+            Ok(None),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn each_binding_of_the_world_gets_the_new_name() {
+    let text = "echo = \"on\" # alpha/aria
+
+[keys]
+# Aria
+\"f8\" = \"world-switch alpha/aria\" # the first
+'leader w a' = 'world-connect  alpha/aria '
+f7 = \"world-disconnect alpha/aria\"
+f6 = \"players-refresh alpha/aria\"
+f5 = \"pane-tab-send alpha/aria\"
+
+[keys.modal]
+esc = \"modal-close\"
+";
+    let renamed = rename_in_keys(text, "alpha/aria", "beta/bryn").unwrap();
+    let wanted = text
+        .replace("world-switch alpha/aria", "world-switch beta/bryn")
+        .replace(
+            "'world-connect  alpha/aria '",
+            "\"world-connect  beta/bryn \"",
+        )
+        .replace("world-disconnect alpha/aria", "world-disconnect beta/bryn")
+        .replace("players-refresh alpha/aria", "players-refresh beta/bryn");
+    assert_eq!(renamed, Some(wanted));
+}
+
+#[test]
+fn a_binding_in_each_form_of_the_table_gets_the_new_name() {
+    for text in [
+        "keys = { f8 = \"world-switch alpha/aria\", f9 = \"world-next\" } # mine\n",
+        "keys.f8 = \"world-switch alpha/aria\" # mine\nkeys.f9 = \"world-next\"\n",
+    ] {
+        let renamed = rename_in_keys(text, "alpha/aria", "beta/bryn").unwrap();
+        assert_eq!(renamed, Some(text.replace("alpha/aria", "beta/bryn")));
+    }
+}
+
+#[test]
+fn a_binding_that_does_not_name_the_world_is_not_changed() {
+    for text in [
+        "",
+        "keys = \"world-switch alpha/aria\"\n",
+        "f8 = \"world-switch alpha/aria\"\n",
+        "[keys]\nf8 = \"world-switch alpha/ariana\"\n",
+        "[keys]\nf8 = \"world-switch alpha/aria now\"\n",
+        "[keys]\nf8 = \"world-switch 1\"\n",
+        "[keys]\nf8 = \"world-connect\"\n",
+        "[keys]\nf8 = \"output-set main worlds alpha/aria\"\n",
+        "[keys]\nf8 = \"pane-tab-send world-switch alpha/aria\"\n",
+    ] {
+        assert_eq!(
+            rename_in_keys(text, "alpha/aria", "beta/bryn"),
             Ok(None),
             "{text}"
         );
