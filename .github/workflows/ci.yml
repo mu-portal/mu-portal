@@ -113,7 +113,7 @@ jobs:
     # this line, so the approval of its workflow runs is what protects the runner.
     runs-on: >-
       ${{ matrix.os == 'macos-latest'
-      && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
       && vars.MACOS_RUNNER || matrix.os }}
     strategy:
       fail-fast: false

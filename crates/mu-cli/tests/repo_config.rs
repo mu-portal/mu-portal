@@ -403,7 +403,7 @@ fn signing_checks(mise: &str) -> BTreeSet<String> {
 /// The runner of the `rust` job: the variable `MACOS_RUNNER` can replace `macos-latest`, but not for
 /// a pull request from a fork.
 const RUST_RUNNER: &str = "${{ matrix.os == 'macos-latest' \
-    && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) \
+    && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) \
     && vars.MACOS_RUNNER || matrix.os }}";
 
 /// The systems of the `rust` job: only the answer that macOS is not needed leaves it out.
