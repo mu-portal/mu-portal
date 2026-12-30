@@ -123,8 +123,7 @@ fn tls_fields_have_their_own_sources() {
     assert_eq!(
         (world.tls, source("tls.enabled"), source("tls.pin")),
         (
-            TlsSettings {
-                enabled: true,
+            TlsSettings::On {
                 pin: Some(PIN.parse().unwrap()),
             },
             LayerOrigin::File("global.toml".to_owned()),
@@ -159,7 +158,7 @@ fn pin_turns_tls_on() {
     let worlds = pinned(None).unwrap();
     assert_eq!(
         (
-            worlds[0].tls.enabled,
+            worlds[0].tls.enabled(),
             worlds[0].sources["tls.enabled"].clone()
         ),
         (
@@ -766,7 +765,7 @@ fn a_game_file_round_trips() {
             world.name.clone(),
             world.host.as_str(),
             world.port,
-            world.tls.enabled
+            world.tls.enabled()
         ),
         (name, "mux.example.org", 4201, true)
     );
@@ -801,7 +800,7 @@ fn a_character_file_with_a_login_round_trips() {
     assert_eq!(errors, Vec::<String>::new());
     let login = worlds[0].login.as_ref().unwrap();
     assert_eq!((login.name(), login.secret()), ("Aria", &secret));
-    assert!(!worlds[0].tls.enabled);
+    assert!(!worlds[0].tls.enabled());
 }
 
 /// The field of the error of `result`.

@@ -592,7 +592,7 @@ async fn store_password(
         login: login.name().to_owned(),
         host: world.host.clone(),
         port: world.port,
-        tls: world.tls.enabled,
+        tls: world.tls.enabled(),
     };
     passwords
         .store(&item, NewPassword::Given(password))
@@ -844,16 +844,16 @@ fn check_game_flags(
         return Err(differs("port", &world.port, &port));
     }
     if let Some(tls) = request.tls
-        && tls != world.tls.enabled
+        && tls != world.tls.enabled()
     {
-        return Err(differs("tls.enabled", &world.tls.enabled, &tls));
+        return Err(differs("tls.enabled", &world.tls.enabled(), &tls));
     }
     if let Some(pin) = request.pin
-        && Some(pin) != world.tls.pin
+        && Some(pin) != world.tls.pin()
     {
         let old = world
             .tls
-            .pin
+            .pin()
             .map_or_else(|| "not set".to_owned(), |pin| pin.to_string());
         return Err(differs("tls.pin", &old, &pin));
     }
