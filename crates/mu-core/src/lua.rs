@@ -603,7 +603,7 @@ impl LuaHost {
                     None => held(&format!(
                         "the {} returned a {}",
                         kind.name(),
-                        value.type_name()
+                        kind_of(&value)
                     )),
                 }
             }
@@ -698,9 +698,11 @@ fn load_error(shared: &Shared, name: &str, error: &mlua::Error) -> String {
     }
 }
 
-/// A runtime error with `text` after the place of the Lua code that called the running host
-/// function, as Lua writes the place of an error.
+/// A runtime error with the first line of `text` after the place of the Lua code that called the
+/// running host function, as Lua writes the place of an error. More lines could look like the
+/// stack that [`message`] reads.
 fn caller_error(lua: &Lua, text: &str) -> mlua::Error {
+    let text = text.lines().next().unwrap_or_default();
     let place = lua
         .inspect_stack(1, |debug| {
             let source = debug.source().short_src?.into_owned();
@@ -714,6 +716,7 @@ fn caller_error(lua: &Lua, text: &str) -> mlua::Error {
 fn kind_of(value: &Value) -> &'static str {
     match value {
         Value::Integer(_) | Value::Number(_) => "number",
+        Value::Error(_) => "userdata",
         value => value.type_name(),
     }
 }
@@ -734,11 +737,23 @@ fn root(error: &mlua::Error) -> &mlua::Error {
     }
 }
 
+/// The stack of the innermost callback error of `error`.
+fn innermost_traceback(error: &mlua::Error) -> Option<&str> {
+    match error {
+        mlua::Error::CallbackError { traceback, cause } => {
+            Some(innermost_traceback(cause).unwrap_or(traceback))
+        }
+        _ => None,
+    }
+}
+
 fn is_memory(error: &mlua::Error) -> bool {
     matches!(root(error), mlua::Error::MemoryError(_))
 }
 
-/// The first line of the message of `error`, without the stack that `mlua` can add.
+/// The first line of the message of `error`, without the stack that `mlua` can add. A message
+/// with no place, such as the one of `error(text, 0)`, gets the place of the Lua code that
+/// failed, from that stack.
 fn message(error: &mlua::Error) -> String {
     let text = match root(error) {
         mlua::Error::SyntaxError { message, .. }
@@ -746,7 +761,33 @@ fn message(error: &mlua::Error) -> String {
         | mlua::Error::MemoryError(message) => message.clone(),
         error => error.to_string(),
     };
-    text.lines().next().unwrap_or_default().to_owned()
+    let first = text.lines().next().unwrap_or_default();
+    // The stack in the message is that of the error. The one of a callback error is that of the
+    // call of the host function.
+    let stack = text
+        .rsplit_once("\nstack traceback:\n")
+        .map(|(_, stack)| stack)
+        .or_else(|| innermost_traceback(error))
+        .unwrap_or_default();
+    let places = || stack.lines().filter_map(place_of_frame);
+    let has_place = places().any(|(chunk, _)| {
+        first
+            .strip_prefix(chunk)
+            .and_then(|rest| rest.strip_prefix(':'))
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+    });
+    match places().next() {
+        Some((chunk, line)) if !has_place => format!("{chunk}:{line}: {first}"),
+        _ => first.to_owned(),
+    }
+}
+
+/// The name of the chunk and the line number of one line of a Lua stack, such as
+/// `scripts/global/a.lua:3: in function 'f'`. A frame of the host has no line number.
+fn place_of_frame(frame: &str) -> Option<(&str, u32)> {
+    let (place, _) = frame.trim_start().split_once(": in ")?;
+    let (chunk, line) = place.rsplit_once(':')?;
+    Some((chunk, line.parse().ok()?))
 }
 
 /// The table that the environment of each script reads: the names of [`BASE_NAMES`]. The
@@ -1428,6 +1469,12 @@ mod tests {
     }
 
     #[test]
+    fn a_load_error_with_no_place_names_the_line() {
+        let (_, text) = load_error_of(&[file("a", b"local x = 1\nerror('bad', 0)")]);
+        assert_eq!(text, "scripts/global/a.lua:2: bad");
+    }
+
+    #[test]
     fn a_load_note_starts_with_the_path() {
         let (_, error) = load_error_of(&[file("bad", b"local x = 1\n\nmu.on_input(function(line")]);
         assert!(error.starts_with("scripts/global/bad.lua:3: "), "{error}");
@@ -1520,7 +1567,7 @@ mod tests {
             one_error(&notes),
             (
                 NoteKind::Error,
-                "script a: the input function returned a integer, so the engine held the line: hi"
+                "script a: the input function returned a number, so the engine held the line: hi"
             )
         );
     }
@@ -1560,6 +1607,61 @@ mod tests {
             );
             assert_eq!(send(&host, "hi"), (HookAction::Pass, vec![]));
         }
+    }
+
+    #[test]
+    fn a_lua_error_with_no_place_names_the_line() {
+        let host = host(&[(
+            "a",
+            "local function deep()\n  error('bad', 0)\nend\nmu.on_input(function(line)\n  \
+             if line == 'deep' then deep() end\n  \
+             if line == 'table' then error({}) end\n  \
+             if line == 'host' then\n    \
+             local _, inner = pcall(mu.log.warn, {})\n    error(inner, 0)\n  end\n  \
+             local _, inner = pcall(function() error('bad') end)\n  error(inner, 0)\nend)",
+        )]);
+        for (line, start) in [
+            ("deep", "script a: scripts/global/a.lua:2: bad, so"),
+            ("table", "script a: scripts/global/a.lua:6: table: "),
+            (
+                "host",
+                "script a: scripts/global/a.lua:8: mu.log.warn takes a text",
+            ),
+            // The message holds its place already, so it gets no second one.
+            ("again", "script a: scripts/global/a.lua:11: bad, so"),
+        ] {
+            let (action, notes) = send(&host, line);
+            assert_eq!(action, HookAction::Gag, "{line}");
+            let (_, text) = one_error(&notes);
+            assert!(text.starts_with(start), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_place_of_a_lua_error_is_that_of_the_failed_call() {
+        for (body, start) in [
+            (
+                "local value = setmetatable({}, { __tostring = function()\n  \
+                 local _, inner = pcall(mu.log.warn, {})\n  error(inner, 0)\nend })\nprint(value)",
+                "script a: scripts/global/a.lua:2: mu.log.warn takes a text",
+            ),
+            (
+                "require('x\\nstack traceback:\\n\\tfoo:9: in y')",
+                "script a: scripts/global/a.lua:1: require: ",
+            ),
+        ] {
+            let (_, notes) = send(&function(body), "hi");
+            let (_, text) = one_error(&notes);
+            assert!(text.starts_with(start), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_caught_error_of_a_host_function_is_a_userdata() {
+        let host = function("return select(2, pcall(mu.log.warn, {}))");
+        let (_, notes) = send(&host, "hi");
+        let (_, text) = one_error(&notes);
+        assert!(text.contains("returned a userdata"), "{text}");
     }
 
     /// A host whose script `a` gives `first`, and whose script `b` writes a warning.
