@@ -3,7 +3,7 @@
 
 use crate::secrets::SecretRouter;
 use std::future::Future;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -124,14 +124,11 @@ pub(crate) async fn serve(
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<Ending, ServeError> {
     let (listener, file) = socket.into_parts();
-    // A closed stderr leaves nothing to report to.
-    // One write for the line: servers that share a log append whole lines.
-    let line = format!(
-        "{SERVING} {} (process {})\n",
+    mu_config::report(&format_args!(
+        "{SERVING} {} (process {})",
         file.path().display(),
         std::process::id()
-    );
-    let _ = io::stderr().write_all(line.as_bytes());
+    ));
 
     let Parts {
         worlds,
