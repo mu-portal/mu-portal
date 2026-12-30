@@ -7,7 +7,7 @@ The specs do not match the code at four places. Follow-up issues added tests or 
 ## What Changes
 
 - `world-editing`: add the scenario of an add that cannot read the configuration directory again (#303).
-- `entry-view`: give the scenario "Case does not matter" a title that says what it shows (#706).
+- `entry-view`: give the scenario "Case does not matter" a title that says what it shows (#706). **BREAKING** for the spec only: the requirement "The filter ranks the entries that match" is removed and added under a new name.
 - `developer-workflow`: add the scenario of the CI run of the tests with a slow connect (#457).
 - `world-sessions`: the scenario of the system line after a reload turns the script watcher off (#398).
 
