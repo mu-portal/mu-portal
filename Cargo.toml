@@ -266,6 +266,14 @@ ratatui-termwiz = { git = "https://github.com/seanb4t/ratatui", rev = "3c5b9c13c
 ratatui-widgets = { git = "https://github.com/seanb4t/ratatui", rev = "3c5b9c13c71b1fc9291668328c804c770207f745" }
 ratatui-textarea = { git = "https://github.com/seanb4t/ratatui-textarea", rev = "462cce4cdf10ba145f18cc27abadbea240379598" }
 
+# Cargo's advice for the size of `target` and the time of a build: keep the line tables of the
+# crates of the project, which a backtrace reads, and no debug information of the dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 # The Luau VM and its binding are optimized in debug builds too. A test that runs a script near
 # the step limit must stay far under the time limit of a call.
 [profile.dev.package.mlua]
