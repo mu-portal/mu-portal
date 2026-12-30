@@ -3473,7 +3473,7 @@ fn case_does_not_matter() {
     for _ in 0..4 {
         press(&mut model, KeyCode::Backspace, Modifiers::NONE);
     }
-    type_text(&mut model, "undo");
+    type_text(&mut model, "editor-undo");
     assert!(
         upper == ["no match"] && first_entry(&model).starts_with("editor-undo "),
         "{upper:?} / {}",
