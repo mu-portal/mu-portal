@@ -155,6 +155,7 @@ impl State {
             }
             let id = id.unwrap_or_else(DraftId::generate);
             self.drafts.without_file.insert(id);
+            self.warn_not_saved(NO_FILE);
             return Some(id);
         }
         let world = self.session.moved(world);

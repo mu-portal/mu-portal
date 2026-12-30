@@ -249,16 +249,26 @@ fn a_core_with_no_file() {
         rig.core
             .save_draft(draft, place.0, place.1, text.to_owned())
     };
+    assert_eq!((save(None, ""), rig.core.snapshot().alert), (None, None));
     assert_eq!(rig.core.unsaved_draft(), None);
     let saved = save(None, "one");
     assert!(saved.is_some());
     rig.core.flush_drafts();
     let reason = "this client has no file for the drafts".to_owned();
+    let warning = notice(
+        Level::Warning,
+        &format!("the drafts are not saved: {reason}"),
+    );
     assert_eq!(rig.core.unsaved_draft(), Some(reason));
     let now = rig.core.snapshot();
-    assert_eq!((now.drafts_waiting, now.alert), (0, None));
+    assert_eq!(now.drafts_waiting, 0);
+    let first = now.alert.expect("a warning");
+    assert_eq!(first.notice, warning);
     assert_eq!((save(saved, "two"), save(saved, "")), (saved, None));
     assert_eq!(rig.core.unsaved_draft(), None);
+    // The next text gives no second warning.
+    assert!(save(None, "three").is_some());
+    assert_eq!(rig.core.snapshot().alert, Some(first));
 }
 
 #[tokio::test]

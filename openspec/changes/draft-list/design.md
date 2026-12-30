@@ -70,9 +70,9 @@ A failed step says whether the file is open. This gives three cases:
 
 ### D4: The core says which text is not saved
 
-`Core::unsaved_draft() -> Option<String>` gives the reason of the last answer that left a failed write, and none after an answer that left none. A client that got no place for the file has a reason of its own while it holds a text. A text over the limit is not in it. The client holds the live texts, so it looks for one that is over `DRAFT_MAX` itself. The set of the core has only the places that got a warning, and a place stays there after a rename. The text of the warning is a public function of the core, `draft_too_large(editor)`, so it has one copy.
+`Core::unsaved_draft() -> Option<String>` gives the reason of the last answer that left a failed write, and none after an answer that left none. While a save or the end of a draft still runs, it gives `the last save did not end`, if there is no other reason. A client that got no place for the file has a reason of its own while it holds a text, and it warns one time, at the first text that it cannot save. A text over the limit is not in it. The client holds the live texts, so it looks for one that is over `DRAFT_MAX` itself. The set of the core has only the places that got a warning, and a place stays there after a rename. The text of the warning is a public function of the core, `draft_too_large(editor)`, so it has one copy.
 
-`save_last` in `run` saves, flushes and waits. Then it returns the text for a save that did not end, or `unsaved_draft()`, or the warning for the first editor with a text over the limit. It no longer compares the ids of the alerts.
+`save_last` in `run` saves, flushes and waits. Then it returns `unsaved_draft()`, or the warning for the first editor with a text over the limit. It no longer compares the ids of the alerts.
 
 An answer to a write is a failure exactly if a failed write is left, because each write runs all of them. `Writer::failed` holds these writes also for a file that did not open: a save replaces the entry of its draft, and an end only removes it. So a quit with nothing to save gives no line.
 
