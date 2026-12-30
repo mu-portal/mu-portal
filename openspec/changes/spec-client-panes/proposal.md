@@ -10,7 +10,7 @@ The code of four follow-up issues is merged, but some spec texts of the terminal
 - `output-pane`: the scenario of a link that the game sends uses a host under `example.org`, as the rule for stored data asks (#958).
 - `layout-editing`: the requirement about the second save of a taken layout name keeps its text, and a new requirement says what a choice and a save do before the warning shows (#647).
 - `input-editor`: the scenario title that says Ctrl+R changes nothing says what the scenario shows (#472).
-- `input-editor`: the requirement says that Ctrl+U with a selection deletes the selected text only.
+- `input-editor`: the requirement says what Ctrl+U does with a selection. At the start of a line it does nothing, and issue #1139 holds that bug.
 - **BREAKING** for the name of a requirement only: "The editing keys follow readline" becomes "The keys that delete and undo follow readline", because OpenSpec cannot rename one scenario. No behavior breaks.
 
 The change closes #898 and #958. It is a part of #647, which keeps the items about the read of the layout file, and a part of #472, which keeps the text in the spec `client-overlay`.

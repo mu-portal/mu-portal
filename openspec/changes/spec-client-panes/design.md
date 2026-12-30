@@ -4,7 +4,7 @@
 
 See `proposal.md` for the reason. The code that the spec deltas describe is merged. The owner read each new text on 2026-12-30 and agreed to it.
 
-Three scenarios have no test that decides all of their THEN lines. The tests of "A choice in between" and "A choice before the warning shows" stop at the second save and do not look at the second warning. The test of "A resize that shows the newest line" does not look at the rows right after the resize. "A save before the warning shows" and "Ctrl+U with a selection" have no test.
+Three scenarios have no test that decides all of their THEN lines. The tests of "A choice in between" and "A choice before the warning shows" stop at the second save and do not look at the second warning. The test of "A resize that shows the newest line" does not look at the rows right after the resize. "A save before the warning shows" and the two scenarios of Ctrl+U with a selection have no test.
 
 ## Goals / Non-Goals
 
@@ -61,4 +61,6 @@ None.
 ## Not covered
 
 - The warning says `Do the same again to replace it` also when a choice waited behind the save, so the same change once more gives the warning again. A new text is a change of behavior.
+- Ctrl+U with a selection and the cursor at the start of a line does nothing. The code looks wrong there, and issue #1139 holds the fix.
+- The command `layout-next` makes its choice when the names of the layouts come. If the warning and the repeated save both come before them, that choice does not count yet.
 - The text of the spec `client-overlay` about the key that opens the history search. Another planned change edits that file.

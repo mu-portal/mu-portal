@@ -366,6 +366,15 @@ fn ctrl_u_with_a_selection() {
 }
 
 #[test]
+fn ctrl_u_with_a_selection_to_the_start_of_the_line() {
+    let mut app = app();
+    type_text(&mut app, "one two");
+    assert_eq!(press(&mut app, KeyCode::Home, Modifiers::SHIFT), []);
+    ctrl(&mut app, 'u');
+    assert_eq!(app.input(), "one two");
+}
+
+#[test]
 fn undo_and_redo() {
     let mut app = app();
     paste(&mut app, "one");
