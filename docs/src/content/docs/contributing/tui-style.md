@@ -69,7 +69,7 @@ This holds in arrange mode too. An element that clears its cells first gives the
 
 ## Overlays
 
-An overlay is client chrome that the client draws over the solved layout. It is not a block of the layout, so it moves no pane and changes no rows of a pane. The client has three kinds of overlay:
+An overlay is client chrome that the client draws over the solved layout. It is not a block of the layout, so it moves no pane and changes no rows of a pane. The client has these kinds of overlay:
 
 - The alert bar, one row over the top row of the pane of the world, which is `main` in a layout with `main`.
 - A modal, one box with a frame and a title, such as the entry view.
