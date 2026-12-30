@@ -131,6 +131,8 @@ A row is one draft, with an id of its own. It has the id of its world, the name 
 
 The holder is the running client that has the draft. Each client makes the file `mu/drafts.locks/<id>` at its start and keeps a lock on it. The system frees the lock when the process ends, also after a kill. A draft with no holder, or with a holder whose lock is free, is free for the next client. Each start of a client deletes the lock files of the clients that ended. These lock files hold no data, so they have no format.
 
+Three steps change the holder of a draft. A client takes the newest free draft of an editor when that editor shows for the first time. A person pulls a draft into an editor, and the draft gets that editor, its world and this client. A client saves a new draft, which it then holds. A pull and a delete are one transaction each. The transaction reads the holder of the draft before it changes the row, so two clients never get one draft. The transaction of a pull also frees the draft that the target editor held. The client saves the text of that editor before the pull, and it does not pull if that save fails. No running client changes a draft that another running client holds.
+
 A draft goes when the person sends or clears its text. The client does not call `delete_copies` then. The file has only one format, so it has no copy. After a later migration, the first text that a person sends would delete the only copy, which also holds the drafts of the other clients. So the change that adds the next format decides when the copies go.
 
 A client never replaces a file that it cannot read, because the text in it does not come back. It shows one warning that names the file, leaves the bytes as they are, and works with no saved drafts.

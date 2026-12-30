@@ -54,6 +54,8 @@ A later change let a binding give its entry an argument, such as `"f8" = "world-
 
 The entry `pane-tab-prev` came next, and `pane-tab-next` got an optional argument. Both take the name of a block, so that a player with two panes of tabs can give each pane its own pair of keys. They keep the noun `pane-tab` and do not start with `block-`, because they act on the tabs of the pane that shows the block. No default key names a block, because a player chooses the names of the blocks. With no name, the two entries take the pane that has the scroll keys, so Alt+S also chooses the pane whose tabs step.
 
+The entries `draft-list`, `draft-next-world` and `draft-delete` came with the list of the drafts. Their noun is `draft`, a noun of the group Editor, because a draft is the text of an editor. The noun is not `editor`, because the entries act on each draft of the device and not on the editor with the input focus. `draft-list` takes the name of a world or `*`, so one entry opens the list with each start. The pull has no entry of its own. It is `modal-run`, which runs the selected row of each modal.
+
 The default key sequences follow the nouns. `leader w n` and `leader w p` change the current world, `leader t n` and `leader t p` step the tabs of a pane, `leader e n` gives the input focus to the next editor, and `leader e s` stops a send of several lines. `leader f n`, `leader f p`, `leader f e` and `leader w s` are gone.
 
 ## Questions and answers

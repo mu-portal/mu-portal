@@ -1,0 +1,11 @@
+schema: spec-driven-reviewed
+created: 2026-12-29
+goal: "A person can list the open drafts and pull one into a given editor. 1. A
+  command opens a modal with the open drafts of this device. Each row shows the
+  editor, the age and the start of the text. 2. The list has a filter for the
+  world: the current world, one named world, or all worlds. It starts with the
+  current world. 3. The person selects a draft and pulls it into the editor that
+  had the focus when the list opened. (issue 1019, its need and its ask.) The
+  change for #1019 settles one rule for the warning about unsaved drafts: when
+  it shows, when it goes, and what a quit writes to stderr. Then the spec, the
+  code, the tests and the guide follow that rule. (issue 1034, what to do.)"

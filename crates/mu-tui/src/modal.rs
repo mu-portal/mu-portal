@@ -7,6 +7,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 
 use crate::completion::{Anchor, Menu};
+use crate::draft_list::DraftList;
 use crate::entry_view::{DETAIL_ROWS, EntryView, Row};
 use crate::history_search::{self, Search};
 use crate::links::split;
@@ -21,7 +22,7 @@ const MARGIN_Y: u16 = 1;
 const CHROME_X: u16 = 4;
 /// The rows of a modal around its content: the frame above and below.
 const CHROME_Y: u16 = 2;
-/// The most rows of the list of the history search.
+/// The most rows of a list next to the editor that a search text narrows.
 const SEARCH_ROWS: u16 = 10;
 
 /// What a modal shows.
@@ -35,6 +36,8 @@ pub enum ModalKind {
     History,
     /// The search view above or below the editor.
     Search,
+    /// The draft list above or below the editor.
+    Drafts,
 }
 
 /// The content of a modal.
@@ -48,6 +51,8 @@ enum Content {
     History(Search),
     /// The search view.
     Search(Box<SearchView>),
+    /// The draft list.
+    Drafts(Box<DraftList>),
 }
 
 /// A move of the selection of a modal.
@@ -156,6 +161,16 @@ impl Modal {
         }
     }
 
+    /// The modal of the draft list `list`.
+    pub(crate) fn drafts(list: DraftList) -> Self {
+        Self {
+            content: Content::Drafts(Box::new(list)),
+            offset: 0,
+            width: 0,
+            height: 0,
+        }
+    }
+
     /// What the modal shows.
     #[must_use]
     pub const fn kind(&self) -> ModalKind {
@@ -164,6 +179,7 @@ impl Modal {
             Content::Completion(_) => ModalKind::Completion,
             Content::History(_) => ModalKind::History,
             Content::Search(_) => ModalKind::Search,
+            Content::Drafts(_) => ModalKind::Drafts,
         }
     }
 
@@ -175,6 +191,7 @@ impl Modal {
             Content::Completion(menu) => menu.title(),
             Content::History(_) => history_search::TITLE,
             Content::Search(view) => view.title(),
+            Content::Drafts(list) => list.title(),
         }
     }
 
@@ -238,6 +255,23 @@ impl Modal {
         }
     }
 
+    /// The draft list, if the modal shows one.
+    #[must_use]
+    pub const fn draft_list(&self) -> Option<&DraftList> {
+        match &self.content {
+            Content::Drafts(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    /// The draft list, to change.
+    pub(crate) const fn draft_list_mut(&mut self) -> Option<&mut DraftList> {
+        match &mut self.content {
+            Content::Drafts(list) => Some(list),
+            _ => None,
+        }
+    }
+
     /// Puts a modal that sits next to the editor at `anchor`. The entry view keeps its place.
     pub(crate) const fn set_anchor(&mut self, anchor: Anchor) {
         match &mut self.content {
@@ -245,18 +279,19 @@ impl Modal {
             Content::Completion(menu) => menu.set_anchor(anchor),
             Content::History(search) => search.set_anchor(anchor),
             Content::Search(view) => view.set_anchor(anchor),
+            Content::Drafts(list) => list.set_anchor(anchor),
         }
     }
 
-    /// Adds `text`, which holds no line break, to the filter of the entry view with no tab, or to
-    /// the search text of the history search or of the search view. The completion menu has no
-    /// filter.
+    /// Adds `text`, which holds no line break, to the filter or the search text of the modal. The
+    /// filter of the entry view gets no tab. The completion menu has no filter.
     pub(crate) fn type_text(&mut self, text: &str) {
         match &mut self.content {
             Content::Entries(view) => view.type_text(&text.replace('\t', "")),
             Content::Completion(_) => {}
             Content::History(search) => search.type_text(text),
             Content::Search(view) => view.type_text(text),
+            Content::Drafts(list) => list.type_text(text),
         }
     }
 
@@ -268,6 +303,7 @@ impl Modal {
             Content::Completion(_) => {}
             Content::History(search) => search.erase(),
             Content::Search(view) => view.erase(),
+            Content::Drafts(list) => list.erase(),
         }
     }
 
@@ -283,6 +319,7 @@ impl Modal {
             Content::Completion(menu) => menu.rows().len(),
             Content::History(search) => search.row_count(),
             Content::Search(view) => view.row_count(),
+            Content::Drafts(list) => list.row_count(),
         }
     }
 
@@ -293,6 +330,7 @@ impl Modal {
             Content::Completion(menu) => menu.selected(),
             Content::History(search) => search.selected(),
             Content::Search(view) => view.selected(),
+            Content::Drafts(list) => list.selected(),
         }
     }
 
@@ -303,8 +341,8 @@ impl Modal {
     }
 
     /// The box of the frame on a screen of `screen`. The entry view takes the size of its
-    /// content, inside the margin, in the center. The completion menu and the history search sit
-    /// above or below their editor. Each of them always has room, because `view` closes one with
+    /// content, inside the margin, in the center. Each other modal sits above or below its editor.
+    /// Each of them always has room, because `view` closes one with
     /// none. In a release build, one with no room has an empty box.
     #[must_use]
     pub fn area(&self, screen: Rect) -> Rect {
@@ -335,8 +373,9 @@ impl Modal {
         match &self.content {
             Content::Entries(_) => None,
             Content::Completion(menu) => menu_area(menu, screen),
-            Content::History(search) => search_area(search, screen),
+            Content::History(search) => search_area(search.text_count(), search.anchor(), screen),
             Content::Search(view) => lines_area(view, screen),
+            Content::Drafts(list) => search_area(list.draft_count(), list.anchor(), screen),
         }
     }
 
@@ -408,6 +447,7 @@ impl Modal {
             Content::Completion(menu) => menu.move_selection(step, rows),
             Content::History(search) => search.move_selection(step, rows),
             Content::Search(view) => view.move_selection(step, rows),
+            Content::Drafts(list) => list.move_selection(step, rows),
         }
         self.fit(rows);
     }
@@ -426,15 +466,15 @@ fn menu_area(menu: &Menu, screen: Rect) -> Option<Rect> {
     beside_editor(menu.anchor(), wanted, CHROME_Y + 1, screen)
 }
 
-/// The box of the history search on a screen of `screen`, or none with no room. It is as wide as
-/// the screen, and it needs the rows of its frame, the search row and one row of the list. Its
-/// height comes from the count of the different texts of the history, so the search text does not
-/// change it.
-fn search_area(search: &Search, screen: Rect) -> Option<Rect> {
-    let rows = u16::try_from(search.text_count()).unwrap_or(u16::MAX);
+/// The box of a list at `anchor` that a search text narrows, on a screen of `screen`, or none with
+/// no room. It is as wide as the screen, and it needs the rows of its frame, the search row and one
+/// row of the list. Its height comes from `count`, the rows of the list with no search text, so the
+/// search text does not change it.
+fn search_area(count: usize, anchor: Anchor, screen: Rect) -> Option<Rect> {
+    let rows = u16::try_from(count).unwrap_or(u16::MAX);
     let anchor = Anchor {
         x: screen.x,
-        ..search.anchor()
+        ..anchor
     };
     let wanted = (screen.width, CHROME_Y + 1 + rows.clamp(1, SEARCH_ROWS));
     beside_editor(anchor, wanted, CHROME_Y + 2, screen)

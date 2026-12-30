@@ -248,7 +248,7 @@ An editor is the [block](#block) `editor`: the place where you type. A layout ca
 
 ## draft
 
-A draft is the text in an [editor](#editor) that you did not send yet, for one [world](#world). The [client](#client) saves it on the [device](#device), so it comes back after a restart of the client. The draft ends when you send the text or delete it. The guide [The client configuration](/guides/client/#the-drafts) describes the drafts.
+A draft is the text in an [editor](#editor) that you did not send yet, for one [world](#world). The [client](#client) saves it on the [device](#device), so it comes back after a restart of the client. The draft ends when you send the text or delete it. The command `draft-list` lists the drafts of the device. To pull a draft is to move it from that list into the editor with the input focus. The guide [The client configuration](/guides/client/#the-drafts) describes the drafts.
 
 - Not: the [history](#history), which holds the texts that you sent. The server keeps the history, and the client keeps a draft.
 

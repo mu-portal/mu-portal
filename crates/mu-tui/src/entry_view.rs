@@ -120,7 +120,7 @@ pub struct Styles {
     /// A matched character, added to the style of its cell.
     pub matched: Style,
     /// The hint of an empty filter, the labels of the page of an entry, the sign of a line break
-    /// in the history search, and the header and the footer of a quote in the review step.
+    /// in a row, and the header and the footer of a quote in the review step.
     pub filter: Style,
 }
 
