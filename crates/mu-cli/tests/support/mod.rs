@@ -388,7 +388,8 @@ pub fn fake_op(dir: &Path, state: &str) -> PathBuf {
     program
 }
 
-/// The line of [`op_table`] that reads the token of the service account from `OP_TOKEN`.
+/// A line for the `more` of [`op_table`], which reads the token of the service account from the
+/// variable `OP_TOKEN`.
 pub const OP_TOKEN: &str = "service_account_token = \"env:OP_TOKEN\"\n";
 
 /// The text of a `server.toml` whose 1Password store runs the program `op`, with the lines `more`

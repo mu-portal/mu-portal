@@ -973,9 +973,10 @@ mod tests {
 
     #[test]
     fn a_bad_name_at_the_limit_stays_whole() {
-        // The error shows `chan-` and the letters after it. The dot makes the name bad.
+        // The name is `chan-`, a dot and the letters. The dot makes it bad, and the error shows at
+        // most 64 bytes of it.
         let shown = |letters: usize| {
-            let name = format!(".{}", "a".repeat(letters - 1));
+            let name = format!(".{}", "a".repeat(letters));
             let line = format!("[{name}] hi");
             let route = RuleState::default().route(&bad_name_rules(), &line, MatchKib::DEFAULT);
             let text = &route.errors[0].text;
@@ -983,7 +984,7 @@ mod tests {
         };
         let whole = format!("chan-.{}", "a".repeat(58));
         assert_eq!(whole.len(), 64);
-        assert_eq!((shown(59), shown(60)), (whole.clone(), format!("{whole}…")));
+        assert_eq!((shown(58), shown(59)), (whole.clone(), format!("{whole}…")));
     }
 
     #[test]
