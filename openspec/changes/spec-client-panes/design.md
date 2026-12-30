@@ -46,6 +46,7 @@ Tests enforce each requirement, and `tasks.md` names them. The change adds no en
 | A resize keeps the top line | D1 |
 | Only a safe URL is a link | D1 |
 | The same save again replaces the layout | D1, D3 |
+| Before the warning, a choice counts and a save does not | D1, D3 |
 | The keys that delete and undo follow readline | D1, D2 |
 
 ## Reuse

@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The same save again replaces the layout
-WHEN the next save after that warning has the same name, the same content and the same choice, the client SHALL replace the layout that exists. IF another save or another choice of a layout comes between the two, THEN the next save SHALL wait for a confirmation again. A choice that the user makes after the first save and before its warning shows SHALL count as one between the two. A save that the user makes in that time is dropped and SHALL NOT count. IF the layout that exists changed after the warning, THEN the server SHALL keep it, and the warning SHALL come again.
+WHEN the next save after that warning has the same name, the same content and the same choice, the client SHALL replace the layout that exists. IF another save or another choice of a layout comes between the two, THEN the next save SHALL wait for a confirmation again. IF the layout that exists changed after the warning, THEN the server SHALL keep it, and the warning SHALL come again.
 
 #### Scenario: The same change again
 - **GIVEN** the client warned that the layout `laptop` exists, after the command `/block-hide tabs` on the layout `default`
@@ -26,6 +26,11 @@ WHEN the next save after that warning has the same name, the same content and th
 - **WHEN** the user makes the same change again
 - **THEN** the layout `laptop` has the content of the other device, and the warning comes again
 - **AND** the same change a third time replaces it
+
+## ADDED Requirements
+
+### Requirement: Before the warning, a choice counts and a save does not
+The server refuses a first save whose name is taken, and the client then warns. A choice that the user makes after the first save and before its warning shows SHALL count as one between the first save and the next one, so the next save SHALL wait for a confirmation again. A save that the user makes in that time is dropped and SHALL NOT count.
 
 #### Scenario: A choice before the warning shows
 - **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client --device laptop` shows the layout `default`
