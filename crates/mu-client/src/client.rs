@@ -788,7 +788,8 @@ impl PortalClient {
             Ok(reply) => LayoutVersion::named(reply.into_owned().version).ok_or_else(|| {
                 SaveError::Call(ClientError::Failed {
                     code: Code::Internal,
-                    message: "the server gave no version".to_owned(),
+                    message: "the server gave no version, so it can have the change or not"
+                        .to_owned(),
                 })
             }),
             Err(error) => Err(conflict.unwrap_or(SaveError::Call(error))),

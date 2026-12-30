@@ -649,8 +649,8 @@ mod tests {
 
     const ARIA: &str = "01JG3ZK0A1B2C3D4E5F6G7H8J9";
 
-    /// A core with the calls of a client, whose server gives each request of `Send`, `Connect` or
-    /// `SearchLines` to the test.
+    /// A core with the calls of a client, whose server gives each request of `Send`, `Connect`,
+    /// `SearchLines` or `SaveLayout` to the test.
     struct Served {
         core: Core,
         port: Port,
@@ -733,7 +733,7 @@ mod tests {
         assert!(
             matches!(
                 &answer,
-                Input::LayoutSaved(Err(LayoutError::Failed(reason))) if reason.contains("no version")
+                Input::LayoutSaved(Err(LayoutError::Failed(reason))) if reason.contains("gave no version")
             ),
             "{answer:?}"
         );
