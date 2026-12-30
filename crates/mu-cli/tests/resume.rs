@@ -16,8 +16,8 @@ use rustix::process::Signal;
 use tokio::sync::watch;
 
 use support::process::{
-    BOUND, Relay, ServerBuilder, ServerProcess, greeting, private_tempdir, read_until, restart,
-    wait_until,
+    BOUND, Relay, ServerBuilder, ServerProcess, Session, greeting, private_tempdir, read_until,
+    restart, wait_until,
 };
 
 mod support;
@@ -34,87 +34,51 @@ fn builder() -> ServerBuilder {
         .fake_worlds(&["alpha/aria"])
 }
 
-/// The server, a relay in front of it, and a client stream through the relay.
-struct Rig {
-    server: ServerProcess,
-    relay: Relay,
-    events: Events,
-    seen: Vec<ClientEvent>,
+/// A session on the server of `builder`, with its stream through a relay in front of it.
+async fn relayed(builder: ServerBuilder) -> (Session, Relay) {
+    let server = builder.start().await;
+    let relay = Relay::before(&server);
+    let session = Session::through(server, relay.socket());
+    (session, relay)
 }
 
-impl Rig {
-    async fn start() -> Self {
-        Self::start_with(builder()).await
-    }
+/// Reads the stream of `session` to the next event with the text `text`.
+async fn line(session: &mut Session, text: &str) {
+    let is_line =
+        |item: &ClientEvent| matches!(item, ClientEvent::Event(event) if event.text == text);
+    session.next_item(text, is_line).await;
+}
 
-    async fn start_with(builder: ServerBuilder) -> Self {
-        let server = builder.start().await;
-        let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
-        let events = Box::pin(PortalClient::unix(relay.socket()).events(None));
-        Self {
-            server,
-            relay,
-            events,
-            seen: Vec::new(),
+/// Waits until `alpha/aria` is connected, then sends `text` to it on a direct client, not
+/// through the relay.
+async fn send(server: &ServerProcess, text: &str) {
+    server.up("alpha/aria").await;
+    server.client().send_text("alpha/aria", text).await.unwrap();
+}
+
+/// Waits until the server recorded the line `text`, and returns its number. It reads the events
+/// on a direct client, not through the relay.
+async fn recorded(server: &ServerProcess, text: &str) -> u64 {
+    let events = Box::pin(server.client().events(None)).filter_map(|item| async {
+        match item {
+            ClientEvent::Event(event) => Some(event),
+            _ => None,
         }
-    }
-
-    /// Reads the stream to the first item that `check` accepts, and returns it.
-    async fn until(&mut self, what: &str, check: impl Fn(&ClientEvent) -> bool) -> ClientEvent {
-        wait_until(BOUND, what, async {
-            loop {
-                let item = self.events.next().await.expect("the stream has no end");
-                self.seen.push(item.clone());
-                if check(&item) {
-                    return item;
-                }
-            }
-        })
+    });
+    let events = Box::pin(events);
+    read_until(events, text, |event| event.text == text, &mut Vec::new())
         .await
-    }
+        .seq
+}
 
-    async fn line(&mut self, text: &str) {
-        self.until(
-            text,
-            |item| matches!(item, ClientEvent::Event(event) if event.text == text),
-        )
-        .await;
-    }
-
-    /// Sends `text` to the connected world on a direct client, not through the relay.
-    async fn send(&self, text: &str) {
-        self.server.up("alpha/aria").await;
-        self.server
-            .client()
-            .send_text("alpha/aria", text)
-            .await
-            .unwrap();
-    }
-
-    /// Waits until the server recorded the line `text`, and returns its number. It reads the
-    /// events on a direct client, not through the relay.
-    async fn recorded(&self, text: &str) -> u64 {
-        let events = Box::pin(self.server.client().events(None)).filter_map(|item| async {
-            match item {
-                ClientEvent::Event(event) => Some(event),
-                _ => None,
-            }
-        });
-        let events = Box::pin(events);
-        read_until(events, text, |event| event.text == text, &mut Vec::new())
-            .await
-            .seq
-    }
-
-    fn seqs(items: &[ClientEvent]) -> Vec<u64> {
-        items
-            .iter()
-            .filter_map(|item| match item {
-                ClientEvent::Event(event) => Some(event.seq),
-                _ => None,
-            })
-            .collect()
-    }
+fn seqs(items: &[ClientEvent]) -> Vec<u64> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            ClientEvent::Event(event) => Some(event.seq),
+            _ => None,
+        })
+        .collect()
 }
 
 fn journal_of(item: &ClientEvent) -> JournalId {
@@ -126,37 +90,38 @@ fn journal_of(item: &ClientEvent) -> JournalId {
 
 #[tokio::test]
 async fn resume_after_cut_connection() {
-    let mut rig = Rig::start().await;
-    rig.line(&greeting("alpha/aria")).await;
+    let (mut session, relay) = relayed(builder()).await;
+    line(&mut session, &greeting("alpha/aria")).await;
     // The hold keeps the client out until the server recorded the events of the cut.
-    rig.relay.hold();
-    assert!(rig.relay.cut() >= 1, "no connection to cut");
-    rig.until("the loss", |item| matches!(item, ClientEvent::Lost(_)))
+    relay.hold();
+    assert!(relay.cut() >= 1, "no connection to cut");
+    session
+        .next_item("the loss", |item| matches!(item, ClientEvent::Lost(_)))
         .await;
-    rig.send("one").await;
-    rig.send("two").await;
-    let during = rig.server.client().list_worlds().await.unwrap();
+    send(&session.server, "one").await;
+    send(&session.server, "two").await;
+    let during = session.server.client().list_worlds().await.unwrap();
     assert_eq!(during.len(), 1);
-    let last_seq = rig.recorded("You say, \"two\"").await;
-    rig.relay.release();
-    let resumed = rig
-        .until("the resume", |item| {
+    let last_seq = recorded(&session.server, "You say, \"two\"").await;
+    relay.release();
+    let resumed = session
+        .next_item("the resume", |item| {
             matches!(item, ClientEvent::Resumed { .. })
         })
         .await;
     assert_eq!(resumed, ClientEvent::Resumed { last_seq });
-    rig.line("You say, \"one\"").await;
-    rig.line("You say, \"two\"").await;
-    let before = Rig::seqs(
-        &rig.seen[..rig
-            .seen
+    line(&mut session, "You say, \"one\"").await;
+    line(&mut session, "You say, \"two\"").await;
+    let before = seqs(
+        &session.items()[..session
+            .items()
             .iter()
             .position(|item| matches!(item, ClientEvent::Lost(_)))
             .unwrap()],
     );
-    let after = Rig::seqs(
-        &rig.seen[rig
-            .seen
+    let after = seqs(
+        &session.items()[session
+            .items()
             .iter()
             .position(|item| matches!(item, ClientEvent::Lost(_)))
             .unwrap()..],
@@ -166,7 +131,7 @@ async fn resume_after_cut_connection() {
         "the client read the events of the cut after the resume: {after:?}"
     );
     assert!(before.iter().all(|seq| !after.contains(seq)));
-    let seqs = Rig::seqs(&rig.seen);
+    let seqs = seqs(session.items());
     let want: Vec<u64> = (1..=seqs.len() as u64).collect();
     assert_eq!(seqs, want, "each number once, in order, with no gap");
 }
@@ -174,35 +139,36 @@ async fn resume_after_cut_connection() {
 /// Reads events 1 to 5, with `before`, stops the server with `signal`, starts a new one on
 /// the same socket, and checks that the client resets and holds only the new events.
 async fn resets_after(signal: Signal) {
-    let mut rig = Rig::start().await;
-    let first = rig
-        .until("the first hello", |item| {
+    let (mut session, _relay) = relayed(builder()).await;
+    let first = session
+        .next_item("the first hello", |item| {
             matches!(item, ClientEvent::Reset { .. })
         })
         .await;
-    rig.send("before").await;
-    rig.line("You say, \"before\"").await;
-    assert_eq!(Rig::seqs(&rig.seen), [1, 2, 3, 4, 5]);
+    send(&session.server, "before").await;
+    line(&mut session, "You say, \"before\"").await;
+    assert_eq!(seqs(session.items()), [1, 2, 3, 4, 5]);
 
-    rig.server.signal(signal);
-    rig.server.wait_exit().await;
+    session.server.signal(signal);
+    session.server.wait_exit().await;
     // The old stream ends first. On SIGTERM it carries the disconnect of the world.
-    rig.until("the loss", |item| matches!(item, ClientEvent::Lost(_)))
+    session
+        .next_item("the loss", |item| matches!(item, ClientEvent::Lost(_)))
         .await;
-    let dir = std::sync::Arc::clone(rig.server.dir());
-    rig.server = builder().in_dir(&dir).start().await;
-    rig.send("after").await;
+    let dir = std::sync::Arc::clone(session.server.dir());
+    session.server = builder().in_dir(&dir).start().await;
+    send(&session.server, "after").await;
 
-    let mark = rig.seen.len();
-    let reset = rig
-        .until("the reset", |item| {
+    let mark = session.items().len();
+    let reset = session
+        .next_item("the reset", |item| {
             matches!(item, ClientEvent::Reset { .. })
         })
         .await;
     assert_ne!(journal_of(&reset), journal_of(&first));
-    rig.line("You say, \"after\"").await;
-    let after = &rig.seen[mark..];
-    assert_eq!(Rig::seqs(after).first(), Some(&1));
+    line(&mut session, "You say, \"after\"").await;
+    let after = &session.items()[mark..];
+    assert_eq!(seqs(after).first(), Some(&1));
     assert!(
         after.iter().all(
             |item| !matches!(item, ClientEvent::Event(event) if event.text.contains("before"))
@@ -227,39 +193,42 @@ async fn resume_after_restart_with_a_journal_file() {
         .in_dir(&dir)
         .journal_in(dir.path())
         .fake_worlds(&["alpha/aria"]);
-    let mut rig = Rig::start_with(builder).await;
-    rig.until("the first hello", |item| {
-        matches!(item, ClientEvent::Reset { .. })
-    })
-    .await;
-    rig.send("before").await;
-    rig.line("You say, \"before\"").await;
-    assert_eq!(Rig::seqs(&rig.seen), [1, 2, 3, 4, 5]);
+    let (mut session, _relay) = relayed(builder).await;
+    session
+        .next_item("the first hello", |item| {
+            matches!(item, ClientEvent::Reset { .. })
+        })
+        .await;
+    send(&session.server, "before").await;
+    line(&mut session, "You say, \"before\"").await;
+    assert_eq!(seqs(session.items()), [1, 2, 3, 4, 5]);
 
-    restart(rig.server.socket()).await;
-    rig.until("the resume", |item| {
-        matches!(item, ClientEvent::Resumed { .. })
-    })
-    .await;
-    rig.send("after").await;
-    rig.line("You say, \"after\"").await;
+    restart(session.server.socket()).await;
+    session
+        .next_item("the resume", |item| {
+            matches!(item, ClientEvent::Resumed { .. })
+        })
+        .await;
+    send(&session.server, "after").await;
+    line(&mut session, "You say, \"after\"").await;
 
-    let resets = rig
-        .seen
+    let resets = session
+        .items()
         .iter()
         .filter(|item| matches!(item, ClientEvent::Reset { .. }))
         .count();
-    assert_eq!(resets, 1, "{:?}", rig.seen);
+    assert_eq!(resets, 1, "{:?}", session.items());
     assert!(
-        rig.seen
+        session
+            .items()
             .iter()
             .any(|item| matches!(item, ClientEvent::Event(event) if event.text == "before"))
     );
-    let seqs = Rig::seqs(&rig.seen);
+    let seqs = seqs(session.items());
     let want: Vec<u64> = (1..=seqs.len() as u64).collect();
     assert_eq!(seqs, want, "each number once, in order, with no gap");
-    let after = rig
-        .seen
+    let after = session
+        .items()
         .iter()
         .filter(|item| matches!(item, ClientEvent::Event(event) if event.text == "after"))
         .count();
@@ -268,16 +237,16 @@ async fn resume_after_restart_with_a_journal_file() {
 
 /// A server whose journal holds the events 1 to 5, and the id of its journal.
 async fn five_events() -> (ServerProcess, JournalId) {
-    let mut rig = Rig::start().await;
-    let first = rig
-        .until("the first hello", |item| {
+    let (mut session, _relay) = relayed(builder()).await;
+    let first = session
+        .next_item("the first hello", |item| {
             matches!(item, ClientEvent::Reset { .. })
         })
         .await;
-    rig.send("before").await;
-    rig.line("You say, \"before\"").await;
-    assert_eq!(Rig::seqs(&rig.seen), [1, 2, 3, 4, 5]);
-    (rig.server, journal_of(&first))
+    send(&session.server, "before").await;
+    line(&mut session, "You say, \"before\"").await;
+    assert_eq!(seqs(session.items()), [1, 2, 3, 4, 5]);
+    (session.server, journal_of(&first))
 }
 
 /// The first item of a new stream of `server` from `from`, and the number of its first event.
@@ -348,11 +317,11 @@ async fn a_stream_with_no_position_starts_from_the_first_event() {
 
 #[tokio::test]
 async fn a_cut_connection_names_an_error() {
-    let mut rig = Rig::start().await;
-    rig.line(&greeting("alpha/aria")).await;
-    assert!(rig.relay.cut() >= 1, "no connection to cut");
-    let lost = rig
-        .until("the loss", |item| matches!(item, ClientEvent::Lost(_)))
+    let (mut session, relay) = relayed(builder()).await;
+    line(&mut session, &greeting("alpha/aria")).await;
+    assert!(relay.cut() >= 1, "no connection to cut");
+    let lost = session
+        .next_item("the loss", |item| matches!(item, ClientEvent::Lost(_)))
         .await;
     assert!(
         matches!(lost, ClientEvent::Lost(LostCause::Failed(_))),
@@ -362,11 +331,11 @@ async fn a_cut_connection_names_an_error() {
 
 #[tokio::test]
 async fn a_clean_end_names_no_error() {
-    let mut rig = Rig::start().await;
-    rig.line(&greeting("alpha/aria")).await;
-    rig.server.signal(Signal::TERM);
-    let lost = rig
-        .until("the loss", |item| matches!(item, ClientEvent::Lost(_)))
+    let (mut session, _relay) = relayed(builder()).await;
+    line(&mut session, &greeting("alpha/aria")).await;
+    session.server.signal(Signal::TERM);
+    let lost = session
+        .next_item("the loss", |item| matches!(item, ClientEvent::Lost(_)))
         .await;
     assert_eq!(lost, ClientEvent::Lost(LostCause::Ended));
 }

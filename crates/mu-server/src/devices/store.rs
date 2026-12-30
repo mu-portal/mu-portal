@@ -260,12 +260,12 @@ impl DeviceFile {
 
     /// The device in `row`, or the error of a value that this build does not write.
     fn device_of(&self, row: &Row<'_>) -> rusqlite::Result<Result<Device, PrivateFileError>> {
-        let (kind, key): (String, Vec<u8>) = (row.get(0)?, row.get(1)?);
-        let (name, scope): (String, String) = (row.get(2)?, row.get(3)?);
-        let paired_ms = row.get(4)?;
+        let (kind, key): (String, Vec<u8>) = (row.get("kind")?, row.get("public_key")?);
+        let (name, scope): (String, String) = (row.get("name")?, row.get("scope")?);
+        let paired_ms = row.get("paired_ms")?;
         let key = PublicKey::new(&key);
         // A revoke finds the row by the hash of the key.
-        let is_whole = row.get::<_, [u8; 32]>(5)? == *key.hash().as_bytes();
+        let is_whole = row.get::<_, [u8; 32]>("key_hash")? == *key.hash().as_bytes();
         let device = KeyKind::of_name(&kind)
             .filter(|_| is_whole)
             .zip(DeviceName::new(&name).ok())
@@ -290,7 +290,13 @@ fn read_keys(path: &Path, conn: &Connection) -> Result<Option<ServerKeys>, Priva
         .query_row(
             "SELECT kind, private_key, iroh_key FROM server",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| {
+                Ok((
+                    row.get("kind")?,
+                    row.get("private_key")?,
+                    row.get("iroh_key")?,
+                ))
+            },
         )
         .optional()
         .map_err(at(path))?;

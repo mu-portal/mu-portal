@@ -2,8 +2,9 @@
 //!
 //! The state holds a window of the lines, the scroll anchor and the selection. The scroll position is
 //! an anchor, a line and a byte: the top row is the row that holds the anchor byte, or the time
-//! divider above the line. A pane with no anchor is at the bottom and follows new lines. Each render stores the map from the screen
-//! rows to the lines, so a mouse position turns into a line and a byte.
+//! divider above the line. A pane with no anchor is at the bottom and follows new lines. Each
+//! render stores the map from the screen rows to the lines, so a mouse position turns into a line
+//! and a byte.
 
 use std::borrow::Cow;
 use std::hash::{BuildHasher as _, RandomState};
@@ -384,7 +385,8 @@ impl PaneState {
         std::mem::take(&mut self.links)
     }
 
-    /// The rows of the last render whose line has a status, from top to bottom.
+    /// The rows of the last render with a status, from top to bottom: each row of a line that has
+    /// one, and each row of a time divider.
     pub(crate) fn statuses(&mut self) -> Vec<(u16, Status)> {
         let window = &mut self.window;
         let unfinished = self.unfinished.as_ref().and_then(|shown| shown.status);
@@ -710,8 +712,8 @@ impl PaneState {
     /// gives the start of that grapheme, and a cell past the end of the text gives the end of
     /// the row. The column directly left of the text area is the status column, and its cell gives
     /// the start of the row. Each cell of an image line gives its start. A cell of the scroll bar,
-    /// of a time divider or of the unfinished line gives none. A row of a line that the pane dropped after the render
-    /// gives the start of the oldest live line.
+    /// of a time divider or of the unfinished line gives none. A row of a line that the pane
+    /// dropped after the render gives the start of the oldest live line.
     pub fn position(&mut self, x: u16, y: u16) -> Option<Position> {
         let geometry = self.geometry?;
         let x = if x.checked_add(1) == Some(geometry.x) {

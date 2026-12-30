@@ -1482,7 +1482,7 @@ async fn an_add_writes_the_settings_of_a_new_game_and_its_character() {
     let login = world.login.as_ref().unwrap();
     assert_eq!(
         (
-            world.tls.pin.map(|pin| pin.to_string()),
+            world.tls.pin().map(|pin| pin.to_string()),
             world.charset.name(),
             world.autoconnect,
             login.template(),

@@ -592,6 +592,8 @@ mu sends `command` after the login, and when you ask with [`/players-refresh`](/
 
 A reply ends at its last line, after 500 lines, or 10 seconds after its first line. If a hidden reply ends with no last line, the server records one script error that names `names.who.last`. If no first line comes within 10 seconds, mu stops waiting. A `command` that you type yourself shows its reply as usual.
 
+A pattern of the list that fails goes off until the world connects again. A reload that changes the table `names.who` turns each of its patterns on again.
+
 ## Quotes of the log
 
 The client can send lines of the log of a world back to the game. Such a send is a quote. The part [A quote of the log](/guides/client/#a-quote-of-the-log) of the client guide tells how to make one. The table `[quote]` tells mu how a world takes a quote. A built-in type sets the table for its server, so most games need no change. A game file, a type in `types/`, a character file or `global.toml` can set each field:
@@ -789,7 +791,13 @@ A pass changes only the scripts. The scripts come from the files as they are at 
 
 A change of a TOML file starts no pass. A save of any file under `scripts/` starts one, also a temporary file of an editor. A pass that finds no changed script does nothing. A script that does not load records its error once: a pass does not load the same text again, but `mu config reload` does. If a file under `scripts/` is bad, for example a script name that is not valid, a pass writes the error to the server log once.
 
-The system can miss a change on a network disk or in a container mount. It does not see a change behind a symbolic link under `scripts/`. If you work there, run `mu config reload` after a save. If the watcher cannot start, for example because the configuration directory does not exist, the server writes one warning and serves on. `mu config reload` then still applies a changed script. To turn the watcher off, start the server with `--script-watch off`, as [The server process](/guides/server/) tells.
+The system can miss a change on a network disk or in a container mount. It does not see a change behind a symbolic link under `scripts/`. If you work there, run `mu config reload` after a save. If the watcher cannot start, for example because the configuration directory does not exist, the server writes one warning and serves on. `mu config reload` then still applies a changed script.
+
+The watcher does not start if another user can write the configuration directory or its `scripts/`. This is the case if the group or others have write access, or if the directory belongs to another user who is not root. The warning names the directory. To repair the access, run `chmod -R go-w` on the configuration directory. If it belongs to another user, change its owner with `chown` first. Then restart the server.
+
+The server makes this check one time, at its start. It does not check the directories and files under `scripts/`. So keep the write access to all of them for yourself.
+
+To turn the watcher off, start the server with `--script-watch off`, as [The server process](/guides/server/) tells.
 
 ### The commands of the built-in types
 
@@ -975,7 +983,7 @@ The rename runs its steps in this order:
 6. It gives the journal the new name.
 7. It deletes the old character file, applies the new world, and deletes the old item of the password.
 
-If one of the steps 1 to 6 fails, the server undoes each step before it. The error names the step that failed. If an undo also fails, the error names each path and each reference that the server left.
+If one of the steps 1 to 6 fails, the server undoes each step before it. The error names the step that failed. If an undo also fails, the error names each path and each reference that the server left. If the server cannot add the world again, the error says so, and the server does not list the world. `mu config reload` then adds it.
 
 If you change a client file that names the world while the rename runs, step 5 fails and the file keeps your change. Run the rename again. If you change such a file after step 5 and step 6 fails, the file also keeps your change, and the error names it. It then holds the new name of the world, unless your change removed it.
 
@@ -1073,6 +1081,7 @@ The open session takes each new value at once, except `host`, `port`, `tls` and 
 Some new values act on an open connection as follows:
 
 - A change of a line rule ends each capture, and turns each rule on again.
+- A change of the table `names.who` turns each pattern of the list on again.
 - A change of a `style` shows in each client at once, also on the lines that a pane already holds.
 - A new `keepalive` or `anti_idle` time counts from the reload.
 - With `reconnect.mode = "off"`, a world that waits to reconnect, or that reads its password for an attempt, stops.

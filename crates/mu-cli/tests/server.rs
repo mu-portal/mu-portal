@@ -5,31 +5,18 @@ use std::fs;
 use std::os::unix::fs::{DirBuilderExt as _, FileTypeExt as _, PermissionsExt as _};
 use std::path::Path;
 
-use mu_client::{ClientEvent, PortalClient};
+use mu_client::ClientEvent;
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::EventKind;
 use rustix::process::Signal;
 
 use support::process::Session;
-use support::process::{BOUND, ServerBuilder, TWO_WORLDS, named, private_tempdir, wait_until};
+use support::process::{
+    BOUND, ServerBuilder, TWO_WORLDS, lists_no_world, named, private_tempdir, wait_until,
+};
 use support::{ConfigDir, fails_naming, mode, mu_with, stderr};
 
 mod support;
-
-async fn lists_worlds(socket: &Path) {
-    let worlds = wait_until(
-        BOUND,
-        "ListWorlds reply",
-        PortalClient::unix(socket).list_worlds(),
-    )
-    .await;
-    assert_eq!(
-        worlds.map(|worlds| worlds.len()),
-        Ok(0),
-        "ListWorlds on {}",
-        socket.display()
-    );
-}
 
 fn text(path: &Path) -> String {
     path.display().to_string()
@@ -42,7 +29,7 @@ async fn serves_on_named_socket() {
     let lines = server.stderr();
     assert!(lines.iter().any(|line| line.contains(&text(&socket))));
     assert!(lines.iter().all(|line| !line.contains("not implemented")));
-    lists_worlds(&socket).await;
+    lists_no_world(&socket).await;
 }
 
 #[tokio::test]
@@ -50,7 +37,7 @@ async fn env_names_socket() {
     let builder = ServerBuilder::new().socket_flag(None);
     let socket = builder.dir().join("env.sock");
     let _server = builder.env("MU_SOCKET", Some(&socket)).start().await;
-    lists_worlds(&socket).await;
+    lists_no_world(&socket).await;
 }
 
 #[tokio::test]
@@ -63,7 +50,7 @@ async fn flag_wins_over_env() {
         .env("MU_SOCKET", Some(&env))
         .start()
         .await;
-    lists_worlds(&flag).await;
+    lists_no_world(&flag).await;
     assert!(!env.exists());
 }
 
@@ -72,7 +59,7 @@ async fn default_socket_under_runtime_dir() {
     let builder = ServerBuilder::new().socket_flag(None);
     let dir = builder.dir().to_owned();
     let _server = builder.env("XDG_RUNTIME_DIR", Some(&dir)).start().await;
-    lists_worlds(&dir.join("mu/server.sock")).await;
+    lists_no_world(&dir.join("mu/server.sock")).await;
 }
 
 #[tokio::test]
@@ -95,7 +82,7 @@ async fn empty_runtime_dir_is_ignored() {
         text(server.socket())
     );
     assert!(!work.join("mu").exists());
-    lists_worlds(server.socket()).await;
+    lists_no_world(server.socket()).await;
 }
 
 #[tokio::test]
@@ -107,7 +94,7 @@ async fn empty_socket_env_is_ignored() {
         .env("XDG_RUNTIME_DIR", Some(&dir))
         .start()
         .await;
-    lists_worlds(&dir.join("mu/server.sock")).await;
+    lists_no_world(&dir.join("mu/server.sock")).await;
 }
 
 #[tokio::test]
@@ -153,7 +140,7 @@ async fn second_server_is_refused() {
         second.contains(&socket) && second.contains("already"),
         "{second}"
     );
-    lists_worlds(server.socket()).await;
+    lists_no_world(server.socket()).await;
 }
 
 #[tokio::test]
@@ -168,7 +155,7 @@ async fn stale_socket_is_replaced() {
             .is_socket()
     );
     let server = builder.start().await;
-    lists_worlds(server.socket()).await;
+    lists_no_world(server.socket()).await;
 }
 
 #[test]
@@ -244,7 +231,7 @@ async fn bare_socket_name_is_in_the_working_directory() {
     let dir = builder.dir().to_owned();
     let server = builder.current_dir(&dir).start().await;
     assert_eq!(server.socket(), dir.canonicalize().unwrap().join("s.sock"));
-    lists_worlds(server.socket()).await;
+    lists_no_world(server.socket()).await;
 }
 
 #[tokio::test]

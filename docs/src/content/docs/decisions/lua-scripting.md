@@ -58,7 +58,7 @@ A script error is an event that names the file and the line. It does not stop th
 
 A reload applies a changed script to an open session. The server loads the scripts of the world into a new state. If each script loads, the session uses the new state from its next line on, and the connection stays open. If one script does not load, the session keeps the old state with each script as it was. At the start of the server, a script that does not load is left out, and the other scripts run.
 
-The server also watches `scripts/`, so a saved script needs no reload. After a file had no change for 300 ms, the server makes a pass. A pass makes the swap of a reload for each world whose scripts changed, and changes nothing else. A TOML file still needs `mu config reload`. Each swap records the system line `scripts changed, applied` in the journal of the world. The flag `--script-watch off` turns the watcher off.
+The server also watches `scripts/`, so a saved script needs no reload. The watcher starts only if no other user can write the configuration directory or its `scripts/`. After a file had no change for 300 ms, the server makes a pass. A pass makes the swap of a reload for each world whose scripts changed, and changes nothing else. A TOML file still needs `mu config reload`. Each swap records the system line `scripts changed, applied` in the journal of the world. The flag `--script-watch off` turns the watcher off.
 
 ### Trust
 

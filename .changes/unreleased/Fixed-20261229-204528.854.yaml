@@ -1,0 +1,3 @@
+kind: Fixed
+body: A `mu server restart` keeps each world that the server was about to connect, for example directly after a start or a restore. Before, such a world stayed disconnected after the restart.
+time: 2026-12-29T20:45:28.854867-05:00

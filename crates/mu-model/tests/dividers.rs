@@ -327,7 +327,8 @@ fn a_silence_long_before_a_connect() {
 fn a_clock_that_goes_back_after_a_silence() {
     let last = ms("2026-12-26 20:00");
     let left = last - 31 * MINUTE;
-    // The second connect has almost the same time as the end of the silence.
+    // In the second case, the connect comes right after the time at which the silence ended. A
+    // silence that stayed after the clock went back would give a longer time away.
     for next in [left + 6 * MINUTE, last + 10_000] {
         let rig = rig();
         connect(&rig, last - 3 * HOUR);
@@ -607,7 +608,8 @@ fn the_settings_are_off() {
     assert_eq!(in_main(&rig), [new_day("new", next)]);
 }
 
-/// An event of a random kind, some hours or minutes after the one before it.
+/// An event of a random kind, and the time from the one before it. The time is negative if the
+/// clock went back.
 fn any_event() -> impl Strategy<Value = (EventKind, bool, i64)> {
     let kinds = prop_oneof![
         3 => Just(EventKind::EVENT_KIND_LINE),

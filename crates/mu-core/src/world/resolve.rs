@@ -274,7 +274,7 @@ fn tls(
             .map_err(|error: FingerprintError| {
                 ConfigError::field(world, "tls.pin", error.to_string())
             })?;
-    let mut enabled = fields.enabled.unwrap_or(WorldDefaults::default().tls);
+    let enabled = fields.enabled.unwrap_or(WorldDefaults::default().tls);
     if pin.is_some() && !enabled {
         let set_by = sources
             .get("tls.enabled")
@@ -287,12 +287,15 @@ fn tls(
             ));
         }
         tracing::warn!("{world}: the pin turns TLS on. Add `enabled = true` to the table `tls`.");
-        enabled = true;
         if let Some(origin) = sources.get("tls.pin").cloned() {
             sources.insert("tls.enabled".to_owned(), origin);
         }
     }
-    Ok(TlsSettings { enabled, pin })
+    Ok(if enabled || pin.is_some() {
+        TlsSettings::On { pin }
+    } else {
+        TlsSettings::Off
+    })
 }
 
 /// The layer of the defaults.
