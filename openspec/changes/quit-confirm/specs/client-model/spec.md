@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A snapshot names the drafts that are not saved
-A snapshot SHALL name each draft whose last write failed and did not work since. In a client with no file for the drafts, it SHALL name each draft that holds a text. A write that still runs SHALL NOT count as failed. WHEN the named drafts change, the core SHALL give a change that names the part of the drafts.
+A snapshot SHALL name each draft whose last write failed and did not work since. In a client with no file for the drafts, and in one whose file did not open, it SHALL name each draft that holds a text. In each other client, a write that still runs SHALL NOT count as failed. WHEN the named drafts change, the core SHALL give a change that names the part of the drafts.
 
 #### Scenario: A save that fails and then works
 - **GIVEN** a file of the drafts that takes no write, and a snapshot that names no draft
@@ -23,3 +23,8 @@ A snapshot SHALL name each draft whose last write failed and did not work since.
 - **GIVEN** a client that got no place for the file of the drafts
 - **WHEN** the client saves `one`, and then saves an empty text for that draft
 - **THEN** after the first call a snapshot names the draft of `one`, and after the second one it names no draft
+
+#### Scenario: A file that does not open
+- **GIVEN** a file of the drafts that does not open, and the client showed the warning
+- **WHEN** the client saves `one`, and then saves an empty text for that draft
+- **THEN** after the first call a snapshot names the draft of `one`, also while that save runs, and after the end of the second one it names no draft

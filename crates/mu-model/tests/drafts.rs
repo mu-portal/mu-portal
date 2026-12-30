@@ -1042,3 +1042,41 @@ async fn a_client_whose_file_does_not_open_names_only_a_text_that_is_left() {
     assert_eq!(client.core.unsaved_draft(), None);
     assert_eq!(unsaved(&client), named_ids(&[]));
 }
+
+#[test]
+fn a_save_after_the_file_did_not_open_fails_at_once() {
+    let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
+    let reason = "no database".to_owned();
+    let ask = rig.core.ask_draft(id(ARIA), editor("editor"));
+    let result = Err(ReadError::NotOpen(reason.clone()));
+    rig.port
+        .feed(Input::Draft(DraftAnswer::Found { ask, result }));
+    let save = |draft, text: &str| {
+        let text = text.to_owned();
+        rig.core.save_draft(draft, id(ARIA), editor("editor"), text)
+    };
+    let draft = save(None, "one");
+    assert_eq!(rig.core.snapshot().unsaved_drafts, named_ids(&[draft]));
+    assert_eq!(rig.core.unsaved_draft(), Some(reason));
+    assert_eq!(save(draft, ""), None);
+    assert_eq!(rig.core.snapshot().unsaved_drafts, named_ids(&[]));
+}
+
+#[test]
+fn a_late_failure_of_one_draft_hides_no_other_one() {
+    let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
+    let ask = rig.core.ask_draft(id(ARIA), editor("editor"));
+    let save = |name, text: &str| {
+        let text = text.to_owned();
+        rig.core.save_draft(None, id(ARIA), editor(name), text)
+    };
+    let first = save("editor", "one");
+    let result = Err(ReadError::NotOpen("no database".to_owned()));
+    rig.port
+        .feed(Input::Draft(DraftAnswer::Found { ask, result }));
+    let second = save("notes", "two");
+    let late = DraftAnswer::Written(Err(disk_full(&[first])));
+    rig.port.feed(Input::Draft(late));
+    let unsaved = rig.core.snapshot().unsaved_drafts;
+    assert_eq!(unsaved, named_ids(&[first, second]));
+}

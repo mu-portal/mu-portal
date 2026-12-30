@@ -3,7 +3,7 @@
 
 use mu_client::WorldId;
 use mu_config::KeyContext;
-use mu_model::{DRAFT_MAX, DraftHolder, DraftId, DraftStep};
+use mu_model::{DRAFT_MAX, DraftHolder, DraftId, DraftStep, ReadError};
 use mu_proto::GetClientConfigResponse;
 use mu_tui::modal::{Modal, ModalKind};
 use mu_tui::{EntryId, Keymap, view};
@@ -762,7 +762,7 @@ fn a_new_name_of_a_world() {
 fn a_list_that_does_not_load() {
     let mut rows = one_and_two();
     let mut app = client(&mut rows);
-    rows.fails_to_read = true;
+    rows.read_error = Some(ReadError::Failed);
     command(&mut app, &mut rows, "/draft-list");
     assert_eq!(title(&app), None);
     assert_eq!(

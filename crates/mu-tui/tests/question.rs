@@ -1,9 +1,9 @@
-//! The question of a quit: what opens it, what answers it, what it names, and how it shows. [`Rows`]
-//! stands for the file of the drafts.
+//! The question of a quit: what opens it, what answers it, what it names, and how it shows.
+//! [`Rows`] stands for the file of the drafts.
 
 use mu_client::{ClientEvent, LostCause};
 use mu_config::KeyContext;
-use mu_model::DRAFT_MAX;
+use mu_model::{DRAFT_MAX, ReadError};
 use mu_proto::GetClientConfigResponse;
 use mu_tui::modal::Modal;
 use mu_tui::{EntryId, view};
@@ -244,6 +244,22 @@ fn a_wheel_step_asks() {
     draw(&mut app, BIG);
     assert_eq!(mouse(&mut app, MouseEventKind::ScrollDown, 10, 5), []);
     assert!(asks(&mut app));
+}
+
+#[test]
+fn a_wheel_step_asks_in_a_modal_and_in_arrange_mode() {
+    for (context, opener, held) in [
+        (KeyContext::Modal, KeyCode::Function(1), Modifiers::NONE),
+        (KeyContext::Arrange, KeyCode::Char('l'), Modifiers::ALT),
+    ] {
+        let mut app = client(&mut Rows::default());
+        bind_keys(&mut app, &[(context, &[("wheel-down", "client-quit")])]);
+        press(&mut app, opener, held);
+        assert!(app.modal().is_some() || app.arranges(), "{context:?}");
+        draw(&mut app, BIG);
+        let effects = mouse(&mut app, MouseEventKind::ScrollDown, 10, 5);
+        assert!(!ends(&effects) && asks(&mut app), "{context:?}");
+    }
 }
 
 #[test]
@@ -500,6 +516,18 @@ fn a_client_with_no_file_loses_its_text() {
 }
 
 #[test]
+fn a_failed_save_of_another_world_is_a_loss() {
+    let mut app = failed_save(&mut Rows::default());
+    let entry = EntryId::named("world-switch").expect("an entry");
+    let arg = Some(BRYN.to_owned());
+    update(&mut app, Msg::Run { entry, arg });
+    assert_eq!(app.focused(), Some(BRYN));
+    assert_eq!(text(&app, "editor"), "");
+    assert!(!ends(&run_command(&mut app, "/client-quit")));
+    assert!(says(&mut app, LOST));
+}
+
+#[test]
 fn a_text_over_the_limit_is_a_loss_and_one_at_the_limit_is_none() {
     for (length, is_lost) in [(DRAFT_MAX, false), (DRAFT_MAX + 1, true)] {
         let mut rows = Rows::default();
@@ -674,6 +702,18 @@ fn a_failed_save_of_the_command_itself_is_no_loss() {
     save(&mut app, &mut rows);
     assert!(app.alert().is_some());
     assert!(ends(&key(&mut app, KeyCode::Enter)));
+}
+
+#[test]
+fn a_command_asks_with_a_text_and_a_file_that_did_not_open() {
+    let mut rows = Rows::default();
+    rows.read_error = Some(ReadError::NotOpen);
+    let mut app = client_with(&mut rows, TWO_EDITORS);
+    focus(&mut app, "notes");
+    type_text(&mut app, "hi");
+    focus(&mut app, "editor");
+    assert!(!ends(&run_command(&mut app, "/client-quit")));
+    assert!(says(&mut app, LOST));
 }
 
 #[test]
@@ -855,6 +895,18 @@ fn a_confirm_keymap_with_no_answer_is_refused() {
 }
 
 #[test]
+fn a_refused_confirm_keymap_gives_the_default_keys_and_not_the_last_ones() {
+    let mut app = client(&mut Rows::default());
+    bind_keys(&mut app, &[(KeyContext::Confirm, &[("y", "modal-run")])]);
+    let refused: &[(&str, &str)] = &[("esc", "none")];
+    bind_keys(&mut app, &[(KeyContext::Confirm, refused)]);
+    assert!(confirm_warning(&app).is_some());
+    ask(&mut app);
+    assert!(!ends(&key(&mut app, KeyCode::Char('y'))));
+    assert!(ends(&key(&mut app, KeyCode::Enter)));
+}
+
+#[test]
 fn one_key_for_each_answer_is_enough() {
     let mut app = client(&mut Rows::default());
     bind_keys(&mut app, &[(KeyContext::Confirm, &[("space", "none")])]);
@@ -870,6 +922,7 @@ enum Place {
     Help,
     Commands,
     Drafts,
+    History,
     Search,
     Menu,
     Arrange,
@@ -893,6 +946,7 @@ fn place() -> impl Strategy<Value = Place> {
         Place::Help,
         Place::Commands,
         Place::Drafts,
+        Place::History,
         Place::Search,
         Place::Menu,
         Place::Arrange,
@@ -918,7 +972,8 @@ fn client_in(place: Place) -> Client {
             update(&mut app, Msg::Run { entry, arg: None });
             rows.run(&mut app);
         }
-        Place::Search => drop(ctrl(&mut app, 'r')),
+        Place::History => drop(ctrl(&mut app, 'r')),
+        Place::Search => drop(ctrl(&mut app, 'f')),
         Place::Menu => drop(ctrl(&mut app, ' ')),
         Place::Arrange => drop(press(&mut app, KeyCode::Char('l'), Modifiers::ALT)),
         Place::SmallScreen => drop(draw(&mut app, (30, 24))),
@@ -1005,7 +1060,7 @@ fn give(app: &mut Client, act: &Act) -> Vec<Effect> {
     }
 }
 
-/// Whether the question shows on the present screen or on a small one.
+/// Whether the question shows, read from its short form. Draws the client on a screen of 39 by 7.
 fn is_open(app: &mut Client) -> bool {
     rows_of(app, (39, 7))[0].contains("leave?")
 }

@@ -4,7 +4,7 @@
 use std::future::pending;
 use std::time::Duration;
 
-use mu_model::DraftHolder;
+use mu_model::{DraftHolder, ReadError};
 use mu_proto::GetClientConfigResponse;
 use mu_tui::{EntryId, Msg as ModelMsg, save_last, view};
 use ratatui::Terminal;
@@ -520,7 +520,7 @@ async fn a_quit_with_nothing_to_save_after_a_failure() {
 #[tokio::test]
 async fn a_quit_after_a_failed_read() {
     let mut rows = Rows::default();
-    rows.fails_to_read = true;
+    rows.read_error = Some(ReadError::Failed);
     let mut app = client(&mut rows);
     let warning = "a stored draft did not load: the disk is full";
     assert_eq!(app.alert().as_deref(), Some(warning));

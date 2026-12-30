@@ -77,7 +77,7 @@ Neither `Keymap::get` nor the keymap of the panes has a part in the question. If
 | The text of an editor of a world | `Snapshot::unsaved_drafts` holds the id of its draft, or the text is over `DRAFT_MAX` |
 | The text of an editor of no world | Always lost, because it has no draft |
 
-`Snapshot::unsaved_drafts` is a new set of `DraftId`. `FailedWrites` in `crates/mu-model/src/drafts.rs` already keeps each failed write by the id of its draft, so its state gives the ids with the reason. A client with no file adds the ids of `without_file`. One method of `Drafts` gives the set and the reason, and `Drafts::unsaved` calls it and adds the running save. The compare of `StatePart::Drafts` reads the set too.
+`Snapshot::unsaved_drafts` is a new set of `DraftId`. `FailedWrites` in `crates/mu-model/src/drafts.rs` already keeps each failed write by the id of its draft, so its state gives the ids with the reason. A client with no file, or whose file did not open, adds the ids of `without_file`, because no save of it can work. One method of `Drafts` gives the set and the reason, and `Drafts::unsaved` calls it and adds the running save. The compare of `StatePart::Drafts` reads the set too.
 
 `mu-tui` compares the set with the editors, because the client holds the live texts. So a failed save of the typed line `/client-quit`, or of an editor that is empty now, gives no false warning.
 
@@ -180,6 +180,6 @@ Review alone enforces the text of the pages and the picture of the start page.
 - A first save that fails after the client decided to end. The line on stderr covers it, as the part Risks says.
 - An editor whose stored draft did not come yet. The client saves its text at the end and not when the box opens, so the box does not name a failure of that save.
 - A person who holds Enter on `/client-quit`. The terminal repeats the key, and the repeat can confirm the box that the command opened. The terminals that do not mark a repeat give no way to know it.
-- A mouse button that the person holds while the box opens and releases while it is open. The help has the same case today, and the next press ends the old one.
+- A mouse button that the person holds while the box opens and releases while it is open. The help has the same case today. A border that moved before stays on the screen, and the client saves it with the next drag of a border.
 - A terminal that does not report a modifier. It sends Shift+Enter as Enter, so that key confirms there.
 - The help lists the keys of `modal-run` and `modal-close` of the modal context only. The box itself names the keys of the confirm context.

@@ -38,7 +38,9 @@ pub(crate) struct Drafts {
     read_failed: bool,
     /// The drafts whose failed write is left.
     unsaved: Option<UnsavedDrafts>,
-    /// The drafts of a client without a file. None of them is saved.
+    /// Why no save can work: the client has no file for the drafts, or the file did not open.
+    closed: Option<String>,
+    /// The drafts with a text that the client saved after it knew that no save can work.
     without_file: HashSet<DraftId>,
     /// The warning of a write that failed. It goes when a step changes the file and no failed write
     /// is left.
@@ -52,6 +54,7 @@ impl Drafts {
     pub(crate) fn new(has_file: bool) -> Self {
         Self {
             has_file,
+            closed: (!has_file).then(|| NO_FILE.to_owned()),
             ..Self::default()
         }
     }
@@ -66,18 +69,20 @@ impl Drafts {
         self.writes.len()
     }
 
-    /// The drafts that are not saved, and why: the ones whose failed write is left, or each one of
-    /// a client without a file. A write that still runs is no failure.
-    fn not_saved(&self) -> Option<(&HashSet<DraftId>, &str)> {
+    /// The drafts that are not saved, and why: the ones whose failed write is left, and each one of
+    /// a client whose saves cannot work. Any other write that still runs is no failure.
+    fn not_saved(&self) -> Option<(HashSet<DraftId>, &str)> {
         let left = self.unsaved.as_ref();
-        let no_file = || (!self.without_file.is_empty()).then_some((&self.without_file, NO_FILE));
-        left.map(|left| (&left.ids, left.reason.as_str()))
-            .or_else(no_file)
+        let reason = left.map(|left| left.reason.as_str());
+        let reason = reason.or(self.closed.as_deref())?;
+        let ids = left.into_iter().flat_map(|left| &left.ids);
+        let ids: HashSet<_> = ids.chain(&self.without_file).copied().collect();
+        (!ids.is_empty()).then_some((ids, reason))
     }
 
     /// The ids of the drafts that are not saved.
     pub(crate) fn unsaved_ids(&self) -> HashSet<DraftId> {
-        self.not_saved().map_or_default(|(ids, _)| ids.clone())
+        self.not_saved().map_or_default(|(ids, _)| ids)
     }
 
     /// Why a draft is not saved, or that a write did not end.
@@ -154,7 +159,7 @@ impl State {
     }
 
     /// Saves `text` as the draft `id` of `editor` of `world`, or as a new draft. Gives the id for
-    /// the next save, also with no file, so that [`Drafts::unsaved`] knows of the text.
+    /// the next save, also if no save can work, so that [`Drafts::unsaved`] knows of the text.
     pub(crate) fn save_draft(
         &mut self,
         id: Option<DraftId>,
@@ -162,16 +167,6 @@ impl State {
         editor: BlockName,
         text: String,
     ) -> Option<DraftId> {
-        if !self.drafts.has_file {
-            if text.is_empty() {
-                id.map(|id| self.drafts.without_file.remove(&id));
-                return None;
-            }
-            let id = id.unwrap_or_else(DraftId::generate);
-            self.drafts.without_file.insert(id);
-            self.warn_not_saved(NO_FILE);
-            return Some(id);
-        }
         let world = self.session.moved(world);
         let place = (world, editor);
         if text.len() > DRAFT_MAX {
@@ -184,19 +179,28 @@ impl State {
         self.drafts.too_large.remove(&place);
         if text.is_empty() {
             if let Some(id) = id {
-                self.draft_write(DraftStep::End { id });
+                self.drafts.without_file.remove(&id);
+                if self.drafts.has_file {
+                    self.draft_write(DraftStep::End { id });
+                }
             }
             return None;
         }
         let id = id.unwrap_or_else(DraftId::generate);
-        let (world, editor) = place;
-        self.draft_write(DraftStep::Put {
-            id,
-            world,
-            editor,
-            text,
-            changed_ms: self.now,
-        });
+        if let Some(reason) = self.drafts.closed.clone() {
+            self.drafts.without_file.insert(id);
+            self.warn_not_saved(&reason);
+        }
+        if self.drafts.has_file {
+            let (world, editor) = place;
+            self.draft_write(DraftStep::Put {
+                id,
+                world,
+                editor,
+                text,
+                changed_ms: self.now,
+            });
+        }
         Some(id)
     }
 
@@ -300,6 +304,7 @@ impl State {
         match error {
             ReadError::NotOpen(reason) => {
                 self.warn_not_saved(&reason);
+                self.drafts.closed = Some(reason);
             }
             ReadError::Failed(reason) => {
                 if !std::mem::replace(&mut self.drafts.read_failed, true) {
