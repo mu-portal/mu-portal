@@ -85,9 +85,9 @@ impl State {
         }
     }
 
-    /// An item of the event stream. A list of the worlds goes after a Reset, and after the first
-    /// event of a world that the state did not hold, so it learns the line break and the name
-    /// commands of that world.
+    /// An item of the event stream. A list of the worlds goes after a Reset, after the end of a
+    /// loss if a list waited for it, and after the first event of a world that the state did not
+    /// hold, so it learns the line break and the name commands of that world.
     fn on_client(&mut self, item: ClientEvent) {
         match item {
             ClientEvent::Reset {
@@ -151,6 +151,8 @@ impl State {
             ClientEvent::Event(event) => {
                 if self.session.event_came() {
                     self.outbox.mark(StatePart::Worlds);
+                    let goes = self.session.ask_owed();
+                    self.list_if(goes);
                 }
                 self.on_event(&event);
                 self.fills.read(event.seq);
@@ -474,6 +476,7 @@ impl State {
             _ => Vec::new(),
         };
         match listed {
+            Ok(_) if age == ListAge::DuringLoss => {}
             // Only a reply that can be older than a Reset can hold the ids of another journal.
             Ok(worlds) => self.learn(worlds, age != ListAge::BeforeReset),
             Err(reason) if self.session.first_list() && !again => self.notice(

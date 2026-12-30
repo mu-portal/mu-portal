@@ -287,6 +287,9 @@ pub(crate) enum ListAge {
     BeforeChange,
     /// The list can be older than a Reset.
     BeforeReset,
+    /// The list came while the client had lost the server, so it can hold the ids of a journal
+    /// whose Reset did not come yet.
+    DuringLoss,
 }
 
 /// Whether the panes can hold lines of a journal.
@@ -394,8 +397,7 @@ pub(crate) struct Session {
     /// The server instance and its count of the changes of the list of the worlds that the
     /// watch gave last, or none before the first message and after a failed list.
     list_changes: Option<(InstanceId, u64)>,
-    /// Whether a list waits for the stream, because the watch gave a change while the client had
-    /// lost the server.
+    /// Whether a list waits for the stream, because the client had lost the server.
     owes_list: bool,
     listing: Listing,
     /// True until the first list of the worlds ends. While it is set, no world gets the focus.
@@ -649,7 +651,16 @@ impl Session {
 
     /// Asks for a list of the worlds. `true` if the call must go, and `false` if a list is with
     /// the server already.
+    ///
+    /// While the client has lost the server, the list waits for the Reset or the resume. Other
+    /// calls can reach a new server before the stream does, and only the stream says if the ids
+    /// of the worlds are still valid. The watch opens again only after a pause, so the loss of
+    /// the stream comes before the first message of the new server.
     pub(crate) fn ask(&mut self) -> bool {
+        if self.lost.is_some() {
+            self.owes_list = true;
+            return false;
+        }
         let goes = self.listing == Listing::Idle;
         if goes {
             self.listing = Listing::Asked;
@@ -681,29 +692,23 @@ impl Session {
     /// Asks again as [`Self::ask_again`] does, if `count` is a new count of the changes of the
     /// list. A count names a list only on its own `instance`: a new instance counts from 0, and
     /// its configuration can differ with the same count.
-    ///
-    /// While the client has lost the server, the list waits for the Reset or the resume. The
-    /// watch can be back before the stream, and only the stream says if the ids of the worlds
-    /// are still valid.
     pub(crate) fn list_changed(&mut self, instance: InstanceId, count: u64) -> bool {
         let mark = Some((instance, count));
         if mark == self.list_changes {
             return false;
         }
         self.list_changes = mark;
-        if self.lost.is_some() {
-            self.owes_list = true;
-            return false;
-        }
         self.ask_again()
     }
 
     /// Takes the end of the list that was with the server, with the reason `failure` if it
     /// failed, and says how old the reply can be. For a reply that is not
     /// [`ListAge::Current`], the client asks once more, and the caller does not call
-    /// [`Self::end_first_list`]. After a failed list, the next message of the watch asks again.
+    /// [`Self::end_first_list`]. After a failed list, the next change that the watch names asks
+    /// again.
     pub(crate) fn listed(&mut self, failure: Option<&str>) -> ListAge {
         let age = match self.listing {
+            _ if self.lost.is_some() && failure.is_none() => ListAge::DuringLoss,
             Listing::Idle | Listing::Asked => ListAge::Current,
             Listing::AskedBeforeChange => ListAge::BeforeChange,
             Listing::AskedBeforeReset => ListAge::BeforeReset,
@@ -750,6 +755,11 @@ impl Session {
     /// Notes that the stream goes on after a loss. `true` if a list that waited for it must go.
     pub(crate) fn resume(&mut self) -> bool {
         self.lost = None;
+        self.ask_owed()
+    }
+
+    /// Asks for the list that waited for the stream. `true` if the call must go.
+    pub(crate) fn ask_owed(&mut self) -> bool {
         std::mem::take(&mut self.owes_list) && self.ask_again()
     }
 

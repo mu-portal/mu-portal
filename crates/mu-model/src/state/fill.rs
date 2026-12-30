@@ -24,8 +24,8 @@ const STEP: u32 = 200;
 /// arrive, so one call goes at a time.
 ///
 /// The queue is one for all worlds, because the id of a world can change while its call is with
-/// the server. So each answer lets the next call go, whatever id it names. A client that ends
-/// drops the texts that wait.
+/// the server. So each answer lets the next call go, whatever id it names. A slow call of one
+/// world delays the texts of each other world. A client that ends drops the texts that wait.
 #[derive(Debug, Default)]
 pub(crate) struct TypedQueue {
     /// Whether a call is with the server.
@@ -92,7 +92,7 @@ struct Own {
     /// recorded, and the ones of other clients that joined from the stream.
     taken: HashSet<u64>,
     /// The count of the typed texts of this client whose `RecordTyped` has no answer, also of the
-    /// ones whose call waits.
+    /// ones whose call waits. It counts only the texts typed since the last Reset.
     open: usize,
     /// The `typed` events and the answer of a step that wait for the answers of those calls.
     held: VecDeque<Held>,
@@ -237,7 +237,7 @@ impl Fills {
 
     /// Takes the answer of a call of `RecordTyped` for a text of `world`, typed at the count of
     /// Resets `resets`, with the number of its event, or none if the call failed. Gives the held
-    /// items when no call of the world waits any more.
+    /// items when each typed text of the world has its answer.
     fn answered(&mut self, world: WorldId, resets: u64, seq: Option<u64>) -> Vec<Held> {
         if resets != self.resets {
             return Vec::new();
@@ -455,7 +455,8 @@ impl State {
         }
     }
 
-    /// A `typed` event that no call holds: a text of another client joins the history.
+    /// A `typed` event that no call holds: a text of another client, or a text that this client
+    /// typed before the last Reset, joins the history.
     fn typed_event(&mut self, world: WorldId, seq: u64, text: &str) {
         if !self.fills.joins(world, seq) {
             return;

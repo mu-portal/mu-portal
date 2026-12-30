@@ -394,10 +394,13 @@ fn a_late_text_to_a_world_that_the_server_does_not_know() {
         }),
     });
     let warnings = rig.warnings();
+    let during = rig.take().0;
+    rig.resume();
     assert_eq!(
-        (warnings.last().map(String::as_str), rig.take().0),
+        (warnings.last().map(String::as_str), during, rig.take().0),
         (
             Some("alpha/aria: the server no longer lists this world"),
+            vec![],
             vec![Effect::ListWorlds]
         )
     );

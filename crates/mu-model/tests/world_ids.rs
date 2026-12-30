@@ -505,6 +505,12 @@ fn watched_before_the_stream() -> Rig {
     rig
 }
 
+/// Gives the list of the worlds with the ids of another journal.
+fn list_of_the_new_server(rig: &Rig) {
+    let new = [ARIA, BRYN].map(|name| listed_as(name, other_id(name)));
+    list(rig, new.to_vec());
+}
+
 /// The next server has another journal, so each world has another id. Only the Reset tells the
 /// core so, and a list before it would give worlds that look new.
 #[test]
@@ -513,8 +519,7 @@ fn the_watch_of_a_new_server_comes_before_the_reset() {
     let before = asked_lists(&rig);
     rig.reset(0);
     let after = asked_lists(&rig);
-    let new = [ARIA, BRYN].map(|name| listed_as(name, other_id(name)));
-    list(&rig, new.to_vec());
+    list_of_the_new_server(&rig);
     assert_eq!(
         (before, after, rig.snapshot().focus, worlds(&rig).len()),
         (0, 1, Some(other_id(ARIA)), 2)
@@ -527,4 +532,40 @@ fn the_watch_of_a_new_server_comes_before_the_resume() {
     let before = asked_lists(&rig);
     rig.resume();
     assert_eq!((before, asked_lists(&rig)), (0, 1));
+}
+
+/// The new server refuses the old id of a world before the Reset comes.
+#[test]
+fn an_unknown_id_before_the_reset_asks_for_no_list() {
+    let rig = aria_and_bryn();
+    rig.lose();
+    rig.take();
+    rig.port.feed(Input::Typed {
+        world: id(ARIA),
+        resets: 0,
+        result: Err(CallError {
+            refusal: Some(Refusal::NotFound),
+            reason: "unknown world".to_owned(),
+        }),
+    });
+    let before = asked_lists(&rig);
+    rig.reset(0);
+    assert_eq!((before, asked_lists(&rig)), (0, 1));
+}
+
+/// A list is with the server when the client loses it, and the new server gives the reply
+/// before the Reset.
+#[test]
+fn a_reply_of_the_new_server_before_the_reset() {
+    let rig = aria_and_bryn();
+    rig.run(Command::ListWorlds);
+    rig.lose();
+    list_of_the_new_server(&rig);
+    let early = rig.snapshot().focus;
+    rig.reset(0);
+    list_of_the_new_server(&rig);
+    assert_eq!(
+        (early, rig.snapshot().focus, worlds(&rig).len()),
+        (Some(id(ARIA)), Some(other_id(ARIA)), 2)
+    );
 }

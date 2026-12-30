@@ -289,7 +289,7 @@ impl Rig {
         seq
     }
 
-    /// The answer of the call `RecordTyped` of `world` that started at the count of Resets
+    /// The answer of the call `RecordTyped` for a text of `world`, typed at the count of Resets
     /// `resets`.
     pub fn record_answer(&self, world: &str, resets: u64, result: Result<u64, &str>) {
         self.port.feed(Input::Typed {
