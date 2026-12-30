@@ -32,6 +32,7 @@ taplo = "0.10.0"
 uv = "0.14.0"
 yq = "4.55.1"
 zig = "0.17.1"
+zizmor = "1.33.1"
 
 [tasks.build]
 description = "Build mu, sign it on macOS and put it at target/local/mu, unless that file is up to date"
@@ -128,7 +129,8 @@ run = "cargo clippy --workspace --all-targets --all-features --locked -- -D warn
 
 [tasks."lint:actions"]
 description = "Check the GitHub Actions workflows"
-run = "actionlint"
+# With --offline, the scan needs no network, also if the environment holds a token of GitHub.
+run = ["actionlint", "zizmor --offline --no-progress .github/workflows/"]
 
 [tasks."lint:pr-title"]
 description = "Check that the pull request title is a conventional commit"
