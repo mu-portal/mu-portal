@@ -284,6 +284,14 @@ IF an add or a remove changed the files, but the server could not apply the worl
 - **THEN** stdout is `alpha/aria: removed` and a line end
 - **AND** stderr contains `could not read the configuration directory again`, and the exit status is 1
 
+#### Scenario: An add that cannot read the directory again
+- **GIVEN** the test runs as a user that is not root, and a server with the Keychain in memory serves `<dir>/conf` with `games/alpha.toml` and the world `alpha/aria`
+- **AND** when the Keychain stores a password, it sets `<dir>/conf` to mode 0300, so the server can write a file under it but cannot list it
+- **WHEN** the user runs `mu world add alpha/bryn --login-name Bryn` with the stdin `s3cret-pw` and a line end
+- **THEN** stdout is `characters/alpha/bryn.toml` and a line end
+- **AND** stderr contains `the files hold the world, but the server could not read the configuration directory again`, and the exit status is 1
+- **AND** `<dir>/conf/characters/alpha/bryn.toml` exists
+
 ### Requirement: An add or a remove applies only its own world
 WHEN an add or a remove succeeds, the server SHALL apply the change of its own world at once, as `mu config reload` applies a world. It SHALL NOT apply a change of another world file.
 

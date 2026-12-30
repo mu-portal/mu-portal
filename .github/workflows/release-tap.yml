@@ -111,7 +111,8 @@ jobs:
           ref: main
           # The task reads the branches main and test.
           fetch-depth: 0
-          token: ${{ steps.app.outputs.token }}
+          # The task pushes to the tap, so this checkout must store its token.
+          token: ${{ steps.app.outputs.token }} # zizmor: ignore[artipacked]
           path: target/homebrew-tap
       - run: mise run release:tap
         env:

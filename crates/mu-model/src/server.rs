@@ -63,11 +63,7 @@ impl State {
             Input::Picture(answer) => self.pictures.answered(answer),
             Input::Draft(answer) => self.draft_answered(answer),
             Input::Searched(result) => self.on_searched(result),
-            Input::Typed {
-                world,
-                resets,
-                result,
-            } => self.on_typed(world, resets, result),
+            Input::Typed { call, result } => self.on_typed(call, result),
             Input::RetryConfig => {
                 let stale = self.follow.wait_ended();
                 self.fetch_if(stale);
@@ -85,9 +81,9 @@ impl State {
         }
     }
 
-    /// An item of the event stream. A list of the worlds goes after a Reset, and after the first
-    /// event of a world that the state did not hold, so it learns the line break and the name
-    /// commands of that world.
+    /// An item of the event stream. A list of the worlds goes after a Reset, after the end of a
+    /// loss if a list waited for it, and after the first event of a world that the state did not
+    /// hold, so it learns the line break and the name commands of that world.
     fn on_client(&mut self, item: ClientEvent) {
         match item {
             ClientEvent::Reset {
@@ -127,7 +123,8 @@ impl State {
                 self.list_if(goes);
             }
             ClientEvent::Resumed { last_seq } => {
-                self.session.resume();
+                let goes = self.session.resume();
+                self.list_if(goes);
                 self.move_load(|load| load.resume(last_seq));
                 self.fill_resume();
             }
@@ -150,6 +147,8 @@ impl State {
             ClientEvent::Event(event) => {
                 if self.session.event_came() {
                     self.outbox.mark(StatePart::Worlds);
+                    let goes = self.session.ask_owed();
+                    self.list_if(goes);
                 }
                 self.on_event(&event);
                 self.fills.read(event.seq);
@@ -473,6 +472,7 @@ impl State {
             _ => Vec::new(),
         };
         match listed {
+            Ok(_) if age == ListAge::DuringLoss => {}
             // Only a reply that can be older than a Reset can hold the ids of another journal.
             Ok(worlds) => self.learn(worlds, age != ListAge::BeforeReset),
             Err(reason) if self.session.first_list() && !again => self.notice(
@@ -599,6 +599,7 @@ impl State {
         self.sight.move_world(from, to);
         self.paced.move_world(from, to);
         self.fills.move_world(from, to);
+        self.typed.move_world(from, to);
         self.layouts
             .move_owner(&Owner::World(from), &Owner::World(to));
         self.searches.rename(from, self.session.at(index).named());

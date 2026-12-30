@@ -1,0 +1,4 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: >-
+  Your task is one OpenSpec change that brings those requirements and scenarios in line with what `mu` does.

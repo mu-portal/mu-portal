@@ -25,7 +25,7 @@ steps {
         check = "mise run fmt"
     }
     ["actions"] {
-        glob = ".github/workflows/*.{yml,yaml}"
+        glob = List(".github/workflows/*.{yml,yaml}", ".github/zizmor.yml")
         check = "mise run lint:actions"
     }
     // dist generates the workflow, so a change of its settings needs a new one.

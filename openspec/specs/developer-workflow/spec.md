@@ -83,6 +83,12 @@ Each command step of each workflow in `.github/workflows/` SHALL be one `mise` t
 - **THEN** the search finds none of them, in the full form or in the form with no patch number
 - **AND** a release that is part of a longer number does not count as a match
 
+#### Scenario: CI runs the tests with a slow connect
+- **WHEN** a reader reads the job `rust` in `.github/workflows/ci.yml` and the task `test:slow-connect` in `mise.toml`
+- **THEN** one step of the job runs `mise run test:slow-connect`, and only on `ubuntu-latest`
+- **AND** the task runs the tests of `mu-cli` with the feature `slow-connect` of `mu-server`
+- **AND** with that feature, each connect of the server to a game that succeeds takes 100 ms longer. The feature delays only the connect step, not the login and not a reload of the scripts
+
 ### Requirement: The main branch requires the checks
 The repository SHALL hold a ruleset file for the `main` branch. The ruleset SHALL require one check. That check SHALL always run, and it SHALL fail unless every other job of the CI workflow succeeded. It SHALL accept only two skipped jobs: the job `commits`, and the job `rust` if the job `affected` decided the skip.
 
@@ -730,3 +736,14 @@ WHEN the description of a pull request holds the line `Check on macOS: yes`, the
 - **GIVEN** the same pull request, whose description holds these words only inside a sentence or inside a comment of one line
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is not needed
+
+### Requirement: The workflows are scanned for security faults
+
+The task `lint:actions` SHALL scan each workflow in `.github/workflows/` with `zizmor`, and `mise.toml` SHALL pin `zizmor`. The scan SHALL need no network. Each finding that the project ignores SHALL have its reason beside it.
+
+#### Scenario: The task scans the workflows
+
+- **WHEN** a reader reads the task `lint:actions` in `mise.toml`
+- **THEN** it runs `actionlint`, and `zizmor` with `--offline` on `.github/workflows/`
+- **AND** `[tools]` pins `zizmor`
+- **AND** each ignored finding, in the settings of `zizmor` or in a workflow, has a comment that gives the reason

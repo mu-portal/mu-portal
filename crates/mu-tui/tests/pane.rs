@@ -153,8 +153,8 @@ fn narrower_pane_keeps_the_top_line() {
 #[test]
 fn resize_at_the_bottom() {
     let mut pane = pane_with(["the quick brown fox jumps over the lazy dog".to_owned()]);
-    render(&mut pane, 40, 3);
-    let shown = rows(&render(&mut pane, 20, 3));
+    render(&mut pane, 40, 2);
+    let shown = rows(&render(&mut pane, 20, 2));
     assert_eq!(shown.last().unwrap(), "dog");
 }
 
@@ -780,7 +780,8 @@ fn resize_that_shows_the_bottom_follows_new_lines() {
     let mut pane = pane_with(numbers(1..=10));
     render(&mut pane, 20, 3);
     pane.scroll_rows(-1);
-    render(&mut pane, 20, 5);
+    render(&mut pane, 20, 3);
+    assert_eq!(rows(&render(&mut pane, 20, 5)), ["6", "7", "8", "9", "10"]);
     pane.push("11");
     pane.push("12");
     assert_eq!(rows(&render(&mut pane, 20, 5)).last().unwrap(), "12");

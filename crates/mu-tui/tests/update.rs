@@ -3416,7 +3416,7 @@ fn a_filter_in_the_help() {
 }
 
 #[test]
-fn case_does_not_matter() {
+fn an_uppercase_letter_makes_the_match_read_case() {
     let mut model = model();
     open_palette(&mut model);
     type_text(&mut model, "UNDO");

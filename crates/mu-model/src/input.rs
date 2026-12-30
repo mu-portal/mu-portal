@@ -13,6 +13,10 @@ use mu_proto::{GetClientConfigResponse, SearchLinesResponse, WatchPresenceRespon
 
 use crate::edge::{DraftAsk, DraftRefusal, PictureAnswer, SearchKinds};
 
+/// The identity of a call of an [`Effect::RecordTyped`]. No two calls of one state have the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TypedId(pub(crate) u64);
+
 /// One input of the state: an item of the stream, the answer of a call, or the end of a wait.
 #[derive(Clone, Debug)]
 pub enum Input {
@@ -70,10 +74,8 @@ pub enum Input {
     Searched(Result<Box<SearchLinesResponse>, CallError>),
     /// The answer to an [`Effect::RecordTyped`].
     Typed {
-        /// The world of the call.
-        world: WorldId,
-        /// The count of the Resets of the effect.
-        resets: u64,
+        /// The call of the effect.
+        call: TypedId,
         /// The number of the `typed` event, or why the call failed.
         result: Result<u64, CallError>,
     },
@@ -444,14 +446,14 @@ pub enum Effect {
         limit: u32,
     },
     /// Ask the server to record `text`, which the player typed for `world`, and give the answer
-    /// back as an [`Input::Typed`] with `world` and `resets`.
+    /// back as an [`Input::Typed`] with `call`.
     RecordTyped {
+        /// The identity of the call.
+        call: TypedId,
         /// The world of the text.
         world: NamedWorld,
         /// The text, as the editor held it.
         text: String,
-        /// The count of the Resets of the stream when the state made the effect.
-        resets: u64,
     },
     /// Ask the server for the events of `kind` of `world` with a number below `before`, the
     /// newest first, and give the answer back as an [`Input::Searched`]. It shares the one call

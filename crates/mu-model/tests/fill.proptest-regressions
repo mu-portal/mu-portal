@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc ca86607036d74738132d3e7fb6f98b977f308ea978d461e44ed05b44a13bb7a5 # shrinks to acts = [Send, Send, Send]
+cc 710e645ab0550f2642ed7bfb6c280b740ad7801fac79f5eb087063b74385527f # shrinks to acts = [Send, Send, Send, Send, Reset { same: false }]

@@ -18,7 +18,7 @@ use mu_config::layout::{BlockKind, BlockName, Change as LayoutChange, Layout, La
 use mu_model::{
     CallError, Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, Listener,
     NoticeInfo, PaneId, PaneKey, PictureAnswer, PictureFailure, PictureResult, Port, Returned,
-    Seen, SendMode, Sent, Setup, Snapshot, StatePart, core, drive,
+    Seen, SendMode, Sent, Setup, Snapshot, StatePart, TypedId, core, drive,
 };
 use mu_proto::{
     Event, EventKind, GetClientConfigResponse, NamedLayout, SearchLinesResponse, Source,
@@ -289,12 +289,10 @@ impl Rig {
         seq
     }
 
-    /// The answer of the call `RecordTyped` of `world` that started at the count of Resets
-    /// `resets`.
-    pub fn record_answer(&self, world: &str, resets: u64, result: Result<u64, &str>) {
+    /// The answer of the call `call` of `RecordTyped`.
+    pub fn record_answer(&self, call: TypedId, result: Result<u64, &str>) {
         self.port.feed(Input::Typed {
-            world: id(world),
-            resets,
+            call,
             result: result.map_err(failed),
         });
     }

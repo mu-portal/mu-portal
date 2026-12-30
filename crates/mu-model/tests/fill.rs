@@ -8,12 +8,14 @@ use std::collections::BTreeMap;
 use mu_config::Kind;
 use mu_model::history::History;
 use mu_model::{
-    Arg, ArgKind, Changed, Effect, EntryInfo, FillKind, Input, Level, SearchKinds, Setup, StatePart,
+    Arg, ArgKind, Changed, Effect, EntryInfo, FillKind, Input, Level, SearchKinds, Setup,
+    StatePart, TypedId, WorldId,
 };
 use mu_proto::{Event, EventKind, World};
 use proptest::prelude::*;
 use support::{
-    ARIA, BRYN, Rig, id, listed, named, reply, searches_of, sends_of, sent_event, typed_event,
+    ARIA, BRYN, Rig, id, listed, listed_as, named, other_id, reply, searches_of, sends_of,
+    sent_event, typed_event,
 };
 
 /// The texts of the effects `RecordTyped` since the last call, as pairs of a world and a text.
@@ -28,16 +30,14 @@ fn recorded(rig: &Rig) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The effect `RecordTyped` that waits, as its world and its count of Resets.
-fn record_call(rig: &Rig) -> (String, u64) {
+/// The call of the one effect `RecordTyped` that waits.
+fn record_call(rig: &Rig) -> TypedId {
     rig.take();
     let effects = rig.take_recorded();
-    let [Effect::RecordTyped { world, resets, .. }] =
-        <[Effect; 1]>::try_from(effects).expect("one record")
-    else {
-        panic!("not a record");
+    let [Effect::RecordTyped { call, .. }] = effects[..] else {
+        panic!("not one record: {effects:?}");
     };
-    (world.name().to_owned(), resets)
+    call
 }
 
 fn pair(world: &str, text: &str) -> (String, String) {
@@ -252,7 +252,8 @@ fn a_quote_is_no_typed_text() {
 fn a_draft_writes_no_typed_text() {
     let rig = Rig::new();
     rig.send("one");
-    recorded(&rig);
+    let call = record_call(&rig);
+    rig.record_answer(call, Ok(1));
     assert_eq!(
         rig.core.older(id(ARIA), "draft".to_owned()).as_deref(),
         Some("one")
@@ -319,12 +320,12 @@ fn a_text_sent_before_the_fill_ends() {
     let journal = [typed_event(ARIA, 1, "one")];
     let (rig, effects) = started(&journal);
     rig.send("two");
-    let (world, resets) = record_call(&rig);
+    let call = record_call(&rig);
     // The answer of the fill and the event of the text wait for the answer of the record.
     serve(&rig, &journal, effects);
     rig.typed(ARIA, "two");
     assert_eq!(history(&rig, ARIA), ["two"]);
-    rig.record_answer(&world, resets, Ok(2));
+    rig.record_answer(call, Ok(2));
     assert_eq!(history(&rig, ARIA), ["one", "two"]);
 }
 
@@ -334,8 +335,8 @@ fn a_repeat_across_the_bound() {
     let journal = [typed_event(ARIA, 1, "one"), typed_event(ARIA, 2, "two")];
     let (rig, effects) = started(&journal);
     rig.send("two");
-    let (world, resets) = record_call(&rig);
-    rig.record_answer(&world, resets, Ok(3));
+    let call = record_call(&rig);
+    rig.record_answer(call, Ok(3));
     serve(&rig, &journal, effects);
     assert_eq!(history(&rig, ARIA), ["one", "two"]);
 }
@@ -492,12 +493,12 @@ fn a_reset_to_the_same_journal_during_a_fill() {
 fn an_answer_of_record_typed_after_a_reset() {
     let rig = Rig::new();
     rig.send("look");
-    let (world, resets) = record_call(&rig);
+    let call = record_call(&rig);
     let journal = [typed_event(ARIA, 1, "+who")];
     replay(&rig, &journal);
     rig.list(&[ARIA]);
     let effects = rig.take().0;
-    rig.record_answer(&world, resets, Ok(1));
+    rig.record_answer(call, Ok(1));
     serve(&rig, &journal, effects);
     assert_eq!(history(&rig, ARIA), ["+who"]);
 }
@@ -659,13 +660,13 @@ fn a_typed_text_of_another_client_comes() {
 fn an_own_text_comes_back_from_the_stream() {
     let rig = filled(&[typed_event(ARIA, 1, "one")]);
     rig.send("look");
-    let (world, look_resets) = record_call(&rig);
     rig.send("b");
-    let (_, b_resets) = record_call(&rig);
+    let look_call = record_call(&rig);
     let look = rig.typed(ARIA, "look");
+    rig.record_answer(look_call, Ok(look));
+    let b_call = record_call(&rig);
     let b = rig.typed(ARIA, "b");
-    rig.record_answer(&world, look_resets, Ok(look));
-    rig.record_answer(&world, b_resets, Ok(b));
+    rig.record_answer(b_call, Ok(b));
     assert_eq!(history(&rig, ARIA), ["one", "look", "b"]);
 }
 
@@ -673,10 +674,10 @@ fn an_own_text_comes_back_from_the_stream() {
 fn a_failed_record_releases_the_held_texts() {
     let rig = filled(&[typed_event(ARIA, 1, "one")]);
     rig.send("look");
-    let (world, resets) = record_call(&rig);
+    let call = record_call(&rig);
     rig.typed(ARIA, "+who");
     assert_eq!(history(&rig, ARIA), ["one", "look"]);
-    rig.record_answer(&world, resets, Err("unavailable"));
+    rig.record_answer(call, Err("unavailable"));
     assert_eq!(history(&rig, ARIA), ["one", "look", "+who"]);
 }
 
@@ -702,8 +703,8 @@ fn the_fill_lands_during_a_walk() {
     let journal = [typed_event(ARIA, 1, "one")];
     let (rig, effects) = started(&journal);
     rig.send("two");
-    let (world, resets) = record_call(&rig);
-    rig.record_answer(&world, resets, Ok(2));
+    let call = record_call(&rig);
+    rig.record_answer(call, Ok(2));
     let up = rig.core.older(id(ARIA), "draft".to_owned());
     serve(&rig, &journal, effects);
     let up_again = rig.core.older(id(ARIA), String::new());
@@ -740,8 +741,8 @@ fn the_server_refuses_the_read() {
     let journal = [typed_event(ARIA, 1, "one")];
     let (rig, _) = started(&journal);
     rig.send("two");
-    let (world, resets) = record_call(&rig);
-    rig.record_answer(&world, resets, Ok(2));
+    let call = record_call(&rig);
+    rig.record_answer(call, Ok(2));
     rig.search_fails("unavailable");
     assert_eq!(
         (
@@ -787,9 +788,9 @@ fn a_fill_that_runs_again_adds_no_text_twice() {
     let (rig, _) = started(&journal);
     rig.search_fails("unavailable");
     rig.send("two");
-    let (world, resets) = record_call(&rig);
+    let call = record_call(&rig);
     let two = rig.typed(ARIA, "two");
-    rig.record_answer(&world, resets, Ok(two));
+    rig.record_answer(call, Ok(two));
     rig.typed(ARIA, "+who");
     let journal = [
         journal[0].clone(),
@@ -810,10 +811,10 @@ fn a_fill_that_runs_again_reads_no_sent_line() {
     let (rig, _) = started(&journal);
     rig.search_fails("unavailable");
     rig.send("two");
-    let (world, resets) = record_call(&rig);
+    let call = record_call(&rig);
     rig.take();
     let two = rig.typed(ARIA, "two");
-    rig.record_answer(&world, resets, Ok(two));
+    rig.record_answer(call, Ok(two));
     rig.give_event(sent_event(ARIA, two + 1, "two"));
     let journal = [
         journal[0].clone(),
@@ -872,10 +873,10 @@ struct Server {
     journal: Vec<Event>,
     /// The number of the journal, which a Reset to a new journal raises.
     id: u64,
-    /// The calls of `RecordTyped` that the server did not take: the text and the count of Resets.
-    calls: Vec<(String, u64)>,
-    /// The answers on their way: the number of the event and the count of Resets of the call.
-    answers: Vec<(u64, u64)>,
+    /// The calls of `RecordTyped` that the server did not take: each with its text.
+    calls: Vec<(TypedId, String)>,
+    /// The answers on their way: the call and the number of its event.
+    answers: Vec<(TypedId, u64)>,
     /// The count of the events of the journal that the stream gave.
     streamed: usize,
     /// The steps of the fill on their way.
@@ -892,8 +893,8 @@ impl Server {
         let effects = rig.take().0;
         self.steps.extend(steps(&effects));
         for effect in rig.take_recorded() {
-            if let Effect::RecordTyped { text, resets, .. } = effect {
-                self.calls.push((text, resets));
+            if let Effect::RecordTyped { call, text, .. } = effect {
+                self.calls.push((call, text));
             }
         }
     }
@@ -914,21 +915,21 @@ impl Server {
             }
             Act::Write => {
                 if !self.calls.is_empty() {
-                    let (text, resets) = self.calls.remove(0);
+                    let (call, text) = self.calls.remove(0);
                     let seq = self.append(&text);
-                    self.answers.push((seq, resets));
+                    self.answers.push((call, seq));
                 }
             }
             Act::Answer => {
                 if !self.answers.is_empty() {
-                    let (seq, resets) = self.answers.remove(0);
-                    rig.record_answer(ARIA, resets, Ok(seq));
+                    let (call, seq) = self.answers.remove(0);
+                    rig.record_answer(call, Ok(seq));
                 }
             }
             Act::Fail => {
                 if !self.calls.is_empty() {
-                    let (_, resets) = self.calls.remove(0);
-                    rig.record_answer(ARIA, resets, Err("unavailable"));
+                    let (call, _) = self.calls.remove(0);
+                    rig.record_answer(call, Err("unavailable"));
                 }
             }
             Act::Stream => {
@@ -1022,4 +1023,81 @@ proptest! {
         }
         prop_assert_eq!(counts, wanted, "the history is {:?}", history);
     }
+}
+
+/// The calls and the texts of the effects `RecordTyped` since the last call.
+fn record_calls(rig: &Rig) -> Vec<(TypedId, WorldId, String)> {
+    rig.take();
+    let recorded = rig.take_recorded().into_iter();
+    recorded
+        .map(|effect| match effect {
+            Effect::RecordTyped { call, world, text } => (call, world.id(), text),
+            other => panic!("not a record: {other:?}"),
+        })
+        .collect()
+}
+
+/// The server numbers the typed texts as their calls arrive, and two calls have no order.
+#[test]
+fn a_typed_text_waits_for_the_answer_of_the_one_before_it() {
+    let rig = Rig::new();
+    rig.list(&[ARIA]);
+    rig.send("one");
+    rig.send("two");
+    let first = record_calls(&rig);
+    let [(call, _, text)] = &first[..] else {
+        panic!("not one record: {first:?}");
+    };
+    rig.record_answer(*call, Ok(1));
+    assert_eq!(
+        (text.as_str(), recorded(&rig)),
+        ("one", vec![pair(ARIA, "two")])
+    );
+}
+
+/// The world gets another id while its call is with the server, and another world then holds the
+/// old id and has a call too. Each answer lets the next text of its own world go.
+#[test]
+fn another_world_gets_the_id_of_a_world_with_a_call() {
+    const CARA: &str = "alpha/cara";
+    let rig = Rig::new();
+    rig.list(&[ARIA]);
+    rig.send("one");
+    rig.send("two");
+    let aria = record_call(&rig);
+    rig.reset(0);
+    let list = |worlds| rig.port.feed(Input::Listed(Ok(worlds)));
+    list(vec![listed_as(ARIA, other_id(ARIA))]);
+    list(vec![
+        listed_as(ARIA, other_id(ARIA)),
+        listed_as(CARA, id(ARIA)),
+    ]);
+    rig.focus(CARA);
+    rig.send("three");
+    rig.send("four");
+    let cara = record_call(&rig);
+    let mut next: Vec<Vec<_>> = Vec::new();
+    for call in [aria, cara] {
+        rig.record_answer(call, Ok(1));
+        let calls = record_calls(&rig).into_iter();
+        next.push(calls.map(|(_, world, text)| (world, text)).collect());
+    }
+    assert_eq!(
+        next,
+        [
+            vec![(other_id(ARIA), "two".to_owned())],
+            vec![(id(ARIA), "four".to_owned())]
+        ]
+    );
+}
+
+/// The order of the typed texts matters in one world only.
+#[test]
+fn a_call_with_no_answer_delays_no_other_world() {
+    let rig = Rig::new();
+    rig.list(&[ARIA, BRYN]);
+    rig.send("one");
+    rig.focus(BRYN);
+    rig.send("two");
+    assert_eq!(recorded(&rig), [pair(ARIA, "one"), pair(BRYN, "two")]);
 }

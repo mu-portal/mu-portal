@@ -48,7 +48,12 @@ context: |
   contributing/scripts states. One of them runs with
   `mise exec -- pytest <file>::<test>`. A
   scenario states what a file of the configuration or the code holds, or what
-  the `mu` binary does.
+  the `mu` binary does. A bug fix starts with a test that fails for the named
+  cause. One run shows the failure, the fix follows, and one run shows that
+  the test passes. For a fault of timing, the test forces the order that
+  fails, so that it fails each time. Repeated runs of a test are no step of a
+  fix and prove nothing, as the part "A bug fix starts with a failing test"
+  of the page contributing/build states.
 
   Rust code: the `rust-best-practices` skill is the standard for writing and
   reviewing Rust. Load it before a task changes Rust code.

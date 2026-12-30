@@ -661,7 +661,7 @@ fn the_fill_lands_while_the_search_is_open() {
         );
     }
     send(&mut app, "new");
-    app.answer_record(ARIA, 1, Ok(3));
+    app.answer_record(ARIA, Ok(3));
     ctrl(&mut app, 'r');
     assert_eq!(listed(&app), ["new"]);
     let answer = SearchLinesResponse {

@@ -10821,6 +10821,49 @@ fn the_setting_goes_off_with_a_time_divider_at_the_top() {
 }
 
 #[test]
+fn the_setting_goes_off_and_the_newest_line_then_shows() {
+    let mut app = app(&["alpha/aria"]);
+    // With a second output, a screen of 10 rows gives the pane of `main` 3 rows.
+    let lines = ["output", "output as sent below main", "editor below main"];
+    let configure = |app: &mut Client, date: bool| {
+        let mut config = config_with(&lines, &[], "{world}", &["world"], &[]);
+        let kinds = mu_proto::TimeDividers {
+            date,
+            reconnect: true,
+            ..Default::default()
+        };
+        config.time_dividers = Some(kinds).into();
+        config.revision = format!("{date}");
+        app.apply_config(config);
+    };
+    configure(&mut app, true);
+    for number in 1..=9 {
+        let day = match number {
+            8 => -24,
+            9 => 0,
+            _ => -48,
+        };
+        let kind = EventKind::EVENT_KIND_LINE;
+        event_at(&mut app, kind, (day, 0), &number.to_string());
+    }
+    let pane = |app: &mut Client| {
+        let buffer = draw_sized(app, 10);
+        [1, 2, 3].map(|y| {
+            let row = support::text_row(app, &buffer, y, 0..80);
+            row.trim_end_matches(['─', '║', '█', ' ']).to_owned()
+        })
+    };
+    pane(&mut app);
+    // One step of the wheel takes 3 rows back, and one page forward takes 2 rows.
+    wheel_over(&mut app, MouseEventKind::ScrollUp, "main", 1);
+    pane(&mut app);
+    press(&mut app, KeyEvent::from(KeyCode::PageDown));
+    assert_eq!(pane(&mut app), ["── Fri 25 Dec", "8", "── Sat 26 Dec"]);
+    configure(&mut app, false);
+    assert_eq!(pane(&mut app), ["7", "8", "9"]);
+}
+
+#[test]
 fn new_lines_of_the_game_with_a_time_divider_at_the_top() {
     let mut app = scrolled_to_the_time_divider();
     for text in ["61", "62"] {

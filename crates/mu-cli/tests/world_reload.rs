@@ -1132,7 +1132,7 @@ fn system_lines<'a>(events: &'a [mu_proto::Event], world: &str) -> Vec<&'a mu_pr
             event.world == world
                 && event.kind == EventKind::EVENT_KIND_ECHO
                 && event.source == mu_proto::Source::SOURCE_SYSTEM
-                && event.text == mu_core::SCRIPTS_APPLIED
+                && event.text == "scripts changed, applied"
         })
         .collect()
 }
