@@ -63,6 +63,7 @@ impl State {
                 (KeyContext::Modal, reply.modal_bindings),
                 (KeyContext::Completion, reply.completion_bindings),
                 (KeyContext::Arrange, reply.arrange_bindings),
+                (KeyContext::Confirm, reply.confirm_bindings),
             ]
             .into_iter()
             .flat_map(|(context, bindings)| {

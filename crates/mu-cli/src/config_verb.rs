@@ -250,6 +250,7 @@ pub fn render(reply: &proto::GetClientConfigResponse) -> String {
         (KeyContext::Modal, &reply.modal_bindings),
         (KeyContext::Completion, &reply.completion_bindings),
         (KeyContext::Arrange, &reply.arrange_bindings),
+        (KeyContext::Confirm, &reply.confirm_bindings),
     ] {
         if !bindings.is_empty() {
             let _ = writeln!(text, "\n[{}]", context.table());

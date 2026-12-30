@@ -10,7 +10,7 @@ use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use crate::keymap::{Chord, Keymap};
+use crate::keymap::{Chord, Keymap, first_key};
 use crate::modal::ModalMove;
 use crate::registry::{EntryId, Group};
 
@@ -736,19 +736,7 @@ fn span(text: String, on: bool, base: Style, style: Style) -> Span<'static> {
 /// The text of the word `leader` in the help: the first chord of `panes` that runs `leader-start`,
 /// else its first wheel step that runs it, else `leader`.
 fn leader_text(panes: &Keymap) -> String {
-    let leader = EntryId::of(LEADER_ENTRY);
-    panes
-        .keys_of(leader)
-        .into_iter()
-        .find_map(|(chord, _)| chord.name())
-        .map(|name| name.to_string())
-        .or_else(|| {
-            panes
-                .wheel_of(leader)
-                .first()
-                .map(|(step, _)| step.name().to_owned())
-        })
-        .unwrap_or_else(|| LEADER.to_owned())
+    first_key(panes, LEADER_ENTRY).unwrap_or_else(|| LEADER.to_owned())
 }
 
 /// The text of a key in the help: the name `key` of the key, and after a space the argument `arg`

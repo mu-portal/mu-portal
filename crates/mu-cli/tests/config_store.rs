@@ -511,6 +511,67 @@ async fn an_arrange_entry_in_the_modal_table() {
 }
 
 #[tokio::test]
+async fn the_source_of_a_confirm_key() {
+    let dir = ConfigDir::empty().file(
+        "clients/devices/laptop.toml",
+        "[keys.confirm]\n\"q\" = \"modal-close\"\n",
+    );
+    let output = show_dir(&dir).await;
+    let text = stdout(&output);
+    let table = text.find("\n[keys.confirm]\n").unwrap_or(usize::MAX);
+    let line = "\n\"q\" = \"modal-close\" # clients/devices/laptop.toml\n";
+    assert!(
+        text.find(line).is_some_and(|at| at > table)
+            && text.parse::<toml::Table>().is_ok()
+            && stderr(&output).is_empty(),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn a_layer_with_no_key_that_cancels_stays_good() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys.confirm]\n\"esc\" = \"none\"\n",
+    );
+    let output = show_dir(&dir).await;
+    let text = stdout(&output);
+    let table = text.find("\n[keys.confirm]\n").unwrap_or(usize::MAX);
+    let line = "\n\"esc\" = \"none\" # clients/global.toml\n";
+    assert!(
+        output.status.success() && text.find(line).is_some_and(|at| at > table),
+        "{text}\n{}",
+        support::ended(&output)
+    );
+    let stderr = stderr(&output);
+    assert!(!stderr.contains("clients/global.toml"), "{stderr}");
+}
+
+#[tokio::test]
+async fn another_entry_in_the_confirm_table() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys.confirm]\n\"ctrl+c\" = \"client-quit\"\n",
+    );
+    stderr_has(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "ctrl+c", "client-quit"],
+    );
+}
+
+#[tokio::test]
+async fn a_wheel_step_in_the_confirm_table() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys.confirm]\n\"wheel-down\" = \"modal-close\"\n",
+    );
+    stderr_has(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "wheel-down"],
+    );
+}
+
+#[tokio::test]
 async fn the_source_of_a_wheel_binding() {
     let dir = ConfigDir::empty().file(
         "clients/devices/laptop.toml",
@@ -2358,6 +2419,15 @@ async fn a_sequence_in_the_modal_table() {
     let dir = ConfigDir::empty().file(
         "clients/global.toml",
         "[keys.modal]\n\"ctrl+o x\" = \"modal-close\"\n",
+    );
+    stderr_has(&show_dir(&dir).await, &["clients/global.toml", "ctrl+o x"]);
+}
+
+#[tokio::test]
+async fn a_sequence_in_the_confirm_table() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys.confirm]\n\"ctrl+o x\" = \"modal-run\"\n",
     );
     stderr_has(&show_dir(&dir).await, &["clients/global.toml", "ctrl+o x"]);
 }

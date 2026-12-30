@@ -40,61 +40,12 @@ use support::{
 
 mod support;
 
-#[test]
-fn ctrl_c_returns_quit_and_keeps_the_model() {
-    let mut model = model();
-    type_text(&mut model, "hi");
-    let first = press(&mut model, KeyCode::Char('c'), Modifiers::CONTROL);
-    assert!(!first.contains(&Effect::Quit), "{first:?}");
-    let effects = press(&mut model, KeyCode::Char('c'), Modifiers::CONTROL);
-    assert_eq!(effects, [Effect::Quit]);
-    assert_eq!(
-        (model.focused(), model.input().as_str()),
-        (Some("alpha/aria"), "hi")
-    );
-}
-
 /// The message of a press of Ctrl+C.
 fn ctrl_c() -> Msg {
     Msg::Terminal(termina::Event::Key(termina::event::KeyEvent::new(
         KeyCode::Char('c'),
         Modifiers::CONTROL,
     )))
-}
-
-/// Whether `effects` hold the wait of the next tick of the clock.
-fn waits_a_tick(effects: &[Effect]) -> bool {
-    effects.iter().any(|effect| {
-        matches!(
-            effect,
-            Effect::Wait {
-                then: Timer::Tick,
-                ..
-            }
-        )
-    })
-}
-
-#[test]
-fn a_tick_follows_while_a_quit_is_armed() {
-    let mut model = timeless();
-    let first = update_at(&mut model, 0, ctrl_c());
-    // An error has no end, so only the arm keeps the tick.
-    let error = Msg::Layouts {
-        next: None,
-        names: Err("boom".to_owned()),
-    };
-    update_at(&mut model, 500, error);
-    let during = update_at(&mut model, 1000, Msg::Tick(1000));
-    let after = update_at(&mut model, 2000, Msg::Tick(2000));
-    assert_eq!(
-        (
-            waits_a_tick(&first),
-            waits_a_tick(&during),
-            waits_a_tick(&after)
-        ),
-        (true, true, false)
-    );
 }
 
 #[test]
@@ -4191,20 +4142,7 @@ fn the_last_world_leaves() {
     );
 }
 
-proptest::proptest! {
-    #[test]
-    fn presses_apart_never_quit(gaps in proptest::collection::vec(2000i64..10_000, 1..8)) {
-        let mut model = timeless();
-        let mut now = 0;
-        proptest::prop_assert!(!update_at(&mut model, now, ctrl_c()).contains(&Effect::Quit));
-        for gap in gaps {
-            now += gap;
-            proptest::prop_assert!(!update_at(&mut model, now, ctrl_c()).contains(&Effect::Quit));
-        }
-    }
-}
-
-// Below the minimum only quit acts.
+// Below the minimum only a quit and its answer act.
 
 /// A key, a paste or a mouse event that is not a quit.
 fn input_that_is_not_quit() -> impl proptest::strategy::Strategy<Value = Msg> {
@@ -4470,59 +4408,56 @@ fn a_key_sequence_quits_during_a_catch_up() {
     let keys: &[(&str, &str)] = &[("leader q", "client-quit")];
     support::bind_keys(&mut model, &[(mu_config::KeyContext::Panes, keys)]);
     stream(&mut model, reset_to(1, 3));
-    let mut effects = Vec::new();
-    for (c, modifiers) in [
-        ('g', Modifiers::CONTROL),
-        ('q', Modifiers::NONE),
-        ('g', Modifiers::CONTROL),
-    ] {
-        effects.extend(press(&mut model, KeyCode::Char(c), modifiers));
-    }
-    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
-    let last = press(&mut model, KeyCode::Char('q'), Modifiers::NONE);
-    assert_eq!(last, [Effect::Quit]);
+    press(&mut model, KeyCode::Char('g'), Modifiers::CONTROL);
+    let asked = press(&mut model, KeyCode::Char('q'), Modifiers::NONE);
+    assert!(!asked.contains(&Effect::Quit), "{asked:?}");
+    assert_eq!(enter(&mut model), [Effect::Quit]);
 }
 
 #[test]
-fn no_key_crosses_the_live_point() {
+fn a_key_sequence_does_not_cross_the_live_point() {
     let mut model = catching_up(1);
     press(&mut model, KeyCode::Char('g'), Modifiers::CONTROL);
     replay(&mut model, [1]);
     type_text(&mut model, "hi");
     assert_eq!(model.input(), "hi");
+}
 
+/// Whether the screen asks if the user wants to leave the client.
+fn asks(model: &mut Client) -> bool {
+    let rows = screen_rows(model);
+    rows.iter().any(|row| row.contains("leave"))
+}
+
+#[test]
+fn a_quit_crosses_the_live_point() {
     let mut model = catching_up(1);
     update(&mut model, ctrl_c());
     replay(&mut model, [1]);
     let effects = update(&mut model, ctrl_c());
     assert!(!effects.contains(&Effect::Quit), "{effects:?}");
-    let rows = screen_rows(&mut model);
-    assert!(
-        rows.iter()
-            .any(|row| row.contains("press ctrl+c again to quit")),
-        "{rows:#?}"
-    );
+    assert!(asks(&mut model));
 }
 
 #[test]
-fn a_quit_armed_before_the_reset() {
-    let mut model = model();
-    run_command(&mut model, "one");
-    let armed = run_command(&mut model, "/client-quit");
-    assert!(!armed.contains(&Effect::Quit), "{armed:?}");
-    stream(&mut model, reset_to(1, 3));
-    let effects = update(&mut model, ctrl_c());
-    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
-}
-
-#[test]
-fn another_key_cancels_the_quit_of_a_catch_up() {
+fn esc_keeps_the_client_during_a_catch_up() {
     let mut model = catching_up(3);
     update(&mut model, ctrl_c());
-    press(&mut model, KeyCode::Char('x'), Modifiers::NONE);
-    let effects = update(&mut model, ctrl_c());
-    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
-    assert_eq!(update(&mut model, ctrl_c()), [Effect::Quit]);
+    assert!(asks(&mut model));
+    press(&mut model, KeyCode::Escape, Modifiers::NONE);
+    assert!(!asks(&mut model));
+    assert_eq!(replay(&mut model, 1..=3), [false, false, true]);
+}
+
+#[test]
+fn a_letter_while_the_quit_of_a_catch_up_waits() {
+    let mut model = catching_up(3);
+    update(&mut model, ctrl_c());
+    type_text(&mut model, "x");
+    press(&mut model, KeyCode::Escape, Modifiers::NONE);
+    replay(&mut model, 1..=3);
+    assert_eq!(model.input(), "");
+    assert!(says_dropped(&mut model) && !asks(&mut model));
 }
 
 #[test]
@@ -4585,8 +4520,9 @@ fn keys_that_type_no_text_drop_none() {
     let mut model = catching_up(1);
     update(&mut model, ctrl_c());
     for (code, modifiers) in [
-        (KeyCode::Enter, Modifiers::NONE),
         (KeyCode::Up, Modifiers::NONE),
+        (KeyCode::Escape, Modifiers::NONE),
+        (KeyCode::Enter, Modifiers::NONE),
         (KeyCode::Char('g'), Modifiers::CONTROL),
     ] {
         press(&mut model, code, modifiers);
@@ -5539,28 +5475,6 @@ fn a_returned_text_waits_in_an_editor_of_the_layout_of_its_world() {
     update(&mut model, Msg::Reply(support::refused(&send, "down")));
     update(&mut model, listed(&["alpha/aria", "beta/bryn"]));
     assert_eq!(model.input_of("alpha/aria").as_deref(), Some("hi"));
-}
-
-#[test]
-fn a_load_that_the_client_did_not_see_cancels_an_armed_quit() {
-    let mut model = model();
-    stream(&mut model, reset_to(0, 0));
-    update(&mut model, ctrl_c());
-    for item in [reset_to(1, 1), support::numbered("alpha/aria", 1)] {
-        model.port.feed(mu_model::Input::Event(item));
-    }
-    let effects = update(&mut model, ctrl_c());
-    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
-}
-
-#[test]
-fn a_second_reset_cancels_a_quit_of_a_catch_up() {
-    let mut model = model();
-    stream(&mut model, reset_to(1, 5));
-    update(&mut model, ctrl_c());
-    stream(&mut model, reset_to(1, 5));
-    let effects = update(&mut model, ctrl_c());
-    assert!(!effects.contains(&Effect::Quit), "{effects:?}");
 }
 
 /// A client with the text `a b c` in the editor of `alpha/aria`. Its core took a list without that

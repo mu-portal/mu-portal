@@ -1,0 +1,12 @@
+---
+source: crates/mu-tui/tests/question.rs
+expression: "rows_of(&mut app, (40, 8)).join(\"\\n\")"
+---
+[alpha/aria] (1 waiting) beta/bryn
+────────────────────────────────────────
+🔶╭leave the client?─────────────────╮is
+▎ │ 2 lines not sent yet are dropped │
+▎i│ unsaved drafts are lost          │
+  │ enter or space leaves, esc stays │
+──╰──────────────────────────────────╯──
+hi

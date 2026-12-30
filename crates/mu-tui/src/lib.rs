@@ -25,6 +25,7 @@ mod model;
 mod pane;
 pub mod pictures;
 pub mod probe;
+mod question;
 mod registry;
 mod run;
 pub mod screen;

@@ -28,6 +28,7 @@ use crate::keymap::Keymap;
 use crate::links::Targets;
 use crate::modal::Modal;
 use crate::pane::{Caps, PaneState};
+use crate::question::Losses;
 use crate::search_view::LINES_MAX;
 use crate::update::Effect;
 use crate::window::{Look, led, part_of};
@@ -46,19 +47,10 @@ use editors::Editors;
 use edits::Edits;
 pub(crate) use edits::{Ended, Release};
 use keys::Keys;
-pub(crate) use keys::{HintForm, Stepped};
+pub(crate) use keys::Stepped;
 use late_replies::LateReplies;
 pub(crate) use late_replies::Taken;
 use panes::Panes;
-
-/// The text `1 line` or `<count> lines`.
-pub(crate) fn line_count(count: usize) -> String {
-    if count == 1 {
-        "1 line".to_owned()
-    } else {
-        format!("{count} lines")
-    }
-}
 
 /// Whether the wait of a tick of the clock, of a frame of the box of a load, or of a save of the
 /// drafts runs, so a second one does not start.
@@ -102,10 +94,12 @@ pub struct Model {
     told: Vec<PaneId>,
     /// The editors, the input focus and the completion.
     pub(crate) editors: Editors,
-    /// The keymaps, the key sequence that waits, and the armed quit.
+    /// The keymaps and the key sequence that waits.
     pub(crate) keys: Keys,
     /// The open modal.
     pub(crate) modal: Option<crate::modal::Modal>,
+    /// Whether a quit waits for its answer. Only an answer ends this state.
+    pub(crate) asks_to_leave: bool,
     /// The answers of the terminal after the probe.
     pub(crate) late: LateReplies,
     /// The time of the last tick of the clock, in milliseconds since the Unix epoch.
@@ -155,6 +149,7 @@ impl Model {
             theme: Arc::new(Theme::builtin()),
             keys: Keys::new(),
             modal: None,
+            asks_to_leave: false,
             late: LateReplies::default(),
             now_ms: 0,
             tick: TickWait::Idle,
@@ -242,7 +237,6 @@ impl Model {
         let loads = last.loads != self.seen.loads;
         if loads {
             self.leave_edits();
-            self.keys.disarm();
         }
         self.follow_edit(&last);
         if before != self.seen.focus {
@@ -388,12 +382,11 @@ impl Model {
         }
     }
 
-    /// The end of a load. No step of a sequence and no armed quit stays, so no key of the load acts
-    /// together with a later key. After dropped text, it warns and holds the next send of the
+    /// The end of a load. No step of a sequence stays, so no key of the load acts together with a
+    /// later key. After dropped text, it warns and holds the next send of the
     /// editor in focus, so the rest of a cut line does not go to a world at the first send.
     fn end_load(&mut self) {
         self.keys.end_sequence();
-        self.keys.disarm();
         if std::mem::take(&mut self.dropped) {
             let editor = self
                 .seen
@@ -574,11 +567,6 @@ impl Model {
         }
     }
 
-    /// The count of the lines that wait to be sent, in all the worlds.
-    pub(crate) fn waiting_lines(&self) -> usize {
-        usize::try_from(self.seen.unsent).unwrap_or(usize::MAX)
-    }
-
     /// The screen of the last frame, as a rectangle at the origin.
     pub(crate) const fn screen_rect(&self) -> ratatui::layout::Rect {
         let (columns, rows) = match self.screen {
@@ -612,12 +600,9 @@ impl Model {
     }
 
     /// Whether the screen changes with the clock. That is so while the layout or the draft list
-    /// shows a time, or while a quit that a key armed runs out. The core gives a change when a
-    /// notice goes.
+    /// shows a time. The core gives a change when a notice goes.
     pub(crate) fn needs_tick(&self) -> bool {
-        self.shows_a_time()
-            || self.modal.as_ref().and_then(Modal::draft_list).is_some()
-            || self.keys.armed_by_key(self.now_ms)
+        self.shows_a_time() || self.modal.as_ref().and_then(Modal::draft_list).is_some()
     }
 
     /// The info notice that the segment `notice` shows now.
@@ -631,20 +616,18 @@ impl Model {
         self.alert_bar().is_some()
     }
 
-    /// What the alert bar shows now, as a level and a text: the hint of a quit that a key armed,
-    /// or else the alert of the core. The hint covers that notice and does not replace it.
-    pub(crate) fn alert_bar(&self) -> Option<(Level, std::borrow::Cow<'_, str>)> {
-        if let Some(hint) = self.quit_hint(HintForm::Bar) {
-            return Some((Level::Warning, hint.into()));
-        }
+    /// What the alert bar shows now, as a level and a text: the alert of the core.
+    pub(crate) fn alert_bar(&self) -> Option<(Level, &str)> {
         let alert = &self.seen.alert.as_ref()?.notice;
-        Some((alert.level, alert.text.as_str().into()))
+        Some((alert.level, &alert.text))
     }
 
-    /// The hint of a quit that a key armed, in `form`, while it is armed. It counts the lines
-    /// that wait now.
-    pub(crate) fn quit_hint(&self, form: HintForm) -> Option<String> {
-        self.keys.hint(form, self.now_ms, self.waiting_lines())
+    /// What a quit loses now.
+    pub(crate) fn losses(&self) -> Losses {
+        Losses {
+            lines: usize::try_from(self.seen.unsent).unwrap_or(usize::MAX),
+            draft: self.loses_a_draft(),
+        }
     }
 
     /// Whether the layout on the screen shows a time, so that the screen changes with the

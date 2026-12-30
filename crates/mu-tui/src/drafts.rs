@@ -287,6 +287,23 @@ impl Model {
         self.core().flush_drafts();
     }
 
+    /// Whether an editor holds a text that is not saved and that the end of the client loses: its
+    /// draft is not saved, as the core says, it is over the limit of a draft, or its editor is of
+    /// no world and so has no draft.
+    pub(crate) fn loses_a_draft(&self) -> bool {
+        self.editors.all().any(|(key, state)| {
+            let text = state.draft_text();
+            let is_unsaved = |id| self.seen.unsaved_drafts.contains(&id);
+            !text.is_empty()
+                && match key.owner {
+                    Owner::World(_) => {
+                        text.len() > DRAFT_MAX || state.draft.known_id().is_some_and(is_unsaved)
+                    }
+                    Owner::Client | Owner::Worlds(_) => true,
+                }
+        })
+    }
+
     fn ask_drafts(&mut self) {
         if let Some(world) = self.seen.focus {
             for block in self.seen.layout.layout.names_of(BlockKind::Editor) {

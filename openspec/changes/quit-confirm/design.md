@@ -48,13 +48,13 @@ Alternative: the box uses `[keys.modal]`. Space types a character in the filter 
 
 ### D3: The question is a state of its own
 
-`Model` gets `question: Option<Question>`. It is no kind of `Modal`, because it shows in three forms, stays over a resize and a catch-up, and has no selection. `leave_edits` and each other place that closes a modal do not touch it.
+`Model` gets `asks_to_leave: bool`, which tells whether a quit waits for its answer. It is no kind of `Modal`, because it shows in three forms, stays over a resize and a catch-up, and has no selection. `leave_edits` and each other place that closes a modal do not touch it.
 
 `QuitArm`, `HintForm`, `QUIT_WINDOW_MS` and their functions go, with each call of `disarm` and `disarm_key`. The tick for the end of the 2 seconds goes too.
 
 ### D4: One function opens the question
 
-`ask_to_leave` in `crates/mu-tui/src/update.rs` ends a key sequence, closes the modal, starts the saves of D6 and sets the question. `quit_key` calls it always. `quit_command` starts the saves too, and then it takes a new snapshot of the core with `sync`. With that snapshot, it ends the client if nothing is lost, or it calls `ask_to_leave`. Without the new snapshot, a text whose save did not start before the command counts as saved.
+`ask_to_leave` in `crates/mu-tui/src/update.rs` ends a key sequence, closes the modal and sets the question. `save_before_quit` starts the saves of D6 and then takes a new snapshot of the core with `sync`. `quit_key` calls both functions. `quit_command` calls `save_before_quit`, and with the new snapshot it ends the client if nothing is lost, or it calls `ask_to_leave`. Without the new snapshot, a text whose save did not start before the command counts as saved.
 
 `submit` empties the editor before it runs the entry of the command. So the line of the command is no text of an editor at that time.
 
@@ -85,7 +85,7 @@ Alternative: one `bool` for all the drafts. It gives a false warning as soon as 
 
 Before a question or a decision, the client calls `save_drafts` and `flush_drafts`. `save_drafts` gives the core the present text of each editor, and `flush_drafts` runs each failed write again. The client does not call `save_last_drafts`, because that function ends the wait for a pull that still runs.
 
-`Question` holds whether a draft is lost. `sync` finds it again after each snapshot, so the row follows the end of a save.
+The model keeps no copy of the losses. `losses` in `crates/mu-tui/src/model.rs` finds them for each drawing of the question and for the decision of the command, so the rows follow each change.
 
 ### D7: How the question shows
 
