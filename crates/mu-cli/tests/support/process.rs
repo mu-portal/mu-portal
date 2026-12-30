@@ -1358,8 +1358,8 @@ impl PtyClient {
 /// test that saw the exit reads all the output, and the whole screen.
 ///
 /// `terminal` is the end of the pseudo-terminal that `child` writes to, and it stays open until
-/// `child` ended. macOS drops the output that nobody read about one second after the exit of the
-/// client, unless another process holds that end open.
+/// `child` ended. With no other holder of that end, macOS drops the output that nobody read soon
+/// after `child` exits. With the end held, `child` stays in its exit until the output is read.
 fn exit_after(
     mut child: Box<dyn portable_pty::Child + Send + Sync>,
     terminal: Box<dyn portable_pty::SlavePty + Send>,
@@ -1368,7 +1368,7 @@ fn exit_after(
     let (exited, exit) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {
         if let Ok(status) = child.wait() {
-            // The reader gets the end of the output only after each holder closed this end.
+            // On Linux the reader gets the end of the output only after each holder closed it.
             drop(terminal);
             reading
                 .join()
