@@ -9,7 +9,7 @@ The specs do not match the code at four places. Follow-up issues added tests or 
 - `world-editing`: add the scenario of an add that cannot read the configuration directory again (#303).
 - `entry-view`: give the scenario "Case does not matter" a title that says what it shows (#706). **BREAKING** for the spec only: the requirement "The filter ranks the entries that match" is removed and added under a new name.
 - `developer-workflow`: add the scenario of the CI run of the tests with a slow connect (#457).
-- `world-sessions`: the scenario of the system line after a reload turns the script watcher off, and states the line that the game gets and that the journal holds exactly one echo event (#398).
+- `world-sessions`: the scenario of the system line after a reload turns the script watcher off, and states the line that the game gets and that the journal holds exactly one echo event (#398). The requirement above it says that a new type chain or login name also gives a world with a script a new Lua state.
 
 This change closes #303 and #398. It is part of #706 and #457, which are closed already.
 
@@ -39,7 +39,7 @@ None.
 - `world-editing`: one more scenario of an exit with status 1.
 - `entry-view`: a new title of one scenario, under a new requirement name.
 - `developer-workflow`: one more scenario of what CI runs.
-- `world-sessions`: one scenario states that the watcher is off.
+- `world-sessions`: one scenario states that the watcher is off, and the requirement names the three changes that give a new Lua state.
 
 ## Impact
 

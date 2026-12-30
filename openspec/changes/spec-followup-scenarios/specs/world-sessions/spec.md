@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A reload applies changed scripts to the open session
-WHEN a reload finds that the scripts of a world changed, the server SHALL load the scripts of that world into a new Lua state. IF each script loads, THEN the session SHALL use the new state from its next line on, and the connection SHALL stay open. The journal of that world SHALL then hold one echo event with the source system and the text `scripts changed, applied`. A reload that changes no script of a world SHALL keep the Lua state of that world.
+WHEN a reload finds that the scripts, the type chain or the login name of a world with a script changed, the server SHALL load the scripts of that world into a new Lua state. IF each script loads, THEN the session SHALL use the new state from its next line on, and the connection SHALL stay open. The journal of that world SHALL then hold one echo event with the source system and the text `scripts changed, applied`. A reload that changes none of the three SHALL keep the Lua state of that world.
 
 #### Scenario: A changed script with no reconnect
 - **GIVEN** `alpha/aria` is connected to a fake game, and `scripts/global/a.lua` adds `!` to each line of input
