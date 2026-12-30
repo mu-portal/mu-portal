@@ -70,7 +70,6 @@ def ask(
         "spikes/Cargo.toml",
         "spikes/a/src/main.rs",
         ".agents/skills/a.py",
-        "openspec/config.yaml",
         "renovate.json",
     ],
 )
@@ -156,6 +155,7 @@ def test_a_name_outside_ascii_is_found(ask: Callable) -> None:
         "crates-new/a.txt",
         "sub/renovate.json",
         "new-file",
+        "openspec/config.yaml",
     ],
 )
 def test_a_build_file_needs_macos(ask: Callable, path: str) -> None:

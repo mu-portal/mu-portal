@@ -11,6 +11,8 @@ use std::time::{Duration, UNIX_EPOCH};
 use mu_client::PortalClient;
 use mu_fake_server::RefusedPort;
 use mu_proto::WorldState;
+use rustix::fs::{Mode, OFlags};
+use rustix::io::Errno;
 use rustix::process::Signal;
 use tokio::net::{TcpListener, UnixListener};
 use tokio::sync::watch;
@@ -779,6 +781,84 @@ async fn hand_connected_world_comes_back() {
     game.accepts(1).await;
     exits(&verb(server.socket(), "restart", &["--force"]).await, 0);
     game.accepts(2).await;
+}
+
+/// Ends the wait of the fake `op` that reads the FIFO `go`. The open does not block, because a
+/// thread that waits for a reader holds up the end of the test.
+async fn end_wait(go: &Path) {
+    eventually("a fake op that reads the FIFO", async || {
+        let flags = OFlags::WRONLY | OFlags::NONBLOCK;
+        match rustix::fs::open(go, flags, Mode::empty()) {
+            Ok(_) => true,
+            // No reader has the FIFO open yet.
+            Err(Errno::NXIO) => false,
+            Err(error) => panic!("{}: {error}", go.display()),
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_restart_during_a_password_read_connects_the_world() {
+    let game = Game::start().await;
+    let bin = tempfile::tempdir().unwrap();
+    let op = bin.path().join("op");
+    let source = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../mu-server/tests/support/fake_op.py"
+    );
+    symlink(source, &op).unwrap();
+    fs::write(
+        bin.path().join("op-state.json"),
+        r#"{"mode": "wait", "values": {"op://MUSH/aria/password": "pw"}}"#,
+    )
+    .unwrap();
+    let go = bin.path().join("op.go");
+    let made = std::process::Command::new("mkfifo").arg(&go).status();
+    assert!(made.unwrap().success());
+    let conf = ConfigDir::tcp_world(
+        game.port,
+        "autoconnect = true\n[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n",
+    )
+    .file(
+        "server.toml",
+        &format!(
+            "[secrets.onepassword]\nservice_account_token = \"env:OP_TOKEN\"\nprogram = {:?}\n",
+            op.to_str().unwrap()
+        ),
+    );
+    let server = ServerBuilder::new()
+        .arg("--config")
+        .arg(conf.path())
+        .env("OP_TOKEN", Some("tok"))
+        .start()
+        .await;
+    let runs = bin.path().join("op-runs.jsonl");
+    let reads = async |count: usize| {
+        eventually(&format!("{count} reads of the password"), async || {
+            fs::read_to_string(&runs).is_ok_and(|text| text.lines().count() == count)
+        })
+        .await;
+    };
+    reads(1).await;
+    assert_eq!(
+        state_of(server.socket(), "alpha/aria").await,
+        Some(WorldState::WORLD_STATE_DISCONNECTED)
+    );
+    // The call returns when the server accepted the restart. `mu server restart` also waits for
+    // the new server, which cannot start before this read ends.
+    let reply = server.client().restart_server(false).await.unwrap();
+    assert_eq!(reply.check_failure, None);
+    end_wait(&go).await;
+    // The second read is the one of the new server, so the old server answers no more.
+    reads(2).await;
+    end_wait(&go).await;
+    reaches(
+        server.socket(),
+        "alpha/aria",
+        WorldState::WORLD_STATE_CONNECTED,
+    )
+    .await;
 }
 
 #[tokio::test]

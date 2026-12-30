@@ -1,6 +1,8 @@
 //! A reload that changes the worlds of a running server, on the binary.
 
 use std::fs;
+use std::path::Path;
+use std::process::Output;
 
 use mu_fake_server::{Listening, RefusedPort, Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
@@ -8,8 +10,8 @@ use support::process::{
     BOUND, PW, ServerBuilder, ServerProcess, Session, named, server_url, wait_until,
 };
 use support::{
-    ConfigDir, applied_line, connected, game, game_file, game_gets, mu_async, reload, reload_lines,
-    stderr, stdout,
+    ConfigDir, OP_TOKEN, applied_line, connected, fake_op, game, game_file, game_gets, mu_async,
+    op_table, reload, reload_lines, stderr, stdout,
 };
 
 mod support;
@@ -33,6 +35,13 @@ async fn states(server: &ServerProcess) -> Vec<(String, WorldState)> {
             (world.name, state)
         })
         .collect()
+}
+
+/// The state of `world`, which the server lists.
+async fn state_of(server: &ServerProcess, world: &str) -> WorldState {
+    let listed = states(server).await;
+    let found = listed.into_iter().find(|(name, _)| name == world);
+    found.expect("a listed world").1
 }
 
 fn down(world: &str) -> (String, WorldState) {
@@ -69,7 +78,7 @@ async fn a_new_world_connects_or_waits() {
 async fn a_new_world_that_cannot_connect_is_told() {
     let (game, listening) = game().await;
     let dir = ConfigDir::base();
-    let server = serving(&dir).start().await;
+    let server = serving(&dir).env("BRYN_PW", None::<&str>).start().await;
     let dir = dir
         .file(
             "games/beta.toml",
@@ -77,19 +86,100 @@ async fn a_new_world_that_cannot_connect_is_told() {
         )
         .file(
             "characters/beta/bryn.toml",
-            "autoconnect = true\n[login]\nname = \"Bryn\"\nsecret = \"env:MU_TEST_NO_SECRET\"\n",
+            "autoconnect = true\n[login]\nname = \"Bryn\"\nsecret = \"env:BRYN_PW\"\n",
         );
     let output = reload(server.socket()).await;
-    assert_eq!(
-        (
-            output.status.code(),
-            stderr(&output).contains("beta/bryn"),
-            stdout(&output).contains("beta/bryn: added"),
-            game.connects()
-        ),
-        (Some(0), true, true, 0),
+    support::succeeded(&output);
+    assert!(
+        stdout(&output).contains("beta/bryn: added"),
         "{}",
         support::ended(&output)
+    );
+    let error = stderr(&output);
+    assert!(
+        error
+            .lines()
+            .any(|line| line.contains("beta/bryn") && line.contains("env:BRYN_PW"))
+            && !error.contains("the server tries again"),
+        "{error}"
+    );
+    assert_eq!(
+        (state_of(&server, "beta/bryn").await, game.connects()),
+        (WorldState::WORLD_STATE_DISCONNECTED, 0)
+    );
+    drop(dir);
+}
+
+/// The settings of a world whose next attempt comes 10 minutes after a failed read, so its state
+/// stays the same during a test.
+const LATE_ATTEMPT: &str = "[reconnect]\ninitial = 600\nmax = 600\n";
+
+/// A `server.toml` whose fake `op` in `bin` fails each read with `network is unreachable`.
+fn unreachable_store(bin: &Path) -> String {
+    let op = fake_op(
+        bin,
+        r#"{"mode": "fail", "stderr": "network is unreachable\n"}"#,
+    );
+    op_table(&op, OP_TOKEN)
+}
+
+/// Asserts that stderr of a reload holds a line that names `world` and the failed store, and
+/// promises more attempts.
+fn promises_attempts(output: &Output, world: &str) {
+    let error = stderr(output);
+    assert!(
+        error.lines().any(|line| line.contains(world)
+            && line.contains("network is unreachable")
+            && line.ends_with(", and the server tries again")),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn a_new_world_whose_store_fails_is_told() {
+    let bin = tempfile::tempdir().unwrap();
+    let dir = ConfigDir::base().file("server.toml", &unreachable_store(bin.path()));
+    let server = serving(&dir).env("OP_TOKEN", Some("tok")).start().await;
+    let login = "[login]\nname = \"Bryn\"\nsecret = \"op://MUSH/bryn/password\"\n";
+    let dir = dir.file("games/beta.toml", support::BASE_GAME).file(
+        "characters/beta/bryn.toml",
+        &format!("autoconnect = true\n{login}{LATE_ATTEMPT}"),
+    );
+    let output = reload(server.socket()).await;
+    support::succeeded(&output);
+    assert!(
+        stdout(&output).contains("beta/bryn: added"),
+        "{}",
+        support::ended(&output)
+    );
+    promises_attempts(&output, "beta/bryn");
+    assert_eq!(
+        state_of(&server, "beta/bryn").await,
+        WorldState::WORLD_STATE_RECONNECTING
+    );
+    drop(dir);
+}
+
+#[tokio::test]
+async fn autoconnect_turned_on_with_a_store_that_fails() {
+    let bin = tempfile::tempdir().unwrap();
+    let login = "[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n";
+    let character = format!("{login}{LATE_ATTEMPT}");
+    let dir = ConfigDir::base()
+        .file("server.toml", &unreachable_store(bin.path()))
+        .file("characters/alpha/aria.toml", &character);
+    let server = serving(&dir).env("OP_TOKEN", Some("tok")).start().await;
+    assert_eq!(states(&server).await, [down("alpha/aria")]);
+    let dir = dir.file(
+        "characters/alpha/aria.toml",
+        &format!("autoconnect = true\n{character}"),
+    );
+    let output = reload(server.socket()).await;
+    support::succeeded(&output);
+    promises_attempts(&output, "alpha/aria");
+    assert_eq!(
+        state_of(&server, "alpha/aria").await,
+        WorldState::WORLD_STATE_RECONNECTING
     );
     drop(dir);
 }

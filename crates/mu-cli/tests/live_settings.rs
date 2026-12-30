@@ -75,6 +75,19 @@ async fn applied_before(session: &mut Session, barrier: &str) -> usize {
         .count()
 }
 
+/// The count of the script errors that name the rule `chan` and the bad name `chan-role.play`.
+fn bad_names(session: &Session) -> usize {
+    session
+        .seen()
+        .iter()
+        .filter(|event| {
+            event.kind == EventKind::EVENT_KIND_SCRIPT_ERROR
+                && event.text.contains("rule chan:")
+                && event.text.contains("chan-role.play")
+        })
+        .count()
+}
+
 /// The streams of the game line `text`.
 async fn streams(session: &mut Session, text: &str) -> Vec<String> {
     session.line(ARIA, text).await.streams
@@ -218,6 +231,32 @@ async fn captured_line_after(character: &str) -> Vec<String> {
 async fn a_rule_change_during_a_capture() {
     let changed = CAPTURE.replace("stream = 'news'", "stream = 'old-news'");
     assert_eq!(captured_line_after(&changed).await, ["main"]);
+}
+
+#[tokio::test]
+async fn a_rule_change_reports_a_bad_name_again() {
+    let chan =
+        "autoconnect = true\n[rules.chan]\npattern = '^\\[([^\\]]+)\\] '\nstream = \"chan-$1\"\n";
+    let script = Script::new()
+        .wait_for(b"go")
+        .send(b"[Role.Play] one\r\n")
+        .wait_for(b"more")
+        .send(b"[Role.Play] two\r\n");
+    let (game, _listening, dir, mut session) = aria_on(script, chan).await;
+    session.client.send_text(ARIA, "go").await.unwrap();
+    session.line(ARIA, "[Role.Play] one").await;
+    assert_eq!(bad_names(&session), 1, "{:?}", session.seen());
+    let who = format!("{chan}[rules.who]\npattern = '^WHO'\nstream = \"who\"\n");
+    let dir = change(dir, &session, &who).await;
+    session.client.send_text(ARIA, "more").await.unwrap();
+    session.line(ARIA, "[Role.Play] two").await;
+    assert_eq!(
+        (bad_names(&session), game.connects()),
+        (2, 1),
+        "{:?}",
+        session.seen()
+    );
+    drop(dir);
 }
 
 #[tokio::test]

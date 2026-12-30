@@ -19,7 +19,8 @@ use support::process::{
     private_tempdir, refusal, server_url, wait_until,
 };
 use support::{
-    ConfigDir, InTest, game_file, mu_async, mu_command, mu_with, reload, stderr, stdout,
+    ConfigDir, InTest, OP_TOKEN, fake_op, game_file, mu_async, mu_command, mu_with, op_table,
+    reload, stderr, stdout,
 };
 
 mod support;
@@ -1437,27 +1438,11 @@ async fn replace_an_item() {
 #[tokio::test]
 async fn a_world_of_the_game_server() {
     let bin = tempfile::tempdir().unwrap();
-    let op = bin.path().join("op");
-    std::os::unix::fs::symlink(
-        concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../mu-server/tests/support/fake_op.py"
-        ),
-        &op,
-    )
-    .unwrap();
-    fs::write(
-        bin.path().join("op-state.json"),
+    let op = fake_op(
+        bin.path(),
         r#"{"values": {"op://MUSH/aria/password": "pw"}}"#,
-    )
-    .unwrap();
-    let dir = ConfigDir::empty().file(
-        "server.toml",
-        &format!(
-            "[secrets.onepassword]\nprogram = {:?}\n",
-            op.to_str().unwrap()
-        ),
     );
+    let dir = ConfigDir::empty().file("server.toml", &op_table(&op, ""));
     let mut session = Session::start(serving(dir.path())).await;
     let client = session.server.client();
     client
@@ -1560,31 +1545,16 @@ async fn remove_a_world_with_a_stored_password() {
 #[tokio::test]
 async fn keep_a_1password_item_of_the_user() {
     let bin = tempfile::tempdir().unwrap();
-    let op = bin.path().join("op");
-    std::os::unix::fs::symlink(
-        concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../mu-server/tests/support/fake_op.py"
-        ),
-        &op,
-    )
-    .unwrap();
     let item = r#"{"items": {"aria": {"id": "aria", "title": "aria", "tags": [],
         "vault": {"id": "v1", "name": "MUSH"},
         "fields": [{"label": "password", "value": "s3cret-pw"}]}}}"#;
-    fs::write(bin.path().join("op-state.json"), item).unwrap();
+    let op = fake_op(bin.path(), item);
     let dir = ConfigDir::base()
         .file(
             "characters/alpha/aria.toml",
             "[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n",
         )
-        .file(
-            "server.toml",
-            &format!(
-                "[secrets.onepassword]\nservice_account_token = \"env:OP_TOKEN\"\nprogram = {:?}\n",
-                op.to_str().unwrap()
-            ),
-        );
+        .file("server.toml", &op_table(&op, OP_TOKEN));
     let server = serving(dir.path())
         .env("OP_TOKEN", Some("tok"))
         .start()

@@ -972,6 +972,22 @@ mod tests {
     }
 
     #[test]
+    fn a_bad_name_at_the_limit_stays_whole() {
+        // The name is `chan-`, a dot and the letters. The dot makes it bad, and the error shows at
+        // most 64 bytes of it.
+        let shown = |letters: usize| {
+            let name = format!(".{}", "a".repeat(letters));
+            let line = format!("[{name}] hi");
+            let route = RuleState::default().route(&bad_name_rules(), &line, MatchKib::DEFAULT);
+            let text = &route.errors[0].text;
+            text.split('`').nth(1).unwrap().to_owned()
+        };
+        let whole = format!("chan-.{}", "a".repeat(58));
+        assert_eq!(whole.len(), 64);
+        assert_eq!((shown(58), shown(59)), (whole.clone(), format!("{whole}…")));
+    }
+
+    #[test]
     fn a_capture_cannot_name_the_notices() {
         let rules = rules(&[("chan", "pattern = '^\\[(\\w+)\\] '\nstream = '$1'")]);
         let route = RuleState::default().route(&rules, "[notices] hi", MatchKib::DEFAULT);

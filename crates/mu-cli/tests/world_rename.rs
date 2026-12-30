@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Output, Stdio};
 
 use mu_fake_server::{Listening, Script, ScriptedGame};
@@ -16,8 +16,8 @@ use support::process::{
     wait_until,
 };
 use support::{
-    BARE, BASE_GAME, ConfigDir, files_under, game, game_file, layout_file, mu_async, mu_command,
-    mu_with, reload, stderr, stdout,
+    BARE, BASE_GAME, ConfigDir, OP_TOKEN, fake_op, files_under, game, game_file, layout_file,
+    mu_async, mu_command, mu_with, op_table, reload, stderr, stdout,
 };
 
 mod support;
@@ -573,18 +573,6 @@ async fn a_server_with_no_store_refuses_a_made_item() {
     );
 }
 
-/// Links the fake `op` into `dir` with `state`, and gives its path.
-fn fake_op(dir: &Path, state: &str) -> PathBuf {
-    let source = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../mu-server/tests/support/fake_op.py"
-    );
-    let program = dir.join("op");
-    std::os::unix::fs::symlink(source, &program).unwrap();
-    fs::write(dir.join("op-state.json"), state).unwrap();
-    program
-}
-
 /// Each run of the fake `op` of `dir`.
 fn op_runs(dir: &Path) -> Vec<Value> {
     fs::read_to_string(dir.join("op-runs.jsonl"))
@@ -613,10 +601,9 @@ fn op_run(runs: &[Value], verb: &str, check: impl Fn(&Value) -> bool) -> Option<
 /// fake `op` of `bin`. The directory gets each file of `files`.
 async fn with_op(bin: &Path, state: &str, files: &[(&str, &str)]) -> (ServerProcess, ConfigDir) {
     let op = fake_op(bin, state);
-    let server_file = format!(
-        "[secrets.onepassword]\nservice_account_token = \"env:OP_TOKEN\"\nprogram = {:?}\n\
-         vault = \"MUSH\"\n[secrets]\nstore = \"onepassword\"\n",
-        op.to_str().unwrap()
+    let server_file = op_table(
+        &op,
+        &format!("{OP_TOKEN}vault = \"MUSH\"\n[secrets]\nstore = \"onepassword\"\n"),
     );
     let dir = files.iter().fold(
         ConfigDir::empty().file("server.toml", &server_file),

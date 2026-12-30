@@ -1,0 +1,8 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: |
+  Issue #1110: The code is merged. The specs under `openspec/specs/` do not match
+  it at the places that the issue lists. One OpenSpec change brings those
+  requirements and scenarios in line with what `mu` does. The code decides what
+  is true. Change no behavior. The WHEN and the THEN of a scenario must be clear
+  to the reader, and must not rely on facts that the reader has to hold in memory.
