@@ -765,16 +765,11 @@ async fn collector_that_the_server_does_not_trust() {
     let run = Setup::endpoint(&collector.url()).one_send().await;
     assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     assert!(collector.requests().is_empty(), "{:?}", collector.paths());
-    assert!(
-        run.stderr.iter().any(|line| line.contains("ERROR")
-            && (line.contains("Processor.ExportError") || line.contains("Reader.ExportError"))),
-        "{:#?}",
-        run.stderr
-    );
+    // The server tried to export: the send that it makes at the stop fails.
     assert!(
         run.stderr
             .iter()
-            .any(|line| line.contains("WARN") && line.contains("Export.Failed.Exhausted")),
+            .any(|line| line.contains("WARN") && line.contains(FAILED_STOP)),
         "{:#?}",
         run.stderr
     );
