@@ -4,13 +4,15 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
-use std::process::{Output, Stdio};
+use std::process::Output;
 
 use mu_fake_server::{Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 use serde_json::Value;
 use support::process::{ServerBuilder, ServerProcess, Session, named, server_url};
-use support::{ConfigDir, OP_TOKEN, fake_op, mu_command, op_table, stderr, stdout};
+use support::{
+    ConfigDir, OP_TOKEN, fake_op, mu_command, op_table, output_with_stdin, stderr, stdout,
+};
 
 mod support;
 
@@ -18,21 +20,10 @@ use support::SendText as _;
 
 /// Runs `mu <args> --server <url of socket>` with stdin of exactly `input`.
 async fn mu_on(socket: &Path, args: &[&str], input: &str) -> Output {
-    use tokio::io::AsyncWriteExt as _;
-
     let url = server_url(socket);
     let mut all = args.to_vec();
     all.extend(["--server", url.as_str()]);
-    let mut command = tokio::process::Command::from(mu_command(&all, &[]));
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let mut stdin = child.stdin.take().unwrap();
-    stdin.write_all(input.as_bytes()).await.unwrap();
-    drop(stdin);
-    child.wait_with_output().await.unwrap()
+    output_with_stdin(mu_command(&all, &[]), input.as_bytes()).await
 }
 
 /// Runs `mu secret <args>` on the server, with stdin of exactly `input`.

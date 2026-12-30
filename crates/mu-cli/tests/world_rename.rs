@@ -3,7 +3,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
-use std::process::{Output, Stdio};
+use std::process::Output;
 
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::__buffa::oneof::subscribe_response::Message;
@@ -17,7 +17,7 @@ use support::process::{
 };
 use support::{
     BARE, BASE_GAME, ConfigDir, OP_TOKEN, fake_op, files_under, game, game_file, layout_file,
-    mu_async, mu_command, mu_with, op_table, reload, stderr, stdout,
+    mu_async, mu_command, mu_with, op_table, output_with_stdin, reload, stderr, stdout,
 };
 
 mod support;
@@ -57,25 +57,12 @@ async fn rename(server: &ServerProcess, old: &str, new: &str) -> Output {
 
 /// Runs `mu world add <world>` with `flags` on the server, with the password `password` on stdin.
 async fn add_with_password(server: &ServerProcess, name: &str, flags: &[&str], password: &str) {
-    use tokio::io::AsyncWriteExt as _;
-
     let url = server_url(server.socket());
     let mut all = vec!["world", "add", name];
     all.extend(flags);
     all.extend(["--server", url.as_str()]);
-    let mut command = tokio::process::Command::from(mu_command(&all, &[]));
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let mut stdin = child.stdin.take().unwrap();
-    stdin
-        .write_all(format!("{password}\n").as_bytes())
-        .await
-        .unwrap();
-    drop(stdin);
-    ok(&child.wait_with_output().await.unwrap());
+    let input = format!("{password}\n");
+    ok(&output_with_stdin(mu_command(&all, &[]), input.as_bytes()).await);
 }
 
 /// The names of the worlds of the server, in order.
