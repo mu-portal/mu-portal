@@ -87,7 +87,9 @@ async fn a_new_world_that_cannot_connect_is_told() {
             stdout(&output).contains("beta/bryn: added"),
             game.connects()
         ),
-        (Some(0), true, true, 0)
+        (Some(0), true, true, 0),
+        "{}",
+        support::ended(&output)
     );
     drop(dir);
 }
@@ -159,7 +161,7 @@ async fn a_write_applies_no_world() {
         (used.status.code(), states(&server).await),
         (Some(0), vec![down("alpha/aria")]),
         "{}",
-        stderr(&used)
+        support::ended(&used)
     );
     drop(dir);
 }
@@ -200,7 +202,12 @@ async fn a_bad_character_file_keeps_its_connection() {
     let server = serving(&dir).start().await;
     let dir = dir.file("characters/alpha/aria.toml", "port = 0\n");
     let reloaded = reload(server.socket()).await;
-    assert_eq!(reloaded.status.code(), Some(1), "{}", stderr(&reloaded));
+    assert_eq!(
+        reloaded.status.code(),
+        Some(1),
+        "{}",
+        support::ended(&reloaded)
+    );
     server
         .client()
         .connect(&named(&server.client(), "alpha/aria").await)
@@ -660,7 +667,7 @@ async fn a_world_write_leaves_the_other_worlds() {
         (added.status.code(), states(&server).await),
         (Some(0), vec![down("alpha/aria"), down("beta/bryn")]),
         "{}",
-        stderr(&added)
+        support::ended(&added)
     );
 }
 
@@ -926,7 +933,7 @@ async fn an_add_with_a_changed_script_after_a_hand_delete() {
     let dir = dir.file(A, &adds("?"));
     let url = server_url(server.socket());
     let output = mu_async(&["world", "add", WORLD, "--server", url.as_str()], &[]).await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     drop(dir);
 }

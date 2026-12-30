@@ -387,7 +387,7 @@ fn without_the_test_keychain(stderr: &[String]) -> Vec<&String> {
 #[tokio::test]
 async fn server_without_endpoint_writes_only_the_serving_line() {
     let run = Setup::new(&[]).one_send().await;
-    assert!(run.status.success());
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     let lines = without_the_test_keychain(&run.stderr);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].starts_with(SERVING), "{lines:?}");
@@ -397,7 +397,7 @@ async fn server_without_endpoint_writes_only_the_serving_line() {
 async fn traces_and_metrics_reach_the_collector() {
     let collector = Collector::start(Mode::Http).await;
     let run = Setup::endpoint(&collector.url()).one_send().await;
-    assert!(run.status.success());
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     for path in ["/v1/traces", "/v1/metrics"] {
         let requests: Vec<_> = collector
             .requests()
@@ -541,7 +541,7 @@ async fn sdk_disabled_turns_the_export_off() {
         .env(SDK_DISABLED, "TRUE")
         .one_send()
         .await;
-    assert!(run.status.success());
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     assert!(collector.requests().is_empty(), "{:?}", collector.paths());
 }
 
@@ -563,7 +563,7 @@ async fn sdk_disabled_with_another_value_is_named() {
 #[tokio::test]
 async fn sdk_disabled_with_another_value_and_no_endpoint_writes_only_the_serving_line() {
     let run = Setup::new(&[]).env(SDK_DISABLED, "1").one_send().await;
-    assert!(run.status.success());
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     let lines = without_the_test_keychain(&run.stderr);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].starts_with(SERVING), "{lines:?}");
@@ -576,7 +576,7 @@ async fn sdk_disabled_with_a_bad_variable() {
         .env(ENDPOINT, "ftp://collector.example:4318")
         .run(&[])
         .await;
-    assert!(run.status.success(), "{:?}", run.stderr);
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
 }
 
 #[tokio::test]
@@ -690,7 +690,7 @@ async fn unknown_protocol_in_the_file() {
 #[tokio::test]
 async fn unknown_protocol_with_the_export_off() {
     let run = Setup::new(&[]).env(PROTOCOL, "http/json").run(&[]).await;
-    assert!(run.status.success(), "{:?}", run.stderr);
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
 }
 
 #[tokio::test]
@@ -763,7 +763,7 @@ async fn silent_traces_collector_does_not_stop_the_metrics() {
 async fn collector_that_the_server_does_not_trust() {
     let collector = Collector::start(Mode::Https).await;
     let run = Setup::endpoint(&collector.url()).one_send().await;
-    assert!(run.status.success(), "{:?}", run.stderr);
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     assert!(collector.requests().is_empty(), "{:?}", collector.paths());
     assert!(
         run.stderr.iter().any(|line| line.contains("ERROR")
@@ -787,7 +787,7 @@ async fn collector_on_a_closed_port() {
     let run = Setup::endpoint(&format!("http://127.0.0.1:{port}"))
         .one_send()
         .await;
-    assert!(run.status.success(), "{:?}", run.stderr);
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     assert!(
         run.stderr
             .iter()
@@ -893,7 +893,7 @@ async fn span_of_the_move(name: &str) -> Span {
     let path = dir.path().join("j.db");
     support::write_journal_fixture(name, &path);
     let run = on_journal(&collector, &path).one_send().await;
-    assert!(run.status.success(), "{:?}", run.stderr);
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     one_span(&collector, "journal.migration")
 }
 
@@ -969,9 +969,19 @@ async fn no_migration_span_for_a_current_file() {
     let dir = support::process::private_tempdir();
     let path = dir.path().join("j.db");
     let first = on_journal(&collector, &path).one_send().await;
-    assert!(first.status.success(), "{:?}", first.stderr);
+    assert!(
+        first.status.success(),
+        "{}: {:?}",
+        first.status,
+        first.stderr
+    );
     let second = on_journal(&collector, &path).one_send().await;
-    assert!(second.status.success(), "{:?}", second.stderr);
+    assert!(
+        second.status.success(),
+        "{}: {:?}",
+        second.status,
+        second.stderr
+    );
     // The collector got the spans of both servers, so a migration span would be there.
     assert_eq!(spans_named(&collector, "mu.v1.PlayService/Send").len(), 2);
     assert_eq!(spans_named(&collector, "journal.migration").len(), 0);
@@ -1560,7 +1570,7 @@ async fn span_of_a_search_for(sent: &str, request: SearchLinesRequest) -> Span {
     let search = session.client.search_lines(Some(&aria), request);
     search.await.unwrap();
     let run = stop(session.server).await;
-    assert!(run.status.success(), "{:?}", run.stderr);
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     one_span(&collector, "mu.v1.ViewService/SearchLines")
 }
 

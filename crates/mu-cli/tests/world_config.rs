@@ -43,7 +43,13 @@ fn game(drop: &[&str], extra: &str) -> String {
 /// Asserts that `output` succeeded, and returns its stdout.
 #[track_caller]
 fn succeeds(output: &Output) -> String {
-    assert_eq!(output.status.code(), Some(0), "stderr: {}", stderr(output));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}\n{}",
+        stderr(output),
+        support::ended(output)
+    );
     stdout(output)
 }
 
@@ -3067,7 +3073,7 @@ fn the_default_limit() {
 #[test]
 fn match_an_unknown_world() {
     let output = matched(&Config::base(), "nowhere/nobody", &[]);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     assert!(
         stderr(&output).contains("nowhere/nobody"),
         "{}",
@@ -3156,7 +3162,12 @@ fn a_bad_name_on_stderr() {
         .lines()
         .filter(|line| line.contains("chan") && line.contains("chan-role.play"))
         .count();
-    assert_eq!((matching, output.status.code()), (1, Some(0)), "{text}");
+    assert_eq!(
+        (matching, output.status.code()),
+        (1, Some(0)),
+        "{text}\n{}",
+        support::ended(&output)
+    );
 }
 
 #[test]
@@ -4313,5 +4324,5 @@ fn two_name_flags() {
         ],
         &[],
     );
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(2), "{}", support::ended(&output));
 }

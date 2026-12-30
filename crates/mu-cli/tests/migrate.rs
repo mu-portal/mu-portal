@@ -51,9 +51,9 @@ async fn a_pending_journal_migration() {
     let (dir, path) = format_1();
     let before = fs::read(&path).unwrap();
     let output = migrate(dir.path(), &["--journal-file", path.to_str().unwrap()]).await;
+    support::succeeded(&output);
     let out = stdout(&output);
     let shown = path.display().to_string();
-    assert!(output.status.success(), "{}", stderr(&output));
     assert!(
         out.lines().any(|line| line.contains(&shown)
             && line.contains("format 1")
@@ -77,9 +77,8 @@ async fn nothing_pending() {
     let output = migrate(dir.path(), &["--journal-file", path.to_str().unwrap()]).await;
     assert!(
         output.status.success() && stdout(&output).contains("nothing to migrate"),
-        "{}{}",
-        stdout(&output),
-        stderr(&output)
+        "{}",
+        support::ended(&output)
     );
 }
 
@@ -91,7 +90,7 @@ async fn a_journal_of_the_format_1() {
         &["--apply", "--journal-file", path.to_str().unwrap()],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(format_of(&path), 4);
     let copy = dir.path().join("copy.db");
     fs::copy(beside(&path, ".format-1"), &copy).unwrap();
@@ -120,7 +119,7 @@ async fn the_line_of_the_verb_with_a_removal() {
         &["--apply", "--journal-file", path.to_str().unwrap()],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     let out = stdout(&output);
     let parts = ["format 3", "format 4", "3 prompts with no visible text"];
     let moved = out
@@ -147,7 +146,8 @@ async fn a_journal_that_does_not_check() {
         output.status.code() == Some(1)
             && text.contains(&path.display().to_string())
             && text.contains("event 3"),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
     assert_eq!(fs::read(&path).unwrap(), before);
 }
@@ -160,7 +160,7 @@ async fn no_server_is_started() {
         &["--apply", "--journal-file", path.to_str().unwrap()],
     )
     .await;
-    assert!(output.status.success(), "{}", stderr(&output));
+    support::succeeded(&output);
     assert!(!dir.path().join("s.sock").exists());
 }
 
@@ -182,7 +182,8 @@ async fn a_flag_that_names_another_journal() {
         output.status.code() == Some(2)
             && text.contains(&path.display().to_string())
             && text.contains(&other.display().to_string()),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
 }
 
@@ -197,7 +198,8 @@ async fn a_journal_file_that_is_no_journal() {
         output.status.code() == Some(1)
             && text.contains(&path.display().to_string())
             && text.contains("not a journal file"),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
     assert!(
         !stdout(&output).contains("nothing to migrate"),
@@ -219,7 +221,8 @@ async fn a_held_journal_of_an_older_format() {
     let text = stderr(&output);
     assert!(
         output.status.code() == Some(1) && text.contains(&path.display().to_string()),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
     assert_eq!(fs::read(&path).unwrap(), before);
 }
@@ -237,9 +240,8 @@ async fn the_verb_with_nothing_to_restore() {
     .await;
     assert!(
         output.status.success() && stdout(&output).contains("nothing to restore"),
-        "{}{}",
-        stdout(&output),
-        stderr(&output)
+        "{}",
+        support::ended(&output)
     );
 }
 
@@ -268,9 +270,8 @@ async fn the_variables_of_the_journal_with_a_server() {
     .await;
     assert!(
         output.status.success() && stdout(&output).contains("nothing to migrate"),
-        "{}{}",
-        stdout(&output),
-        stderr(&output)
+        "{}",
+        support::ended(&output)
     );
 }
 
@@ -298,9 +299,8 @@ async fn a_failed_directory_keeps_the_line_of_the_journal() {
         stdout(&output).contains(&path.display().to_string())
             && stderr(&output).contains(&conf.display().to_string())
             && output.status.code() == Some(1),
-        "{}{}",
-        stdout(&output),
-        stderr(&output)
+        "{}",
+        support::ended(&output)
     );
 }
 
@@ -312,9 +312,8 @@ async fn a_configuration_path_that_is_a_file() {
     let output = migrate(dir.path(), &["--config", conf.to_str().unwrap()]).await;
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains(&conf.display().to_string()),
-        "{}{}",
-        stdout(&output),
-        stderr(&output)
+        "{}",
+        support::ended(&output)
     );
 }
 
@@ -368,9 +367,8 @@ async fn the_apply_of_the_step() {
         output.status.success()
             && after.contains("worlds = [\"*\"]")
             && !after.contains("all_worlds"),
-        "{after}{}{}",
-        stdout(&output),
-        stderr(&output)
+        "{after}{}",
+        support::ended(&output)
     );
     assert_eq!(
         fs::read_to_string(beside(&file, ".before-output-worlds")).unwrap(),
@@ -382,13 +380,8 @@ async fn the_apply_of_the_step() {
 async fn the_restore_of_the_step() {
     let (dir, file) = old_layout();
     let applied = migrate_config(dir.path(), &["--apply"]).await;
-    assert!(applied.status.success(), "{}", stderr(&applied));
+    support::succeeded(&applied);
     let output = migrate_config(dir.path(), &["--restore", "--apply"]).await;
-    assert!(
-        output.status.success(),
-        "{}{}",
-        stdout(&output),
-        stderr(&output)
-    );
+    assert!(output.status.success(), "{}", support::ended(&output));
     assert_eq!(fs::read_to_string(&file).unwrap(), OLD_LAYOUT);
 }

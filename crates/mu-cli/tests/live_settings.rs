@@ -52,7 +52,7 @@ async fn aria(character: &str) -> (ScriptedGame, Listening, ConfigDir, Session) 
 async fn change(dir: ConfigDir, session: &Session, character: &str) -> ConfigDir {
     let dir = dir.file(CHARACTER, character);
     let output = reload(session.server.socket()).await;
-    assert!(output.status.success(), "{}", support::stderr(&output));
+    support::succeeded(&output);
     dir
 }
 

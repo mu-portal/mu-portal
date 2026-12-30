@@ -77,7 +77,7 @@ impl World {
     async fn change(mut self, character: &str) -> Self {
         self.dir = self.dir.file(CHARACTER, character);
         let output = reload(self.session.server.socket()).await;
-        assert!(output.status.success(), "{}", support::stderr(&output));
+        support::succeeded(&output);
         let applied = |event: &Event| event.world == ARIA && event.text == SETTINGS_APPLIED;
         self.session.until("the new settings", applied).await;
         self

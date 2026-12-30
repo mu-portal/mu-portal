@@ -370,11 +370,28 @@ pub fn stderr(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).expect("stderr is UTF-8")
 }
 
+/// How a finished command ended, with both of its streams. A command that a signal ended can
+/// print nothing, and only its status says so.
+pub fn ended(output: &Output) -> String {
+    format!(
+        "{}\nstdout: {}\nstderr: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+/// Asserts that `output` succeeded. A failure prints how it ended.
+#[track_caller]
+pub fn succeeded(output: &Output) {
+    assert!(output.status.success(), "{}", ended(output));
+}
+
 /// Asserts that `output` failed with status 1, and that stderr holds each of `names`.
 #[track_caller]
 pub fn fails_naming(output: &Output, names: &[&str]) {
+    assert_eq!(output.status.code(), Some(1), "{}", ended(output));
     let error = stderr(output);
-    assert_eq!(output.status.code(), Some(1), "stderr: {error}");
     for name in names {
         assert!(error.contains(name), "stderr names {name}: {error}");
     }
