@@ -289,7 +289,10 @@ async fn play(game: &Game) {
     let secrets: Secrets = Arc::new(EnvSecretStore::with_lookup(move |variable: &str| {
         (variable == PASSWORD_VAR).then(|| OsString::from(password))
     }));
-    let (host, notes) = LuaHost::load(&world, &mu_core::IdCell::fixed(mu_core::Ulid::nil()));
+    let (host, notes) = LuaHost::load(
+        &world,
+        &mu_core::IdCell::fixed(world.name.clone(), mu_core::Ulid::nil()),
+    );
     assert_eq!(notes, [], "{}: the scripts load", game.family);
     let setup = WorldRecipe::new(secrets)
         .setup(world)

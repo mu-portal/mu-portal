@@ -1,6 +1,7 @@
 //! The hold of a portal that waits for a restore of its journal, and the server handlers after
 //! a restore.
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
 use mu_core::{
@@ -63,6 +64,19 @@ async fn release_connects_the_autoconnect_worlds() {
     assert!(!portal.is_held());
     wait_event(&portal, |event| event.text == "Welcome, aria.").await;
     game.wait_for_connects(1).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_worlds_to_connect_are_unknown_until_the_release_finds_them() {
+    let (aria, _game) = world("alpha/aria", PW);
+    let portal = Portal::start_held(memory(), vec![aria], Vec::new());
+    portal.connect_at_start().await;
+    assert_eq!(portal.to_connect(), None);
+    let release = portal.release(portal.take_restore().unwrap());
+    assert!(!portal.is_held());
+    assert_eq!(portal.to_connect(), None);
+    release.await;
+    assert_eq!(portal.to_connect(), Some(BTreeSet::new()));
 }
 
 #[tokio::test(start_paused = true)]

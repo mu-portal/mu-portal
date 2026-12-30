@@ -1,0 +1,3 @@
+kind: Fixed
+body: If a world connects during its rename and the server cannot take it back, the error of the rename says so.
+time: 2026-12-29T20:45:28.861125-05:00

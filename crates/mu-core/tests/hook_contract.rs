@@ -103,7 +103,10 @@ fn the_contract_holds_for_a_lua_host() {
         }],
         ..ResolvedWorld::new("alpha/aria".parse().unwrap())
     };
-    let (host, notes) = LuaHost::load(&world, &mu_core::IdCell::fixed(mu_core::Ulid::nil()));
+    let (host, notes) = LuaHost::load(
+        &world,
+        &mu_core::IdCell::fixed(world.name.clone(), mu_core::Ulid::nil()),
+    );
     assert_eq!(notes, []);
     contract(&host);
 }

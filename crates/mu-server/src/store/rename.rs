@@ -21,9 +21,9 @@ use mu_core::{
 use super::edit::FileEdit;
 use super::worlds::{blocking, only_character, resolved, still_named, task_failed};
 use super::{
-    LAYOUTS_DIR, LayoutStep, LayoutVersion, Notice, Served, Store, WorldChange, WorldEdit,
-    WorldNotices, WriteError, keep_step, layer_dirs, layer_rule, layout_file, layout_state,
-    with_note,
+    EditDone, LAYOUTS_DIR, LayoutStep, LayoutVersion, Notice, Served, Store, WorldChange,
+    WorldEdit, WorldNotices, WriteError, keep_step, layer_dirs, layer_rule, layout_file,
+    layout_state, with_note,
 };
 use crate::host::WorldRecipe;
 use crate::migrate;
@@ -158,6 +158,23 @@ fn busy(old: &WorldName) -> WriteError {
     ))
 }
 
+/// The refusal of a rename whose world `old` connected after the checks. `back` is the add that
+/// takes it back into the engine, and a failure of the add is in the error.
+fn kept(old: &WorldName, back: EditDone) -> WriteError {
+    let Some(failure) = back.failure else {
+        return busy(old);
+    };
+    let state = if back.not_added {
+        ", so the world stays out of the server until the next mu config reload"
+    } else {
+        ""
+    };
+    WriteError::Failed(format!(
+        "{old}: the world connected during the rename, and the server could not take it back: {}{state}",
+        failure.text
+    ))
+}
+
 impl Store {
     /// Gives the world `old` the name `new`. The rename is for the world with the id `id`, which
     /// the caller found under `old`. It moves the character file, the scripts of the
@@ -212,7 +229,13 @@ impl Store {
             let (root, world, up) = rename.engine_checks(&applied)?;
             let plan = rename.plan(&root, world.clone(), up).await?;
             let item = rename.made_item(&plan).await?;
-            rename.retire(&world).await?;
+            if let Err(error) = rename.retire(&world).await {
+                if portal.state(&old).is_err() {
+                    // The next reload finds the world as new, and adds it again.
+                    applied.remove(&old);
+                }
+                return Err(error);
+            }
             let mut undo = vec![Undo::World(Box::new(world))];
             let old_item = match rename.steps(&root, &plan, item, &mut undo).await {
                 Ok(old_item) => old_item,
@@ -418,10 +441,10 @@ impl Rename<'_> {
         match done.change {
             Some(WorldChange::Removed) => Ok(()),
             Some(_) => {
-                let _ = WorldEdit::Add(world.clone())
+                let back = WorldEdit::Add(world.clone())
                     .apply(self.portal, self.recipe, self.store)
                     .await;
-                Err(busy(self.old))
+                Err(kept(self.old, back))
             }
             None => Err(WriteError::Failed(format!(
                 "{}: the engine could not take the world out: {}",
@@ -1021,4 +1044,45 @@ fn plan_rename(
         secret,
         world: resolved,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn add_back(failure: Option<&str>, not_added: bool) -> EditDone {
+        EditDone {
+            world: aria(),
+            change: None,
+            failure: failure.map(|reason| Notice::new("alpha/aria", reason)),
+            scripts: Vec::new(),
+            not_added,
+        }
+    }
+
+    fn aria() -> WorldName {
+        "alpha/aria".parse().unwrap()
+    }
+
+    #[test]
+    fn a_world_that_connects_during_a_rename() {
+        assert_eq!(
+            kept(&aria(), add_back(None, false)).to_string(),
+            busy(&aria()).to_string()
+        );
+    }
+
+    #[test]
+    fn a_world_that_the_server_cannot_take_back() {
+        let text = "alpha/aria: the world connected during the rename, and the server could not \
+                    take it back: alpha/aria: the disk is full";
+        assert_eq!(
+            kept(&aria(), add_back(Some("the disk is full"), false)).to_string(),
+            text
+        );
+        assert_eq!(
+            kept(&aria(), add_back(Some("the disk is full"), true)).to_string(),
+            format!("{text}, so the world stays out of the server until the next mu config reload")
+        );
+    }
 }

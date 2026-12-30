@@ -1,5 +1,6 @@
 //! The scenarios of the world-connection capability that run on the engine with a paused clock.
 
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -16,9 +17,9 @@ use mu_core::world::{
 };
 use mu_core::{
     AntiIdle, AntiIdleMode, Backoff, ByteStream, Command, EnvSecretStore, Envelope, Event,
-    EventKind, Keepalive, LineBreak, Portal, PortalError, QuitPattern, Reconnect, ResolvedWorld,
-    Secret, SecretError, SecretRef, SecretSource, SecretStore, Source, Transport, WorldName,
-    WorldSetup, WorldState,
+    EventKind, Keepalive, LineBreak, MemoryJournal, Portal, PortalError, QuitPattern, Reconnect,
+    ResolvedWorld, Secret, SecretError, SecretRef, SecretSource, SecretStore, Source, Transport,
+    WorldName, WorldSetup, WorldState,
 };
 use mu_fake_server::{Script, ScriptedGame};
 use tokio::sync::watch;
@@ -1021,6 +1022,64 @@ fn stored_setup(
     let store: Arc<dyn SecretStore> = store.clone();
     WorldSetup::new(world, None, Arc::new(game.clone()))
         .with_secret_source(SecretSource::Store(pw(), store))
+}
+
+/// The worlds that `portal` still connects by itself, and the state of `alpha/aria`, while `connects`
+/// waits for the first read of `store`.
+async fn during_the_read(
+    portal: &Portal,
+    store: &ScriptedStore,
+    connects: impl Future<Output = ()>,
+) -> (Option<BTreeSet<WorldName>>, WorldState) {
+    tokio::select! {
+        () = connects => panic!("the connect ended before its read"),
+        _ = store.started(1) => (portal.to_connect(), state(portal)),
+    }
+}
+
+fn autoconnected(store: &Arc<ScriptedStore>) -> WorldSetup {
+    let world = ResolvedWorld {
+        autoconnect: true,
+        ..ResolvedWorld::with_default_login(world_name("alpha/aria"), pw())
+    };
+    let source: Arc<dyn SecretStore> = store.clone();
+    WorldSetup::new(world, None, Arc::new(closing_game()))
+        .with_secret_source(SecretSource::Store(pw(), source))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_world_of_the_start_is_to_connect_during_its_read() {
+    let store = ScriptedStore::new(|_| Read::Hangs);
+    let portal = portal(vec![autoconnected(&store)], Vec::new());
+    let aria = Some(BTreeSet::from([world_name("alpha/aria")]));
+    assert_eq!(portal.to_connect(), aria);
+    assert_eq!(
+        during_the_read(&portal, &store, portal.connect_at_start()).await,
+        (aria, WorldState::Disconnected)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_released_world_is_to_connect_during_its_read() {
+    let store = ScriptedStore::new(|_| Read::Hangs);
+    let journal = Arc::new(MemoryJournal::new(mu_core::journal::DEFAULT_CAPACITY).unwrap());
+    let portal = Portal::start_held(journal, vec![autoconnected(&store)], Vec::new());
+    let release = portal.release(portal.take_restore().unwrap());
+    assert_eq!(
+        during_the_read(&portal, &store, release).await,
+        (
+            Some(BTreeSet::from([world_name("alpha/aria")])),
+            WorldState::Disconnected
+        )
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_world_of_the_start_whose_read_failed_is_not_to_connect() {
+    let store = ScriptedStore::new(|_| Read::Hangs);
+    let portal = portal(vec![autoconnected(&store)], Vec::new());
+    portal.connect_at_start().await;
+    assert_eq!(portal.to_connect(), Some(BTreeSet::new()));
 }
 
 /// A game that closes each connection after its login line.

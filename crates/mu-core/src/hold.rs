@@ -1,9 +1,12 @@
 //! The hold of a server that waits for a restore of its journal, and the turn of the one restore
 //! that runs.
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use thiserror::Error;
+
+use crate::world_name::WorldName;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
@@ -18,6 +21,36 @@ enum State {
 /// Whether the worlds are held for a restore. The portal and each session share it.
 #[derive(Debug)]
 pub(crate) struct Hold(Mutex<State>);
+
+/// The worlds that the server connects by itself, from its start or its release until each connect
+/// has its answer. None while a release finds them.
+#[derive(Debug)]
+pub(crate) struct Owed(Mutex<Option<BTreeSet<WorldName>>>);
+
+impl Owed {
+    pub(crate) fn new(worlds: BTreeSet<WorldName>) -> Self {
+        Self(Mutex::new(Some(worlds)))
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<BTreeSet<WorldName>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn set(&self, worlds: Option<BTreeSet<WorldName>>) {
+        *self.lock() = worlds;
+    }
+
+    /// The connect of `world` has its answer.
+    pub(crate) fn remove(&self, world: &WorldName) {
+        if let Some(worlds) = self.lock().as_mut() {
+            worlds.remove(world);
+        }
+    }
+
+    pub(crate) fn get(&self) -> Option<BTreeSet<WorldName>> {
+        self.lock().clone()
+    }
+}
 
 /// A restore that gets no turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
