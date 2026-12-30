@@ -49,7 +49,7 @@ Not in this change:
 - `mise.toml`, `deny.toml`, `ci.yml`, `.github/actionlint.yaml` and the other files outside the approved list. A change of one of them still runs the Rust check.
 - `build_task.rs`, which runs the build task of `mise.toml` and stays in Rust.
 - The 16 tests in `workspace_boundary.rs` whose subject is the boundary check itself. Issue #1133 decides about them.
-- A change to what a workflow, a task or a hook does, apart from the skipped paths and the two hook steps for tests.
+- A change to what a workflow, a task or a hook does, apart from the skipped paths, the two hook steps for tests and the way that CI starts the checks of the hooks.
 - The runner of the macOS check, which issue #1127 changes.
 
 ## Capabilities

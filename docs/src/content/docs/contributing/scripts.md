@@ -39,7 +39,7 @@ Start a new script with these lines. The block between the two marks is the [inl
 | `mise exec -- pytest` | All of these tests |
 | `mise exec -- pytest -k <name>` | The tests whose name holds `<name>` |
 
-CI runs the first three on each pull request.
+CI runs `test:scripts` and `docs:check` on each pull request.
 
 `mise.toml` pins Python, `uv` and pytest, and `mise` installs pytest with `uv`. So you install nothing by hand, and Renovate updates each pin. The file `pytest.toml` holds the settings of pytest. If you put tests into a new directory, add it to `testpaths` there. If a test imports a script of that directory, add the directory to `pythonpath` too. Then add it to a task that CI runs.
 

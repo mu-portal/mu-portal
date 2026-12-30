@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for the reason. The CI job `hooks` runs each hook step on each file, so it runs `test:scripts` for each pull request, on Linux and with no Rust build.
+See proposal.md for the reason. Before this change, the CI job `hooks` runs each step of `hk.pkl` on each file, so it runs `test:scripts` for each pull request, on Linux and with no Rust build. D10 changes how the job starts the checks.
 
 Facts, and how each one was checked:
 
@@ -67,7 +67,7 @@ The page about the scripts asks for this place. A rule in `renovate.json` finds 
 
 ### D5: Two hook steps run the tests
 
-The step `scripts` runs `test:scripts` for the files that a test of a script or of a task reads: `scripts/`, `packaging/`, `mise.toml`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml` and `.github/rulesets/main.json`. The new step `config` runs the new task `test:config` for the workflows, `hk.pkl` and `Cargo.lock`. That task holds `test_config.py` and `test_release_config.py` alone. They start no program, so a commit of a workflow does not wait for the whole suite. In CI, the job `hooks` runs both steps, so the few tests of `test:config` run two times there.
+The step `scripts` runs `test:scripts` for the files that a test of a script or of a task reads: `scripts/`, `packaging/`, `mise.toml`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml` and `.github/rulesets/main.json`. The new step `config` runs the new task `test:config` for the workflows, `hk.pkl` and `Cargo.lock`. That task holds `test_config.py` and `test_release_config.py` alone. They start no program, so a commit of a workflow does not wait for the whole suite. In CI, `test:scripts` holds the tests of `test:config` too, so each test runs one time there.
 
 The alternative was one step with each path. Then a commit of `Cargo.lock` waits for more than half a minute.
 
@@ -95,6 +95,12 @@ The settings of `zizmor` are in the list, because the owner wants no Rust check 
 
 The pages about the build, the scripts, the review and the change notes state the longer list, the tests in Python and the task `test:config`. The two instructions of CodeRabbit do the same. The page `decisions/client-layers.md` names two dropped tests, and it names the tests that stay instead. The library rows of `openspec/config.yaml` name `scripts/conftest.py`. Review alone covers these texts.
 
+### D10: CI calls the checks as tasks
+
+The job `hooks` of `ci.yml` has one step for each check of the hook before a commit: `lint:files`, `lint:actions`, `lint:changes`, `lint:release`, `lint:specs`, `test:audit` and `test:scripts`. Before, it ran `hk check --all`, and `hk.pkl` is a skipped path. So an edit of `hk.pkl` could take the tests out of CI, and `ci-ok` still passed. The new task `lint:files` runs the three steps of `hk.pkl` that have no task, by their names, and `hk` refuses a name that it does not know. The task `hooks:check` stays for a run by hand. The owner chose this after the suite review.
+
+The alternative was one more step with `test:scripts` beside `hk check --all`. Then the tests run two times.
+
 ## Risks / Trade-offs
 
 - [A dropped test guarded something that nobody sees] → The owner approved each row with its reason.
@@ -114,7 +120,7 @@ Merge. To undo, revert the commit.
 | One list of paths has no exceptions | D6 |
 | A pull request runs the Rust check on macOS only where the platform can matter | D6 |
 | Dependency policy | D7 |
-| Git hooks call the tasks | D1, D5 |
+| Git hooks call the tasks | D1, D5, D10 |
 | The main branch requires one check | D1, D2 |
 | The repository holds no signing identity | D1, D2 |
 | A task checks the change notes | D1, D2 |
@@ -148,4 +154,6 @@ Merge. To undo, revert the commit.
 - A new workflow with another name than the patterns. It runs the Rust check until somebody adds it to the list.
 - `.github/actionlint.yaml` and other files that no Rust check reads. They are not in the approved list, so a change of them still runs the Rust check.
 - A pattern that is wrong in all three lists in the same way. Only a review finds it.
+- The scenarios that review alone covers. The owner approved in `table.md` that their tests go away, and accepted review alone for them after the implementation review. They are "The policy file holds the policy", "The job rust follows the decision about the systems", "The hook file wires the tasks", "The hook file wires the new checks", "The explicit hook keeps the top-level steps", "The ruleset names the aggregate check", "The triggers of the games workflow", "The games workflow runs one task on Linux", "The games workflow blocks no merge" and "The files that start a dry run".
+- The permissions of the jobs of a release. The owner decided that a review of the pull request covers them.
 - A commit that deletes a file which a trigger path names. The hook before the commit can miss it, but the CI job `hooks` runs the test on each pull request.

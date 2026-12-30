@@ -128,6 +128,11 @@ run = "cargo fmt --check"
 description = "Run Clippy with warnings as errors"
 run = "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings"
 
+[tasks."lint:files"]
+description = "Check the syntax of the TOML and YAML files, and look for merge marks"
+# hk refuses the name of a step that hk.pkl does not hold.
+run = "hk check --all --step toml --step yaml --step merge-conflict"
+
 [tasks."lint:actions"]
 description = "Check the GitHub Actions workflows"
 # With --offline, the scan needs no network, also if the environment holds a token of GitHub.

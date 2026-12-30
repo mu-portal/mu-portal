@@ -197,7 +197,15 @@ jobs:
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: v2026.12.20
-      - run: mise run hooks:check
+      # The checks of the hook before a commit. Each one is a step here, so that no edit of hk.pkl
+      # can take a check out of CI. The task `check` of the job `rust` holds `fmt`.
+      - run: mise run lint:files
+      - run: mise run lint:actions
+      - run: mise run lint:changes
+      - run: mise run lint:release
+      - run: mise run lint:specs
+      - run: mise run test:audit
+      - run: mise run test:scripts
 
   # A squash merge makes the pull request title the commit message on main.
   commits:
