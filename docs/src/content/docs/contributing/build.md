@@ -101,7 +101,7 @@ A debugger cannot attach to a signed build. To debug `mu`, build it with full de
 CARGO_PROFILE_DEV_DEBUG=full cargo build -p mu-cli
 ```
 
-Other builds keep only the file names and the line numbers of the crates of the project, so they are smaller and a backtrace still names each place in that code. A debugger shows no variables in them.
+Other builds keep only the file names and line numbers of the crates of the project. So they are smaller, and a backtrace still names each place in that code. A debugger shows no variables in them.
 
 With no identity, the task says on stderr that `mu` is not signed, and puts the copy in place. That build works, but it cannot read the Keychain items of another build. If `MU_SIGN_IDENTITY` names an identity that does not exist, the task fails.
 

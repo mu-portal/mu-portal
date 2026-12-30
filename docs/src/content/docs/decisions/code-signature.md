@@ -45,7 +45,7 @@ The signature does not protect the items from each program of the same user. Two
 ## Consequences
 
 - The identifier is for `mu` alone. Another program with the same identifier and the same team gets the access to the items.
-- A debugger cannot attach to a signed build. To debug `mu`, use `target/debug/mu`.
+- A debugger cannot attach to a signed build. To debug `mu`, build it as [Sign your builds on macOS](/contributing/build/#sign-your-builds-on-macos) says.
 - A change of the identifier or of the kind of the certificate takes the access from each existing Keychain item. Each user must then make the items again.
 - Each build with the signature can read all Keychain items of mu. A contributor must trust the code before a signed build.
 - A dry run of a release has a signature with no certificate. The check of a release refuses such a program.
