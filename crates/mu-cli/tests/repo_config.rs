@@ -1398,6 +1398,25 @@ fn tinymux_image_follows_master() {
         "https://github.com/brazilofmux/tinymux"
     );
     assert_eq!(manager["currentValueTemplate"], "master");
+
+    // Renovate applies the rules in order, so the rule for this image comes after each rule that
+    // lets an update merge by itself. One more matcher could make the rule miss the update.
+    let rules = renovate["packageRules"].as_array().expect("a list");
+    let merges = rules.iter().rposition(|rule| rule["automerge"] == true);
+    let held = rules.iter().position(|rule| {
+        let mut rule = rule.clone();
+        rule.as_object_mut()
+            .and_then(|fields| fields.remove("description"));
+        rule == serde_json::json!({
+            "matchDatasources": [manager["datasourceTemplate"]],
+            "matchDepNames": [manager["depNameTemplate"]],
+            "automerge": false,
+        })
+    });
+    assert!(
+        held.is_some() && held > merges,
+        "a person merges each update"
+    );
 }
 
 /// The gaps of `renovate.json` for the game images of `families`: no own `ignorePaths`, so the
