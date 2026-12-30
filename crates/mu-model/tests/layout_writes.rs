@@ -112,6 +112,22 @@ fn fail(rig: &Rig, reason: &str) {
     ))));
 }
 
+#[test]
+fn a_failure_with_no_write_out_shows_as_a_warning() {
+    let rig = Rig::new();
+    rig.take();
+
+    fail(&rig, "the disk is full");
+
+    let warnings = warnings(&rig);
+    assert!(
+        warnings
+            .iter()
+            .any(|text| text.contains("the disk is full")),
+        "{warnings:?}"
+    );
+}
+
 /// The watch gives the store hash of the configuration with the revision `revision`.
 fn announce(rig: &Rig, revision: &str) {
     rig.feed(ClientEvent::StoreHash(reply(revision).store_hash.into()));
