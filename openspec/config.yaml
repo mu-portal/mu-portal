@@ -53,6 +53,12 @@ context: |
   Rust code: the `rust-best-practices` skill is the standard for writing and
   reviewing Rust. Load it before a task changes Rust code.
 
+  Scenarios: each scenario stands alone. A reader who has only the requirement
+  and the scenario understands its WHEN and its THEN, with no fact from
+  another scenario, the design, the code or an issue. This holds in each
+  artifact that states a scenario, and a review reports a scenario that
+  breaks it.
+
   Prose: artifacts and documentation use plain English and follow the
   simple-english rules. Load the `simple-english` skill before a task writes
   or changes an artifact or a page. Live documentation states no version
