@@ -22,7 +22,7 @@ pub const FILL: &str = "fill";
 /// The start of a name that mu gives to a new output, before its number.
 const NEW_OUTPUT: &str = "main-";
 
-/// The name of the new block of `kind` that has the `number`: the name of the kind itself for 1,
+/// The name of the new block of `kind` that has the `number`: the default name of the kind for 1,
 /// and the name with the number after it from 2.
 #[must_use]
 pub fn new_block_name(kind: BlockKind, number: usize) -> String {
