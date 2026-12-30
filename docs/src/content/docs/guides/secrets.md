@@ -72,7 +72,7 @@ In 1Password, the item of a world is a Login item in the vault of `[secrets.onep
 
 ## A read that fails at a reconnect
 
-After a drop, the server reads the password again at each attempt to connect. If the read fails, the cause decides what happens.
+After a drop, the server reads the password again at each attempt to connect. If the read fails, the cause decides what happens. The same rules hold when the server connects a world by itself, for example at its start. A connect that you ask for is different: if its read fails, the call gives the error, and no more attempts follow.
 
 Some causes can end by themselves:
 

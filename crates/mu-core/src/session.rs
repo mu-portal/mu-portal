@@ -1615,12 +1615,22 @@ impl Session {
         }
     }
 
-    /// Connects the world for a `Connect` call. A refusal or a failed read of the secret starts
-    /// nothing, and an attempt that runs or waits goes on.
-    async fn connect(&mut self, depth: u8) -> Result<(), PortalError> {
+    /// Connects the world for a `Connect` of `origin`. A refusal starts nothing, and an attempt
+    /// that runs or waits goes on. The same is true for a failed read of the secret, with one
+    /// exception: nobody waits for a connect of the server, so a read that can work later counts
+    /// as the first failed attempt of a reconnect.
+    async fn connect(&mut self, origin: Origin, depth: u8) -> Result<(), PortalError> {
         self.prepare()?;
-        let password = self.read_secret().await.map_err(|failure| failure.error)?;
-        self.open(password, depth, false)
+        let failure = match self.read_secret().await {
+            Ok(password) => return self.open(password, depth, false),
+            Err(failure) => failure,
+        };
+        if origin == Origin::System && !failure.needs_person && self.backoff().is_some() {
+            self.failed = 0;
+            self.in_row = None;
+            self.on_failed_read(&failure.error);
+        }
+        Err(failure.error)
     }
 
     /// The start of each connect, before the read of the secret: refuses a world that must not
@@ -2250,7 +2260,7 @@ impl Session {
                     self.conn,
                     Conn::Down | Conn::Waiting { .. } | Conn::Reading { .. }
                 ) {
-                    self.connect(depth).await?;
+                    self.connect(origin, depth).await?;
                 }
                 Ok(None)
             }
