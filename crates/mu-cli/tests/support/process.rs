@@ -1120,7 +1120,6 @@ impl PtyClient {
         command.env_remove("LINES");
         command.env_remove("COLUMNS");
         let child = pair.slave.spawn_command(command).unwrap();
-        drop(pair.slave);
         let killer = child.clone_killer();
         let screen = Arc::new(
             watch::channel(vt100::Parser::new(
@@ -1158,7 +1157,7 @@ impl PtyClient {
             output,
             writer,
             killer,
-            exit: Some(exit_after(child, reading)),
+            exit: Some(exit_after(child, pair.slave, reading)),
             master: pair.master,
         }
     }
@@ -1357,13 +1356,20 @@ impl PtyClient {
 
 /// The exit status of `child`, after `reading` read the terminal of `child` to its end. So a
 /// test that saw the exit reads all the output, and the whole screen.
+///
+/// `terminal` is the end of the pseudo-terminal that `child` writes to, and it stays open until
+/// `child` ended. macOS drops the output that nobody read about one second after the exit of the
+/// client, unless another process holds that end open.
 fn exit_after(
     mut child: Box<dyn portable_pty::Child + Send + Sync>,
+    terminal: Box<dyn portable_pty::SlavePty + Send>,
     reading: std::thread::JoinHandle<()>,
 ) -> tokio::sync::oneshot::Receiver<portable_pty::ExitStatus> {
     let (exited, exit) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {
         if let Ok(status) = child.wait() {
+            // The reader gets the end of the output only after each holder closed this end.
+            drop(terminal);
             reading
                 .join()
                 .expect("the reader of the terminal does not panic");
@@ -1501,7 +1507,6 @@ impl PtyVerb {
             }
         }
         let child = pair.slave.spawn_command(command).unwrap();
-        drop(pair.slave);
         let output = Arc::new(watch::channel(Vec::new()).0);
         let mut reader = pair.master.try_clone_reader().unwrap();
         let bytes = Arc::clone(&output);
@@ -1514,7 +1519,7 @@ impl PtyVerb {
         Self {
             output,
             writer: pair.master.take_writer().unwrap(),
-            exit: Some(exit_after(child, reading)),
+            exit: Some(exit_after(child, pair.slave, reading)),
             tty: pair
                 .master
                 .tty_name()
