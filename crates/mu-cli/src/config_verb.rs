@@ -8,7 +8,8 @@ use std::process::ExitCode;
 use clap::{Args, Subcommand};
 use mu_config::theme::{FIELDS, Part, THEME_TABLE};
 use mu_config::{
-    FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE, WORLD_LAYOUTS_TABLE, filter, keyed_path,
+    FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE, SeenRules, TimeDividers, WORLD_LAYOUTS_TABLE,
+    filter, keyed_path,
 };
 use mu_proto as proto;
 
@@ -157,12 +158,15 @@ pub fn restart_lines(restart: &[String]) -> String {
 }
 
 /// The value of the field at `path` of [`FIELD_PATHS`] in `reply`, as TOML, or none for a path
-/// that the reply does not carry.
+/// that the reply does not carry. A table that a server of an older build does not send has its
+/// default values.
 #[must_use]
 pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option<toml::Value> {
     let list = |names: &[String]| {
         toml::Value::Array(names.iter().cloned().map(toml::Value::String).collect())
     };
+    let (seen, rules) = (reply.seen.as_option(), SeenRules::default());
+    let (dividers, kinds) = (reply.time_dividers.as_option(), TimeDividers::default());
     match path {
         "echo" => Some(toml::Value::String(reply.echo.clone())),
         "game-blink" => Some(toml::Value::Boolean(reply.game_blink)),
@@ -170,10 +174,19 @@ pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option
         "tabs.label" => Some(toml::Value::String(reply.tab_label.clone())),
         "statusline.left" => Some(list(&reply.statusline_left)),
         "statusline.right" => Some(list(&reply.statusline_right)),
-        "seen.idle-minutes" => Some(toml::Value::Integer(reply.seen.idle_minutes.into())),
-        "seen.terminal-focus" => Some(toml::Value::Boolean(reply.seen.terminal_focus)),
-        "time-dividers.date" => Some(toml::Value::Boolean(reply.time_dividers.date)),
-        "time-dividers.reconnect" => Some(toml::Value::Boolean(reply.time_dividers.reconnect)),
+        "seen.idle-minutes" => Some(toml::Value::Integer(seen.map_or_else(
+            || rules.idle_minutes.get().into(),
+            |seen| seen.idle_minutes.into(),
+        ))),
+        "seen.terminal-focus" => Some(toml::Value::Boolean(
+            seen.map_or(rules.terminal_focus, |seen| seen.terminal_focus),
+        )),
+        "time-dividers.date" => Some(toml::Value::Boolean(
+            dividers.map_or(kinds.date, |sent| sent.date),
+        )),
+        "time-dividers.reconnect" => Some(toml::Value::Boolean(
+            dividers.map_or(kinds.reconnect, |sent| sent.reconnect),
+        )),
         _ => None,
     }
 }
@@ -283,6 +296,19 @@ mod tests {
         let hint = at("theme.hint.italic = true # default");
         assert!(fg < bold && bold < hint && hint < at("[keys]"), "{text}");
         assert!(text.parse::<toml::Table>().is_ok(), "{text}");
+    }
+
+    #[test]
+    fn tables_that_an_older_server_does_not_send_have_their_defaults() {
+        let text = render(&proto::GetClientConfigResponse::default());
+        for line in [
+            "seen.idle-minutes = 10 # default\n",
+            "seen.terminal-focus = true # default\n",
+            "time-dividers.date = true # default\n",
+            "time-dividers.reconnect = true # default\n",
+        ] {
+            assert!(text.contains(line), "{line}: {text}");
+        }
     }
 
     #[test]
