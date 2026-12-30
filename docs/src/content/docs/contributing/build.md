@@ -225,7 +225,9 @@ Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` a
 
 ### The runners of the Rust job
 
-Two variables of the repository name the runners of the job `rust`. `LINUX_RUNNER` names the runner of the Linux job, and `MACOS_RUNNER` names the runner of the macOS job. A push to `main` uses them, and so does a pull request from a branch of this repository. If a variable is empty, or if the pull request comes from a fork, its job runs on the free runner of GitHub, `ubuntu-latest` or `macos-latest`. The name of each job does not change with its runner.
+Two variables of the repository name the runners of the job `rust`. `LINUX_RUNNER` names the runner of the Linux job, and `MACOS_RUNNER` names the runner of the macOS job. A push to `main` uses them. A pull request from a branch of this repository uses them too. If a variable is empty, or if the pull request comes from a fork, its job runs on the free runner of GitHub, `ubuntu-latest` or `macos-latest`. The name of each job does not change with its runner.
+
+A fork can edit the workflow, and then the rule for forks does not hold. The approval of the workflow runs of a fork is what protects the runners.
 
 A runner that is not free can cost money for each minute. To move the Linux job to another runner, give the label of that runner to the variable:
 
@@ -233,13 +235,15 @@ A runner that is not free can cost money for each minute. To move the Linux job 
 gh variable set LINUX_RUNNER --body "<label>"
 ```
 
+If no runner takes a job with that label, the job waits in the queue, and the check `ci-ok` waits with it.
+
 To go back to the free runner, delete the variable:
 
 ```sh
 gh variable delete LINUX_RUNNER
 ```
 
-A run that already started keeps its runner.
+A job that already started keeps its runner.
 
 ### Pull requests that run on macOS
 
