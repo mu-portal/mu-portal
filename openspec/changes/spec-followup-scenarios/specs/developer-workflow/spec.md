@@ -19,4 +19,4 @@ Each command step of each workflow in `.github/workflows/` SHALL be one `mise` t
 - **WHEN** a reader reads the job `rust` in `.github/workflows/ci.yml` and the task `test:slow-connect` in `mise.toml`
 - **THEN** one step of the job runs `mise run test:slow-connect`, and only on `ubuntu-latest`
 - **AND** the task runs the tests of `mu-cli` with the feature `slow-connect` of `mu-server`
-- **AND** with that feature, each connect of the server to a game takes 100 ms longer. The feature delays only the connect step, not the login and not a reload of the scripts
+- **AND** with that feature, each connect of the server to a game that succeeds takes 100 ms longer. The feature delays only the connect step, not the login and not a reload of the scripts
