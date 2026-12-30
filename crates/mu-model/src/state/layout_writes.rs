@@ -4,8 +4,8 @@
 use std::collections::VecDeque;
 
 use mu_client::LayoutVersion;
-use mu_config::Choice;
 use mu_config::layout::Layout;
+use mu_config::{Choice, LayoutName};
 
 use crate::state::renames::Rename;
 
@@ -52,7 +52,7 @@ impl SaveFrom {
 /// A save of a layout.
 #[derive(Clone, Debug)]
 pub(crate) struct Save {
-    name: String,
+    name: LayoutName,
     layout: Layout,
     then: Option<Choice>,
     start: Start,
@@ -62,7 +62,7 @@ pub(crate) struct Save {
 impl Save {
     /// The name of the layout file.
     pub(crate) fn name(&self) -> &str {
-        &self.name
+        self.name.as_str()
     }
 
     /// The content of the file.
@@ -100,7 +100,7 @@ pub(crate) enum Start {
 /// A save that the server refused because its name is taken. The same save again confirms it.
 #[derive(Clone, Debug)]
 struct Refused {
-    name: String,
+    name: LayoutName,
     layout: Layout,
     then: Option<Choice>,
     /// The version that the user was warned about.
@@ -130,7 +130,7 @@ impl LayoutWrites {
     /// layout on the screen has that name.
     pub(crate) fn save(
         &mut self,
-        name: String,
+        name: LayoutName,
         layout: Layout,
         then: Option<Choice>,
         shown: bool,
@@ -199,14 +199,12 @@ impl LayoutWrites {
     }
 
     /// Keeps `save`, whose name the layout with the version `existing` has, so that the same save
-    /// again replaces that version. A choice that waits comes between the two saves, so with one
-    /// it keeps nothing.
+    /// again replaces that version. Only a save of a layout with another name than the one on the
+    /// screen can be confirmed. A choice that waits comes between the two saves, so with one it
+    /// keeps nothing.
     pub(crate) fn await_confirmation(&mut self, save: Save, existing: LayoutVersion) {
-        if self
-            .waiting
-            .iter()
-            .any(|write| matches!(write, Write::Use { .. }))
-        {
+        let chosen = |write: &Write| matches!(write, Write::Use { .. });
+        if save.start == Start::Shown || self.waiting.iter().any(chosen) {
             return;
         }
         self.refused = Some(Refused {
@@ -223,10 +221,16 @@ impl LayoutWrites {
         self.out.is_some() || !self.waiting.is_empty() || self.old
     }
 
-    /// Counts a call for the configuration, which goes to the server now.
-    pub(crate) fn ask(&mut self) {
+    /// Counts a call for the configuration, unless something holds the configuration. The result
+    /// is whether the call goes to the server now.
+    #[must_use]
+    pub(crate) fn ask(&mut self) -> bool {
+        if self.holds() {
+            return false;
+        }
         self.asked += 1;
         self.wants = false;
+        true
     }
 
     /// Takes the end of a call for the configuration. The result is whether its reply counts: no
@@ -242,5 +246,48 @@ impl LayoutWrites {
     /// and nothing holds the configuration any more.
     pub(crate) fn must_ask(&self) -> bool {
         self.wants && !self.holds()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A save of the layout `mine`, after the server took it from the writes.
+    fn sent(writes: &mut LayoutWrites, shown: bool) -> Save {
+        let name = LayoutName::new("mine").expect("a layout name");
+        let layout = Layout::parse(&["output", "editor below main"]).expect("a layout");
+        writes.save(name, layout, None, shown, SaveFrom::default());
+        writes.release();
+        match writes.ended() {
+            Some(Write::Save(save)) => save,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_save_from_the_screen_awaits_no_confirmation() {
+        let mut writes = LayoutWrites::default();
+        let shown = sent(&mut writes, true);
+        let version = LayoutVersion::named("v1".to_owned()).expect("a version");
+        writes.await_confirmation(shown, version);
+
+        let again = sent(&mut writes, false);
+
+        assert_eq!(again.start(), &Start::New { replaces: None });
+    }
+
+    #[test]
+    fn no_call_for_the_configuration_begins_while_an_older_one_is_out() {
+        let mut writes = LayoutWrites::default();
+        assert!(writes.ask());
+        writes.choose(None, Choice::Default);
+        writes.release();
+        writes.ended();
+
+        assert!(!writes.ask());
+
+        writes.answered();
+        assert!(writes.ask());
     }
 }

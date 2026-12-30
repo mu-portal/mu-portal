@@ -457,12 +457,13 @@ fn version_text(version: Option<&LayoutVersion>) -> String {
 }
 
 fn named_layout(layout: NamedLayout) -> proto::NamedLayout {
+    let built_in = layout.built_in();
     proto::NamedLayout {
         key: layout.key.unwrap_or_default(),
         version: version_text(layout.version.as_ref()),
         name: layout.name,
         plan: plan(layout.plan).into(),
-        built_in: layout.built_in,
+        built_in,
         steps: layout.steps.into_iter().map(layout_step).collect(),
         ..Default::default()
     }
@@ -779,7 +780,7 @@ fn write_status(error: &WriteError) -> ConnectError {
                 }
             };
             let detail = proto::LayoutConflict {
-                name: conflict.name.clone(),
+                name: conflict.name.as_str().to_owned(),
                 version: version_text(conflict.existing()),
                 ..Default::default()
             };

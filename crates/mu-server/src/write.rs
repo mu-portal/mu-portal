@@ -1,11 +1,12 @@
 //! The writes of the configuration store, and the edits of the texts that it writes. Each write goes to a temporary file in the target directory, and a rename puts it in
 //! place, so a reader never sees a part of a file.
 
-use std::fs;
-use std::io::{self, Write as _};
+use std::fs::{self, File};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use mu_config::WorldPattern;
+use rustix::fs::{Mode, OFlags};
 use toml_edit::{DocumentMut, Item, Key, RawString, Table, Value, value};
 
 /// Why a directory of the store is not there for a write.
@@ -76,21 +77,23 @@ pub fn read_whole(target: &Path, shown: &str) -> Result<Option<Vec<u8>>, String>
         )
     };
     let target = resolved(target).map_err(|error| failed(&error))?;
-    match fs::metadata(&target) {
-        Ok(found) if found.is_file() => {}
-        Ok(_) => {
-            return Err(failed(
-                &"is no regular file, so the server does not write it",
-            ));
-        }
+    // The check is of the open file, so no other file can take its place before the read.
+    // Without `NONBLOCK`, the open of a FIFO with no writer waits for one.
+    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let mut file = match rustix::fs::open(&target, flags, Mode::empty()).map_err(io::Error::from) {
+        Ok(opened) => File::from(opened),
         Err(error) if missing(&error) => return Ok(None),
         Err(error) => return Err(failed(&error)),
+    };
+    if !file.metadata().map_err(|error| failed(&error))?.is_file() {
+        return Err(failed(
+            &"is no regular file, so the server does not write it",
+        ));
     }
-    match fs::read(&target) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if missing(&error) => Ok(None),
-        Err(error) => Err(failed(&error)),
-    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)
+        .map_err(|error| failed(&error))?;
+    Ok(Some(bytes))
 }
 
 /// Writes `text` to `target` as a whole.

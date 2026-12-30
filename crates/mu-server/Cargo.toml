@@ -37,6 +37,7 @@ reqwest-ssrf-guard = { workspace = true }
 rusqlite = { workspace = true }
 rusqlite_migration = { workspace = true }
 rustls = { workspace = true }
+rustix = { workspace = true }
 secrecy = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -58,7 +59,6 @@ hyper-util = { workspace = true }
 mu-core = { path = "../mu-core", features = ["contract"] }
 mu-fake-server = { path = "../mu-fake-server", features = ["certificates"] }
 proptest = { workspace = true }
-rustix = { workspace = true }
 testcontainers = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tower-service = { workspace = true }

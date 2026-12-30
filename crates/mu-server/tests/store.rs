@@ -1146,7 +1146,7 @@ async fn save_mine(
 /// The kind of the conflict that `result` holds.
 fn conflict(result: Result<LayoutVersion, WriteError>) -> ConflictKind {
     match result {
-        Err(WriteError::Conflict(conflict)) if conflict.name == "mine" => conflict.kind,
+        Err(WriteError::Conflict(conflict)) if conflict.name.as_str() == "mine" => conflict.kind,
         other => panic!("no conflict of mine: {other:?}"),
     }
 }

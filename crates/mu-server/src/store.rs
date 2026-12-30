@@ -230,12 +230,18 @@ pub struct NamedLayout {
     pub name: String,
     /// The plan, the quiet streams and the tables of the layout.
     pub plan: LayoutFile,
-    /// Whether mu ships the layout.
-    pub built_in: bool,
-    /// The version of the layout file. None for a built-in layout.
+    /// The version of the layout file. None for a built-in layout, which has no file.
     pub version: Option<LayoutVersion>,
     /// The steps of this layout that the store keeps, the oldest first.
     pub steps: Vec<LayoutStep>,
+}
+
+impl NamedLayout {
+    /// Whether mu ships the layout.
+    #[must_use]
+    pub const fn built_in(&self) -> bool {
+        self.version.is_none()
+    }
 }
 
 /// The version of a layout file, which comes from its bytes alone. Two files with the same bytes
@@ -713,7 +719,6 @@ impl ClientPart {
                     key: None,
                     name: name.to_owned(),
                     plan,
-                    built_in: version.is_none(),
                     version,
                 })
             })
@@ -775,7 +780,6 @@ impl ClientPart {
                     key: Some(key),
                     name: entry,
                     plan,
-                    built_in: version.is_none(),
                     version,
                 });
             } else {
@@ -1806,7 +1810,7 @@ pub enum WriteError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LayoutConflict {
     /// The name of the layout.
-    pub name: String,
+    pub name: LayoutName,
     /// What the store found.
     pub kind: ConflictKind,
 }
@@ -1918,7 +1922,7 @@ fn put_layout(
     };
     if let Some(kind) = conflict {
         return Err(WriteError::Conflict(LayoutConflict {
-            name: name.as_str().to_owned(),
+            name: name.clone(),
             kind,
         }));
     }
