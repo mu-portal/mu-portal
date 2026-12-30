@@ -797,7 +797,8 @@ async fn disconnected_world_stays_down() {
     )
     .await;
     exits(&verb(server.socket(), "restart", &[]).await, 0);
-    // The server connects its worlds before it serves.
+    // The record of the restart turns the autoconnect of the world off, so the new server sends
+    // no connect for it, and the first answer of the API has the state.
     assert_eq!(
         state_of(server.socket(), "alpha/aria").await,
         Some(WorldState::WORLD_STATE_DISCONNECTED)

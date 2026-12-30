@@ -529,13 +529,31 @@ fn crate_hits<'a>(
     allowed: impl IntoIterator<Item = &'a Allowed>,
     telnet_home: Option<&str>,
 ) -> Vec<String> {
-    let mut hits: Vec<Hit> = files
+    let hits = files.iter().flat_map(|(name, text)| {
+        let telnet = telnet_home.is_some_and(|home| name != home);
+        scan(name, text, Rules::engine_crate(telnet))
+    });
+    unaccepted(hits.collect(), allowed)
+}
+
+/// As [`crate_hits`], for the rules of the `src` of `mu-cli`.
+fn mu_cli_hits<'a>(
+    files: &[(String, String)],
+    allowed: impl IntoIterator<Item = &'a Allowed>,
+) -> Vec<String> {
+    let hits = files
         .iter()
-        .flat_map(|(name, text)| {
-            let telnet = telnet_home.is_some_and(|home| name != home);
-            scan(name, text, Rules::engine_crate(telnet))
-        })
-        .collect();
+        .filter(|(name, _)| name.starts_with("src/"))
+        .flat_map(|(name, text)| scan(name, text, Rules::MU_CLI));
+    unaccepted(hits.collect(), allowed)
+}
+
+/// The hits of `hits` that no entry of `allowed` accepts, and each entry of `allowed` with
+/// another count.
+fn unaccepted<'a>(
+    mut hits: Vec<Hit>,
+    allowed: impl IntoIterator<Item = &'a Allowed>,
+) -> Vec<String> {
     let mut problems = Vec::new();
     for allowed in allowed {
         let (accepted, rest): (Vec<Hit>, Vec<Hit>) = hits.into_iter().partition(|hit| {
@@ -584,12 +602,7 @@ fn source_of_mu_fake_server_keeps_the_sleep_rule() {
 
 #[test]
 fn source_of_mu_cli_keeps_its_rules() {
-    let hits: Vec<String> = rust_files("mu-cli")
-        .iter()
-        .filter(|(name, _)| name.starts_with("src/"))
-        .flat_map(|(name, text)| scan(&format!("crates/mu-cli/{name}"), text, Rules::MU_CLI))
-        .map(|hit| hit.to_string())
-        .collect();
+    let hits = mu_cli_hits(&rust_files("mu-cli"), entries_of_crate("mu-cli"));
     assert_eq!(hits, Vec::<String>::new());
 }
 
@@ -612,6 +625,26 @@ fn allowed_sleep_holds_only_in_its_file() {
             Some(TELNET_HOME)
         ),
         ["tests/other.rs:1: a sleep: sleep_until"]
+    );
+}
+
+#[test]
+fn allowed_engine_name_holds_for_mu_cli() {
+    let files = vec![(
+        "src/probe.rs".to_owned(),
+        "use mu_core::{MemoryJournal, Portal};".to_owned(),
+    )];
+    let allowed = Allowed {
+        rule: Rule::EngineName,
+        krate: "mu-cli",
+        file: "src/probe.rs",
+        text: "MemoryJournal",
+        count: 1,
+        reason: "the entry of this test",
+    };
+    assert_eq!(
+        mu_cli_hits(&files, [&allowed]),
+        ["src/probe.rs:1: a part of the recipe or the engine: Portal"]
     );
 }
 

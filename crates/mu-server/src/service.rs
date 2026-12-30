@@ -659,8 +659,8 @@ fn world_change(world: &WorldName, id: Option<Ulid>, change: WorldChange) -> pro
 }
 
 /// The stream of one watcher: the current store hash and the count of the changes of the list of
-/// the worlds, each with `instance_id`, then a message for each new one of either. `stopping` ends it with no error, and
-/// so does the end of the store.
+/// the worlds, each with `instance_id`, then a message for each new one of either. `stopping` ends
+/// it with no error, and so does the end of the store.
 pub fn watch_stream(
     instance_id: String,
     mut parts: watch::Receiver<Arc<ClientPart>>,
