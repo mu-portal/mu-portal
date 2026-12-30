@@ -374,6 +374,19 @@ impl Portal {
         Ok(())
     }
 
+    /// Whether the session of `world` holds the settings of the last [`Self::replace`] for its next
+    /// connect, because it has a connection or a connect. The answer does not say if one of them
+    /// differs. The session answers after it took the settings, so a connect that starts in the
+    /// meantime counts. A world that is not listed holds none.
+    pub async fn settings_wait(&self, world: &WorldName) -> bool {
+        let Some(sender) = self.router.sender(world) else {
+            return false;
+        };
+        let (reply, answer) = oneshot::channel();
+        // A session that left drops the request.
+        sender.send(Request::Waits(reply)).is_ok() && answer.await == Ok(true)
+    }
+
     /// Gives `world` new hooks. Its session uses them from its next line on, with an open
     /// connection too. With no hooks, the session keeps the ones that it has. The session
     /// records `notes`. If `applied` is set and the hooks are some, the session then records the

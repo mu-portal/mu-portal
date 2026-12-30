@@ -487,8 +487,8 @@ impl Store {
             .map_or(unknown, |old| world.changes_from(old));
         // A world with a change reports it, also when nothing of it waits.
         let differs = changes != Changes::default();
-        let changes = waiting(changes, portal, name);
         let done = edit.apply(portal, recipe, self).await;
+        let changes = waiting(changes, portal, name).await;
         if done.not_added {
             // The next reload finds the world as new, and tries the add again.
             applied.remove(name);
