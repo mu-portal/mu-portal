@@ -42,7 +42,7 @@ const DRAWS: &[(BlockKind, Draw)] = &[
 /// The name of each block that has a draw function, in the order of the table.
 #[must_use]
 pub fn drawn_blocks() -> Vec<&'static str> {
-    DRAWS.iter().map(|(kind, _)| kind.name()).collect()
+    DRAWS.iter().map(|(kind, _)| kind.word()).collect()
 }
 
 /// The name of each block of the catalog, in its order.

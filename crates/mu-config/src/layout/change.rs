@@ -441,7 +441,7 @@ impl Layout {
                 block.as_str(),
                 format!(
                     "a layout holds `{}` at least {} times",
-                    kind.name(),
+                    kind.word(),
                     kind.row().min
                 ),
             ));
