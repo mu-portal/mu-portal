@@ -1399,23 +1399,24 @@ fn tinymux_image_follows_master() {
     );
     assert_eq!(manager["currentValueTemplate"], "master");
 
-    // Renovate applies the rules in order, so the last one that matches the update decides.
-    let decides = renovate["packageRules"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|rule| {
-            let holds = |key: &str, value: &Json| {
-                rule[key]
-                    .as_array()
-                    .is_some_and(|items| items.contains(value))
-            };
-            holds("matchDepNames", &manager["depNameTemplate"])
-                || holds("matchUpdateTypes", &"digest".into())
+    // Renovate applies the rules in order, so the rule for this image comes after each rule that
+    // lets an update merge by itself. One more matcher could make the rule miss the update.
+    let rules = renovate["packageRules"].as_array().expect("a list");
+    let merges = rules.iter().rposition(|rule| rule["automerge"] == true);
+    let held = rules.iter().position(|rule| {
+        let mut rule = rule.clone();
+        rule.as_object_mut()
+            .and_then(|fields| fields.remove("description"));
+        rule == serde_json::json!({
+            "matchDatasources": [manager["datasourceTemplate"]],
+            "matchDepNames": [manager["depNameTemplate"]],
+            "automerge": false,
         })
-        .filter_map(|rule| rule["automerge"].as_bool())
-        .next_back();
-    assert_eq!(decides, Some(false), "a person merges each update");
+    });
+    assert!(
+        held.is_some() && held > merges,
+        "a person merges each update"
+    );
 }
 
 /// The gaps of `renovate.json` for the game images of `families`: no own `ignorePaths`, so the

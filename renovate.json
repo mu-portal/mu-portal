@@ -234,7 +234,10 @@
       "allowedVersions": "<0.44.0"
     },
     {
-      "description": "The TinyMUX image follows the master branch, so each push of its authors gives an update with no release step. A person looks at the commits before the update merges",
+      "description": "The TinyMUX image of the live tests follows the master branch, so each push of its authors gives an update with no release step. A person looks at the commits before the update merges",
+      "matchDatasources": [
+        "git-refs"
+      ],
       "matchDepNames": [
         "brazilofmux/tinymux"
       ],
