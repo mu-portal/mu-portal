@@ -73,7 +73,13 @@ To add a crate or a dependency between crates, change these in the same change:
 
 To add a third-party dependency, add it to `[workspace.dependencies]` in the root `Cargo.toml`. Then name it in the crate with `workspace = true`. Also add it to the third allowlist, `ALLOWED_CRATES`, in `crates/mu-cli/tests/workspace_boundary.rs`, for each crate that uses it.
 
-Cargo chooses only a release that is at least 3 days old, because `.cargo/config.toml` sets this minimum age. To lock a younger release, such as an urgent security fix, set `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` for that one command. A build with a lock file that holds a younger release needs no setting.
+Cargo chooses no release that is younger than the minimum age in `.cargo/config.toml`. To lock a younger release of one crate, such as an urgent security fix, run this command:
+
+```bash
+CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <version>
+```
+
+The variable turns the check off for the whole command, so do not use it with a plain `cargo update`. If the lock file already holds a younger release, a build needs no setting.
 
 ## How to change a request of the API
 

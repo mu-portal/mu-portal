@@ -2,7 +2,7 @@
 [profile.dist]
 inherits = "release"
 
-# Cargo chooses no release that is younger, so an update by Renovate locks none. Renovate waits for
-# the same time in renovate.json. The lock file can still hold a younger release.
+# Cargo chooses no release that is younger. Renovate waits for the same time in renovate.json, except
+# for a security update. The lock file can still hold a younger release.
 [registry]
 global-min-publish-age = "3 days"

@@ -160,6 +160,16 @@
       "automerge": true
     },
     {
+      "description": "Cargo refuses a release that is younger than the age in .cargo/config.toml, so Renovate waits for a major update of a crate too",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "minimumReleaseAge": "3 days"
+    },
+    {
       "description": "Pins and digests merge without a person and with no release age, because a digest has no release date",
       "matchUpdateTypes": [
         "pin",
