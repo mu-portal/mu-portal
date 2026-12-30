@@ -589,6 +589,21 @@ fn a_choice_in_between_asks_again() {
     asked(&rig);
     hide(&rig, "tabs");
     assert_eq!(asked(&rig), [save("laptop", NO_TABS, "")]);
+    conflict(&rig, "v9");
+    assert_eq!(warnings(&rig), [LAPTOP_EXISTS; 2]);
+}
+
+#[test]
+fn a_save_that_waits_at_the_warning_does_not_count() {
+    let rig = Rig::new();
+    hide(&rig, "tabs");
+    hide(&rig, "statusline");
+    assert_eq!(asked(&rig), [save("laptop", NO_TABS, "")]);
+    conflict(&rig, "v9");
+    assert_eq!(warnings(&rig), [LAPTOP_EXISTS]);
+    asked(&rig);
+    hide(&rig, "tabs");
+    assert_eq!(asked(&rig), [save("laptop", NO_TABS, "v9")]);
 }
 
 #[test]
@@ -604,6 +619,8 @@ fn a_choice_that_waits_at_the_warning_asks_again() {
     asked(&rig);
     hide(&rig, "tabs");
     assert_eq!(asked(&rig), [save("laptop", NO_TABS, "")]);
+    conflict(&rig, "v9");
+    assert_eq!(warnings(&rig), [LAPTOP_EXISTS; 2]);
 }
 
 #[test]
