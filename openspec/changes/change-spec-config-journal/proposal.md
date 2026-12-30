@@ -13,6 +13,8 @@ Four follow-up issues merged code or found an old word, and left the spec text a
 - `world-rename`: the error of a failed undo says when the world itself is out of the server (#1021).
 - `server-process`: a world that the server was about to connect by itself comes back after a restart (#1021).
 
+No item is **BREAKING**. The delta removes two requirements of `journal-backup` and adds each one again under a new name, with the same behavior.
+
 ## Choices that the owner notices
 
 `mu` does the same before and after this change. The owner sees these choices in the specs only:
