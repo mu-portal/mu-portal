@@ -487,8 +487,8 @@ fn stream_byte() -> impl Strategy<Value = Vec<u8>> {
     ]
 }
 
-/// One part of a stream of the game: a negotiation command, a request that the framer answers
-/// while its option is on, or text.
+/// One part of a stream of the game: a negotiation command, a terminal type request that the
+/// framer answers while TTYPE is on, a character set request or rejection, or text.
 fn reply_part() -> impl Strategy<Value = Vec<u8>> {
     let option = prop_oneof![
         4 => prop::sample::select(vec![opt::TTYPE, opt::NAWS, opt::CHARSET]),
