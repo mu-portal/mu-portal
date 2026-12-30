@@ -5144,6 +5144,8 @@ fn the_hint_goes() {
             .count()
     };
     let before = hints(&mut app);
+    // The hint names the command that adds a world.
+    assert!(holds(&text_rows(&draw(&mut app)), "mu world add"));
     update(&mut app, Msg::Listed(Ok(vec![world_of("alpha/aria")])));
     assert_eq!((before, hints(&mut app)), (1, 0));
 }
