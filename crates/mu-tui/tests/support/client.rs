@@ -17,7 +17,7 @@ use mu_config::layout::LayoutFile;
 use mu_config::{Choice, Echo, Kind};
 use mu_model::{
     CallError, Core, DraftAnswer, DraftStep, FillKind, Input, NextLayout, Port, SearchFrom,
-    SearchKinds, Setup,
+    SearchKinds, Setup, TypedId,
 };
 pub use mu_model::{ControlError, LayoutError};
 use mu_proto::{Event, GetClientConfigResponse, SearchLinesResponse, World};
@@ -139,9 +139,9 @@ pub enum Effect {
         limit: u32,
     },
     RecordTyped {
+        call: TypedId,
         world: String,
         text: String,
-        resets: u64,
     },
     FillStep {
         world: String,
@@ -243,14 +243,10 @@ impl From<mu_model::Effect> for Effect {
                 from,
                 limit,
             },
-            Core::RecordTyped {
-                world,
-                text,
-                resets,
-            } => Self::RecordTyped {
+            Core::RecordTyped { call, world, text } => Self::RecordTyped {
+                call,
                 world: name(&world),
                 text,
-                resets,
             },
             Core::FillStep {
                 world,
@@ -307,6 +303,8 @@ pub struct Client {
     /// The texts of the effects `RecordTyped` of the core, as pairs of a world and a text. They
     /// are not among the effects of a step, so a test of another effect does not see them.
     recorded: Vec<(String, String)>,
+    /// The calls of those effects that have no answer, each with its world.
+    record_calls: Vec<(String, TypedId)>,
     /// The steps for the file of the drafts, which are not among the effects either.
     draft_steps: Vec<DraftStep>,
     /// The waits before a save of the drafts, which are not among the effects either.
@@ -384,6 +382,7 @@ impl Client {
             events: Vec::new(),
             last_seq: 0,
             recorded: Vec::new(),
+            record_calls: Vec::new(),
             draft_steps: Vec::new(),
             draft_waits: Vec::new(),
         }
@@ -496,7 +495,8 @@ impl Client {
             }
         }
         effects.retain(|effect| match effect {
-            Effect::RecordTyped { world, text, .. } => {
+            Effect::RecordTyped { call, world, text } => {
+                self.record_calls.push((world.clone(), *call));
                 self.recorded.push((world.clone(), text.clone()));
                 false
             }
@@ -509,17 +509,16 @@ impl Client {
         effects
     }
 
-    /// Gives the core the answer `result` of the call `RecordTyped` of `world` that started after
-    /// `resets` Resets. Gives the effects.
-    pub fn answer_record(
-        &mut self,
-        world: &str,
-        resets: u64,
-        result: Result<u64, &str>,
-    ) -> Vec<Effect> {
+    /// Gives the core the answer `result` of the oldest call `RecordTyped` of `world` with no
+    /// answer. Gives the effects.
+    pub fn answer_record(&mut self, world: &str, result: Result<u64, &str>) -> Vec<Effect> {
+        let mut calls = self.record_calls.iter();
+        let index = calls.position(|(name, _)| name == world);
+        let (_, call) = self
+            .record_calls
+            .remove(index.expect("a call of the world"));
         self.feed(Input::Typed {
-            world: id(world),
-            resets,
+            call,
             result: result.map_err(failed),
         });
         self.drain()

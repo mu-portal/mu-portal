@@ -538,11 +538,15 @@ fn the_watch_of_a_new_server_comes_before_the_resume() {
 #[test]
 fn an_unknown_id_before_the_reset_asks_for_no_list() {
     let rig = aria_and_bryn();
+    rig.send("look");
     rig.lose();
     rig.take();
+    let recorded = rig.take_recorded();
+    let [Effect::RecordTyped { call, .. }] = recorded[..] else {
+        panic!("not one record: {recorded:?}");
+    };
     rig.port.feed(Input::Typed {
-        world: id(ARIA),
-        resets: 0,
+        call,
         result: Err(CallError {
             refusal: Some(Refusal::NotFound),
             reason: "unknown world".to_owned(),

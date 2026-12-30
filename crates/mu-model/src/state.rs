@@ -99,7 +99,7 @@ pub(crate) struct State {
     pub(crate) searches: Searches,
     /// The fills of the histories from the journal, and the `typed` events of each world.
     pub(crate) fills: Fills,
-    /// The typed texts whose calls wait. A Reset keeps them.
+    /// The calls that record the typed texts, and the texts that wait. A Reset keeps them.
     pub(crate) typed: TypedQueue,
     /// The store hashes of the configuration, and the retry of its fetch.
     pub(crate) follow: ConfigFollow,

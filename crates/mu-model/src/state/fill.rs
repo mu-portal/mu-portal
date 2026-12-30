@@ -5,6 +5,7 @@
 //! `typed` event then comes from the stream, and the fill can read it too. The numbers of those
 //! events keep each one from entering the history a second time.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use mu_client::{NamedWorld, WorldId};
@@ -12,7 +13,7 @@ use mu_proto::{Event, SearchLinesResponse};
 
 use crate::edge::{Level, Owner, StatePart};
 use crate::history::HISTORY_LIMIT;
-use crate::input::{CallError, Effect, FillKind};
+use crate::input::{CallError, Effect, FillKind, TypedId};
 use crate::state::State;
 use crate::state::search::{Answered, LineRules, sent_text};
 use crate::state::session::World;
@@ -20,50 +21,92 @@ use crate::state::session::World;
 /// The most events of one step of a fill.
 const STEP: u32 = 200;
 
-/// The typed texts whose calls of `RecordTyped` wait. The server numbers the texts as their calls
-/// arrive, so one call goes at a time.
+/// The calls of `RecordTyped`, and the typed texts whose calls wait. The server numbers the texts
+/// as their calls arrive, so each world has one call at a time.
 ///
-/// The queue is one for all worlds, because the id of a world can change while its call is with
-/// the server. So each answer lets the next call go, whatever id it names. A slow call of one
-/// world delays the texts of each other world. A client that ends drops the texts that wait.
+/// An answer names its call and not its world, because the id of a world can change while the
+/// call is with the server. A client that ends drops the texts that wait.
 #[derive(Debug, Default)]
 pub(crate) struct TypedQueue {
-    /// Whether a call is with the server.
-    called: bool,
+    /// The count of the calls so far, which gives each call its identity.
+    calls: u64,
+    /// Each world that has a call with the server.
+    worlds: HashMap<WorldId, Recording>,
+}
+
+/// The call of a world that is with the server, and the texts that wait behind it.
+#[derive(Debug)]
+struct Recording {
+    call: TypedId,
+    /// The count of the Resets when the player typed the text of the call.
+    resets: u64,
     waiting: VecDeque<Typed>,
 }
 
-/// A typed text of a world.
+/// A typed text, and the count of the Resets when the player typed it.
 #[derive(Debug)]
 struct Typed {
-    world: WorldId,
     text: String,
-    /// The count of the Resets when the player typed the text.
     resets: u64,
 }
 
+/// What the answer of a call ends.
+#[derive(Debug)]
+struct Recorded {
+    world: WorldId,
+    /// The count of the Resets when the player typed the text of the call.
+    resets: u64,
+    /// The next call of the world and its text, which go now.
+    next: Option<(TypedId, String)>,
+}
+
 impl TypedQueue {
-    /// Notes that no call is with the server.
-    const fn answered(&mut self) {
-        self.called = false;
-    }
-
-    /// Takes the text whose call goes now, if no call is with the server.
-    fn next(&mut self) -> Option<Typed> {
-        if self.called {
-            return None;
-        }
-        let next = self.waiting.pop_front();
-        self.called = next.is_some();
-        next
-    }
-
-    /// Gives the world `to` the texts of the world `from`.
-    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
-        for typed in &mut self.waiting {
-            if typed.world == from {
-                typed.world = to;
+    /// Adds a text of `world`. Gives its call if it goes now, and none if the text waits.
+    #[must_use = "the call that this gives must go"]
+    fn push(&mut self, world: WorldId, text: String, resets: u64) -> Option<(TypedId, String)> {
+        match self.worlds.entry(world) {
+            Entry::Occupied(mut recording) => {
+                let waiting = &mut recording.get_mut().waiting;
+                waiting.push_back(Typed { text, resets });
+                None
             }
+            Entry::Vacant(free) => {
+                self.calls += 1;
+                let call = TypedId(self.calls);
+                free.insert(Recording {
+                    call,
+                    resets,
+                    waiting: VecDeque::new(),
+                });
+                Some((call, text))
+            }
+        }
+    }
+
+    /// Ends `call`, and starts the next call of its world. None if no world has that call.
+    fn answered(&mut self, call: TypedId) -> Option<Recorded> {
+        let (&world, recording) = self.worlds.iter_mut().find(|(_, each)| each.call == call)?;
+        let resets = recording.resets;
+        let next = if let Some(typed) = recording.waiting.pop_front() {
+            self.calls += 1;
+            recording.call = TypedId(self.calls);
+            recording.resets = typed.resets;
+            Some((recording.call, typed.text))
+        } else {
+            self.worlds.remove(&world);
+            None
+        };
+        Some(Recorded {
+            world,
+            resets,
+            next,
+        })
+    }
+
+    /// Gives the world `to` the call and the texts of the world `from`.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
+        if let Some(recording) = self.worlds.remove(&from) {
+            self.worlds.insert(to, recording);
         }
     }
 }
@@ -400,41 +443,38 @@ impl Fills {
 
 impl State {
     /// Records `text`, which the player typed for `world`. Its call goes after the answers for the
-    /// texts before it.
+    /// texts of that world before it.
     pub(crate) fn record_typed(&mut self, world: &NamedWorld, text: String) {
         self.fills.call(world.id());
-        self.typed.waiting.push_back(Typed {
-            world: world.id(),
-            text,
-            resets: self.fills.resets(),
-        });
-        self.call_typed();
-    }
-
-    /// Adds the effect of the next call of `RecordTyped`, if it can go now.
-    fn call_typed(&mut self) {
-        while let Some(typed) = self.typed.next() {
-            let Some(index) = self.session.find(typed.world) else {
-                self.typed.answered();
-                continue;
-            };
-            self.outbox.effect(Effect::RecordTyped {
-                world: self.session.at(index).named().clone(),
-                text: typed.text,
-                resets: typed.resets,
-            });
+        let resets = self.fills.resets();
+        if let Some((call, text)) = self.typed.push(world.id(), text, resets) {
+            let world = world.clone();
+            self.outbox
+                .effect(Effect::RecordTyped { call, world, text });
         }
     }
 
     /// The answer of a call of `RecordTyped`. A failed call gives no notice, unless the server
     /// does not know the world.
-    pub(crate) fn on_typed(&mut self, world: WorldId, resets: u64, result: Result<u64, CallError>) {
-        let world = self.session.moved(world);
+    pub(crate) fn on_typed(&mut self, call: TypedId, result: Result<u64, CallError>) {
+        let Some(recorded) = self.typed.answered(call) else {
+            return;
+        };
+        let Recorded {
+            world,
+            resets,
+            next,
+        } = recorded;
         if result.as_ref().is_err_and(CallError::is_not_found) {
             self.warn_unlisted(world);
         }
-        self.typed.answered();
-        self.call_typed();
+        if let Some(index) = self.session.find(world)
+            && let Some((call, text)) = next
+        {
+            let world = self.session.at(index).named().clone();
+            self.outbox
+                .effect(Effect::RecordTyped { call, world, text });
+        }
         for held in self.fills.answered(world, resets, result.ok()) {
             match held {
                 Held::Event { seq, text } => self.typed_event(world, seq, &text),

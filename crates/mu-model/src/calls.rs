@@ -269,15 +269,10 @@ impl Calls {
                 let found = client.search_lines(Some(&world), request).await;
                 Input::Searched(found.map(Box::new).map_err(|error| CallError::of(&error)))
             }),
-            Effect::RecordTyped {
-                world,
-                text,
-                resets,
-            } => self.spawn(Call::Typed, async move {
+            Effect::RecordTyped { call, world, text } => self.spawn(Call::Typed, async move {
                 let result = client.record_typed(&world, &text).await;
                 Input::Typed {
-                    world: world.id(),
-                    resets,
+                    call,
                     result: result.map_err(|error| CallError::of(&error)),
                 }
             }),

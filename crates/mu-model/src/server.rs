@@ -63,11 +63,7 @@ impl State {
             Input::Picture(answer) => self.pictures.answered(answer),
             Input::Draft(answer) => self.draft_answered(answer),
             Input::Searched(result) => self.on_searched(result),
-            Input::Typed {
-                world,
-                resets,
-                result,
-            } => self.on_typed(world, resets, result),
+            Input::Typed { call, result } => self.on_typed(call, result),
             Input::RetryConfig => {
                 let stale = self.follow.wait_ended();
                 self.fetch_if(stale);
