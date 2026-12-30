@@ -18,10 +18,11 @@ use crate::geometry::{
     TAB_DIVIDER, TITLE_GAP, anchor_in, content, default_place, front, model_input, scroll_place,
     solved_now, tab_cells, title_cells, world_tab_cells,
 };
-use crate::history_search::{self, ELLIPSIS, Search};
+use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text, style_of};
 use crate::search_view::SearchView;
+use crate::text_row::ELLIPSIS;
 use crate::width::Profile;
 use crate::window::{Status, part_of};
 use crate::wrap::wrap;

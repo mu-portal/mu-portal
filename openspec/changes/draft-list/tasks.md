@@ -29,4 +29,4 @@
 
 ## 5. The whole change
 
-- [ ] 5.1 Run each check of the workspace. Make sure that no check fails. Verify with `mise run check`. Covers: none
+- [x] 5.1 Run each check of the workspace. Make sure that no check fails. Verify with `mise run check`. Covers: none
