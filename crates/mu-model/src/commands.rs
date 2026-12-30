@@ -3,7 +3,8 @@
 
 use crate::command::{self, Parse};
 use crate::edge::{
-    Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, Seen, SendMode, Sent, TabFront,
+    ALL_WORLDS, Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, Seen, SendMode, Sent,
+    TabFront,
 };
 use crate::input::{Effect, NextLayout};
 use crate::state::State;
@@ -423,7 +424,8 @@ impl State {
 
     /// What the command `parse` from the editor of `from` does, after the checks of a command. A
     /// command that takes a world is for `from` if it names none. A place of
-    /// [`ArgKind::WorldOrPlace`] is no name, so it passes with no check of the worlds.
+    /// [`ArgKind::WorldOrPlace`] is no name, so it passes with no check of the worlds. So does
+    /// [`ALL_WORLDS`] of [`ArgKind::WorldOrAll`], and with no argument that kind passes too.
     ///
     /// # Errors
     ///
@@ -442,11 +444,13 @@ impl State {
         }
         let given = arity(entry.arg(), parse.arg.map(str::to_owned), &shown)?;
         let kind = entry.arg().map(|arg| arg.kind);
-        let place = kind == Some(ArgKind::WorldOrPlace)
-            && given
-                .as_deref()
-                .is_some_and(|text| place_of(text).is_some());
-        if !place && matches!(kind, Some(ArgKind::World | ArgKind::WorldOrPlace)) {
+        let is_world = match kind {
+            Some(ArgKind::World) => true,
+            Some(ArgKind::WorldOrPlace) => given.as_deref().and_then(place_of).is_none(),
+            Some(ArgKind::WorldOrAll) => given.as_deref().is_some_and(|text| text != ALL_WORLDS),
+            _ => false,
+        };
+        if is_world {
             let given = given.or_else(|| self.name_of(from).map(str::to_owned));
             // The words after the name can be a password, so the notice does not repeat them.
             if kind == Some(ArgKind::World)
@@ -488,16 +492,21 @@ impl State {
         }
     }
 
+    /// The names of the worlds that show, in their order.
+    fn world_names(&self) -> impl Iterator<Item = String> {
+        let shown = self.session.shown();
+        shown.map(|(_, world)| world.name().to_owned())
+    }
+
     /// The values that an argument of `kind` can take now. For [`ArgKind::World`] and
     /// [`ArgKind::WorldOrPlace`] they are the names of the worlds in their order, and a place is
-    /// not in the list. For [`ArgKind::Block`] they are the names of the blocks of the plan, and
-    /// for [`ArgKind::Layout`] the names of the last list of the layouts. Free text has none.
+    /// not in the list. For [`ArgKind::WorldOrAll`], [`ALL_WORLDS`] comes after them. For
+    /// [`ArgKind::Block`] they are the names of the blocks of the plan, and for
+    /// [`ArgKind::Layout`] the names of the last list of the layouts. Free text has none.
     pub(crate) fn candidates(&self, kind: ArgKind) -> Vec<String> {
         match kind {
-            ArgKind::World | ArgKind::WorldOrPlace => {
-                let shown = self.session.shown();
-                shown.map(|(_, world)| world.name().to_owned()).collect()
-            }
+            ArgKind::World | ArgKind::WorldOrPlace => self.world_names().collect(),
+            ArgKind::WorldOrAll => self.world_names().chain([ALL_WORLDS.to_owned()]).collect(),
             ArgKind::Text => Vec::new(),
             ArgKind::Block => {
                 let steps = self.layout().steps();

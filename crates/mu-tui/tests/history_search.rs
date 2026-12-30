@@ -875,6 +875,18 @@ fn a_key_of_the_search_view_under_the_key_of_the_search() {
 }
 
 #[test]
+fn a_key_of_the_draft_list_under_the_key_of_the_search() {
+    let mut app = client(&["one", "two"]);
+    bind_keys(
+        &mut app,
+        &[(KeyContext::Panes, &[("ctrl+x", "history-search")])],
+    );
+    ctrl(&mut app, 'x');
+    ctrl(&mut app, 'x');
+    assert_eq!(selected(&app), Some("one"));
+}
+
+#[test]
 fn a_move_with_no_match() {
     let mut no_match = opened(&["one"]);
     type_text(&mut no_match, "zzzz");
@@ -912,6 +924,15 @@ fn a_printable_key_types_its_character() {
     key(&mut app, KeyCode::Char('~'));
     key(&mut app, KeyCode::Char('~'));
     assert_eq!(filter(&app), "~");
+}
+
+#[test]
+fn a_letter_of_an_entry_of_another_modal_does_nothing() {
+    let mut app = client(&["one"]);
+    bind_keys(&mut app, &[(KeyContext::Modal, &[("x", "draft-delete")])]);
+    ctrl(&mut app, 'r');
+    type_text(&mut app, "xo");
+    assert_eq!(filter(&app), "o");
 }
 
 #[test]
