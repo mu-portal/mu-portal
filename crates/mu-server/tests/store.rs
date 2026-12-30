@@ -3,18 +3,13 @@
 use mu_config::layout::LayoutFile;
 use mu_proto::__buffa::oneof::new_login::Password;
 use mu_server::secrets::keychain::{Keychain, KeychainError, MemoryKeychain, NewItem};
-use mu_server::secrets::{
-    ItemInfo, NewPassword, OnePasswordSettings, PasswordStore, SecretRouter, StoreKind,
-    WriteError as SecretError,
-};
+use mu_server::secrets::{OnePasswordSettings, PasswordStore, SecretRouter, StoreKind};
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex as StdMutex};
 
-use futures::future::BoxFuture;
-use mu_config::{DeviceName, Echo, Kind, Os, WorldName};
-use mu_core::SecretRef;
+use mu_config::{DeviceName, Echo, Kind, Os};
 use mu_core::world::{DirSnapshot, SnapEntry};
 use mu_server::service::add_request;
 use mu_server::store::{
@@ -1662,91 +1657,6 @@ async fn a_character_write_that_fails_deletes_the_new_game() {
     );
     assert!(!dir.path().join("games/beta.toml").exists());
     assert_eq!(portal.worlds().len(), 0);
-}
-
-/// A password store that takes the list permission from `dir` when it stores, which an add does
-/// between its checks and its write. So the write of the add works, and the read after it fails.
-struct Unlisting {
-    dir: PathBuf,
-}
-
-impl PasswordStore for Unlisting {
-    fn store<'a>(
-        &'a self,
-        _: &'a ItemInfo,
-        _: NewPassword,
-    ) -> BoxFuture<'a, Result<SecretRef, SecretError>> {
-        fs::set_permissions(&self.dir, fs::Permissions::from_mode(0o300)).unwrap();
-        Box::pin(async { Ok("env:ARIA_PW".parse().unwrap()) })
-    }
-
-    fn owns<'a>(
-        &'a self,
-        _: &'a SecretRef,
-        _: &'a WorldName,
-    ) -> BoxFuture<'a, Result<bool, SecretError>> {
-        unimplemented!("an add asks for no owner")
-    }
-
-    fn replace<'a>(
-        &'a self,
-        _: &'a SecretRef,
-        _: &'a ItemInfo,
-        _: NewPassword,
-    ) -> BoxFuture<'a, Result<(), SecretError>> {
-        unimplemented!("an add replaces no password")
-    }
-
-    fn delete<'a>(
-        &'a self,
-        _: &'a SecretRef,
-        _: &'a WorldName,
-    ) -> BoxFuture<'a, Result<(), SecretError>> {
-        unimplemented!("the write does not fail, so the add deletes no password")
-    }
-}
-
-#[tokio::test]
-async fn an_add_that_cannot_read_the_directory_again_keeps_the_files_and_names_the_failure() {
-    let dir = world_dir();
-    let store = open(dir.path());
-    let (portal, new_world) = engine();
-    let passwords = Arc::new(Unlisting {
-        dir: dir.path().to_path_buf(),
-    });
-    let request = import_of(|request| {
-        request.extends = Some("tinymux".to_owned());
-        request.login = Some(mu_proto::NewLogin {
-            name: "Bryn".to_owned(),
-            password: Some(Password::Given("hunter2".to_owned())),
-            ..Default::default()
-        })
-        .into();
-    });
-    let added = store
-        .add_world(portal.clone(), new_world, passwords, request)
-        .await;
-    let unlisted = fs::read_dir(dir.path()).is_err();
-    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(unlisted, "mode 0300 keeps no listing out, as for root");
-
-    let added = added.unwrap();
-    let notices: Vec<&str> = added
-        .failures
-        .iter()
-        .map(|notice| notice.text.as_str())
-        .collect();
-    assert!(
-        matches!(&notices[..], [notice] if notice.contains(
-            "the files hold the world, but the server could not read the configuration directory again"
-        )),
-        "{notices:?}"
-    );
-    assert_eq!(
-        (added.change, added.written, portal.worlds().len()),
-        (None, vec!["characters/alpha/bryn.toml".to_owned()], 0)
-    );
-    assert!(dir.path().join("characters/alpha/bryn.toml").exists());
 }
 
 #[tokio::test]

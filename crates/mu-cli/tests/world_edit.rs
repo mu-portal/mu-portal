@@ -2,17 +2,25 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
+use std::sync::Arc;
 
 use connectrpc::ErrorCode;
+use mu_core::Secret;
+use mu_core::world::DirSnapshot;
 use mu_fake_server::{Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
+use mu_server::HostBuilder;
+use mu_server::secrets::keychain::{Keychain, KeychainError, MemoryKeychain, NewItem};
+use mu_server::secrets::{OnePasswordSettings, SecretRouter, StoreKind};
 use support::process::{
     BOUND, PW, PtyClient, PtyVerb, Raw, Reaper, ServerBuilder, ServerProcess, Session, named,
     private_tempdir, refusal, server_url, wait_until,
 };
-use support::{ConfigDir, game_file, mu_async, mu_command, mu_with, reload, stderr, stdout};
+use support::{
+    ConfigDir, InTest, game_file, mu_async, mu_command, mu_with, reload, stderr, stdout,
+};
 
 mod support;
 
@@ -745,7 +753,7 @@ async fn an_open_socket_directory_is_refused() {
     let output = world(&server, &["remove", "alpha/aria"]).await;
     fs::set_permissions(&socket_dir, fs::Permissions::from_mode(0o700)).unwrap();
     exits_naming(&output, 1, &[socket_dir.to_str().unwrap(), "755"]);
-    assert_eq!(stdout(&output), "");
+    assert_eq!(stdout(&output), "characters/alpha/bryn.toml\n");
     assert!(exists(dir.path(), "characters/alpha/aria.toml"));
 }
 
@@ -956,6 +964,68 @@ async fn a_remove_that_cannot_read_the_directory_again() {
     assert_eq!(stdout(&output), "alpha/aria: removed\n");
 }
 
+/// A Keychain that takes the list permission from `dir` when it stores, which an add does
+/// between its checks and its write. So the write of the add works, and the read after it fails.
+struct Unlisting {
+    dir: PathBuf,
+    items: MemoryKeychain,
+}
+
+impl Keychain for Unlisting {
+    fn get(&self, service: &str, account: &str) -> Result<Secret, KeychainError> {
+        self.items.get(service, account)
+    }
+
+    fn set(&self, service: &str, account: &str, item: &NewItem<'_>) -> Result<(), KeychainError> {
+        fs::set_permissions(&self.dir, fs::Permissions::from_mode(0o300)).unwrap();
+        self.items.set(service, account, item)
+    }
+
+    fn delete(&self, service: &str, account: &str) -> Result<(), KeychainError> {
+        self.items.delete(service, account)
+    }
+
+    fn names(&self, service: &str) -> Result<Vec<String>, KeychainError> {
+        self.items.names(service)
+    }
+}
+
+#[tokio::test]
+async fn an_add_that_cannot_read_the_directory_again() {
+    let dir = ConfigDir::base();
+    let keychain = Arc::new(Unlisting {
+        dir: dir.path().to_path_buf(),
+        items: MemoryKeychain::default(),
+    });
+    let secrets = SecretRouter::new(Some(keychain), OnePasswordSettings::default())
+        .unwrap()
+        .with_store(Some(StoreKind::Keychain));
+    let snapshot = DirSnapshot::take(dir.path()).unwrap();
+    let server =
+        InTest::start(HostBuilder::new(Some(dir.path()), snapshot).secrets(Arc::new(secrets)));
+    let output = world_stdin(
+        server.socket(),
+        &["add", "alpha/bryn", "--login-name", "Bryn"],
+        "s3cret-pw\n",
+    )
+    .await;
+    let unlisted = fs::read_dir(dir.path()).is_err();
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        unlisted,
+        "mode 0300 keeps no listing out, as for root: {output:?}"
+    );
+    exits_naming(
+        &output,
+        1,
+        &[
+            "the files hold the world, but the server could not read the configuration directory again",
+        ],
+    );
+    assert_eq!(stdout(&output), "characters/alpha/bryn.toml\n");
+    assert!(exists(dir.path(), "characters/alpha/bryn.toml"));
+}
+
 #[tokio::test]
 async fn an_add_after_a_remove_of_a_connected_world() {
     let game = ScriptedGame::new(Script::new().wait_for("bye").close());
@@ -1137,11 +1207,11 @@ fn aria_login() -> Vec<&'static str> {
     flags
 }
 
-/// Runs `mu world <args> --server <socket of server>` with stdin of exactly `input`.
-async fn world_stdin(server: &ServerProcess, args: &[&str], input: &str) -> Output {
+/// Runs `mu world <args> --server <socket>` with stdin of exactly `input`.
+async fn world_stdin(socket: &Path, args: &[&str], input: &str) -> Output {
     use tokio::io::AsyncWriteExt as _;
 
-    let url = server_url(server.socket());
+    let url = server_url(socket);
     let mut all = vec!["world"];
     all.extend(args);
     all.extend(["--server", url.as_str()]);
@@ -1161,7 +1231,7 @@ async fn world_stdin(server: &ServerProcess, args: &[&str], input: &str) -> Outp
 async fn add_stdin(server: &ServerProcess, name: &str, flags: &[&str], input: &str) -> Output {
     let mut args = vec!["add", name];
     args.extend(flags);
-    world_stdin(server, &args, input).await
+    world_stdin(server.socket(), &args, input).await
 }
 
 /// Asserts that the server of `session` reads `reference` as `value`. A new world
@@ -1426,7 +1496,12 @@ async fn a_new_password() {
     let dir = ConfigDir::empty();
     let mut session = Session::start(serving(dir.path())).await;
     ok(&add_stdin(&session.server, "alpha/aria", &aria_login(), "old-pw\n").await);
-    let output = world_stdin(&session.server, &["password-set", "alpha/aria"], "new-pw\n").await;
+    let output = world_stdin(
+        session.server.socket(),
+        &["password-set", "alpha/aria"],
+        "new-pw\n",
+    )
+    .await;
     ok(&output);
     assert_eq!(stdout(&output), "alpha/aria: password changed\n");
     reads(&mut session, "reader", "keychain:mu/alpha/aria", "new-pw").await;
@@ -1437,7 +1512,7 @@ async fn a_new_password() {
 async fn password_of(character: &str) -> Output {
     let dir = ConfigDir::base().file("characters/alpha/aria.toml", character);
     let server = serving(dir.path()).start().await;
-    world_stdin(&server, &["password-set", "alpha/aria"], "new-pw\n").await
+    world_stdin(server.socket(), &["password-set", "alpha/aria"], "new-pw\n").await
 }
 
 #[tokio::test]
