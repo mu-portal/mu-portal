@@ -7,7 +7,7 @@ Four follow-up issues merged code or found an old word, and left the spec text a
 ## What Changes
 
 - `config-store`: `mu config show` prints the defaults of the tables `seen` and `time-dividers` if an older server does not send them (#896).
-- `world-config`: under `scripts`, a link to nothing counts by its name. `mu` ignores it, unless it has the name of a Lua file (#387).
+- `world-config`: under `scripts`, a link to nothing counts by its name. `mu` ignores it, unless it has the name of a Lua file. The rule that an entry that cannot be read is an error does not cover such a link (#387).
 - `world-config`: the requirement "The tables and arrays of a layer" gets the name "The tables of a layer", because a layer has no array at its top level (#470).
 - `journal-backup`: the text says "id" and not "key" for the id of a world. The field `world_key` keeps its name (#1021).
 - `world-rename`: the error of a failed undo says when the world itself is out of the server (#1021).
@@ -42,11 +42,11 @@ None.
 ### Modified Capabilities
 
 - `config-store`: a new requirement for the defaults of a table that the server does not send.
-- `world-config`: a new requirement for a link to nothing under `scripts`, and a new name for one requirement.
+- `world-config`: a new requirement for a link to nothing under `scripts`, a sentence on it in the requirement of the character files, and a new name for one requirement.
 - `journal-backup`: the word "id" for the id of a world in three requirements and four scenarios.
 - `world-rename`: the error of an undo that cannot add the world again.
 - `server-process`: the restart of a server that was about to connect a world.
 
 ## Impact
 
-Only files under `openspec/`, and a test for each scenario that has none. No docs page, command, verb or word changes, and no user sees a difference, so the change gets no change note.
+Only files under `openspec/`, and tests for the scenarios that have none. No docs page, command, verb or word changes, and no user sees a difference, so the change gets no change note.

@@ -20,7 +20,9 @@ See `proposal.md` for the reason. The code of each corrected text is merged. Sea
 
 ### D1: The merged code decides each text
 
-Some proposed texts of the follow-up issues say more than the code does. The text for `mu config show` names the tables `seen` and `time-dividers` only, because `field_value` gives a default only for them. A link to nothing under `scripts` stays ignored, because the walk of the snapshot does so today.
+Some proposed texts of the follow-up issues say more than the code does. The text for `mu config show` names the tables `seen` and `time-dividers` only, because `field_value` gives a default only for them. A link to nothing under `scripts` stays ignored, because the walk of the snapshot does so today. The older rule for an entry that cannot be read says that it does not cover such a link, so the two rules do not contradict each other.
+
+The new requirement states the rule for a name again, although the requirement "A script is a file in the directory of its layer" has it for a file. A reader needs only the requirement and its scenarios.
 
 Rejected: the text of the issue with a change of the code. An error for a link to nothing in the place of a layer directory is new behavior, and it would hold every world.
 
@@ -34,9 +36,13 @@ Rejected: the old titles with new text. They are the texts that the issue correc
 
 The unit test of the snapshot covers a link with the name of a lock file and one with the name of a Lua file. No test covers a link in the place of a layer directory, and none reads the output of `mu world list`. Two tests in `world_config.rs` run the binary for the three scenarios.
 
-### D4: Two tests decide the restart scenario
+### D4: One test at the binary decides the restart scenario
 
-The scenario of a restart during a password read spans two servers. One test holds the read of the password open, restarts the server and checks the record that the new server gets. Another test checks that a server connects a world that its record holds as up. A test of the whole scenario with a slow store needs a store that the binary does not have.
+The scenario of a restart during a password read spans two servers. The fake `op` holds the read of the password open in its mode `wait`, so a test of the binary can restart the server at that moment. The test then lets the new server read the password, and checks that the game gets a connection. The test of the host, which checks only the record, stays.
+
+### D5: A reply with one of the two tables gets a test case
+
+The requirement holds for each table alone. The test of today uses a reply with no table. A second test uses a reply that holds `seen` and not `time-dividers`.
 
 ## Risks / Trade-offs
 
@@ -47,8 +53,9 @@ The scenario of a restart during a password read spans two servers. One test hol
 
 | Requirement | Decision |
 |---|---|
-| mu config show prints the defaults of a table that the server does not send | D1 |
+| mu config show prints the defaults of a table that the server does not send | D1, D5 |
 | A link to nothing under scripts counts by its name | D1, D3 |
+| Each character file makes one world | D1, D3 |
 | A restored journal has the identity of its backup | D2 |
 | A restore refuses a backup that fails its check | D2 |
 | A restore reads a backup of the version 1 | D1 |
@@ -60,6 +67,8 @@ The requirement "The tables and arrays of a layer" only gets a new name. Review 
 ## Reuse
 
 - The two tests of the links follow the test of a broken link in `crates/mu-cli/tests/world_config.rs`.
+- The test of the restart follows the test of a read at the start in `crates/mu-cli/tests/connection.rs`, with the fake `op` of `crates/mu-server/tests/support/fake_op.py`.
+- The test of a reply with one table follows the test beside it in `crates/mu-cli/src/config_verb.rs`.
 
 ## Invariants
 
@@ -73,6 +82,9 @@ The requirement "The tables and arrays of a layer" only gets a new name. Review 
 
 - A setting other than the two tables that an older server does not send: the command prints an empty value or `false`. The code cannot tell such a value from one that the server sent.
 - The path `scripts` itself as a link to nothing: it is an entry that cannot be read, and the requirement "Each character file makes one world" makes it an error.
+- A link to nothing at `server.toml`, at `clients` or under `clients`: `mu world list` ignores it too, and the requirement "Each character file makes one world" does not say so.
+- A link under `scripts` that the server cannot follow for another reason, such as a target with no read permission: `mu` ignores it by its name too. The requirement speaks only of a path that does not exist.
+- The rule of `--force`: it reads only the state of a world at that moment. A world that the server is about to connect is disconnected, so it does not refuse a stop or a restart.
 - A silent upload of a restore: the server has no time limit for it, and a limit is new behavior.
 - A disconnect that the user asks for while the server reads the password: the world then counts as disconnected. The first sentence of the requirement covers it, and the test `a_disconnected_world_is_not_to_connect` holds it.
 - A restart while the worlds are found after a restore: the record leaves out each disconnected world, which then follows its `autoconnect`. The requirement "A restart keeps the wait only while the journal is empty" of `journal-backup` states the rule for a server that waits.
