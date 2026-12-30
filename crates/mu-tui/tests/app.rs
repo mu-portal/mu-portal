@@ -932,6 +932,35 @@ fn new_line_while_scrolled_back() {
 }
 
 #[test]
+fn new_styles_reload_the_window() {
+    let mut app = numbered(40);
+    press(&mut app, key(KeyCode::PageUp));
+    let before = pane_rows(&mut app);
+    let top = before[0].clone();
+    let mut listed = world_of("alpha/aria");
+    listed.line_styles = mu_proto::LineStyles {
+        match_kib: 8,
+        rules: vec![mu_proto::StyleRule {
+            name: "all".to_owned(),
+            pattern: r"\d+".to_owned(),
+            style: std::iter::once(("bold".to_owned(), "true".to_owned())).collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .into();
+    update(&mut app, Msg::Listed(Ok(vec![listed])));
+    let styled = cells_of(&mut app, &top);
+    assert_eq!(pane_rows(&mut app), before);
+    assert!(
+        styled
+            .iter()
+            .all(|cell| cell.modifier.contains(Modifier::BOLD)),
+        "{styled:?}"
+    );
+}
+
+#[test]
 fn enter_returns_to_the_bottom() {
     let mut app = numbered(40);
     press(&mut app, key(KeyCode::PageUp));
@@ -5115,6 +5144,8 @@ fn the_hint_goes() {
             .count()
     };
     let before = hints(&mut app);
+    // The hint names the command that adds a world.
+    assert!(holds(&text_rows(&draw(&mut app)), "mu world add"));
     update(&mut app, Msg::Listed(Ok(vec![world_of("alpha/aria")])));
     assert_eq!((before, hints(&mut app)), (1, 0));
 }

@@ -3,7 +3,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read as _, Write as _};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use mu_config::WorldPattern;
@@ -19,7 +19,8 @@ pub enum DirError {
     Failed(String),
 }
 
-/// Makes `dir` if it is missing.
+/// Makes `dir` if it is missing. Only its owner can write it, whatever the umask is, because the
+/// watcher of the scripts refuses another directory.
 ///
 /// # Errors
 ///
@@ -34,9 +35,11 @@ pub fn ensure_dir(dir: &Path, shown: &str) -> Result<(), DirError> {
         Ok(_) => Err(DirError::NotADirectory(format!(
             "{shown} is not a directory"
         ))),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            fs::create_dir_all(dir).map_err(failed)
-        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o755)
+            .create(dir)
+            .map_err(failed),
         Err(error) => Err(failed(error)),
     }
 }
@@ -453,4 +456,22 @@ pub fn edit_field(text: &str, path: &[&str], edit: &FieldEdit) -> Result<String,
         _ => return Err("a field path has one or two parts".to_owned()),
     }
     Ok(file.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A umask of 022 hides a wrong mode, so this fails only under a umask such as 002.
+    #[test]
+    fn a_made_directory_is_only_for_its_owner_to_write() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("config/scripts");
+        ensure_dir(&dir, "scripts").unwrap();
+        for made in [dir.parent().unwrap(), dir.as_path()] {
+            let mode = fs::metadata(made).unwrap().permissions().mode();
+            assert_eq!(mode & 0o022, 0, "{}", made.display());
+        }
+    }
 }

@@ -36,7 +36,7 @@ async fn bad_world_id_is_refused() {
         .fake_world("Alpha_1", "PW", PW)
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(2), "{}", support::ended(&output));
     assert!(stderr(&output).contains("Alpha_1"));
 }
 
@@ -69,7 +69,7 @@ async fn fake_world_gets_a_joined_line() {
 #[test]
 fn fake_world_flag_is_hidden() {
     let output = mu(&["server", "--help"]);
-    assert_eq!(output.status.code(), Some(0));
+    support::succeeded(&output);
     assert!(!stdout(&output).contains("fake-world"));
 }
 
@@ -81,7 +81,7 @@ async fn missing_password_variable() {
         .env("ALPHA_PW", None::<&str>)
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     assert!(stderr(&output).contains("ALPHA_PW"));
 }
 
@@ -566,7 +566,7 @@ async fn bad_configuration_stops_the_start() {
     let builder = ServerBuilder::new().arg("--config").arg(conf.path());
     let socket = builder.dir().join("s.sock");
     let output = builder.output().await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     assert!(stderr(&output).contains("games/alpha.toml"));
     assert!(!socket.exists());
 }
@@ -580,7 +580,7 @@ async fn fake_world_with_a_configured_id() {
         .arg(conf.path())
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     assert!(stderr(&output).contains("alpha/aria"));
 }
 
@@ -1182,7 +1182,7 @@ async fn a_new_page_pattern_reads_old_events() {
     .unwrap();
     let url = support::process::server_url(session.server.socket());
     let output = support::mu_async(&["config", "reload", "--server", &url], &[]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     // The reload answers before the session of the world takes the new patterns.
     session
         .until("the new settings", |event| {
@@ -1425,7 +1425,7 @@ async fn list_as_json(socket: &std::path::Path) -> std::process::Output {
 /// The entries that `mu world list --json` prints for `server`.
 async fn listed(server: &support::process::ServerProcess) -> Vec<Listed> {
     let output = list_as_json(server.socket()).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let text = stdout(&output);
     serde_json::from_str(&text).unwrap_or_else(|error| panic!("{error}: {text}"))
 }
@@ -1490,7 +1490,7 @@ async fn the_state_of_a_connected_world() {
 async fn the_list_as_json_with_no_server() {
     let dir = support::process::private_tempdir();
     let output = list_as_json(&dir.path().join("s.sock")).await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     assert_eq!(stdout(&output), "");
     assert_eq!(stderr(&output).lines().count(), 1, "{}", stderr(&output));
 }
@@ -1506,7 +1506,7 @@ async fn the_list_with_no_flag() {
     let url = support::process::server_url(&socket);
     let args = ["world", "list", "--config", conf.path().to_str().unwrap()];
     let output = support::mu_async(&[&args[..], &["--server", &url]].concat(), &[]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert_eq!(stdout(&output), "alpha/aria\n");
     let call = listener.accept().map(drop).map_err(|error| error.kind());
     assert_eq!(call, Err(std::io::ErrorKind::WouldBlock));

@@ -298,7 +298,12 @@ async fn a_program_with_a_memory_journal_writes_no_presence() {
 async fn forget(server: &ServerProcess, args: &[&str], code: i32) -> (String, String) {
     let output = on(server, &[&["device", "forget"], args].concat()).await;
     let texts = (stdout(&output), stderr(&output));
-    assert_eq!(output.status.code(), Some(code), "{texts:?}");
+    assert_eq!(
+        output.status.code(),
+        Some(code),
+        "{texts:?}\n{}",
+        support::ended(&output)
+    );
     texts
 }
 

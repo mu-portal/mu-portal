@@ -1,0 +1,3 @@
+kind: Fixed
+body: The notice for an unknown world no longer repeats the words after the name. If you type a password after `/world-connect` by mistake, it does not show in the notice.
+time: 2026-12-29T20:14:37.747734-05:00

@@ -681,7 +681,7 @@ pub fn describe(layout: &Layout, width: u16, height: u16) -> Vec<Described> {
             };
             Described {
                 name: step.name.clone(),
-                kind: step.kind.name(),
+                kind: step.kind.word(),
                 line: index + 1,
                 area: pane.map_or_else(Area::default, |pane| pane.area),
                 front: pane.is_none_or(|pane| {

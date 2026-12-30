@@ -17,6 +17,8 @@ use mu_core::{
 };
 
 use clap::CommandFactory as _;
+use mu_config::ansi::plain;
+use mu_config::line_style::{Span, StyleFinder};
 use mu_config::{PlayerName, STORE, WorldName, filter};
 use mu_core::secret::SecretRef;
 use mu_proto as proto;
@@ -69,6 +71,10 @@ enum WorldCommand {
         /// line, joined by `+`
         #[arg(long, conflicts_with = "names")]
         pages: bool,
+        /// Print the texts of each line that a line rule styles, not its streams: the name of the
+        /// rule, the start and the end of the text, and the style.
+        #[arg(long, conflicts_with_all = ["names", "pages"])]
+        styles: bool,
         #[command(flatten)]
         config: ConfigArgs,
     },
@@ -238,6 +244,7 @@ pub fn run(args: &WorldArgs) -> ExitCode {
             world: world_name,
             names,
             pages,
+            styles,
             config,
         } => match world_of(config, world_name) {
             Ok(world) if *names => run_match_names(&world, |found| {
@@ -260,6 +267,7 @@ pub fn run(args: &WorldArgs) -> ExitCode {
                     names.join("+")
                 })
             }
+            Ok(world) if *styles => run_match_styles(&world),
             Ok(world) => run_match(&world),
             Err(code) => code,
         },
@@ -522,7 +530,10 @@ fn report_notes(notes: Vec<Note>) -> bool {
 /// Loads the scripts of `world` for a verb that asks no server. Only the journal of a server
 /// gives the id of a world, so `mu.world.id` holds the id of no world there, which is 26 zeros.
 fn load_with_no_server(world: &ResolvedWorld) -> (LuaHost, Vec<Note>) {
-    LuaHost::load(world, &mu_core::IdCell::fixed(mu_core::Ulid::nil()))
+    LuaHost::load(
+        world,
+        &mu_core::IdCell::fixed(world.name.clone(), mu_core::Ulid::nil()),
+    )
 }
 
 /// Runs `mu world input`: one Lua state for the whole of stdin, and the origin `player`.
@@ -630,6 +641,46 @@ fn run_match_names(world: &ResolvedWorld, field: impl Fn(&Found) -> String) -> E
         let _ = writeln!(text, "{}\t{line}", field(&found));
     }
     crate::print_filtered("world", &text)
+}
+
+/// Runs `mu world match --styles`: one finder of the styles for the whole of stdin. Each line is a
+/// pass of its own, so the times of two lines do not add up.
+fn run_match_styles(world: &ResolvedWorld) -> ExitCode {
+    let lines = match stdin_lines() {
+        Ok(lines) => lines,
+        Err(code) => return code,
+    };
+    let mut finder = StyleFinder::new(
+        world.rules.styles(world.match_kib),
+        "for the rest of this call",
+    );
+    let mut text = String::new();
+    for line in lines {
+        let plain = plain(&line);
+        finder.start_pass();
+        let spans = finder.line(&plain);
+        for error in finder.take_errors() {
+            crate::warn("world", &error);
+        }
+        let _ = writeln!(text, "{}\t{line}", styles_field(&finder, &plain, &spans));
+    }
+    crate::print_filtered("world", &text)
+}
+
+/// The first field of a line of `mu world match --styles`: each of `spans` as the name of its rule,
+/// its place in the characters of `plain`, and its style.
+fn styles_field(finder: &StyleFinder, plain: &str, spans: &[Span]) -> String {
+    let place = |byte: usize| plain[..byte].chars().count();
+    spans
+        .iter()
+        .filter_map(|span| {
+            let rule = finder.rules().rules.get(span.rule)?;
+            let style = rule.style.as_ref()?;
+            let (start, end) = (place(span.bytes.start), place(span.bytes.end));
+            Some(format!("{} {start}-{end} {style}", rule.name))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The world as TOML. Each field ends with a comment that names its source, and each rule

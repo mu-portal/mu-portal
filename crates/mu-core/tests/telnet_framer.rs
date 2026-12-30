@@ -1,5 +1,7 @@
 //! Tests of the telnet framer.
 
+use std::collections::VecDeque;
+
 use miniz_oxide::deflate::compress_to_vec_zlib;
 use mu_core::telnet::{
     DO, DONT, EOR, GA, IAC, MAX_SUBNEGOTIATION, SB, SE, WILL, WONT, charset, escape, opt, ttype,
@@ -354,6 +356,47 @@ fn charset_is_not_offered() {
     );
 }
 
+/// A name that a CHARSET request offers and that is not UTF-8: a near name, or any bytes.
+fn other_set() -> impl Strategy<Value = Vec<u8>> {
+    prop_oneof![
+        proptest::sample::select(
+            &[
+                "ISO-8859-1",
+                "US-ASCII",
+                "UTF-16",
+                "UTF-8X",
+                "XUTF-8",
+                "UTF8"
+            ][..]
+        )
+        .prop_map(|name| name.as_bytes().to_vec()),
+        proptest::collection::vec(any::<u8>(), 0..8),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn charset_utf_8_is_accepted_at_each_place_with_each_separator(
+        name in "[Uu][Tt][Ff]-8",
+        separator in any::<u8>().prop_filter("a byte of the name", |byte| {
+            !b"utf-8".contains(&byte.to_ascii_lowercase())
+        }),
+        mut others in proptest::collection::vec(other_set(), 0..6),
+        place in any::<proptest::sample::Index>(),
+    ) {
+        for other in &mut others {
+            other.retain(|byte| *byte != separator);
+        }
+        prop_assume!(others.iter().all(|other| !other.eq_ignore_ascii_case(b"UTF-8")));
+        others.insert(place.index(others.len() + 1), name.clone().into_bytes());
+        let body = [&[separator][..], &others.join(&separator)].concat();
+        prop_assert_eq!(
+            charset_reply(&body),
+            charset_answer(&[&[charset::ACCEPTED][..], name.as_bytes()].concat())
+        );
+    }
+}
+
 /// The CHARSET requests of the `TinyMUX` family, as each server sends them. `PennMUSH` puts the
 /// codeset of its locale after UTF-8, here the name of the C locale. `RhostMUSH` uses a space as
 /// its separator and names one set.
@@ -487,7 +530,44 @@ fn stream_byte() -> impl Strategy<Value = Vec<u8>> {
     ]
 }
 
+/// One part of a stream of the game: a negotiation command, a terminal type request that the
+/// framer answers while TTYPE is on, a character set request or rejection, or text.
+fn reply_part() -> impl Strategy<Value = Vec<u8>> {
+    let option = prop_oneof![
+        4 => prop::sample::select(vec![opt::TTYPE, opt::NAWS, opt::CHARSET]),
+        2 => prop::sample::select(vec![opt::ECHO, opt::EOR, opt::GMCP, opt::TIMING_MARK]),
+        1 => any::<u8>(),
+    ];
+    let charset_body = prop::sample::select(vec![
+        [&[charset::REQUEST][..], b";UTF-8"].concat(),
+        [&[charset::REQUEST][..], b";US-ASCII"].concat(),
+        vec![charset::REJECTED],
+    ]);
+    prop_oneof![
+        6 => (prop::sample::select(vec![WILL, WONT, DO, DONT]), option)
+            .prop_map(|(verb, option)| vec![IAC, verb, option]),
+        2 => Just(subnegotiation(opt::TTYPE, &[ttype::SEND])),
+        2 => charset_body.prop_map(|body| subnegotiation(opt::CHARSET, &body)),
+        1 => Just(b"ok\n> ".to_vec()),
+    ]
+}
+
 proptest! {
+    // The expected replies are those of one read for each part, so their order is the order of
+    // the parts.
+    #[test]
+    fn telnet_framer_replies_keep_the_order_of_the_stream(
+        parts in prop::collection::vec(reply_part(), 0..40),
+        cuts in prop::collection::vec(any::<prop::sample::Index>(), 0..12),
+    ) {
+        let bytes = parts.concat();
+        let points: Vec<usize> = cuts.iter().map(|cut| cut.index(bytes.len() + 1)).collect();
+        let parts: Vec<&[u8]> = parts.iter().map(Vec::as_slice).collect();
+        let expected = replies(feed_all(&mut framer(), &parts));
+        prop_assert_eq!(&replies(framer().feed(&bytes)), &expected);
+        prop_assert_eq!(replies(feed_all(&mut framer(), &reads(&bytes, &points))), expected);
+    }
+
     #[test]
     fn telnet_framer_lines_ignore_read_splits(
         pieces in prop::collection::vec(stream_byte(), 0..200),
@@ -568,11 +648,21 @@ fn replies(items: Vec<Inbound>) -> Vec<u8> {
 
 const REFUSED: &str = "telnet charset-refused the game refused the character set ISO-8859-1";
 
+/// The message of a refused set that mu still uses.
+fn refused_and_kept(set: &str) -> String {
+    format!("telnet charset-refused the game refused the character set {set}, and mu still uses it")
+}
+
+/// The answer of a game that accepts `set`.
+fn accepted(set: &str) -> Vec<u8> {
+    charset_sb(&[&[charset::ACCEPTED], set.as_bytes()].concat())
+}
+
 #[test]
 fn a_new_character_set_keeps_the_unfinished_line() {
     let mut framer = framer();
     framer.feed(b"caf");
-    framer.retune(tune(Charset::Latin1));
+    let _ = framer.retune(tune(Charset::Latin1));
     assert_eq!(framer.feed(b"\xe9\n"), [line("café")]);
 }
 
@@ -621,27 +711,26 @@ fn no_request_with_charset_off_on_the_client_side() {
 #[test]
 fn a_rejection_keeps_the_set_and_gives_a_message() {
     let mut framer = charset_on();
-    framer.retune(tune(Charset::Latin1));
+    let _ = framer.retune(tune(Charset::Latin1));
     let out = framer.feed(&charset_sb(&[charset::REJECTED]));
-    assert_eq!(messages(&out), [REFUSED]);
+    assert_eq!(messages(&out), [refused_and_kept("ISO-8859-1")]);
     assert_eq!(framer.encode("é"), b"\xe9\r\n");
 }
 
 #[test]
 fn a_change_while_a_request_is_open() {
     let mut framer = charset_on();
-    framer.retune(tune(Charset::Latin1));
+    let _ = framer.retune(tune(Charset::Latin1));
     assert_eq!(framer.retune(tune(Charset::Utf8)), Vec::<u8>::new());
-    let accepted = [&[charset::ACCEPTED], b"ISO-8859-1".as_slice()].concat();
-    let out = framer.feed(&charset_sb(&accepted));
+    let out = framer.feed(&accepted("ISO-8859-1"));
     assert_eq!(replies(out), request("UTF-8"));
 }
 
 #[test]
 fn a_rejection_while_a_newer_set_waits() {
     let mut framer = charset_on();
-    framer.retune(tune(Charset::Latin1));
-    framer.retune(tune(Charset::Utf8));
+    let _ = framer.retune(tune(Charset::Latin1));
+    let _ = framer.retune(tune(Charset::Utf8));
     let out = framer.feed(&charset_sb(&[charset::REJECTED]));
     assert_eq!(messages(&out), [REFUSED]);
     assert_eq!(replies(out), request("UTF-8"));
@@ -650,10 +739,9 @@ fn a_rejection_while_a_newer_set_waits() {
 #[test]
 fn both_sides_ask() {
     let mut framer = charset_on();
-    framer.retune(tune(Charset::Latin1));
+    let _ = framer.retune(tune(Charset::Latin1));
     let reply = reply_to(&mut framer, &request("ISO-8859-1"));
-    let accepted = [&[charset::ACCEPTED], b"ISO-8859-1".as_slice()].concat();
-    assert_eq!(reply, charset_sb(&accepted));
+    assert_eq!(reply, accepted("ISO-8859-1"));
     let out = framer.feed(&charset_sb(&[charset::REJECTED]));
     assert_eq!(out, []);
 }
@@ -661,22 +749,58 @@ fn both_sides_ask() {
 #[test]
 fn an_accepted_game_request_closes_the_request_of_the_client() {
     let mut framer = charset_on();
-    framer.retune(tune(Charset::Latin1));
+    let _ = framer.retune(tune(Charset::Latin1));
     reply_to(&mut framer, &request("ISO-8859-1"));
     assert_eq!(framer.retune(tune(Charset::Utf8)), request("UTF-8"));
     // The game rejects the request that crossed its own, and then the new one.
     assert_eq!(framer.feed(&charset_sb(&[charset::REJECTED])), []);
     assert_eq!(
         messages(&framer.feed(&charset_sb(&[charset::REJECTED]))),
-        ["telnet charset-refused the game refused the character set UTF-8"]
+        [refused_and_kept("UTF-8")]
     );
+}
+
+/// A framer whose request for `ISO-8859-1` crossed one of the game, and whose request for
+/// `UTF-8` is open.
+fn with_a_crossed_request() -> TelnetFramer {
+    let mut framer = charset_on();
+    let _ = framer.retune(tune(Charset::Latin1));
+    reply_to(&mut framer, &request("ISO-8859-1"));
+    assert_eq!(framer.retune(tune(Charset::Utf8)), request("UTF-8"));
+    framer
+}
+
+#[test]
+fn a_game_that_accepts_a_crossed_request_can_still_refuse_the_next_one() {
+    let mut framer = with_a_crossed_request();
+    assert_eq!(framer.feed(&accepted("ISO-8859-1")), []);
+    let out = framer.feed(&charset_sb(&[charset::REJECTED]));
+    assert_eq!(messages(&out), [refused_and_kept("UTF-8")]);
+}
+
+#[test]
+fn two_crossed_requests_keep_the_refusal_of_the_third_one() {
+    let mut framer = with_a_crossed_request();
+    reply_to(&mut framer, &request("UTF-8"));
+    assert_eq!(framer.retune(tune(Charset::Latin1)), request("ISO-8859-1"));
+    assert_eq!(framer.feed(&accepted("ISO-8859-1")), []);
+    assert_eq!(framer.feed(&accepted("UTF-8")), []);
+    let out = framer.feed(&charset_sb(&[charset::REJECTED]));
+    assert_eq!(messages(&out), [refused_and_kept("ISO-8859-1")]);
+}
+
+#[test]
+fn a_game_that_skips_a_crossed_request_can_accept_the_next_one() {
+    let mut framer = with_a_crossed_request();
+    assert_eq!(framer.feed(&accepted("UTF-8")), []);
+    assert_eq!(framer.retune(tune(Charset::Latin1)), request("ISO-8859-1"));
 }
 
 /// One step between the client and the game in a CHARSET exchange.
 #[derive(Clone, Debug)]
 enum Exchange {
     Retune(Charset),
-    Accepted,
+    Accepted(Charset),
     Rejected,
     GameRequest(Charset),
 }
@@ -688,7 +812,7 @@ fn any_charset() -> impl Strategy<Value = Charset> {
 fn exchange() -> impl Strategy<Value = Exchange> {
     prop_oneof![
         any_charset().prop_map(Exchange::Retune),
-        Just(Exchange::Accepted),
+        any_charset().prop_map(Exchange::Accepted),
         Just(Exchange::Rejected),
         any_charset().prop_map(Exchange::GameRequest),
     ]
@@ -700,8 +824,8 @@ proptest! {
         let mut framer = charset_on();
         let header = [IAC, SB, opt::CHARSET, charset::REQUEST];
         let mut open = None;
-        // A request that an accepted game request closed has no answer yet.
-        let mut crossed = false;
+        // The set of each request that an accepted game request closed, and that has no answer yet.
+        let mut crossed: VecDeque<Charset> = VecDeque::new();
         let mut set = Charset::Utf8;
         for step in steps {
             let sent = match step {
@@ -709,21 +833,24 @@ proptest! {
                     set = next;
                     framer.retune(tune(next))
                 }
-                Exchange::Accepted | Exchange::Rejected => {
-                    let of_crossed = std::mem::take(&mut crossed);
-                    if !(of_crossed && matches!(step, Exchange::Rejected)) {
+                Exchange::Accepted(named) => {
+                    if crossed.is_empty() || (open == Some(named) && !crossed.contains(&named)) {
+                        open = None;
+                        crossed.clear();
+                    } else {
+                        crossed.pop_front();
+                    }
+                    replies(framer.feed(&accepted(named.name())))
+                }
+                Exchange::Rejected => {
+                    if crossed.pop_front().is_none() {
                         open = None;
                     }
-                    let answer = if matches!(step, Exchange::Accepted) {
-                        charset::ACCEPTED
-                    } else {
-                        charset::REJECTED
-                    };
-                    replies(framer.feed(&charset_sb(&[answer])))
+                    replies(framer.feed(&charset_sb(&[charset::REJECTED])))
                 }
                 Exchange::GameRequest(offered) => {
-                    if offered == set && open.take().is_some() {
-                        crossed = true;
+                    if offered == set && let Some(asked) = open.take() {
+                        crossed.push_back(asked);
                     }
                     replies(framer.feed(&request(offered.name())))
                 }
@@ -746,7 +873,7 @@ proptest! {
         for mut framer in framers {
             let at = split.index(text.len());
             framer.feed(&text.as_bytes()[..at]);
-            framer.retune(tune(next));
+            let _ = framer.retune(tune(next));
             let rest = [&text.as_bytes()[at..], b"\n"].concat();
             prop_assert_eq!(lines(framer.feed(&rest)), [text.clone()]);
         }

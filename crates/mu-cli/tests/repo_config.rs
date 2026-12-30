@@ -396,9 +396,10 @@ fn signing_checks(mise: &str) -> BTreeSet<String> {
 }
 
 /// The runner of the `rust` job: the variable `MACOS_RUNNER` can replace `macos-latest`, but not for
-/// a pull request from a fork.
+/// a push to `main` and not for a pull request from a fork.
 const RUST_RUNNER: &str = "${{ matrix.os == 'macos-latest' \
-    && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) \
+    && github.event_name == 'pull_request' \
+    && github.event.pull_request.head.repo.full_name == github.repository \
     && vars.MACOS_RUNNER || matrix.os }}";
 
 /// What keeps the `rust` job of a workflow from a run of the `build` task on Linux and on macOS.
@@ -456,6 +457,15 @@ fn dependency_policy_gaps(deny: &str) -> Vec<&'static str> {
         .flatten()
         .filter_map(toml::Value::as_str)
         .collect();
+    // An exception allows a license for one crate.
+    let excepted = licenses
+        .and_then(|licenses| licenses.get("exceptions"))
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|exception| exception.get("allow")?.as_array())
+        .flatten()
+        .filter_map(toml::Value::as_str);
     let ignores_private = licenses
         .and_then(|licenses| licenses.get("private"))
         .and_then(|private| private.get("ignore"))
@@ -468,6 +478,8 @@ fn dependency_policy_gaps(deny: &str) -> Vec<&'static str> {
     }
     if allowed
         .iter()
+        .copied()
+        .chain(excepted)
         .any(|license| COPYLEFT.iter().any(|prefix| license.starts_with(prefix)))
     {
         gaps.push("a copyleft license is allowed");
@@ -1473,7 +1485,7 @@ fn games_profile_has_the_longer_bound() {
 
 /// The paths of the pull request filter of the games workflow: the files whose change most
 /// likely breaks a live game. The weekly run catches a change to another file.
-const GAMES_PATHS: [&str; 21] = [
+const GAMES_PATHS: [&str; 22] = [
     "crates/mu-server/tests/games/**",
     "crates/mu-server/tests/live_games.rs",
     "crates/mu-server/src/host.rs",
@@ -1491,6 +1503,7 @@ const GAMES_PATHS: [&str; 21] = [
     "crates/mu-core/src/rules.rs",
     "crates/mu-core/src/world/names.rs",
     "crates/mu-config/src/player_name.rs",
+    "crates/mu-config/src/pattern.rs",
     "Cargo.lock",
     "mise.toml",
     ".config/nextest.toml",
@@ -2097,14 +2110,33 @@ fn reads_a_secret(text: &str) -> bool {
 /// A part of a release workflow, with the path of the workflow and the id of the job.
 type InJob = (&'static str, String, Json);
 
+/// The calls of the release workflows that `dist` generates, each with the workflow that it
+/// calls. It writes `secrets: inherit` for each one.
+const DIST_CALLS: [(&str, &str); 3] = [
+    ("custom-release-build", BUILD_WORKFLOW),
+    ("custom-release-verify", VERIFY_WORKFLOW),
+    ("custom-release-tap", TAP_WORKFLOW),
+];
+
 /// Each step of a release that names a secret, and each environment. The token of the run does not
-/// count. Panics if a secret stands in another place of a workflow.
+/// count. Panics if a secret stands in another place of a workflow, or if a job that `dist` did
+/// not generate passes secrets.
 fn secrets_of_a_release() -> (Vec<InJob>, Vec<InJob>) {
     let mut named = Vec::new();
     let mut environments = Vec::new();
     for path in RELEASE_WORKFLOWS {
         let workflow = yaml(&repo_file(path));
         for (id, job) in jobs(&workflow) {
+            // `secrets: inherit` passes each secret, and no text of the job says `secrets`.
+            let generated = path == RELEASE_WORKFLOW
+                && DIST_CALLS
+                    .iter()
+                    .any(|(call, called)| id == call && job["uses"] == format!("$/{called}"));
+            assert!(
+                job.get("secrets")
+                    .is_none_or(|passed| generated && passed == "inherit"),
+                "{path}: {id} passes secrets"
+            );
             if !job["environment"].is_null() {
                 environments.push((path, id.clone(), job["environment"].clone()));
             }

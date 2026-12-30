@@ -113,7 +113,7 @@ A restart keeps the process id, the flags, the environment, the working director
 
 An update with Homebrew is such an upgrade, because the link stays the same. An update with mise is not: each version has its own path, and a restart runs the old path again. So run `stop` before that update and `start` after it, as [Install](/start/install/#mise) tells.
 
-After a restart, each world that was live connects again. A world that was disconnected stays disconnected, even with `autoconnect`. A new world follows its `autoconnect`.
+After a restart, each world that was live connects again. A world that was disconnected stays disconnected, even with `autoconnect`. If the server was about to connect a world, for example directly after a start, the world connects after the restart. A new world follows its `autoconnect`.
 
 So a restart does not apply a changed `autoconnect` to a world that the server already has. For that change, run `stop` and then `start`.
 

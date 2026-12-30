@@ -39,13 +39,13 @@ const DRAWS: &[(BlockKind, Draw)] = &[
     (BlockKind::Statusline, draw_statusline),
 ];
 
-/// The name of each block that has a draw function, in the order of the table.
+/// The word of each block kind that has a draw function, in the order of the table.
 #[must_use]
 pub fn drawn_blocks() -> Vec<&'static str> {
-    DRAWS.iter().map(|(kind, _)| kind.name()).collect()
+    DRAWS.iter().map(|(kind, _)| kind.word()).collect()
 }
 
-/// The name of each block of the catalog, in its order.
+/// The word of each block kind of the catalog, in its order.
 #[must_use]
 pub fn catalog_blocks() -> Vec<&'static str> {
     BLOCKS.iter().map(|row| row.word).collect()
@@ -1218,7 +1218,7 @@ fn draw_status(frame: &mut Frame, at: (u16, u16), status: Status, style: Style) 
 /// The lines of the hint with no world.
 const HINT: [&str; 3] = [
     "No worlds yet.",
-    "Add a world to the configuration directory of the server. The guide First run shows how.",
+    "Add a world with mu world add on the host of the server. The page Your first world shows how.",
     "Type /help-toggle for the commands and the keys.",
 ];
 

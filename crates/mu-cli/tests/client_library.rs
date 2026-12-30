@@ -84,7 +84,7 @@ async fn server_with_config() -> ServerProcess {
 
 /// A relay in front of `server` that forwards no byte.
 fn stalled_relay(server: &ServerProcess) -> Relay {
-    let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+    let relay = Relay::before(server);
     relay.stall();
     relay
 }
@@ -465,7 +465,7 @@ fn lost(item: &ClientEvent) -> bool {
 fn a_lost_stream_is_counted() {
     let (memory, lost_item) = Memory::run(async {
         let server = server().await;
-        let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+        let relay = Relay::before(&server);
         let mut events = Box::pin(PortalClient::unix(relay.socket()).events(None));
         read_to(&mut events, "the first reset", reset).await;
         assert!(relay.cut() >= 1, "no connection to cut");

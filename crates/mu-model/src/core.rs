@@ -81,9 +81,17 @@ impl Core {
     /// none. A page holds at most 1000 lines, in order. The page of the newest lines also holds
     /// the unfinished line. A pane that the core does not hold gives an empty page, and so does a
     /// count of 0.
+    ///
+    /// A line of a game has the styles of the line rules of its world. If a rule fails on a line of
+    /// the page, it goes off with a warning, which comes as a change.
     #[must_use]
     pub fn lines(&self, pane: PaneId, before: Option<u64>, count: u32) -> Page {
-        self.shared.state().page(pane, before, count)
+        let now = self.shared.now();
+        let (lines, has_failed) = self.shared.state().page(now, pane, before, count);
+        if has_failed {
+            self.shared.wake.notify_one();
+        }
+        lines
     }
 
     /// Runs the typed `text` as a command, or sends it to the current world of `seen`, which is

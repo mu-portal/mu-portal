@@ -21,6 +21,11 @@ pub mod pairing;
 pub mod presence;
 pub mod process;
 
+/// The stdout line of `mu config reload` for a swap of the scripts of `world`.
+pub fn applied_line(world: &str) -> String {
+    format!("{world}: {}", mu_core::SCRIPTS_APPLIED)
+}
+
 /// A send of one text, with a queue of its own, for a test that needs no order of the sends.
 pub trait SendText {
     /// Sends `text` to `world`, which the server lists. Gives the number of its event, or none
@@ -302,6 +307,17 @@ pub fn game_file(host: &str, port: u16, more: &str) -> String {
 /// The game file of the base directory of the world-config spec.
 pub const BASE_GAME: &str = "extends = \"tinymux\"\nhost = \"mux.example.org\"\nport = 4201\n";
 
+/// Makes the missing directories to `dir`. Only the owner can write them, whatever the umask is,
+/// because the watcher of the scripts refuses other directories.
+pub fn make_dirs(dir: &Path) {
+    use std::os::unix::fs::DirBuilderExt as _;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o755)
+        .create(dir)
+        .unwrap();
+}
+
 /// A configuration directory of worlds that a test writes.
 pub struct ConfigDir {
     path: PathBuf,
@@ -311,7 +327,7 @@ pub struct ConfigDir {
 impl ConfigDir {
     /// An empty directory in a new temporary directory.
     pub fn empty() -> Self {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = process::private_tempdir();
         Self {
             path: temp.path().to_path_buf(),
             _temp: Some(temp),
@@ -349,7 +365,7 @@ impl ConfigDir {
     /// Writes `text` to the file at `path`, relative to the directory.
     pub fn file(self, path: &str, text: &str) -> Self {
         let path = self.path.join(path);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        make_dirs(path.parent().unwrap());
         fs::write(path, text).unwrap();
         self
     }
@@ -370,11 +386,28 @@ pub fn stderr(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).expect("stderr is UTF-8")
 }
 
+/// How a finished command ended, with both of its streams. A command that a signal ended can
+/// print nothing, and only its status says so.
+pub fn ended(output: &Output) -> String {
+    format!(
+        "{}\nstdout: {}\nstderr: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+/// Asserts that `output` succeeded. A failure prints how it ended.
+#[track_caller]
+pub fn succeeded(output: &Output) {
+    assert!(output.status.success(), "{}", ended(output));
+}
+
 /// Asserts that `output` failed with status 1, and that stderr holds each of `names`.
 #[track_caller]
 pub fn fails_naming(output: &Output, names: &[&str]) {
+    assert_eq!(output.status.code(), Some(1), "{}", ended(output));
     let error = stderr(output);
-    assert_eq!(output.status.code(), Some(1), "stderr: {error}");
     for name in names {
         assert!(error.contains(name), "stderr names {name}: {error}");
     }

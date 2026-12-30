@@ -8,7 +8,7 @@ use mu_core::world::Backoff;
 use mu_core::{
     Command, Envelope, EventKind, Journal, LineBreak, LineBreakError, MemoryJournal, NewEvent,
     Origin, Portal, PortalError, Reconnect, ResolvedWorld, Retired, SETTINGS_APPLIED, Secret, Seq,
-    Source, WorldName, WorldSetup, WorldState, WorldStatus,
+    Source, WorldIds, WorldName, WorldSetup, WorldState, WorldStatus,
 };
 use mu_fake_server::{ConnectGate, FakeGame, FakeTransport};
 
@@ -1134,4 +1134,25 @@ async fn one_world_of_two_with_no_id() {
         .collect();
     assert_eq!(errors.len(), 1, "{logs}");
     assert!(errors[0].contains("beta/bryn"), "{logs}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cell_of_another_name_is_not_used() {
+    let ids = Arc::new(WorldIds::new(Arc::new(
+        MemoryJournal::new(mu_core::journal::DEFAULT_CAPACITY).unwrap(),
+    )));
+    let bryn = ids.cell(&world_name("beta/bryn")).unwrap();
+    let (aria, _game) = world("alpha/aria", PW);
+    let portal = Portal::start_with_ids(
+        Arc::clone(&ids),
+        vec![aria.with_id(Arc::clone(&bryn))],
+        Vec::new(),
+        false,
+    );
+    let id = portal.ids().get(&world_name("alpha/aria")).unwrap();
+    assert_ne!(id, bryn.get());
+    assert_eq!(
+        ids.journal().world_id(&world_name("alpha/aria")).unwrap(),
+        id
+    );
 }

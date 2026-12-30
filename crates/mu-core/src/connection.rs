@@ -110,6 +110,8 @@ impl Cause {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     #[test]
@@ -167,6 +169,25 @@ mod tests {
         let connect = Instant::now();
         let deadline = Quiet::default().deadline(connect, Some(connect + ms(9_500)));
         assert_eq!(deadline, connect + ms(10_000));
+    }
+
+    proptest! {
+        #[test]
+        fn quiet_login_is_at_the_first_of_the_quiet_time_and_the_cap(
+            quiet in 0..=20_000_u64,
+            cap in 0..=20_000_u64,
+            connect in 0..=20_000_u64,
+            last_byte in proptest::option::of(0..=60_000_u64),
+        ) {
+            let start = Instant::now();
+            let deadline = Quiet::new(ms(quiet), ms(cap))
+                .deadline(start + ms(connect), last_byte.map(|at| start + ms(at)));
+            // A byte from before the connect counts as no byte.
+            let after_quiet = start + ms(last_byte.unwrap_or(connect).max(connect) + quiet);
+            let at_cap = start + ms(connect + cap);
+            prop_assert!(deadline <= after_quiet && deadline <= at_cap, "after a bound");
+            prop_assert!(deadline == after_quiet || deadline == at_cap, "at neither bound");
+        }
     }
 
     #[test]

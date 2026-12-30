@@ -22,6 +22,9 @@ pub(crate) fn no_world(what: &str) -> String {
     format!("there is no current world, so {what}")
 }
 
+/// The text of a notice for the name of a world that holds a space.
+pub(crate) const NAME_WITH_SPACE: &str = "no world has a name with a space";
+
 /// The text of a notice for a name that no world that shows has.
 pub(crate) fn unknown_world(world: &str) -> String {
     format!("no world is named {world}")

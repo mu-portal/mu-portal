@@ -245,6 +245,8 @@ pub(crate) struct Window {
     /// The number of the first line of `lines`.
     start: u64,
     lines: VecDeque<Shown>,
+    /// The number of the styles that the lines have, from [`mu_model::PaneInfo::styles`].
+    styles: u64,
 }
 
 impl Window {
@@ -405,11 +407,25 @@ impl Window {
             return false;
         }
         self.look = look;
+        self.reload();
+        true
+    }
+
+    /// Takes the number of the styles of the pane. With another number, the window loads its lines
+    /// again.
+    pub(crate) fn set_styles(&mut self, styles: u64) {
+        if self.styles != styles {
+            self.styles = styles;
+            self.reload();
+        }
+    }
+
+    /// Drops the copy of each line, so that the next read of a line loads its page.
+    fn reload(&mut self) {
         if self.source.is_some() {
             self.lines.clear();
             self.start = self.end;
         }
-        true
     }
 }
 
@@ -536,6 +552,19 @@ mod tests {
                 700..1100
             )
         );
+    }
+
+    #[test]
+    fn the_same_styles_load_no_page() {
+        let core = Fed::new();
+        let mut window = core.window();
+        window.append(0, core.lines(3));
+        window.set_styles(0);
+        text(&mut window, 2);
+        let same = core.asked();
+        window.set_styles(1);
+        text(&mut window, 2);
+        assert_eq!((same, core.asked()), (vec![], vec![Some(3)]));
     }
 
     #[test]

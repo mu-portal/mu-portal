@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
+use std::time::Duration;
 
 use mu_config::layout::{
     BUILT_IN, BlockName, BuiltIn, Change, DEFAULT_LAYOUT, Layout, LayoutFile, Leftover, LostSize,
@@ -1044,22 +1045,25 @@ pub enum WorldChange {
     Renamed,
 }
 
-/// `changes` with no waiting setting when the world `world` has no connection and no connect, so
-/// that its next connect takes each of them.
-fn waiting(changes: Changes, portal: &Portal, world: &WorldName) -> Changes {
-    let idle = portal.state(world).is_ok_and(|status| {
-        matches!(
-            status.borrow().state,
-            WorldState::Disconnected | WorldState::Reconnecting
-        )
-    });
-    if idle {
+/// The longest wait of a reload for the answer of one session.
+const ANSWER_LIMIT: Duration = Duration::from_secs(1);
+
+/// `changes`, which the engine has, with no waiting setting when the session of `world` took each
+/// of them. A session that gives no answer in [`ANSWER_LIMIT`], such as one that reads its password
+/// for a connect, counts as one with settings that wait.
+async fn waiting(changes: Changes, portal: &Portal, world: &WorldName) -> Changes {
+    let none = Changes::default().waits;
+    if changes.waits == none {
+        return changes;
+    }
+    let wait = tokio::time::timeout(ANSWER_LIMIT, portal.settings_wait(world)).await;
+    if wait.unwrap_or(true) {
+        changes
+    } else {
         Changes {
-            waits: Changes::default().waits,
+            waits: none,
             ..changes
         }
-    } else {
-        changes
     }
 }
 
@@ -1256,9 +1260,9 @@ impl WorldEdit {
             }
             Self::Change(world, changes) => {
                 let connect = changes.autoconnect && world.autoconnect;
-                let changes = waiting(changes, portal, &name);
                 // `add` gives a listed world its new settings.
                 let _ = portal.add(store.setup_served(recipe, world)).await;
+                let changes = waiting(changes, portal, &name).await;
                 let down = portal
                     .state(&name)
                     .is_ok_and(|status| status.borrow().state == WorldState::Disconnected);

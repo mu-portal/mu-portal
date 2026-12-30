@@ -1,7 +1,8 @@
 //! The watcher of the scripts of a running server, on the binary: a saved script applies with
 //! no reload.
 
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -9,7 +10,9 @@ use mu_fake_server::{Listening, ScriptedGame};
 use mu_proto::{EventKind, Source};
 use rustix::process::Signal;
 use support::process::{BOUND, PW, ServerBuilder, ServerProcess, Session, named, wait_until};
-use support::{ConfigDir, connected, game, game_gets, reload, reload_lines};
+use support::{
+    ConfigDir, applied_line, connected, game, game_gets, make_dirs, reload, reload_lines,
+};
 
 mod support;
 
@@ -42,7 +45,7 @@ fn character_on(port: u16) -> String {
 fn save(dir: &ConfigDir, path: &str, text: &str) {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
     let target = dir.path().join(path);
-    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    make_dirs(target.parent().unwrap());
     let temporary = dir.path().join(format!(
         ".save-{}.tmp",
         COUNT.fetch_add(1, Ordering::Relaxed)
@@ -135,11 +138,6 @@ async fn script_error(session: &mut Session, world: &str) {
             event.world == world && event.kind == EventKind::EVENT_KIND_SCRIPT_ERROR
         })
         .await;
-}
-
-/// The stdout line of `mu config reload` for a swap of the scripts of `world`.
-fn applied_line(world: &str) -> String {
-    format!("{world}: {}", mu_core::SCRIPTS_APPLIED)
 }
 
 /// Stops `server` and gives every line of its stderr.
@@ -485,6 +483,40 @@ async fn a_configuration_directory_that_does_not_exist() {
     assert_eq!(warnings.len(), 1, "{stderr:?}");
 }
 
+/// The warnings about the watcher of a server whose directory `path` under the configuration
+/// directory has `mode`.
+async fn warnings_with_mode(path: &str, mode: u32) -> Vec<String> {
+    let dir = ConfigDir::empty().file(A, &adds("!"));
+    let path = dir.path().join(path);
+    fs::set_permissions(&path, Permissions::from_mode(mode)).unwrap();
+    let session = started(watching(dir.path())).await;
+    let mut stderr = all_stderr(session.server).await;
+    stderr.retain(|line| names_the_watcher(line));
+    stderr
+}
+
+#[tokio::test]
+async fn a_configuration_directory_that_others_can_write() {
+    let warnings = warnings_with_mode("", 0o777).await;
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("0777"), "{warnings:?}");
+}
+
+#[tokio::test]
+async fn a_scripts_directory_that_the_group_can_write() {
+    let warnings = warnings_with_mode("scripts", 0o775).await;
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].contains("scripts has the mode 0775"),
+        "{warnings:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_scripts_directory_that_others_can_only_read() {
+    assert_eq!(warnings_with_mode("scripts", 0o755).await, [""; 0]);
+}
+
 #[tokio::test]
 async fn a_reload_still_applies_a_script_with_no_watcher() {
     let (root, path) = missing();
@@ -554,5 +586,5 @@ async fn a_bad_value_of_the_setting() {
         .arg("maybe")
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(2), "{}", support::ended(&output));
 }

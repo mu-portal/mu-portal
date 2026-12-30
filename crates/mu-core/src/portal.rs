@@ -1,8 +1,10 @@
 //! The `Portal`: the handle of the engine that the API holds.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use mu_config::line_style::StyleRules;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::command::{Command, Envelope};
@@ -10,7 +12,7 @@ use crate::connection::{Immediate, LoginMoment};
 use crate::error::PortalError;
 use crate::event::Seq;
 use crate::framer::{LineFramer, NewFramer};
-use crate::hold::{Hold, NoTurn, RestoreTurn};
+use crate::hold::{Hold, NoTurn, Owed, RestoreTurn};
 use crate::journal::{Journal, RETRY, StreamError, Subscription};
 use crate::player_names::NameSettings;
 use crate::registry::{Entry, Registry, Router};
@@ -119,10 +121,15 @@ impl WorldSetup {
     }
 
     /// Gives the world the cell `id`, which [`WorldIds::cell`] gave for its name. The scripts
-    /// of the setup read the same cell. With no cell, the engine asks for one.
+    /// of the setup read the same cell. With no cell, or with the cell of another name, the
+    /// engine asks for one.
     #[must_use]
     pub fn with_id(mut self, id: Arc<IdCell>) -> Self {
-        self.id = Some(id);
+        if *id.world() == self.world.name {
+            self.id = Some(id);
+        } else {
+            tracing::error!(mu.world.name = %self.world.name, "a setup got the id cell of {}", id.world());
+        }
         self
     }
 
@@ -181,6 +188,8 @@ pub struct Portal {
     handled: Option<watch::Receiver<Seq>>,
     /// The worlds that connect at the start, in the order of the names.
     at_start: Arc<Vec<WorldName>>,
+    /// The worlds that the server still connects by itself.
+    owed: Arc<Owed>,
 }
 
 impl Portal {
@@ -239,6 +248,7 @@ impl Portal {
             held: Arc::new(Hold::new(held)),
             handled: None,
             at_start: Arc::default(),
+            owed: Arc::default(),
         };
         {
             // No session reads the registry before it holds each world.
@@ -259,6 +269,7 @@ impl Portal {
             // A world that is not listed does not connect.
             at_start.retain(|world| entries.contains_key(world));
         }
+        portal.owed.add(at_start.iter().cloned());
         portal.at_start = Arc::new(at_start);
         if !server_handlers.is_empty() {
             // The subscription starts here, so the handlers see each event after the start.
@@ -374,6 +385,19 @@ impl Portal {
         Ok(())
     }
 
+    /// Whether the session of `world` holds the settings of the last [`Self::replace`] for its next
+    /// connect, because it has a connection or a connect. The answer does not say if one of them
+    /// differs. The session answers after it took the settings, so a connect that starts in the
+    /// meantime counts. A world that is not listed holds none.
+    pub async fn settings_wait(&self, world: &WorldName) -> bool {
+        let Some(sender) = self.router.sender(world) else {
+            return false;
+        };
+        let (reply, answer) = oneshot::channel();
+        // A session that left drops the request.
+        sender.send(Request::Waits(reply)).is_ok() && answer.await == Ok(true)
+    }
+
     /// Gives `world` new hooks. Its session uses them from its next line on, with an open
     /// connection too. With no hooks, the session keeps the ones that it has. The session
     /// records `notes`. If `applied` is set and the hooks are some, the session then records the
@@ -469,6 +493,16 @@ impl Portal {
             .read()
             .get(world)
             .map(|entry| entry.published.borrow().quote.clone())
+    }
+
+    /// The line rules of the session of `world` that decide the styles of its lines, or none for a
+    /// world that is not listed.
+    #[must_use]
+    pub fn line_styles(&self, world: &WorldName) -> Option<StyleRules> {
+        self.router
+            .read()
+            .get(world)
+            .map(|entry| entry.published.borrow().line_styles.clone())
     }
 
     /// The exclude patterns that the session of `world` holds and the count of KiB of a line
@@ -574,6 +608,10 @@ impl Portal {
     /// [`PortalError::Stopped`].
     pub async fn submit(&self, envelope: Envelope) -> Result<Option<Seq>, PortalError> {
         let world = envelope.command.world().clone();
+        if matches!(envelope.command, Command::Disconnect { .. }) {
+            // The session can take it only after the password read of a connect.
+            self.owed.remove(&world);
+        }
         self.ask(&world, |reply| Request::command(envelope, Some(reply)))
             .await
     }
@@ -697,6 +735,19 @@ impl Portal {
         .await;
     }
 
+    /// The worlds that the server connects by itself, for example after its start or after a
+    /// restore, and whose connect has no answer yet. A disconnect takes its world out. Such a
+    /// world can still be [`WorldState::Disconnected`], so read this before the states. None while
+    /// the server waits for a restore, and until each world told after the restore whether it has
+    /// `autoconnect`.
+    #[must_use]
+    pub fn to_connect(&self) -> Option<BTreeSet<WorldName>> {
+        if self.held.is_held() {
+            return None;
+        }
+        self.owed.get()
+    }
+
     /// Connects `world`, as the server. A connect that the world refuses goes to the log at
     /// `WARN`. A connect that fails later records a disconnect event in its session. While the
     /// server waits for a restore, it skips the connect with no error: the release connects the
@@ -706,6 +757,7 @@ impl Portal {
     ///
     /// The refusal of the connect, as the log has it.
     pub async fn connect_as_server(&self, world: &WorldName) -> Result<(), PortalError> {
+        let _owed = self.owed.during(world);
         let connected = self
             .ask(world, |reply| {
                 let command = Command::Connect {
@@ -744,6 +796,8 @@ impl Portal {
     /// the future that it gives, each session records the notes that it kept, and each world with
     /// `autoconnect` then connects, as the server.
     pub fn release(&self, turn: RestoreTurn) -> impl Future<Output = ()> + Send + use<> {
+        // Before the end of the hold, so `to_connect` sees no time between the two.
+        self.owed.find();
         turn.release();
         let portal = self.clone();
         async move { portal.connect_released().await }
@@ -763,6 +817,7 @@ impl Portal {
                 autoconnect.push(world);
             }
         }
+        self.owed.found(autoconnect.iter().cloned());
         // The log holds a refusal.
         futures::future::join_all(
             autoconnect

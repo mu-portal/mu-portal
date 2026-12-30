@@ -116,6 +116,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
     (
         "mu-config",
         &[
+            "fancy-regex",
             "proptest",
             "serde",
             "tempfile",
@@ -402,8 +403,9 @@ fn allowed(from: &str) -> Option<&'static [&'static str]> {
         .map(|(_, to)| *to)
 }
 
-fn allowed_dev(from: &str) -> &'static [&'static str] {
-    ALLOWED_DEV_EDGES
+/// The targets that `table` gives for the member `from`, or none.
+fn targets_in(table: &[(&str, &'static [&'static str])], from: &str) -> &'static [&'static str] {
+    table
         .iter()
         .find(|(member, _)| *member == from)
         .map_or(&[], |(_, to)| *to)
@@ -413,14 +415,8 @@ fn allowed_dev(from: &str) -> &'static [&'static str] {
 fn edge_allowed(from: &str, dependency: &Dependency) -> bool {
     let to = dependency.name.as_str();
     allowed(from).is_some_and(|targets| targets.contains(&to))
-        || dependency.kind == DependencyKind::Development && allowed_dev(from).contains(&to)
-}
-
-fn allowed_crates(from: &str) -> &'static [&'static str] {
-    ALLOWED_CRATES
-        .iter()
-        .find(|(member, _)| *member == from)
-        .map_or(&[], |(_, to)| *to)
+        || dependency.kind == DependencyKind::Development
+            && targets_in(ALLOWED_DEV_EDGES, from).contains(&to)
 }
 
 /// Returns each rule that the workspace at `root` breaks.
@@ -476,7 +472,7 @@ fn violations(root: &Path) -> Vec<Violation> {
                         to,
                     });
                 }
-            } else if !allowed_crates(&member).contains(&to.as_str()) {
+            } else if !targets_in(ALLOWED_CRATES, &member).contains(&to.as_str()) {
                 found.push(Violation::ForbiddenCrate {
                     from: member.clone(),
                     to,

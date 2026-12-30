@@ -311,7 +311,7 @@ impl Step {
 
 impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.kind.name())?;
+        f.write_str(self.kind.word())?;
         if self.name.as_str() != self.kind.default_name() {
             write!(f, " as {}", self.name)?;
         }

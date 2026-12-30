@@ -2,7 +2,11 @@
 //! gets the new name. The step `key-arguments` reads and writes the values of the keys tables
 //! with [`holds_old_value`] and [`replace_values`] of this module.
 
-use mu_config::{ARRANGE_TABLE, COMPLETION_TABLE, KEYS_TABLE, MODAL_TABLE, RENAMED_ENTRIES};
+use std::collections::BTreeMap;
+
+use mu_config::{
+    ARRANGE_TABLE, COMPLETION_TABLE, KEYS_TABLE, KeyContext, MODAL_TABLE, RENAMED_ENTRIES,
+};
 use toml_edit::{DocumentMut, Item, Value};
 
 use super::{FileKind, Step};
@@ -49,44 +53,77 @@ fn new_value(table: &Values, value: &str) -> Option<&'static str> {
         .map(|(_, new)| *new)
 }
 
-/// The string value of each binding in `[keys]` and in its tables of the modal, the completion
-/// menu and arrange mode.
-fn bindings_mut(file: &mut DocumentMut) -> Vec<&mut Value> {
+/// The path and the string value of each binding in `[keys]` and in its tables of the modal, the
+/// completion menu and arrange mode.
+fn bindings_mut(file: &mut DocumentMut) -> Vec<(String, &mut Value)> {
     let Some(keys) = file.get_mut(KEYS_TABLE).and_then(Item::as_table_like_mut) else {
         return Vec::new();
     };
-    let tables = [MODAL_TABLE, COMPLETION_TABLE, ARRANGE_TABLE];
+    let tables = [
+        (MODAL_TABLE, KeyContext::Modal),
+        (COMPLETION_TABLE, KeyContext::Completion),
+        (ARRANGE_TABLE, KeyContext::Arrange),
+    ];
     let mut values = Vec::new();
     for (key, item) in keys.iter_mut() {
-        let inner = tables.contains(&key.get());
-        match (inner, item) {
-            (true, Item::Value(Value::InlineTable(table))) => {
-                values.extend(table.iter_mut().map(|(_, value)| value));
+        let context = tables
+            .iter()
+            .find(|(table, _)| *table == key.get())
+            .map(|(_, context)| *context);
+        match (context, item) {
+            (Some(context), Item::Value(Value::InlineTable(table))) => {
+                let inner = table.iter_mut();
+                values.extend(inner.map(|(key, value)| (context.path(key.get()), value)));
             }
-            (true, Item::Table(table)) => {
-                values.extend(table.iter_mut().filter_map(|(_, item)| item.as_value_mut()));
+            (Some(context), Item::Table(table)) => {
+                values.extend(table.iter_mut().filter_map(|(key, item)| {
+                    item.as_value_mut()
+                        .map(|value| (context.path(key.get()), value))
+                }));
             }
-            (_, Item::Value(value)) => values.push(value),
+            (_, Item::Value(value)) => values.push((KeyContext::Panes.path(key.get()), value)),
             _ => {}
         }
     }
-    values.retain(|value| value.is_str());
+    values.retain(|(_, value)| value.is_str());
     values
 }
 
 /// Whether a binding of a keys table of `file` has an old text of `table` as its value.
 pub(super) fn holds_old_value(file: &DocumentMut, table: &Values) -> bool {
     let mut file = file.clone();
-    bindings_mut(&mut file).into_iter().any(|value| {
+    bindings_mut(&mut file).into_iter().any(|(_, value)| {
         let old = value.as_str();
         old.and_then(|old| new_value(table, old)).is_some()
     })
 }
 
+/// The old and the new value of the binding whose path `reason` names, if its value differs
+/// between the texts `before` and `after` of one layer.
+pub(super) fn replaced_value(before: &str, after: &str, reason: &str) -> Option<(String, String)> {
+    let values = |text: &str| -> Option<BTreeMap<String, String>> {
+        let mut file: DocumentMut = text.parse().ok()?;
+        let values = bindings_mut(&mut file).into_iter();
+        Some(
+            values
+                .filter_map(|(path, value)| Some((path, value.as_str()?.to_owned())))
+                .collect(),
+        )
+    };
+    let mut after = values(after)?;
+    values(before)?
+        .into_iter()
+        .filter(|(path, _)| reason.contains(&format!("{path}: ")))
+        .find_map(|(path, old)| {
+            let new = after.remove(&path)?;
+            (old != new).then_some((old, new))
+        })
+}
+
 /// Replaces each old text of `table` in a keys table of `file` with its new text, and keeps the
 /// comments around the value.
 pub(super) fn replace_values(file: &mut DocumentMut, table: &Values) {
-    for value in bindings_mut(file) {
+    for (_, value) in bindings_mut(file) {
         let old = value.as_str();
         if let Some(new) = old.and_then(|old| new_value(table, old)) {
             let decor = value.decor().clone();

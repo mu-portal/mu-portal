@@ -77,7 +77,7 @@ fn show(dir: &Path, name: &str) -> String {
         &["world", "show", name, "--config", dir.to_str().unwrap()],
         &[],
     );
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     stdout(&output)
 }
 
@@ -97,7 +97,13 @@ fn all_files(dir: &Path) -> String {
 }
 
 fn ok(output: &Output) {
-    assert_eq!(output.status.code(), Some(0), "stderr: {}", stderr(output));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}\n{}",
+        stderr(output),
+        support::ended(output)
+    );
 }
 
 /// Asserts that `text` holds each of `parts`.
@@ -343,7 +349,7 @@ async fn a_game_that_exists_with_another_address_takes_no_world() {
     );
     let server = serving(dir.path()).start().await;
     let output = import(&server, &file, &[], "").await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     holds(&stderr(&output), &["games/alpha-mush.toml", "host"]);
     assert!(!dir.path().join("characters/alpha-mush/aria.toml").exists());
 }
@@ -357,7 +363,7 @@ async fn a_password_that_the_server_refuses_leaves_the_other_worlds() {
     let dir = ConfigDir::empty();
     let server = serving(dir.path()).start().await;
     let output = import(&server, &file, &[], "").await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     assert_eq!(stdout(&output), "alpha-mush/bryn: added\n");
     holds(&stderr(&output), &["alpha-mush/aria"]);
 }
@@ -370,7 +376,7 @@ async fn a_file_that_does_not_parse_writes_nothing() {
     let conf = ConfigDir::empty();
     let server = serving(conf.path()).start().await;
     let output = import(&server, &file, &[], "").await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     holds(&stderr(&output), &["line 2"]);
     assert!(!stderr(&output).contains(PASSWORD));
     assert_eq!(all_files(conf.path()), "");
@@ -403,7 +409,7 @@ async fn a_server_that_cannot_store_takes_nothing() {
         .start()
         .await;
     let output = import(&server, &file, &[], "").await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     holds(
         &stderr(&output),
         &["cannot store a password", "nothing is imported"],

@@ -270,7 +270,7 @@ The rules of a world run in an order of their own. The section [Line rules](#lin
 
 ## Line rules
 
-A line rule sends a line from the game to one or more streams. A stream is a named set of lines, and an output of the layout of the client shows the streams that it names. A line that no rule sends elsewhere is in the stream `main`.
+A line rule sends a line from the game to one or more streams. It can also give the line, or a part of it, [colors and attributes](#colors-for-a-name-or-a-line). A stream is a named set of lines, and an output of the layout of the client shows the streams that it names. A line that no rule sends elsewhere is in the stream `main`.
 
 ```toml
 # global.toml
@@ -286,6 +286,7 @@ A rule has a match part and actions:
 | `pattern` | A regular expression. A line that it matches gets the actions |
 | `stream` | An action: a name, or a list of 1 to 8 names, for the streams of the line |
 | `stop` | An action: with `true`, no later rule runs on the line. The default is `false` |
+| `style` | An action: the colors and the attributes of the text that matches, or of the line |
 | `until` | A regular expression that ends a capture of several lines |
 | `lines` | The most lines of a capture, the first included: 1 to 1000. The default is 100. A rule with `lines` must have `until` |
 
@@ -328,7 +329,53 @@ stream = "friends"
 
 The server matches only the lines from the game. A prompt, a line that the player sends and a notice of the server are always in `main`.
 
-A pattern has the full syntax of fancy-regex: named groups, lookahead, lookbehind, back-references and flags such as `(?i)`. Case counts unless a flag says otherwise. A pattern sees the text of the line without its color codes, as the screen shows it, and with the password of the world masked.
+A pattern has the full syntax of fancy-regex: named groups, lookahead, lookbehind, back-references and flags such as `(?i)`. Case counts unless a flag says otherwise. mu refuses a pattern that grows too large when it compiles, such as a group that calls itself two times. A pattern sees the text of the line without its color codes, as the screen shows it, and with the password of the world masked.
+
+### Colors for a name or a line
+
+The action `style` changes how a line of the game looks in the output panes. This rule shows the name of your character in yellow and bold, in each line of each world:
+
+```toml
+# global.toml
+[rules.me]
+pattern = '\bAria\b'
+style = { fg = "yellow", bold = true }
+```
+
+A rule can have `style` alone, or beside `stream` and `stop`. A style changes no stream and no stored line. The table takes these fields:
+
+| Field | What it does |
+|---|---|
+| `fg`, `bg` | The color of the text, and the color behind it. The values are those of [the theme](/guides/client/#the-theme): a name such as `yellow`, an integer from 0 to 255, or `#` and six hexadecimal digits. `default` is the color of the terminal |
+| `bold`, `dim`, `italic`, `underline`, `reverse` | `true` turns the attribute on, and `false` turns it off |
+| `reset` | With `true`, the text first loses each color and each attribute that the game gave it |
+| `on` | The text that gets the style. With no `on`, it is each match in the line |
+
+A field that you do not name stays as the game set it. So the rule `me` keeps a background that the game gave the name. With `reset = true`, only the fields of the rule count.
+
+With no `on`, a style applies to each match of the pattern in the line. `on` takes one of these values:
+
+- `line`: the whole line, also the part after the cut of `match_kib`.
+- The name of a named group of the pattern: the text of that group in each match.
+
+This rule colors only the name in front of a pose or of a spoken line, and not the words after it:
+
+```toml
+# characters/alpha/aria.toml
+[rules.bob]
+pattern = '^(?<name>Bob) (says|poses)'
+style = { on = "name", fg = "#56b6c2" }
+```
+
+If two rules style the same text, the earlier rule wins each field that it sets, and the later rule gives the other fields. So the name in a line with a blue background can be yellow on blue. `reset` counts as a field too. The order is the order of the rules above.
+
+`stop = true` ends the check for the styles too. The styles of the later rules then do not show on that line. In a rule with `until`, only the line that `pattern` matches stops the check for the styles. A rule cannot have both `style` and `until`, because a style looks at one line. To color the lines of a list, write a rule whose pattern matches each of them.
+
+Only a line that the game sent gets a style. A prompt, a line that you sent, a line that a script writes and a line of mu keep their look. The [search view](/guides/client/#the-search-view) shows the lines as the game sent them.
+
+On a [link](/guides/client/#links), a color of a rule wins over the color of the link. `default` and `false` do not remove the color and the underline of a link.
+
+The server holds the rules, and each client finds the text that they style. After `mu config reload`, each client shows the new styles, also on the lines that it already shows. An older line gets the style too when you scroll back to it.
 
 ### Long lines and slow rules
 
@@ -339,7 +386,7 @@ A pattern and an `until` see only the first `match_kib` KiB of the text of a lin
 match_kib = 16
 ```
 
-The server records one script error that names the rule in each of these cases:
+For the streams, the server records one script error that names the rule in each of these cases:
 
 | Case | A `pattern` | An `until` | The rule |
 |---|---|---|---|
@@ -351,6 +398,15 @@ The server records one script error that names the rule in each of these cases:
 In each case, the later rules still run on the line, unless the rule applies to the line and has `stop = true`. A match that passes the backtrack limit or fails, and also takes more than 250 ms, records both errors, and its rule goes off. The server records each kind of error once for each rule, until the world connects again. A rule that is off does not run. A reload that changes the rules turns each rule on again. A capture whose rule goes off ends at that line, and that line keeps the streams of the capture. `mu world match` applies the same rules, and prints each error on stderr.
 
 mu does not stop a match in the middle. It measures the time of each match after the match ends. So the first slow match of a rule still holds up the world until it ends, and only then does the rule go off.
+
+For the styles, each client runs the patterns itself, with limits of its own. A rule gives no style anymore in each of these cases:
+
+- A match passes the backtrack limit, or the regex engine fails or panics.
+- The matches of the rule take more than 250 ms on one line. mu measures the time after each match.
+- The matches of the rule take more than 1 second on one page of a pane.
+- The matches of the rule take more than 1 second on the new lines of one update of the screen.
+
+The client then shows one warning that names the world, the rule and the cause. The streams of the rule stay as they are, and so do the styles of the other rules. The rule gives no style until the style rules of the world change or the client starts again. A connect does not turn it on, because the pane can still hold the line that failed.
 
 ### Names from the match
 
@@ -422,7 +478,7 @@ To turn a rule off, put its name in `disable.rules`. In `global.toml`, this turn
 rules = ["mux-channel"]
 ```
 
-A rule of yours with the name `mux-page` or `mux-channel` replaces the whole built-in rule, so give it its own `stream`. With no `stream` and no `stop`, it does nothing, and mu gives no error. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the two rules with the source `built-in <type>`.
+A rule of yours with the name `mux-page` or `mux-channel` replaces the whole built-in rule, so give it its own `stream`. With no `stream`, no `stop` and no `style`, it does nothing, and mu gives no error. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the two rules with the source `built-in <type>`.
 
 ### Try the rules
 
@@ -441,6 +497,15 @@ $ printf 'Player Name\n[Public] hi\n2 players are connected.\n' | mu world match
 who	Player Name
 who,chan-public,main	[Public] hi
 who	2 players are connected.
+```
+
+With `--styles`, the command prints the styles in place of the streams. For each text that a rule styles, it prints the name of the rule and the place of the text. The place is the first character and the end. The style follows. The first character of a line has the number 0:
+
+```text
+$ printf 'Aria waves to Bob.\nBob smiles at Aria.\nhello\n' | mu world match alpha/aria --styles
+me 0-4 fg=yellow bold	Aria waves to Bob.
+me 14-18 fg=yellow bold	Bob smiles at Aria.
+	hello
 ```
 
 ## The names of players
@@ -526,6 +591,8 @@ The layers of a world together set all of `command`, `first`, `row` and `last`, 
 mu sends `command` after the login, and when you ask with [`/players-refresh`](/guides/client/#the-names-of-players). A world with no login gets the command only when you ask. You see the command in the stream `sent`. The reply goes to the stream `__player_names` and to no other stream. Line rules and scripts do not run on it. To read the reply, show that stream in an output by its exact name. A stream whose name starts with `__` belongs to mu, so a rule or a script cannot name it.
 
 A reply ends at its last line, after 500 lines, or 10 seconds after its first line. If a hidden reply ends with no last line, the server records one script error that names `names.who.last`. If no first line comes within 10 seconds, mu stops waiting. A `command` that you type yourself shows its reply as usual.
+
+A pattern of the list that fails goes off until the world connects again. A reload that changes the table `names.who` turns each of its patterns on again.
 
 ## Quotes of the log
 
@@ -724,7 +791,13 @@ A pass changes only the scripts. The scripts come from the files as they are at 
 
 A change of a TOML file starts no pass. A save of any file under `scripts/` starts one, also a temporary file of an editor. A pass that finds no changed script does nothing. A script that does not load records its error once: a pass does not load the same text again, but `mu config reload` does. If a file under `scripts/` is bad, for example a script name that is not valid, a pass writes the error to the server log once.
 
-The system can miss a change on a network disk or in a container mount. It does not see a change behind a symbolic link under `scripts/`. If you work there, run `mu config reload` after a save. If the watcher cannot start, for example because the configuration directory does not exist, the server writes one warning and serves on. `mu config reload` then still applies a changed script. To turn the watcher off, start the server with `--script-watch off`, as [The server process](/guides/server/) tells.
+The system can miss a change on a network disk or in a container mount. It does not see a change behind a symbolic link under `scripts/`. If you work there, run `mu config reload` after a save. If the watcher cannot start, for example because the configuration directory does not exist, the server writes one warning and serves on. `mu config reload` then still applies a changed script.
+
+The watcher does not start if another user can write the configuration directory or its `scripts/`. This is the case if the group or others have write access, or if the directory belongs to another user who is not root. The warning names the directory. To repair the access, run `chmod -R go-w` on the configuration directory. If it belongs to another user, change its owner with `chown` first. Then restart the server.
+
+The server makes this check one time, at its start. It does not check the directories and files under `scripts/`. So keep the write access to all of them for yourself.
+
+To turn the watcher off, start the server with `--script-watch off`, as [The server process](/guides/server/) tells.
 
 ### The commands of the built-in types
 
@@ -910,7 +983,7 @@ The rename runs its steps in this order:
 6. It gives the journal the new name.
 7. It deletes the old character file, applies the new world, and deletes the old item of the password.
 
-If one of the steps 1 to 6 fails, the server undoes each step before it. The error names the step that failed. If an undo also fails, the error names each path and each reference that the server left.
+If one of the steps 1 to 6 fails, the server undoes each step before it. The error names the step that failed. If an undo also fails, the error names each path and each reference that the server left. If the server cannot add the world again, the error says so, and the server does not list the world. `mu config reload` then adds it.
 
 If you change a client file that names the world while the rename runs, step 5 fails and the file keeps your change. Run the rename again. If you change such a file after step 5 and step 6 fails, the file also keeps your change, and the error names it. It then holds the new name of the world, unless your change removed it.
 
@@ -1008,6 +1081,8 @@ The open session takes each new value at once, except `host`, `port`, `tls` and 
 Some new values act on an open connection as follows:
 
 - A change of a line rule ends each capture, and turns each rule on again.
+- A change of the table `names.who` turns each pattern of the list on again.
+- A change of a `style` shows in each client at once, also on the lines that a pane already holds.
 - A new `keepalive` or `anti_idle` time counts from the reload.
 - With `reconnect.mode = "off"`, a world that waits to reconnect, or that reads its password for an attempt, stops.
 - A new `columns` or `rows` value goes to a game that asked for the window size.

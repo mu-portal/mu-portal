@@ -155,7 +155,7 @@ fn old_rows(path: &Path) -> Vec<OldRow> {
 fn rows_of(path: &Path) -> Vec<OldRow> {
     rows_with(
         path,
-        "SELECT e.seq, e.id, e.origin_journal, e.origin_seq, w.name, e.kind, e.source, e.text, \
+        "SELECT e.seq, e.id, e.origin_journal, e.origin_seq, w.name AS world, e.kind, e.source, e.text, \
          e.time_ns, e.depth, e.streams, e.hash \
          FROM events e JOIN worlds w ON w.key = e.world_key ORDER BY e.seq",
     )
@@ -171,18 +171,18 @@ fn rows_with(path: &Path, sql: &str) -> Vec<OldRow> {
     statement
         .query_map([], |row| {
             Ok(OldRow {
-                seq: row.get(0)?,
-                id: row.get(1)?,
-                origin_journal: row.get(2)?,
-                origin_seq: row.get(3)?,
-                world: row.get(4)?,
-                kind: row.get(5)?,
-                source: row.get(6)?,
-                text: row.get(7)?,
-                time_ns: row.get(8)?,
-                depth: row.get(9)?,
-                streams: row.get(10)?,
-                hash: row.get(11)?,
+                seq: row.get("seq")?,
+                id: row.get("id")?,
+                origin_journal: row.get("origin_journal")?,
+                origin_seq: row.get("origin_seq")?,
+                world: row.get("world")?,
+                kind: row.get("kind")?,
+                source: row.get("source")?,
+                text: row.get("text")?,
+                time_ns: row.get("time_ns")?,
+                depth: row.get("depth")?,
+                streams: row.get("streams")?,
+                hash: row.get("hash")?,
             })
         })
         .unwrap()
@@ -213,7 +213,12 @@ async fn refused(builder: ServerBuilder, path: &Path) -> String {
     let before = fs::read(path).unwrap();
     let output = builder.output().await;
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert_eq!(fs::read(path).unwrap(), before, "{text}");
     text
 }
@@ -645,7 +650,12 @@ async fn a_directory_that_takes_no_new_file() {
     let after = fs::read(&path).unwrap();
     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{text}\n{}",
+        support::ended(&output)
+    );
     assert!(
         text.contains(&beside(&path, ".new").display().to_string()),
         "{text}"

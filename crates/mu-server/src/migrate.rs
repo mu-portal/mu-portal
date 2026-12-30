@@ -417,7 +417,14 @@ fn migrate_file(
         (step.apply)(&mut document);
         before.push((*name, std::mem::replace(&mut text, document.to_string())));
     }
-    check_load(snapshot, server_check, &file.path, &text)?;
+    check_load(snapshot, server_check, &file.path, &text).map_err(|reason| {
+        // The user never wrote the new value, so the reason names the old one too.
+        let old_text = before.first().map_or("", |(_, old)| old.as_str());
+        match command_names::replaced_value(old_text, &text, &reason) {
+            Some((old, new)) => format!("{reason} (the file holds {old}, whose new form is {new})"),
+            None => reason,
+        }
+    })?;
     let mode = fs::metadata(&target)
         .map_err(|error| error.to_string())?
         .permissions();
