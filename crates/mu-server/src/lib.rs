@@ -13,6 +13,8 @@ mod presence;
 pub mod secrets;
 pub mod serve;
 pub mod service;
+#[cfg(feature = "slow-connect")]
+mod slow_connect;
 pub mod store;
 #[cfg(test)]
 mod test_api;

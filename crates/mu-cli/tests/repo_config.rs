@@ -1512,6 +1512,41 @@ fn test_bound_secs(nextest: &str, profile: &str) -> Option<u64> {
 }
 
 #[test]
+fn ci_runs_the_tests_with_a_slow_connect() {
+    let mise = repo_file("mise.toml");
+    assert!(task_runs(
+        &mise,
+        "test:slow-connect",
+        "cargo nextest run ",
+        &[
+            "--workspace",
+            "--features",
+            "mu-server/slow-connect",
+            "'package(=mu-cli)'"
+        ]
+    ));
+    assert!(task_runs(
+        &mise,
+        "ci:free-disk",
+        "cargo clean ",
+        &["--workspace"]
+    ));
+    let workflow = yaml(&repo_file(".github/workflows/ci.yml"));
+    let steps = workflow["jobs"]["rust"]["steps"]
+        .as_array()
+        .expect("the job rust has steps");
+    let slow = steps
+        .iter()
+        .position(|step| step["run"] == "mise run test:slow-connect")
+        .expect("a step runs the task");
+    // The runner has the disk for the second build only after the first one goes away.
+    assert_eq!(steps[slow - 1]["run"], "mise run ci:free-disk");
+    for step in &steps[slow - 1..=slow] {
+        assert_eq!(step["if"], "matrix.os == 'ubuntu-latest'");
+    }
+}
+
+#[test]
 fn games_task_runs_the_live_tests() {
     assert!(runs_the_live_tests(&repo_file("mise.toml")));
 }
