@@ -84,7 +84,8 @@ The requirement "The tables and arrays of a layer" only gets a new name. Review 
 - The path `scripts` itself as a link to nothing: it is an entry that cannot be read, and the requirement "Each character file makes one world" makes it an error.
 - A link to nothing at `server.toml`, at `clients` or under `clients`: `mu world list` ignores it too, and the requirement "Each character file makes one world" does not say so.
 - A link under `scripts` that the server cannot follow for another reason, such as a target with no read permission: `mu` ignores it by its name too. The requirement speaks only of a path that does not exist.
-- The rule of `--force`: it reads only the state of a world at that moment. A world that the server is about to connect is disconnected, so it does not refuse a stop or a restart.
+- The rule of `--force`: it reads only the state of a world at that moment. A world whose password the server still reads is disconnected, so it does not refuse a stop or a restart.
 - A silent upload of a restore: the server has no time limit for it, and a limit is new behavior.
+- A world whose connect in a running reload did not start yet, because the reload still connects another world: a restart records it as disconnected, so it stays down. This is a defect of the code, and #1115 holds it.
 - A disconnect that the user asks for while the server reads the password: the world then counts as disconnected. The first sentence of the requirement covers it, and the test `a_disconnected_world_is_not_to_connect` holds it.
 - A restart while the worlds are found after a restore: the record leaves out each disconnected world, which then follows its `autoconnect`. The requirement "A restart keeps the wait only while the journal is empty" of `journal-backup` states the rule for a server that waits.

@@ -11,7 +11,7 @@ Four follow-up issues merged code or found an old word, and left the spec text a
 - `world-config`: the requirement "The tables and arrays of a layer" gets the name "The tables of a layer", because a layer has no array at its top level (#470).
 - `journal-backup`: the text says "id" and not "key" for the id of a world. The field `world_key` keeps its name (#1021).
 - `world-rename`: the error of a failed undo says when the world itself is out of the server (#1021).
-- `server-process`: a world that the server was about to connect by itself comes back after a restart (#1021).
+- `server-process`: a world that the server already started to connect by itself comes back after a restart (#1021).
 
 No item is **BREAKING**. The delta removes two requirements of `journal-backup` and adds each one again under a new name, with the same behavior.
 
@@ -45,7 +45,7 @@ None.
 - `world-config`: a new requirement for a link to nothing under `scripts`, a sentence on it in the requirement of the character files, and a new name for one requirement.
 - `journal-backup`: the word "id" for the id of a world in three requirements and four scenarios.
 - `world-rename`: the error of an undo that cannot add the world again.
-- `server-process`: the restart of a server that was about to connect a world.
+- `server-process`: the restart of a server that already started to connect a world.
 
 ## Impact
 

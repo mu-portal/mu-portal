@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A restart brings the worlds back
-AFTER a restart, each world that was not disconnected SHALL connect again, and each world that was disconnected SHALL stay disconnected, whatever its `autoconnect` says. A world that the server was about to connect by itself SHALL count as not disconnected. A world that is new to the server SHALL follow its `autoconnect`. A world that the configuration no longer holds SHALL be ignored. IF the record of the worlds does not parse, THEN the server SHALL warn and follow `autoconnect`.
+AFTER a restart, each world that was not disconnected SHALL connect again, and each world that was disconnected SHALL stay disconnected, whatever its `autoconnect` says. A world that the server already started to connect by itself SHALL count as not disconnected. A world that is new to the server SHALL follow its `autoconnect`. A world that the configuration no longer holds SHALL be ignored. IF the record of the worlds does not parse, THEN the server SHALL warn and follow `autoconnect`.
 
 #### Scenario: A world connected by hand comes back
 - **GIVEN** a world without `autoconnect` that the user connected
