@@ -170,6 +170,7 @@ impl State {
             pictures: 0,
             drafts_found: 0,
             drafts_waiting: 0,
+            unsaved_drafts: HashSet::new(),
             search: None,
             around: None,
             search_failed: false,
@@ -494,6 +495,7 @@ impl State {
             pictures: count(self.pictures.waiting()),
             drafts_found: count(self.drafts.found()),
             drafts_waiting: count(self.drafts.waiting()),
+            unsaved_drafts: self.drafts.unsaved_ids(),
             search: self.searches.search_info(),
             around: self.searches.around_info(),
             search_failed: self.searches.failed(),
@@ -978,6 +980,7 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Pictures => a.pictures != b.pictures,
         StatePart::Drafts => {
             (a.drafts_found, a.drafts_waiting) != (b.drafts_found, b.drafts_waiting)
+                || a.unsaved_drafts != b.unsaved_drafts
         }
         StatePart::Search => a.search != b.search || a.search_failed != b.search_failed,
         StatePart::Around => a.around != b.around,

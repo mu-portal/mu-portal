@@ -1,6 +1,7 @@
 //! The drafts of the core: the calls against a real file in a directory of the test, and the
 //! answers that a test gives.
 
+use std::collections::HashSet;
 use std::fs;
 use std::future::pending;
 use std::os::unix::fs::PermissionsExt as _;
@@ -12,9 +13,9 @@ use mu_client::{ApiStream, ApiTransport, OpenError, PortalClient, WorldId};
 use mu_config::Kind;
 use mu_config::layout::BlockName;
 use mu_model::{
-    Change, Core, DRAFT_MAX, Draft, DraftAnswer, DraftAsk, DraftHolder, DraftId, DraftRefusal,
-    DraftReply, DraftStep, Effect, Input, Level, ListedDraft, Listener, NoticeInfo, ReadError,
-    Setup, Snapshot, StatePart, core, drive,
+    Change, Changed, Core, DRAFT_MAX, Draft, DraftAnswer, DraftAsk, DraftHolder, DraftId,
+    DraftRefusal, DraftReply, DraftStep, Effect, Input, Level, ListedDraft, Listener, NoticeInfo,
+    ReadError, Setup, Snapshot, StatePart, UnsavedDrafts, core, drive,
 };
 use tempfile::TempDir;
 use tokio::sync::mpsc;
@@ -176,6 +177,18 @@ fn editor(name: &str) -> BlockName {
     BlockName::new(name).unwrap()
 }
 
+/// The drafts `ids`, which a full disk does not take.
+fn disk_full(ids: &[Option<DraftId>]) -> UnsavedDrafts {
+    UnsavedDrafts {
+        ids: named_ids(ids),
+        reason: "the disk is full".to_owned(),
+    }
+}
+
+fn named_ids(ids: &[Option<DraftId>]) -> HashSet<DraftId> {
+    ids.iter().map(|id| id.expect("a draft")).collect()
+}
+
 fn data_dir() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     set_mode(dir.path(), 0o700);
@@ -261,11 +274,17 @@ fn a_core_with_no_file() {
     );
     assert_eq!(rig.core.unsaved_draft(), Some(reason));
     let now = rig.core.snapshot();
+    assert_eq!(now.unsaved_drafts, named_ids(&[saved]));
     assert_eq!(now.drafts_waiting, 0);
     let first = now.alert.expect("a warning");
     assert_eq!(first.notice, warning);
-    assert_eq!((save(saved, "two"), save(saved, "")), (saved, None));
+    assert_eq!(save(saved, "two"), saved);
+    while rig.port.take().change.is_some() {}
+    assert_eq!(save(saved, ""), None);
+    let change = rig.port.take().change.map(|change| change.what);
+    assert_eq!(change, Some(parts(&[StatePart::Drafts])));
     assert_eq!(rig.core.unsaved_draft(), None);
+    assert_eq!(rig.core.snapshot().unsaved_drafts, named_ids(&[]));
     // The next text gives no second warning.
     assert!(save(None, "three").is_some());
     assert_eq!(rig.core.snapshot().alert, Some(first));
@@ -320,6 +339,33 @@ fn the_snapshot_counts_the_saves_until_they_end() {
 }
 
 #[test]
+fn the_snapshot_names_a_draft_from_its_failure_until_a_save_works() {
+    let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
+    let one = "one".to_owned();
+    let draft = rig.core.save_draft(None, id(ARIA), editor("editor"), one);
+    let now = rig.core.snapshot();
+    // A save that runs is no failure.
+    assert_eq!(
+        (now.drafts_waiting, now.unsaved_drafts),
+        (1, named_ids(&[]))
+    );
+    let written = |result| {
+        // Only the changes of this answer count.
+        while rig.port.take().change.is_some() {}
+        rig.port.feed(Input::Draft(DraftAnswer::Written(result)));
+        // The warning also writes a line, which is a change of its own.
+        let changes: Vec<Changed> =
+            std::iter::from_fn(|| rig.port.take().change.map(|change| change.what)).collect();
+        let names_drafts = |changed: &Changed| matches!(changed, Changed::Parts(parts) if parts.contains(&StatePart::Drafts));
+        assert!(changes.iter().any(names_drafts), "{changes:?}");
+        rig.core.snapshot().unsaved_drafts
+    };
+    assert_eq!(written(Err(disk_full(&[draft]))), named_ids(&[draft]));
+    rig.core.flush_drafts();
+    assert_eq!(written(Ok(true)), named_ids(&[]));
+}
+
+#[test]
 fn only_a_write_that_works_lets_a_failed_one_warn_again() {
     let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
     let alert = || rig.core.snapshot().alert;
@@ -329,7 +375,7 @@ fn only_a_write_that_works_lets_a_failed_one_warn_again() {
         rig.port.feed(Input::Draft(DraftAnswer::Written(result)));
         assert_eq!(rig.core.snapshot().drafts_waiting, 0);
     };
-    let full = || Err("the disk is full".to_owned());
+    let full = || Err(disk_full(&[]));
     written(full());
     let first = alert().expect("a warning");
     let warning = notice(Level::Warning, "the drafts are not saved: the disk is full");
@@ -916,7 +962,7 @@ fn a_failed_read_has_its_own_warning_until_a_read_works() {
     assert_eq!(alert().id, first.id);
     assert_eq!(rig.core.unsaved_draft(), None);
 
-    written(Err("the disk is full".to_owned()));
+    written(Err(disk_full(&[])));
     let full = notice(Level::Warning, "the drafts are not saved: the disk is full");
     assert_eq!(alert().notice, full);
     written(Ok(true));
@@ -952,12 +998,15 @@ async fn one_draft_fails_while_another_one_is_saved() {
     save(&client, "two");
     client.saved().await;
     let warning = client.core.snapshot().alert.expect("a warning").id;
+    let unsaved = |client: &Client| client.core.snapshot().unsaved_drafts;
 
     let own_draft = client.save(None, "three").await;
+    assert_eq!(unsaved(&client), named_ids(&[notes]));
     save(&client, "four");
     client.saved().await;
     set_mode(dir.path(), 0o500);
     client.save(own_draft, "five").await;
+    assert_eq!(unsaved(&client), named_ids(&[notes, own_draft]));
     let still = client.core.snapshot().alert.expect("a warning").id;
     assert_eq!(still, warning);
 
@@ -966,6 +1015,7 @@ async fn one_draft_fails_while_another_one_is_saved() {
     client.core.flush_drafts();
     client.saved().await;
     assert_eq!(client.alert(), None);
+    assert_eq!(unsaved(&client), named_ids(&[]));
     hold("NULL");
     save(&client, "six");
     client.saved().await;
@@ -986,6 +1036,60 @@ async fn a_client_whose_file_does_not_open_names_only_a_text_that_is_left() {
     let draft = client.save(None, "one").await;
     let reason = client.core.unsaved_draft().expect("a reason");
     assert!(reason.contains("drafts.db"), "{reason}");
+    let unsaved = |client: &Client| client.core.snapshot().unsaved_drafts;
+    assert_eq!(unsaved(&client), named_ids(&[draft]));
     client.save(draft, "").await;
     assert_eq!(client.core.unsaved_draft(), None);
+    assert_eq!(unsaved(&client), named_ids(&[]));
+}
+
+#[test]
+fn a_core_with_no_file_names_a_text_over_the_limit() {
+    let rig = Rig::of(setup(None));
+    let save = |draft, text: String| rig.core.save_draft(draft, id(ARIA), editor("editor"), text);
+    let draft = save(None, "x".repeat(DRAFT_MAX + 1));
+    assert!(draft.is_some());
+    let reason = "this client has no file for the drafts".to_owned();
+    assert_eq!(rig.core.unsaved_draft(), Some(reason));
+    assert_eq!(rig.core.snapshot().unsaved_drafts, named_ids(&[draft]));
+    assert_eq!(save(draft, String::new()), None);
+    assert_eq!(rig.core.unsaved_draft(), None);
+}
+
+#[test]
+fn a_save_after_the_file_did_not_open_fails_at_once() {
+    let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
+    let reason = "no database".to_owned();
+    let ask = rig.core.ask_draft(id(ARIA), editor("editor"));
+    let result = Err(ReadError::NotOpen(reason.clone()));
+    rig.port
+        .feed(Input::Draft(DraftAnswer::Found { ask, result }));
+    let save = |draft, text: &str| {
+        let text = text.to_owned();
+        rig.core.save_draft(draft, id(ARIA), editor("editor"), text)
+    };
+    let draft = save(None, "one");
+    assert_eq!(rig.core.snapshot().unsaved_drafts, named_ids(&[draft]));
+    assert_eq!(rig.core.unsaved_draft(), Some(reason));
+    assert_eq!(save(draft, ""), None);
+    assert_eq!(rig.core.snapshot().unsaved_drafts, named_ids(&[]));
+}
+
+#[test]
+fn a_late_failure_of_one_draft_hides_no_other_one() {
+    let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
+    let ask = rig.core.ask_draft(id(ARIA), editor("editor"));
+    let save = |name, text: &str| {
+        let text = text.to_owned();
+        rig.core.save_draft(None, id(ARIA), editor(name), text)
+    };
+    let first = save("editor", "one");
+    let result = Err(ReadError::NotOpen("no database".to_owned()));
+    rig.port
+        .feed(Input::Draft(DraftAnswer::Found { ask, result }));
+    let second = save("notes", "two");
+    let late = DraftAnswer::Written(Err(disk_full(&[first])));
+    rig.port.feed(Input::Draft(late));
+    let unsaved = rig.core.snapshot().unsaved_drafts;
+    assert_eq!(unsaved, named_ids(&[first, second]));
 }

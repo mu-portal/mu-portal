@@ -1,0 +1,12 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: "1. A quit by accident is hard to do. A quit on purpose stays quick. 2. A
+  quit never loses the text of an editor without a clear warning. The issue for
+  the draft makes the draft survive a quit. This issue covers the warning and the
+  confirm step. (issue 996, its ask.) a confirm modal should only allow/react to
+  escape ( cancel ), (enter or space) confirm. (the owner, 2026-12-30.) The owner
+  also accepted these points on 2026-12-30: the first Ctrl+C or Ctrl+D opens a
+  small box. The box names only what you would lose: lines that are not sent yet,
+  and drafts that could not be saved. /client-quit and the list of commands leave
+  at once, and they open the box only if something would be lost. There is no
+  setting for the old two presses."

@@ -11,6 +11,8 @@ pub enum KeyContext {
     Completion,
     /// Arrange mode. The table `[keys.arrange]` binds its keys.
     Arrange,
+    /// The confirm box of a quit. The table `[keys.confirm]` binds its keys.
+    Confirm,
 }
 
 /// The name of the table in `[keys]` that binds the keys of [`KeyContext::Modal`].
@@ -22,6 +24,9 @@ pub const COMPLETION_TABLE: &str = "completion";
 /// The name of the table in `[keys]` that binds the keys of [`KeyContext::Arrange`].
 pub const ARRANGE_TABLE: &str = "arrange";
 
+/// The name of the table in `[keys]` that binds the keys of [`KeyContext::Confirm`].
+pub const CONFIRM_TABLE: &str = "confirm";
+
 /// The count of the pick slots of arrange mode. The entries [`PICK_PREFIX`] and a number from 1
 /// to this count pick the blocks of the screen.
 pub const PICK_SLOTS: u8 = 26;
@@ -31,7 +36,13 @@ pub const PICK_PREFIX: &str = "arrange-pick-";
 
 impl KeyContext {
     /// Every key context, in the order of the tables in `[keys]`.
-    pub const ALL: [Self; 4] = [Self::Panes, Self::Modal, Self::Completion, Self::Arrange];
+    pub const ALL: [Self; 5] = [
+        Self::Panes,
+        Self::Modal,
+        Self::Completion,
+        Self::Arrange,
+        Self::Confirm,
+    ];
 
     /// The path of the table of the context, such as `keys.modal`.
     #[must_use]
@@ -41,6 +52,7 @@ impl KeyContext {
             Self::Modal => crate::keyed_path(crate::KEYS_TABLE, MODAL_TABLE),
             Self::Completion => crate::keyed_path(crate::KEYS_TABLE, COMPLETION_TABLE),
             Self::Arrange => crate::keyed_path(crate::KEYS_TABLE, ARRANGE_TABLE),
+            Self::Confirm => crate::keyed_path(crate::KEYS_TABLE, CONFIRM_TABLE),
         }
     }
 
@@ -56,6 +68,7 @@ impl KeyContext {
             Self::Modal => 1 << 1,
             Self::Completion => 1 << 2,
             Self::Arrange => 1 << 3,
+            Self::Confirm => 1 << 4,
         }
     }
 }
@@ -73,8 +86,10 @@ impl Contexts {
     pub const COMPLETION: Self = Self::of(KeyContext::Completion);
     /// Only arrange mode.
     pub const ARRANGE: Self = Self::of(KeyContext::Arrange);
-    /// Every key context.
-    pub const ALL: Self = Self::PANES
+    /// Only the confirm box of a quit.
+    pub const CONFIRM: Self = Self::of(KeyContext::Confirm);
+    /// Every key context in which a quit can start: each one but the confirm box.
+    pub const QUIT: Self = Self::PANES
         .union(Self::MODAL)
         .union(Self::COMPLETION)
         .union(Self::ARRANGE);
@@ -157,6 +172,16 @@ const fn menu(name: &'static str) -> EntryName {
         name,
         arg: ArgUse::None,
         contexts: Contexts::MODAL.union(Contexts::COMPLETION),
+    }
+}
+
+const fn answer(name: &'static str) -> EntryName {
+    EntryName {
+        name,
+        arg: ArgUse::None,
+        contexts: Contexts::MODAL
+            .union(Contexts::COMPLETION)
+            .union(Contexts::CONFIRM),
     }
 }
 
@@ -282,14 +307,14 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     arrange("arrange-rename"),
     arrange("arrange-show"),
     arrange("arrange-save-as"),
-    menu("modal-close"),
+    answer("modal-close"),
     menu("modal-up"),
     menu("modal-down"),
     modal("modal-page-up"),
     modal("modal-page-down"),
     modal("modal-top"),
     modal("modal-bottom"),
-    menu("modal-run"),
+    answer("modal-run"),
     menu("modal-erase"),
     plain("alert-dismiss"),
     plain("leader-start"),
@@ -298,7 +323,7 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     EntryName {
         name: "client-quit",
         arg: ArgUse::None,
-        contexts: Contexts::ALL,
+        contexts: Contexts::QUIT,
     },
 ];
 

@@ -179,7 +179,7 @@ async fn run(
         .drafts
         .clone()
         .map(|dir| DraftFile::start(dir, replies.inputs.clone()));
-    let calls = Calls {
+    let mut calls = Calls {
         client,
         kind: port.kind,
         device: port.device.clone(),

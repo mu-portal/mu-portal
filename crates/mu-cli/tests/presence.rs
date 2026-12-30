@@ -116,9 +116,7 @@ async fn a_client_that_starts_again() {
     wait_tabs(&client, "[alpha/aria] beta/bryn").await;
     // The position of beta/bryn is on the server with this report at the latest.
     wait_current(&server, "desk", "alpha/aria").await;
-    client.send(b"\x03\x03");
-    let exit = client.exit_within(BOUND).await.expect("the client exits");
-    assert!(exit.success());
+    client.quit().await;
     // The journal gives this line after each line of beta/bryn.
     game_says(&mut session, "alpha/aria", "the end").await;
     let client = screen(&session, "desk").await;

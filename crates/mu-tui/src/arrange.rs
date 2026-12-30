@@ -16,7 +16,7 @@ use termina::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind}
 
 use crate::arrange_view::{Hit, overlay, shown_key};
 use crate::editor::EditorState;
-use crate::keymap::{Bound, Keymap};
+use crate::keymap::{Bound, Keymap, first_key};
 use crate::model::{Level, Model, Release};
 use crate::registry::EntryId;
 use crate::update::{Action, ArrangeAct, Effect, edit_line, input_key, printable};
@@ -201,21 +201,6 @@ pub(crate) struct Arrange {
     press: Option<Hit>,
     /// The cell of the mouse, while no button is down.
     mouse: Option<(u16, u16)>,
-}
-
-/// The key name of the first key of the entry `name` in `keymap`, or else the name of its first
-/// wheel step.
-pub(crate) fn first_key(keymap: &Keymap, name: &str) -> Option<String> {
-    let entry = EntryId::named(name)?;
-    keymap
-        .keys_of(entry)
-        .into_iter()
-        .find_map(|(chord, _)| chord.name())
-        .map(|name| name.to_string())
-        .or_else(|| {
-            let (step, _) = keymap.wheel_of(entry).into_iter().next()?;
-            Some(step.name().to_owned())
-        })
 }
 
 /// The key name of the first key that picks the block of `slot`, or else the name of its first
@@ -877,7 +862,6 @@ impl Model {
     }
 
     /// A key in arrange mode. The arrange keymap gives its entry, and no key reaches the editor.
-    /// A key with no entry cancels a quit that a key armed.
     pub(crate) fn arrange_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         if self.edits.arrange().is_some_and(|mode| mode.line.is_some()) {
             return self.line_key(key);
@@ -885,7 +869,6 @@ impl Model {
         if let Some(bound) = self.keys.keymap(KeyContext::Arrange).get(&key) {
             return self.arrange_entry(&bound);
         }
-        self.keys.disarm_key();
         let save = (key.code == KeyCode::Enter && key.modifiers.is_empty())
             .then(|| first_key(self.keys.keymap(KeyContext::Arrange), "arrange-save"))
             .flatten();
@@ -909,7 +892,6 @@ impl Model {
         {
             return self.arrange_entry(&bound);
         }
-        self.keys.disarm_key();
         let action = (printable(&key).is_none())
             .then(|| self.keymap().get(&key))
             .flatten()
@@ -1017,15 +999,12 @@ impl Model {
     }
 
     /// Runs the entry of `bound` in arrange mode, with its argument. `editor-undo` undoes the last
-    /// change of the mode, and not the text of the editor. Each entry but `client-quit` and
-    /// `leader-start` cancels a quit that a key armed, and `editor-undo` does it here because it
-    /// does not run through `run_entry`.
+    /// change of the mode, and not the text of the editor.
     pub(crate) fn arrange_entry(&mut self, bound: &Bound) -> Vec<Effect> {
         if let Some(mode) = self.edits.arrange_mut() {
             mode.forget_message();
         }
         if bound.entry == EntryId::of("editor-undo") {
-            self.keys.disarm_key();
             self.arrange_act(ArrangeAct::Undo);
             return Vec::new();
         }

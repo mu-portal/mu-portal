@@ -1007,9 +1007,14 @@ fn ctrl_c_closes_the_search() {
     let effects = press(&mut app, KeyCode::Char('c'), Modifiers::CONTROL);
     assert!(!effects.contains(&Effect::Quit), "{effects:?}");
     assert!(app.modal().is_none());
-    let alert = support::block_rows(&mut app, "main").remove(0);
-    assert!(alert.contains("press ctrl+c again to quit"), "{alert}");
-    assert_eq!(app.input(), "draft");
+    let asks = |app: &mut Client| {
+        let rows = support::block_rows(app, "main");
+        rows.iter().any(|row| row.contains("leave the client?"))
+    };
+    assert!(asks(&mut app));
+    key(&mut app, KeyCode::Escape);
+    assert!(!asks(&mut app));
+    assert_eq!((title(&app), app.input()), (None, "draft".to_owned()));
 }
 
 /// Presses Enter in the open search. The search closes, and the key sends nothing.
@@ -1179,9 +1184,8 @@ proptest! {
         let before = (app.input(), app.walk(ARIA));
         for act in acts {
             if search(&app).is_none() {
-                if app.modal().is_some() {
-                    key(&mut app, KeyCode::Escape);
-                }
+                // Esc closes another modal or the question of a quit.
+                key(&mut app, KeyCode::Escape);
                 press(&mut app, KeyCode::Char('r'), Modifiers::CONTROL);
                 prop_assert!(search(&app).is_some());
             }

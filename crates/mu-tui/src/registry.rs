@@ -756,7 +756,7 @@ pub static ENTRIES: &[Entry] = &[
     plain(
         Group::Client,
         "client-quit",
-        "leave the client; a second quit drops the lines not sent yet",
+        "leave the client; it asks first if a key runs it or a text is lost",
         false,
         Action::Quit,
     ),

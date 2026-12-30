@@ -1,0 +1,16 @@
+---
+source: crates/mu-tui/tests/question.rs
+expression: "rows_of(&mut app, (80, 12)).join(\"\\n\")"
+---
+[alpha/aria] (1 waiting) beta/bryn
+────────────────────────────────────────────────────────────────────────────────
+🔶 the drafts are not saved: the disk is full
+▎🔶 the drafts are not saved: the disk is full
+                      ╭leave the client?─────────────────╮
+                      │ 2 lines not sent yet are dropped │
+                      │ unsaved drafts are lost          │
+                      │ enter or space leaves, esc stays │
+                      ╰──────────────────────────────────╯
+
+────────────────────────────────────────────────────────────────────────────────
+hi

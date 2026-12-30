@@ -9,7 +9,7 @@ use mu_drafts::{DraftId, DraftStore, DraftsError, TakeError};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::edge::DraftRefusal;
-use crate::input::{DraftAnswer, DraftStep, Input, ReadError};
+use crate::input::{DraftAnswer, DraftStep, Input, ReadError, UnsavedDrafts};
 
 /// The steps for the thread of the file. No thread keeps the process alive, so a write that does
 /// not end cannot stop the exit of the client.
@@ -18,6 +18,8 @@ pub(crate) struct DraftFile {
     /// The way to the thread, or why it did not start.
     steps: Result<mpsc::Sender<DraftStep>, String>,
     answers: UnboundedSender<Input>,
+    /// The writes that no thread took.
+    failed: FailedWrites,
 }
 
 impl DraftFile {
@@ -39,11 +41,13 @@ impl DraftFile {
         Self {
             steps: started.map(|_| steps).map_err(|error| error.to_string()),
             answers,
+            failed: FailedWrites::default(),
         }
     }
 
-    /// Gives `step` to the thread. With no thread, the answer is a failure.
-    pub(crate) fn perform(&self, step: DraftStep) {
+    /// Gives `step` to the thread. With no thread, the answer is the one of a file that is not
+    /// open.
+    pub(crate) fn perform(&mut self, step: DraftStep) {
         let (step, reason) = match &self.steps {
             Ok(steps) => match steps.send(step) {
                 Ok(()) => return,
@@ -51,11 +55,9 @@ impl DraftFile {
             },
             Err(reason) => (step, reason.clone()),
         };
-        let writes = Err(reason.clone());
+        let answer = self.failed.run_closed(step, &reason);
         // The driver holds the receiver until it returns.
-        let _ = self
-            .answers
-            .send(Input::Draft(step.not_open(reason, writes)));
+        let _ = self.answers.send(Input::Draft(answer));
     }
 }
 
@@ -206,10 +208,13 @@ impl FailedWrites {
 
     /// The state of the writes after a step that changed the file if `changed` is true: a write
     /// that is left makes it a failure.
-    fn state(&self, changed: bool) -> Result<bool, String> {
-        self.0
-            .last()
-            .map_or(Ok(changed), |last| Err(last.reason.clone()))
+    fn state(&self, changed: bool) -> Result<bool, UnsavedDrafts> {
+        self.0.last().map_or(Ok(changed), |last| {
+            Err(UnsavedDrafts {
+                ids: self.0.iter().map(|each| each.id).collect(),
+                reason: last.reason.clone(),
+            })
+        })
     }
 }
 

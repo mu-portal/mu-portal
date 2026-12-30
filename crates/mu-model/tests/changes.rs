@@ -332,6 +332,7 @@ impl Follower {
             StatePart::Drafts => {
                 mine.drafts_found = now.drafts_found;
                 mine.drafts_waiting = now.drafts_waiting;
+                mine.unsaved_drafts.clone_from(&now.unsaved_drafts);
             }
             StatePart::Search => {
                 (mine.search, mine.search_failed) = (now.search, now.search_failed);

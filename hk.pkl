@@ -81,11 +81,12 @@ steps {
             "dist-workspace.toml",
             ".changie.yaml",
             "pytest.toml",
-            ".github/rulesets/main.json"
+            ".github/rulesets/main.json",
+            ".github/workflows/ci.yml"
         )
         check = "mise run test:scripts"
     }
-    // Only the tests that start no program, so a commit of a workflow does not wait for the others.
+    // Only the tests that start no program, so a commit of a release workflow does not wait for the others.
     ["config"] {
         glob = List(".github/workflows/*.{yml,yaml}", "hk.pkl", "Cargo.lock")
         check = "mise run test:config"

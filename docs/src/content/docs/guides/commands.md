@@ -63,6 +63,7 @@ A key context is the state of the client in which a table of keys applies. A key
 | modal | A modal is open, such as the help or the search view | `[keys.modal]` |
 | completion | The completion menu is open | `[keys.completion]` |
 | arrange | Arrange mode is on | `[keys.arrange]` |
+| confirm | The confirm box asks whether to leave the client | `[keys.confirm]` |
 
 An entry with an argument in angle brackets needs that argument. A key runs such an entry only if its binding gives the argument, as the part [A binding with an argument](/guides/client/#a-binding-with-an-argument) shows. An argument in square brackets is optional. A default key that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](/guides/client/#key-sequences) describes.
 
@@ -214,14 +215,14 @@ The keys of a box over the panes, such as the help, the list of commands and the
 
 | Command | Argument | Contexts | Default keys | Command line | What it does |
 |---|---|---|---|---|---|
-| `modal-close` |  | modal, completion | `esc`; completion: `esc`, `ctrl+space` | no | Close the modal, or go back to the list |
+| `modal-close` |  | modal, completion, confirm | `esc`; completion: `esc`, `ctrl+space`; confirm: `esc` | no | Close the modal, or go back to the list. In the confirm box, keep the client |
 | `modal-up` |  | modal, completion | `up`, `wheel-up`; completion: `shift+tab`, `wheel-up` | no | Move the selection back one row |
 | `modal-down` |  | modal, completion | `down`, `wheel-down`; completion: `tab`, `wheel-down` | no | Move the selection forward one row |
 | `modal-page-up` |  | modal | `pageup` | no | Move the selection back one page |
 | `modal-page-down` |  | modal | `pagedown` | no | Move the selection forward one page |
 | `modal-top` |  | modal | `home` | no | Move the selection to the first row |
 | `modal-bottom` |  | modal | `end` | no | Move the selection to the last row |
-| `modal-run` |  | modal, completion | `enter`; completion: `enter` | no | Open the page of the selected entry in the help, run it in the list of commands, or pull the selected draft into the editor |
+| `modal-run` |  | modal, completion, confirm | `enter`; completion: `enter`; confirm: `enter`, `space` | no | Open the page of the selected entry in the help, run it in the list of commands, or pull the selected draft into the editor. In the confirm box, leave the client |
 | `modal-erase` |  | modal, completion | `backspace`; completion: `backspace` | no | Remove the last character of the filter |
 
 ### Client
@@ -234,4 +235,4 @@ The client itself.
 | `leader-start` |  | panes | `ctrl+g` | yes | Wait for the next keys of a leader sequence |
 | `help-toggle` |  | panes, modal | `f1`, `leader h`; modal: `f1` | yes | Open or close the help |
 | `commands-toggle` |  | panes, modal | `ctrl+shift+p`, `leader c`; modal: `ctrl+shift+p` | yes | Open or close the list of commands, to run one |
-| `client-quit` |  | panes, modal, completion, arrange | `ctrl+c`, `ctrl+d`, in each context | yes | Leave the client; a second quit drops the lines not sent yet |
+| `client-quit` |  | panes, modal, completion, arrange | `ctrl+c`, `ctrl+d`, in each context | yes | Leave the client; it asks first if a key runs it or a text is lost |

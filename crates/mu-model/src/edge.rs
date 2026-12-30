@@ -1,12 +1,12 @@
 //! The types that the interface of the core carries. Each one holds only owned values, and no
 //! type of the API or of the API client.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
 use mu_config::{KeyContext, Label, Segment, TimeDividers};
-use mu_drafts::{Draft, ListedDraft};
+use mu_drafts::{Draft, DraftId, ListedDraft};
 
 use crate::WorldId;
 
@@ -316,6 +316,9 @@ pub struct Snapshot {
     pub drafts_found: u32,
     /// The count of the writes of the drafts that did not end. A failed write ended too.
     pub drafts_waiting: u32,
+    /// The drafts that are not saved: each one whose last write failed and did not work since, and
+    /// each one of a client without a file. A write that still runs is no failure.
+    pub unsaved_drafts: HashSet<DraftId>,
     /// The search of the journal, if one is open.
     pub search: Option<SearchInfo>,
     /// The lines around a line of the journal, if they are open.

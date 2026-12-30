@@ -294,6 +294,13 @@
       "automerge": false
     },
     {
+      "description": "The action mounts the cache volume of a runner of Namespace, and a check runs it only while the runner of the Rust job has a volume. A person looks at the update before it merges",
+      "matchPackageNames": [
+        "namespacelabs/nscloud-cache-action"
+      ],
+      "automerge": false
+    },
+    {
       "description": "The action reports a failed weekly run of the live game tests, and no check of a pull request runs it. A person looks at the update before it merges",
       "matchPackageNames": [
         "drivendataorg/failed-build-issue-action"

@@ -67,7 +67,7 @@ The page about the scripts asks for this place. A rule in `renovate.json` finds 
 
 ### D5: Two hook steps run the tests
 
-The step `scripts` runs `test:scripts` for the files that a test of a script or of a task reads: `scripts/`, `packaging/`, `mise.toml`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml` and `.github/rulesets/main.json`. The new step `config` runs the new task `test:config` for the workflows, `hk.pkl` and `Cargo.lock`. That task holds `test_config.py` and `test_release_config.py` alone. They start no program, so a commit of a workflow does not wait for the whole suite. In CI, `test:scripts` holds the tests of `test:config` too, so each test runs one time there.
+The step `scripts` runs `test:scripts` for the files that a test of a script or of a task reads: `scripts/`, `packaging/`, `mise.toml`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml`, `.github/rulesets/main.json` and `ci.yml`. The new step `config` runs the new task `test:config` for the workflows, `hk.pkl` and `Cargo.lock`. That task holds `test_config.py` and `test_release_config.py` alone. They start no program, so a commit of a workflow of a release does not wait for the whole suite. In CI, `test:scripts` holds the tests of `test:config` too, so each test runs one time there.
 
 The alternative was one step with each path. Then a commit of `Cargo.lock` waits for more than half a minute.
 

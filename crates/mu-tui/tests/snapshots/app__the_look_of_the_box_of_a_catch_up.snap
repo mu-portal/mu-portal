@@ -9,5 +9,5 @@ expression: look(&mut app)
          ╭loading the journal───────────────────────╮
          │ ██████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ │
          │ 50 of 200 events                         │
-         │ press ctrl+c again to quit               │
+         │ leave? enter yes, esc no                 │
          ╰──────────────────────────────────────────╯

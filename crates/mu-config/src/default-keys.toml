@@ -155,3 +155,8 @@ z = "arrange-pick-21"
 "ctrl+z" = "editor-undo"
 "ctrl+c" = "client-quit"
 "ctrl+d" = "client-quit"
+
+[keys.confirm]
+enter = "modal-run"
+space = "modal-run"
+esc = "modal-close"

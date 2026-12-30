@@ -51,6 +51,7 @@ pub fn bind_keys(model: &mut Client, tables: &[(KeyContext, &[(&str, &str)])]) {
             KeyContext::Modal => reply.modal_bindings = bound,
             KeyContext::Completion => reply.completion_bindings = bound,
             KeyContext::Arrange => reply.arrange_bindings = bound,
+            KeyContext::Confirm => reply.confirm_bindings = bound,
         }
     }
     model.apply_config(reply);

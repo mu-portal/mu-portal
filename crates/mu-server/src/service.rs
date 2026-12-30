@@ -388,6 +388,7 @@ pub fn client_config(
             .map(binding)
             .collect(),
         arrange_bindings: config.arrange_bindings.into_iter().map(binding).collect(),
+        confirm_bindings: config.confirm_bindings.into_iter().map(binding).collect(),
         shadowed_keys: config.shadowed_keys,
         sources: config.sources.into_iter().collect(),
         notices: config.notices.iter().map(notice).collect(),

@@ -130,6 +130,11 @@ impl Editors {
         }
     }
 
+    /// Each editor, with its key and its state.
+    pub(crate) fn all(&self) -> impl Iterator<Item = (&PaneKey, &EditorState)> {
+        self.states.iter()
+    }
+
     /// Each editor of a world, with that world and its state.
     pub(crate) fn of_worlds(
         &mut self,

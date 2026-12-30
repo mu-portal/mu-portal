@@ -1,5 +1,6 @@
 //! What the state takes from the program that drives it, and what the program must do for it.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use mu_client::{
@@ -240,7 +241,7 @@ impl DraftStep {
     /// The answer to a step that did not run, because no file is open for `reason`. `writes` is
     /// the state of the writes after it.
     #[must_use]
-    pub fn not_open(self, reason: String, writes: Result<bool, String>) -> DraftAnswer {
+    pub fn not_open(self, reason: String, writes: Result<bool, UnsavedDrafts>) -> DraftAnswer {
         match self {
             Self::Take { ask, .. } => DraftAnswer::Found {
                 ask,
@@ -265,6 +266,15 @@ impl DraftStep {
     }
 }
 
+/// The drafts whose last write failed and did not work since.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnsavedDrafts {
+    /// The ids of the drafts.
+    pub ids: HashSet<DraftId>,
+    /// Why the newest of these writes failed.
+    pub reason: String,
+}
+
 /// How a [`DraftStep`] ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DraftAnswer {
@@ -278,7 +288,7 @@ pub enum DraftAnswer {
     /// The end of a [`DraftStep::Put`], a [`DraftStep::End`] or a [`DraftStep::Flush`]. It gives
     /// whether a write changed the file, or why a write that is left failed. The end of a draft that
     /// the file never held changes nothing.
-    Written(Result<bool, String>),
+    Written(Result<bool, UnsavedDrafts>),
     /// The end of a [`DraftStep::List`].
     Listed {
         /// The number of the ask.
@@ -294,7 +304,7 @@ pub enum DraftAnswer {
         result: Result<Draft, DraftRefusal>,
         /// Whether this step or a write that ran again changed the file, or why a write that is
         /// left failed.
-        writes: Result<bool, String>,
+        writes: Result<bool, UnsavedDrafts>,
     },
     /// The end of a [`DraftStep::Remove`].
     Removed {
@@ -304,7 +314,7 @@ pub enum DraftAnswer {
         result: Result<(), DraftRefusal>,
         /// Whether this step or a write that ran again changed the file, or why a write that is
         /// left failed.
-        writes: Result<bool, String>,
+        writes: Result<bool, UnsavedDrafts>,
     },
 }
 

@@ -1806,3 +1806,19 @@ By default, Alt+period SHALL run `pane-tab-next` with no name, and Alt+comma SHA
 - **GIVEN** the layout and the lines of the scenario "The pane with the scroll keys", and `clients/global.toml` holds `[keys]` with `"alt+period" = "none"`
 - **WHEN** the user presses Alt+period, and then Alt+comma
 - **THEN** the title row of `chat` shows `[chat] | [all] chan-public chan-weather`, and then `[chat] | all chan-public [chan-weather]`
+
+### Requirement: Before the warning, a choice counts and a save does not
+The server refuses a first save whose name is taken, and the client then warns. A choice that the user makes after the first save and before its warning shows SHALL count as one between the first save and the next one, so the next save SHALL wait for a confirmation again. A save that the user makes in that time is dropped and SHALL NOT count.
+
+#### Scenario: A choice before the warning shows
+- **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client --device laptop` shows the layout `default`
+- **AND** the user ran the command `/block-hide tabs`, then ran `/layout-use default` before the server answered, and then got the warning `a layout named laptop exists. Do the same again to replace it, or use /layout-save <name>`
+- **WHEN** the user runs the command `/block-hide tabs` again
+- **THEN** the same warning comes again
+- **AND** `clients/layouts/laptop.toml` still holds its two lines
+
+#### Scenario: A save before the warning shows
+- **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client --device laptop` shows the layout `default`
+- **AND** the user ran the command `/block-hide tabs`, then ran `/block-hide statusline` before the server answered, and then got the warning `a layout named laptop exists. Do the same again to replace it, or use /layout-save <name>`
+- **WHEN** the user runs the command `/block-hide tabs` again
+- **THEN** `clients/layouts/laptop.toml` holds the lines `output`, `editor below main` and `statusline below editor`
