@@ -200,9 +200,37 @@ pub fn mu_stdin(args: &[&str], env: &[(&str, Option<&str>)], input: &[u8]) -> Ou
         .stderr(Stdio::piped());
     let mut child = command.spawn().expect("mu starts");
     let mut stdin = child.stdin.take().expect("stdin");
-    stdin.write_all(input).expect("stdin takes the input");
+    took_stdin(stdin.write_all(input));
     drop(stdin);
     child.wait_with_output().expect("mu ends")
+}
+
+/// As [`mu_stdin`], for a test that must not block its runtime.
+pub async fn output_with_stdin(command: Command, input: &[u8]) -> Output {
+    use std::process::Stdio;
+    use tokio::io::AsyncWriteExt as _;
+    let mut command = tokio::process::Command::from(command);
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().expect("mu starts");
+    let mut stdin = child.stdin.take().expect("stdin");
+    took_stdin(stdin.write_all(input).await);
+    drop(stdin);
+    child.wait_with_output().await.expect("mu ends")
+}
+
+/// A command can end before it reads its stdin, and the write then finds a broken pipe. The
+/// caller judges the command by its output, so only another error fails here.
+fn took_stdin(written: std::io::Result<()>) {
+    if let Err(error) = written {
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::BrokenPipe,
+            "stdin takes the input: {error}"
+        );
+    }
 }
 
 /// Applies [`test_env`] to `command`.
