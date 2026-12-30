@@ -11,6 +11,8 @@ use std::time::{Duration, UNIX_EPOCH};
 use mu_client::PortalClient;
 use mu_fake_server::RefusedPort;
 use mu_proto::WorldState;
+use rustix::fs::{Mode, OFlags};
+use rustix::io::Errno;
 use rustix::process::Signal;
 use tokio::net::{TcpListener, UnixListener};
 use tokio::sync::watch;
@@ -781,19 +783,24 @@ async fn hand_connected_world_comes_back() {
     game.accepts(2).await;
 }
 
-/// Ends the wait of the fake `op` that reads the FIFO `go`.
+/// Ends the wait of the fake `op` that reads the FIFO `go`. The open does not block, because a
+/// thread that waits for a reader holds up the end of the test.
 async fn end_wait(go: &Path) {
-    let go = go.to_owned();
-    let write = tokio::task::spawn_blocking(move || fs::write(go, ""));
-    wait_until(BOUND, "end of the wait of the fake op", write)
-        .await
-        .unwrap()
-        .unwrap();
+    eventually("a fake op that reads the FIFO", async || {
+        let flags = OFlags::WRONLY | OFlags::NONBLOCK;
+        match rustix::fs::open(go, flags, Mode::empty()) {
+            Ok(_) => true,
+            // No reader has the FIFO open yet.
+            Err(Errno::NXIO) => false,
+            Err(error) => panic!("{}: {error}", go.display()),
+        }
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn a_restart_during_a_password_read_connects_the_world() {
-    let mut game = Game::start().await;
+    let game = Game::start().await;
     let bin = tempfile::tempdir().unwrap();
     let op = bin.path().join("op");
     let source = concat!(
@@ -838,16 +845,20 @@ async fn a_restart_during_a_password_read_connects_the_world() {
         state_of(server.socket(), "alpha/aria").await,
         Some(WorldState::WORLD_STATE_DISCONNECTED)
     );
-    // The call returns when the server accepted the restart. `mu server restart` returns only
-    // after the stop, which waits for the read.
+    // The call returns when the server accepted the restart. `mu server restart` also waits for
+    // the new server, which cannot start before this read ends.
     let reply = server.client().restart_server(false).await.unwrap();
     assert_eq!(reply.check_failure, None);
     end_wait(&go).await;
-    // The second read is the one of the new server, so the old server connects no more.
+    // The second read is the one of the new server, so the old server answers no more.
     reads(2).await;
-    let before = *game.accepted.borrow();
     end_wait(&go).await;
-    game.accepts(before + 1).await;
+    reaches(
+        server.socket(),
+        "alpha/aria",
+        WorldState::WORLD_STATE_CONNECTED,
+    )
+    .await;
 }
 
 #[tokio::test]
