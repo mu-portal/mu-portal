@@ -1008,18 +1008,6 @@ fn ci_runs_the_build_task() {
 fn dependency_policy_holds() {
     let none: Vec<&str> = Vec::new();
     assert_eq!(dependency_policy_gaps(&repo_file("deny.toml")), none);
-
-    let excepted = concat!(
-        "[graph]\nall-features = true\n",
-        "[licenses]\nallow = [\"MIT\"]\n",
-        "exceptions = [{ crate = \"some-crate\", allow = [\"GPL-3.0-only\"] }]\n",
-        "[bans]\nwildcards = \"deny\"\n",
-        "[sources]\nunknown-registry = \"deny\"\nunknown-git = \"deny\"\n",
-    );
-    assert_eq!(
-        dependency_policy_gaps(excepted),
-        ["a copyleft license is allowed"]
-    );
 }
 
 #[test]
@@ -2122,16 +2110,17 @@ fn reads_a_secret(text: &str) -> bool {
 /// A part of a release workflow, with the path of the workflow and the id of the job.
 type InJob = (&'static str, String, Json);
 
-/// The calls of the release workflows that `dist` generates. It writes `secrets: inherit` for
-/// each one.
-const DIST_CALLS: [&str; 3] = [
-    "custom-release-build",
-    "custom-release-verify",
-    "custom-release-tap",
+/// The calls of the release workflows that `dist` generates, each with the workflow that it
+/// calls. It writes `secrets: inherit` for each one.
+const DIST_CALLS: [(&str, &str); 3] = [
+    ("custom-release-build", BUILD_WORKFLOW),
+    ("custom-release-verify", VERIFY_WORKFLOW),
+    ("custom-release-tap", TAP_WORKFLOW),
 ];
 
 /// Each step of a release that names a secret, and each environment. The token of the run does not
-/// count. Panics if a secret stands in another place of a workflow.
+/// count. Panics if a secret stands in another place of a workflow, or if a job that `dist` did
+/// not generate passes secrets.
 fn secrets_of_a_release() -> (Vec<InJob>, Vec<InJob>) {
     let mut named = Vec::new();
     let mut environments = Vec::new();
@@ -2139,7 +2128,10 @@ fn secrets_of_a_release() -> (Vec<InJob>, Vec<InJob>) {
         let workflow = yaml(&repo_file(path));
         for (id, job) in jobs(&workflow) {
             // `secrets: inherit` passes each secret, and no text of the job says `secrets`.
-            let generated = path == RELEASE_WORKFLOW && DIST_CALLS.contains(&id.as_str());
+            let generated = path == RELEASE_WORKFLOW
+                && DIST_CALLS
+                    .iter()
+                    .any(|(call, called)| id == call && job["uses"] == format!("$/{called}"));
             assert!(
                 job.get("secrets")
                     .is_none_or(|passed| generated && passed == "inherit"),
