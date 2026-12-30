@@ -8,7 +8,7 @@ Two presses of Ctrl+C or Ctrl+D within 2 seconds end the client, and a key that 
 
 - **BREAKING** for a person who knows the two presses: a key of `client-quit` opens a confirm box, and no press of that key ends the client.
 - In the box, Enter or Space ends the client, and Esc keeps it. Each other key, a paste and the mouse do nothing.
-- The box names what the quit loses: the lines that are not sent yet, and a draft that is not saved.
+- The box names what the quit loses: the lines that are not sent yet, and a text that is not saved as a draft.
 - `/client-quit` and the list of commands end the client at once. If the quit loses something, they open the box.
 - On a screen under 40 columns or 8 rows, and while the journal loads, the same question shows as one line.
 - The table `[keys.confirm]` of a client layer changes the keys of the box.
@@ -24,7 +24,9 @@ Two presses of Ctrl+C or Ctrl+D within 2 seconds end the client, and a key that 
 - When the box opens, the client saves each draft at once. So a save that fails shows in the box.
 - If the layers leave the box with no key to confirm or with no key to cancel, the client uses the default keys of the box and shows a warning.
 - A step of the mouse wheel in `[keys.confirm]` makes its layer bad.
-- There is no setting for the two presses of before.
+- There is no setting for the two presses of before. But a layer can bind Ctrl+C to `modal-run` in `[keys.confirm]`, and then a second Ctrl+C ends the client. The owner accepts this, because a person writes that binding on purpose.
+- A text that a person types while no world exists has no draft. The box counts it as lost.
+- A person who holds Enter on `/client-quit` can confirm the box with the repeat of that key. The owner accepts this limit.
 
 Not tested: a terminal that sends its own key for Space with a modifier.
 
@@ -42,7 +44,7 @@ Not tested: a terminal that sends its own key for Space with a modifier.
 
 ## Documentation
 
-The change adds no command and no word to the dictionary of the commands. It adds the concept "confirm box", so the glossary gets an entry. These pages change: the guide `guides/client.md` with a table of the keys of the box, the command reference `guides/commands.md`, `start/client.md`, `start/first-world.md`, the start page `index.mdx` with its picture, `contributing/tui-style.md`, and `architecture/terminal-client.mdx`. The decision page Command names does not change, because no name of an entry changes. The change gets a change note of the kind Changed.
+The change adds no command and no word to the dictionary of the commands. It adds the concept "confirm box", so the glossary gets an entry. These pages change: the guide `guides/client.md` with a table of the keys of the box, the command reference `guides/commands.md`, `start/client.md`, `start/first-world.md`, the start page `index.mdx` with its picture, `contributing/tui-style.md`, `architecture/terminal-client.mdx` and `decisions/terminal-client-architecture.md`. The decision page Command names does not change, because no name of an entry changes. The change gets a change note of the kind Changed.
 
 ## Capabilities
 
@@ -52,13 +54,13 @@ The change adds no command and no word to the dictionary of the commands. It add
 
 ### Modified Capabilities
 
-- `terminal-client`: the requirements on the two presses and on their hint go, and the ones on a catch-up name the question.
+- `terminal-client`: the requirements on the two presses and on their hint go, and the ones on a catch-up name the question. The scenarios that end the client use Ctrl+C and then Enter.
 - `client-commands`: `/client-quit` opens the box if the quit loses something.
 - `client-notices`: the requirement on the hint of a quit goes.
 - `client-layout`: a small screen shows the question.
 - `client-overlay`: Ctrl+C in a modal and in the completion menu opens the box.
 - `client-config`: the table `[keys.confirm]`, its checks, and the refusal of a table with no answer.
-- `client-model`: a snapshot tells whether a draft is not saved.
+- `client-model`: a snapshot names the drafts that are not saved.
 - `layout-editing`: Ctrl+C in arrange mode opens the box.
 - `history-search`: Ctrl+C in the history search opens the box.
 - `key-sequences`: the scenario of Ctrl+C after a sequence names the box.

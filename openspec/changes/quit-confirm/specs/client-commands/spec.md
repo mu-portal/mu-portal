@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The command client-quit leaves if nothing is lost
-`/client-quit`, and the entry `client-quit` that the list of commands runs, SHALL end the client at once if the quit loses no text. IF lines wait to be sent, THEN they SHALL open the confirm box of the capability `client-quit` and SHALL NOT end the client. They SHALL do the same if an editor of a world holds a text whose draft is not saved. A line that the user types for the command itself SHALL NOT count as such a text.
+`/client-quit`, and the entry `client-quit` that the list of commands runs, SHALL end the client at once if the quit loses no text. IF lines wait to be sent, THEN they SHALL open the confirm box of the capability `client-quit` and SHALL NOT end the client. They SHALL do the same if an editor holds a text that is not saved as its draft, or a text of no world. The line of the command itself SHALL NOT count.
 
 #### Scenario: Quit
 - **GIVEN** no line waits to be sent, and each draft is saved
@@ -29,6 +29,18 @@
 - **GIVEN** a layout with the editors `editor` and `notes`, `notes` holds `hi`, the save of `hi` failed, and `editor` has the input focus
 - **WHEN** the user types `/client-quit` and presses Enter
 - **THEN** the client still runs, and a box with the title `leave the client?` shows `unsaved drafts are lost`
+
+#### Scenario: A text whose save did not start
+- **GIVEN** a client with no place for the file of the drafts, a layout with the editors `editor` and `notes`, and `editor` has the input focus
+- **AND** `notes` holds `hi`, and no save of `hi` started
+- **WHEN** the user types `/client-quit` and presses Enter
+- **THEN** the client still runs, and a box with the title `leave the client?` shows `unsaved drafts are lost`
+
+#### Scenario: Only the draft of the command failed
+- **GIVEN** a layout with the editors `editor` and `notes`, `notes` holds `hi`, the draft of `hi` is saved, and `editor` has the input focus
+- **AND** the file of the drafts then takes no write, the user typed `/client-quit`, and the save of that line failed
+- **WHEN** the user presses Enter
+- **THEN** the client exits with status 0, and no box with the title `leave the client?` showed
 
 #### Scenario: Only the command in the editor
 - **GIVEN** a client with no place for the file of the drafts, whose one editor is empty, and no line waits to be sent

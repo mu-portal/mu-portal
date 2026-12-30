@@ -54,7 +54,7 @@ Alternative: the box uses `[keys.modal]`. Space types a character in the filter 
 
 ### D4: One function opens the question
 
-`ask_to_leave` in `crates/mu-tui/src/update.rs` ends a key sequence, closes the modal, starts the saves of D6 and sets the question. `quit_key` calls it always. `quit_command` starts the saves too. Then it ends the client if nothing is lost, or it calls `ask_to_leave`.
+`ask_to_leave` in `crates/mu-tui/src/update.rs` ends a key sequence, closes the modal, starts the saves of D6 and sets the question. `quit_key` calls it always. `quit_command` starts the saves too, and then it takes a new snapshot of the core with `sync`. With that snapshot, it ends the client if nothing is lost, or it calls `ask_to_leave`. Without the new snapshot, a text whose save did not start before the command counts as saved.
 
 `submit` empties the editor before it runs the entry of the command. So the line of the command is no text of an editor at that time.
 
@@ -63,22 +63,25 @@ Alternative: the box uses `[keys.modal]`. Space types a character in the filter 
 `dispatch_key`, `on_paste` and `mouse_event` look at the question before anything else:
 
 - A key: `get_exact` of the confirm keymap gives `modal-run`, `modal-close` or nothing. `modal-run` gives `Effect::Quit`. `modal-close` removes the question.
-- A key that runs nothing, that no binding silences and that would type a character counts as dropped text while a catch-up runs, through `drop_text`. So a half line does not go to a world after the live point.
+- A key that runs nothing, that no binding silences and that would type a character counts as dropped text while a catch-up runs, through `drop_text`. So a half line does not go to a world after the live point. The function `drop_typed` next to `drop_text` holds this test. The small screen and the load use it too, in place of their two copies.
 - A paste calls `drop_text` as today, and does no more.
 - A mouse event does nothing. `mouse_event` still ends an old press on a world tab, as it does behind a modal.
 
-Neither `Keymap::get` nor the keymap of the panes has a part in the question.
+Neither `Keymap::get` nor the keymap of the panes has a part in the question. If a layer binds a key of `client-quit` to `modal-run`, the first press opens the question and the next one confirms it. The client does not refuse this, because a person writes it on purpose.
 
 ### D6: What the quit loses
 
 | Loss | Source |
 |---|---|
 | Lines | `Snapshot::unsent`, as `waiting_lines` gives it |
-| Drafts | `Snapshot::drafts_unsaved`, if an editor of a world holds a text, or `too_large_draft` |
+| The text of an editor of a world | `Snapshot::unsaved_drafts` holds the id of its draft, or the text is over `DRAFT_MAX` |
+| The text of an editor of no world | Always lost, because it has no draft |
 
-`Snapshot::drafts_unsaved` is a new `bool`. It is true while the core holds the reason of a failed write, or while a client with no file holds a text. A write that runs does not change it. The compare of `StatePart::Drafts` reads it too.
+`Snapshot::unsaved_drafts` is a new set of `DraftId`. `FailedWrites` in `crates/mu-model/src/drafts.rs` already keeps each failed write by the id of its draft, so its state gives the ids with the reason. A client with no file adds the ids of `without_file`. One method of `Drafts` gives the set and the reason, and `Drafts::unsaved` calls it and adds the running save. The compare of `StatePart::Drafts` reads the set too.
 
-The second condition of the drafts is in `mu-tui`, because the client holds the live texts. Without it, the end of a draft that failed gives a warning with nothing to lose.
+`mu-tui` compares the set with the editors, because the client holds the live texts. So a failed save of the typed line `/client-quit`, or of an editor that is empty now, gives no false warning.
+
+Alternative: one `bool` for all the drafts. It gives a false warning as soon as one save failed and another editor holds a saved text.
 
 Before a question or a decision, the client calls `save_drafts` and `flush_drafts`. `save_drafts` gives the core the present text of each editor, and `flush_drafts` runs each failed write again. The client does not call `save_last_drafts`, because that function ends the wait for a pull that still runs.
 
@@ -90,7 +93,7 @@ Before a question or a decision, the client calls `save_drafts` and `flush_draft
 - On a small screen, `draw_too_small` shows the short text in place of the size.
 - During a catch-up, `draw_load` shows the short text in place of `disconnected`.
 
-One function gives the short text for both. The names of the keys come from `keys_of` in the order of the keymap, through `Chord::name`.
+One function gives the short text for both. `first_key` in `crates/mu-tui/src/arrange.rs` gives the first key of an entry today. It moves to `crates/mu-tui/src/keymap.rs` and gets a sibling that gives all the names in the order of the keymap. The row of the keys takes the first two names of `modal-run`. `leader_text` in `crates/mu-tui/src/entry_view.rs` uses `first_key` in place of its own copy.
 
 The rows of the losses are in the style `notice-warning`, and the row of the keys is in the style `modal`. So the color marks what is lost, and the words say it too.
 
@@ -126,6 +129,10 @@ The tape `docs/pictures/tapes/stay-connected.tape` presses Ctrl+C, takes the sti
 | The confirm box names its keys | D7 |
 | A small screen asks in its first row | D7 |
 | The box of a catch-up asks in its last part | D7 |
+| A key of client-quit can also confirm | D5 |
+| The client restores the terminal | D5 |
+| The client turns on the kitty keyboard protocol | D5 |
+| A notice says that a catch-up dropped text | D5 |
 | A catch-up takes only a quit and its answer | D5 |
 | No input of a catch-up acts after it | D3, D5 |
 | A catch-up goes on after a lost stream | D7 |
@@ -140,7 +147,7 @@ The tape `docs/pictures/tapes/stay-connected.tape` presses Ctrl+C, takes the sti
 | A bad binding of a modal key makes its layer bad | D1 |
 | The keys table holds the panes context | D1 |
 | A bad key sequence makes its layer bad | D1 |
-| A snapshot tells that a draft is not saved | D6 |
+| A snapshot names the drafts that are not saved | D6 |
 | The default keys of arrange mode | D3, D4 |
 | Esc keeps the editor | D4 |
 | A key that is not a next key ends the sequence | D4 |
@@ -150,6 +157,8 @@ The tape `docs/pictures/tapes/stay-connected.tape` presses Ctrl+C, takes the sti
 
 - The key context follows `KeyContext::Arrange` in `crates/mu-config/src/entries.rs`, `crates/mu-config/src/layer.rs`, `crates/mu-config/src/default-keys.toml`, `crates/mu-proto/proto/mu/v1/portal.proto`, `crates/mu-server/src/store.rs`, `crates/mu-server/src/service.rs`, `crates/mu-model/src/configure.rs` and `crates/mu-cli/src/config_verb.rs`.
 - The refusal of a keymap follows `leaves` and `no_leave_key` in `crates/mu-tui/src/config.rs`.
+- The names of the keys come from `first_key`, which moves from `crates/mu-tui/src/arrange.rs` to `crates/mu-tui/src/keymap.rs`.
+- The test for dropped typed text of `crates/mu-tui/src/update.rs` becomes one function for its three places.
 - The exact keys come from `Keymap::get_exact` in `crates/mu-tui/src/keymap.rs`, as the completion menu reads them.
 - The question is in `crates/mu-tui/src/question.rs` (new), with its rows and its short text as functions of plain values. The armed quit leaves `crates/mu-tui/src/model/keys.rs`.
 - The frame, the padding and the split of a row come from `crates/mu-tui/src/view.rs`.
@@ -160,7 +169,7 @@ The tape `docs/pictures/tapes/stay-connected.tape` presses Ctrl+C, takes the sti
 ## Invariants
 
 - I1: While a question is open, only a key of the confirm context ends the client or closes the question. Enforced: `crates/mu-tui/src/update.rs`. Test: `no_other_input_answers_the_question` in `crates/mu-tui/tests/question.rs`.
-- I2: No press of a key of `client-quit` ends the client. Enforced: `crates/mu-tui/src/update.rs`. Test: `no_press_of_a_quit_key_ends_the_client` in `crates/mu-tui/tests/question.rs`.
+- I2: No press of a key of `client-quit` ends the client, unless the confirm context binds that key to `modal-run`. Enforced: `crates/mu-tui/src/update.rs`. Test: `no_press_of_a_quit_key_ends_the_client` in `crates/mu-tui/tests/question.rs`.
 - I3: A question changes the text of no editor. Enforced: `crates/mu-tui/src/update.rs`. Test: `no_other_input_answers_the_question` in `crates/mu-tui/tests/question.rs`.
 - I4: Each keymap of the confirm context has a key for each of the two answers. Enforced: `crates/mu-tui/src/config.rs`. Test: `a_confirm_keymap_with_no_answer_is_refused` in `crates/mu-tui/tests/question.rs`.
 
@@ -170,6 +179,7 @@ Review alone enforces the text of the pages and the picture of the start page.
 
 - A first save that fails after the client decided to end. The line on stderr covers it, as the part Risks says.
 - An editor whose stored draft did not come yet. The client saves its text at the end and not when the box opens, so the box does not name a failure of that save.
+- A person who holds Enter on `/client-quit`. The terminal repeats the key, and the repeat can confirm the box that the command opened. The terminals that do not mark a repeat give no way to know it.
 - A mouse button that the person holds while the box opens and releases while it is open. The help has the same case today, and the next press ends the old one.
 - A terminal that does not report a modifier. It sends Shift+Enter as Enter, so that key confirms there.
 - The help lists the keys of `modal-run` and `modal-close` of the modal context only. The box itself names the keys of the confirm context.

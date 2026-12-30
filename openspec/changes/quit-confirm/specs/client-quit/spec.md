@@ -69,6 +69,15 @@ WHILE the confirm box is open, a key that the confirm context binds to `modal-ru
 - **THEN** the client still runs, and the box still shows
 - **AND** after Esc `editor` has the input focus and holds `hi`, and each output shows the same rows as before
 
+### Requirement: A key of client-quit can also confirm
+WHERE the confirm context binds a key of the entry `client-quit` to `modal-run`, the first press of that key SHALL open the confirm box, and the next press SHALL end the client. The client SHALL NOT refuse such a binding, and SHALL NOT warn of it.
+
+#### Scenario: Ctrl+C confirms
+- **GIVEN** `clients/global.toml` holds `[keys.confirm]` with `"ctrl+c" = "modal-run"`
+- **WHEN** the user presses Ctrl+C, and then Ctrl+C again
+- **THEN** after the first Ctrl+C the client still runs, and the box shows `enter or space leaves, esc stays`
+- **AND** after the second Ctrl+C the client exits with status 0
+
 ### Requirement: Only an answer closes the confirm box
 The confirm box SHALL stay open until the user answers it. A new size of the screen, the start and the end of a catch-up, the loss of the server, a new configuration and a change of the current world SHALL NOT close it. A key for the box SHALL never send the text of an editor.
 
@@ -118,7 +127,7 @@ IF lines wait to be sent, THEN the confirm box SHALL show `<count> lines not sen
 - **THEN** the box holds only its title and the row `enter or space leaves, esc stays`
 
 ### Requirement: The confirm box tells that unsaved drafts are lost
-IF an editor of a world holds a text and the save of a draft failed, THEN the confirm box SHALL show `unsaved drafts are lost`. It SHALL also show this row for a text in a client with no file for the drafts, and for a text over 1,048,576 bytes. A save that still runs SHALL NOT count as failed. The row SHALL follow each change while the box is open.
+IF the quit loses the text of an editor, THEN the confirm box SHALL show `unsaved drafts are lost`. It loses a text if the last save of the draft of that editor failed, if the client has no file for the drafts, or if the text is over 1,048,576 bytes. It also loses each text of an editor of no world, because such an editor has no draft. A save that still runs SHALL NOT count as failed. The row SHALL follow each change while the box is open.
 
 #### Scenario: A file that takes no write
 - **GIVEN** the file of the drafts takes no write, the user typed `hi`, and the client warned that the drafts are not saved
@@ -134,6 +143,22 @@ IF an editor of a world holds a text and the save of a draft failed, THEN the co
 - **GIVEN** the editor holds a text of 1,048,577 bytes
 - **WHEN** the user presses Ctrl+C
 - **THEN** the box shows `unsaved drafts are lost`
+
+#### Scenario: A text at the limit
+- **GIVEN** the editor holds a text of 1,048,576 bytes, and its draft is saved
+- **WHEN** the user presses Ctrl+C
+- **THEN** the box holds no `unsaved drafts`
+
+#### Scenario: A text of no world
+- **GIVEN** a server with no world, and the editor holds `hi`
+- **WHEN** the user presses Ctrl+C
+- **THEN** the box shows `unsaved drafts are lost`
+
+#### Scenario: The draft of another editor
+- **GIVEN** a layout with the editors `editor` and `notes`, `notes` holds `hi`, and the draft of `hi` is saved
+- **AND** the file of the drafts then takes no write, the user typed `x` in `editor`, and the save of `x` failed
+- **WHEN** the user empties `editor` and presses Ctrl+C
+- **THEN** the box holds no `unsaved drafts`
 
 #### Scenario: An empty editor
 - **GIVEN** the file of the drafts takes no write, and the client warned that the drafts are not saved

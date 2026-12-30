@@ -56,6 +56,89 @@ WHILE a catch-up runs, the client SHALL read each key, each paste and each mouse
 
 ## MODIFIED Requirements
 
+### Requirement: The client restores the terminal
+The client SHALL turn on mouse capture and bracketed paste at the start. When it exits, it SHALL first turn off mode 2026. Then it SHALL turn off mouse capture, bracketed paste and each mode that it turned on, mode 2027 included. If it pushed kitty keyboard flags, it SHALL pop them. Then it SHALL leave the alternate screen. The panic hook SHALL restore the terminal in the same way.
+
+#### Scenario: The modes at exit
+- **GIVEN** a terminal that reports mode 2027 as known and off, so the client turned on mouse capture and mode 2027
+- **WHEN** the user presses Ctrl+C and then Enter
+- **THEN** the client writes the sequences that turn off mouse capture and mode 2027 before it exits
+
+#### Scenario: Mode 2027 was already on
+- **GIVEN** a terminal that reports mode 2027 as on
+- **WHEN** the user presses Ctrl+C and then Enter
+- **THEN** the client writes the sequence that turns off mouse capture
+- **AND** the client writes no sequence that turns off mode 2027
+
+#### Scenario: Bracketed paste at the start and at exit
+- **WHEN** the user starts `mu client` and presses Ctrl+C and then Enter
+- **THEN** the client writes ESC `[?2004h` before its first frame
+- **AND** the client writes ESC `[?2004l` before it exits
+
+#### Scenario: Mode 2026 at exit
+- **WHEN** the user presses Ctrl+C and then Enter
+- **THEN** the client writes ESC `[?2026l` after its last frame, before the sequences that turn off mouse capture
+
+#### Scenario: A panic in the middle of a frame
+- **GIVEN** the client wrote ESC `[?2026h` and did not end the frame
+- **WHEN** the panic hook restores the terminal
+- **THEN** it writes ESC `[?2026l` first, before the sequence that leaves the alternate screen
+
+### Requirement: The client turns on the kitty keyboard protocol
+The startup probe SHALL ask the terminal for its kitty keyboard flags, before the device attributes query. If the terminal answers, the client SHALL push the flag that disambiguates escape codes before its first frame. If the terminal does not answer before the probe stops, the client SHALL push no flag. A late answer SHALL NOT reach the editor.
+
+#### Scenario: A terminal with the protocol
+- **GIVEN** a terminal that answers the kitty keyboard query with ESC `[?0u`
+- **WHEN** the user starts `mu client` and presses Ctrl+C and then Enter
+- **THEN** the client writes ESC `[>1u` before its first frame
+- **AND** the client writes ESC `[<1u` before it exits
+
+#### Scenario: A terminal without the protocol
+- **GIVEN** a terminal that answers the device attributes query and not the kitty keyboard query
+- **WHEN** the user starts `mu client` and presses Ctrl+C and then Enter
+- **THEN** the client writes no ESC `[>1u` and no ESC `[<1u`
+
+#### Scenario: Shift+Enter with the protocol
+- **GIVEN** the client pushed the kitty keyboard flag, and the editor holds `a`
+- **WHEN** the terminal sends ESC `[13;2u` and the user types `b`
+- **THEN** the editor holds `a` and `b` on 2 rows
+- **AND** the server records no event
+
+#### Scenario: A late answer of the kitty keyboard query
+- **GIVEN** a terminal that answers the queries only after the client draws its first frame
+- **WHEN** the answers arrive, the kitty keyboard answer among them
+- **THEN** the input line stays empty
+- **AND** the client writes no ESC `[>1u`
+
+### Requirement: A notice says that a catch-up dropped text
+WHEN a catch-up that dropped text ends, the client SHALL show a warning that says that typed text was dropped. Dropped text is a paste with at least one character, or a key that would type a character and runs no entry and no step of a key sequence. A catch-up that a second Reset replaces SHALL pass its dropped text on.
+
+#### Scenario: A line typed across the live point
+- **GIVEN** a catch-up runs, and the user typed `page bob=`
+- **WHEN** the catch-up ends, and the user then types `secret`
+- **THEN** the editor holds `secret`
+- **AND** a notice contains `typed text was dropped`
+
+#### Scenario: A dropped paste
+- **GIVEN** a catch-up runs, and the user pasted `hello`
+- **WHEN** the catch-up ends
+- **THEN** a notice contains `typed text was dropped`
+
+#### Scenario: A second Reset
+- **GIVEN** a catch-up runs, and the user typed `x`
+- **WHEN** a second Reset comes, and its catch-up ends
+- **THEN** a notice contains `typed text was dropped`
+
+#### Scenario: A Reset to an empty journal
+- **GIVEN** a catch-up runs, and the user typed `x`
+- **WHEN** a second Reset comes with the last sequence number 0
+- **THEN** a notice contains `typed text was dropped`
+
+#### Scenario: Keys that type no text
+- **GIVEN** a catch-up runs, and the user pressed Ctrl+C, Up, Esc, Enter and Ctrl+G, and turned the mouse wheel
+- **WHEN** the catch-up ends
+- **THEN** no notice contains `typed text was dropped`
+
 ### Requirement: A catch-up goes on after a lost stream
 IF the event stream ends during a catch-up, THEN the catch-up SHALL go on, and the box SHALL show `disconnected` until the resume. The question of a quit that waits for its answer SHALL show in place of it. After the resume, the catch-up SHALL end at the last sequence number that the new stream gives.
 
