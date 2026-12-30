@@ -1,5 +1,7 @@
 //! The migration of the configuration files, with steps of the test.
 
+mod support;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
@@ -7,15 +9,14 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
 use mu_core::world::DirSnapshot;
 use mu_proto as proto;
 use mu_server::migrate::{self, FileKind, MigrateError, Migrated, Step, same_text_twice};
-use mu_server::{Control, HostBuilder, HostError, Identity, UnixSocket};
+use mu_server::{HostBuilder, HostError};
 use tempfile::TempDir;
-use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
 use toml_edit::{DocumentMut, Key, value};
+
+use support::Serving;
 
 /// Moves the entry `old` of the root table to the key `new`, with its comments and its value.
 fn rename(file: &mut DocumentMut, old: &str, new: &str) {
@@ -435,65 +436,6 @@ fn notices_of(notices: &Mutex<Vec<String>>, path: &str) -> Vec<String> {
         .collect()
 }
 
-/// A host that serves, until the test drops it.
-struct Serving {
-    _dir: TempDir,
-    socket: PathBuf,
-    stop: Option<oneshot::Sender<()>>,
-    task: Option<JoinHandle<()>>,
-}
-
-impl Serving {
-    /// Opens the host of `builder` and serves it on a socket in a private directory.
-    fn start(builder: HostBuilder) -> Self {
-        let host = builder.open().unwrap();
-        let dir = tempfile::Builder::new()
-            .permissions(fs::Permissions::from_mode(0o700))
-            .tempdir()
-            .unwrap();
-        let socket = dir.path().join("s.sock");
-        let identity = Identity {
-            version: "test".to_owned(),
-            binary_size: 0,
-            binary_modified_ns: 0,
-        };
-        let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
-        let (stop, stopped) = oneshot::channel::<()>();
-        let served = UnixSocket::bind(&socket).unwrap();
-        let task = tokio::spawn(async move {
-            host.serve(served, control, async move {
-                let _ = stopped.await;
-            })
-            .await
-            .unwrap();
-        });
-        Self {
-            _dir: dir,
-            socket,
-            stop: Some(stop),
-            task: Some(task),
-        }
-    }
-
-    /// A client of one service of the host, which `client` makes.
-    fn client<C>(&self, client: impl FnOnce(SharedHttp2Connection, ClientConfig) -> C) -> C {
-        let authority = axum::http::Uri::from_static("http://localhost");
-        let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
-        client(connection, ClientConfig::new(authority))
-    }
-}
-
-impl Drop for Serving {
-    fn drop(&mut self) {
-        if let Some(stop) = self.stop.take() {
-            let _ = stop.send(());
-        }
-        if let Some(task) = self.task.take() {
-            task.abort();
-        }
-    }
-}
-
 #[tokio::test]
 async fn an_old_client_layer_at_start() {
     let dir = world_dir();
@@ -519,6 +461,7 @@ async fn an_old_client_layer_at_start() {
         .map(|world| world.name.as_str())
         .collect();
     assert_eq!(names, ["alpha/aria"]);
+    serving.stop().await;
 }
 
 #[test]
@@ -575,6 +518,7 @@ async fn a_start_keeps_the_old_file() {
             .join("clients/global.toml.before-echo-mode")
             .exists()
     );
+    serving.stop().await;
 }
 
 /// The configuration of the device `laptop` of a TUI on Linux.
@@ -629,6 +573,7 @@ async fn a_migration_through_the_server() {
         ),
         ("hide", Some("clients/global.toml"))
     );
+    serving.stop().await;
 }
 
 #[tokio::test]
@@ -641,6 +586,7 @@ async fn a_server_with_nothing_to_migrate() {
     let reply = migrate_call(&serving, false).await;
     assert_eq!(reply.files.len(), 0);
     assert_eq!(files(dir.path()), before);
+    serving.stop().await;
 }
 
 #[tokio::test]
@@ -669,6 +615,7 @@ async fn a_restore_through_the_server() {
         notices.len() == 1 && notices[0].contains("echo-mode"),
         "{notices:?}"
     );
+    serving.stop().await;
 }
 
 /// Each entry of 0.1.0 that a key could run, with the tables that could bind it: `P` for
