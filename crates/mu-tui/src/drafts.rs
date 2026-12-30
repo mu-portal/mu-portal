@@ -102,7 +102,8 @@ impl EditorDraft {
     /// Whether the save of `text` for the editor `key` changes the file.
     fn needs_save(&self, key: &PaneKey, text: &str) -> bool {
         match &self.saved {
-            None => !text.is_empty(),
+            // A pulled draft has no last save, but the file has it.
+            None => !text.is_empty() || self.known_id().is_some(),
             Some(saved) => saved.text != text || saved.key != *key,
         }
     }
@@ -380,6 +381,19 @@ impl Model {
         }
     }
 
+    /// Loads the draft list again if an editor still waits for its draft, and gives whether it did.
+    /// Such an editor can get the draft that a pull or a delete is about, and the client does not
+    /// know it yet.
+    fn waits_for_drafts(&mut self) -> bool {
+        let mut editors = self.editors.of_worlds();
+        let waits = editors.any(|(_, _, state)| matches!(state.draft.id, Known::Asked { .. }));
+        drop(editors);
+        if waits {
+            self.load_draft_list();
+        }
+        waits
+    }
+
     /// Pulls the draft `id` into the editor that had the input focus when the draft list opened.
     /// Its own text is saved first, and stays a draft. A pull needs an editor of a world, and a text
     /// that a save takes.
@@ -391,6 +405,9 @@ impl Model {
             self.say(Level::Warning, "a pull needs a current world", false);
             return;
         };
+        if self.waits_for_drafts() {
+            return;
+        }
         self.save_drafts();
         let state = self.editors.at(target.clone(), &self.caps);
         let text = state.draft_text();
@@ -422,6 +439,9 @@ impl Model {
         else {
             return;
         };
+        if self.waits_for_drafts() {
+            return;
+        }
         let ask = self.core().delete_draft(id);
         self.begin_source(ask, id, Some(shown));
         if let Some(list) = self.draft_list() {
@@ -481,6 +501,9 @@ impl Model {
             return;
         };
         let mut text = draft.text;
+        let mut walks = vec![world];
+        // The texts that are still drafts after the pull.
+        let mut drafts = Vec::new();
         if let Some((world, key)) = source {
             let state = self.editors.at(key, &self.caps);
             let live = state.draft_text();
@@ -488,12 +511,16 @@ impl Model {
             if !live.is_empty() {
                 text = live;
             }
-            self.core().end_walk(world);
+            drafts.push(text.clone());
+            walks.push(world);
         }
         let has_input = key == focus;
         let state = self.editors.at(key, &self.caps);
+        drafts.push(state.draft_text());
         state.take_pulled(draft.id, &text, &before);
-        self.core().end_walk(world);
+        for world in walks {
+            self.core().end_walk(world, drafts.clone());
+        }
         if has_input {
             self.editors.completion_mut().edited();
         }
@@ -513,13 +540,13 @@ impl Model {
             }
             if state.draft_text() == shown {
                 state.lose_draft();
-                emptied = Some(world);
+                emptied = Some((world, shown));
             } else {
                 state.renew_draft();
             }
         }
-        if let Some(world) = emptied {
-            self.core().end_walk(world);
+        if let Some((world, deleted)) = emptied {
+            self.core().end_walk(world, vec![deleted]);
             self.editors.completion_mut().edited();
         }
         if self.draft_list().is_some_and(|list| list.waits()) {

@@ -594,6 +594,20 @@ async fn a_quit_with_a_save_that_never_ends() {
     assert_eq!(warning.as_deref(), Some(not_ended));
 }
 
+/// The file does not answer the list, and no text waits for a save.
+#[tokio::test(start_paused = true)]
+async fn a_quit_with_a_list_that_never_loads() {
+    let mut rows = Rows::default();
+    let mut app = client(&mut rows);
+    type_text(&mut app, "one");
+    pause(&mut app, &mut rows);
+    let entry = EntryId::named("draft-list").expect("an entry");
+    update(&mut app, Msg::Run { entry, arg: None });
+    let (model, _port) = app.split();
+    let warning = save_last(model, async || pending().await).await;
+    assert_eq!(warning, None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_quit_with_no_driver() {
     let mut rows = Rows::default();

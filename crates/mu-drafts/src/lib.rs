@@ -141,15 +141,37 @@ pub enum DraftsError {
     /// Another running client holds the draft.
     #[error("{}: another client holds the draft", .0.display())]
     Held(PathBuf),
-    /// This client does not hold the draft that it wants to leave.
+    /// This client does not hold the draft that it wants to store or to leave.
     #[error("{}: this client does not hold the draft of the editor", .0.display())]
     NotHeld(PathBuf),
-    /// The file holds an id that this build does not write.
-    #[error("{} holds a draft with a wrong id", .0.display())]
-    WrongId(PathBuf),
+    /// The file holds an id of a draft that this build does not write.
+    #[error("{} holds a draft with the wrong id {id:?}", path.display())]
+    WrongId {
+        /// The file.
+        path: PathBuf,
+        /// The id.
+        id: String,
+    },
+    /// The file holds an id of a world that this build does not write.
+    #[error("{} holds the draft {draft} with the wrong id of its world {world:?}", path.display())]
+    WrongWorld {
+        /// The file.
+        path: PathBuf,
+        /// The draft.
+        draft: DraftId,
+        /// The id of the world.
+        world: String,
+    },
     /// The file holds a name of an editor that this build does not write.
-    #[error("{} holds a draft with a wrong name of its editor", .0.display())]
-    WrongEditor(PathBuf),
+    #[error("{} holds the draft {draft} with a wrong name of its editor: {reason}", path.display())]
+    WrongEditor {
+        /// The file.
+        path: PathBuf,
+        /// The draft.
+        draft: DraftId,
+        /// What is wrong with the name.
+        reason: &'static str,
+    },
 }
 
 /// The open file, for one running client. The functions block.
@@ -240,12 +262,19 @@ impl DraftStore {
             let world: String = row.get("world_id").map_err(&sqlite)?;
             let editor: String = row.get("editor").map_err(&sqlite)?;
             let holder: Option<String> = row.get("holder").map_err(&sqlite)?;
+            let id = parse_id(&id, &self.path)?;
             drafts.push(ListedDraft {
-                id: parse_id(&id, &self.path)?,
-                world: WorldId::parse(&world)
-                    .ok_or_else(|| DraftsError::WrongId(self.path.clone()))?,
-                editor: BlockName::new(&editor)
-                    .map_err(|_| DraftsError::WrongEditor(self.path.clone()))?,
+                id,
+                world: WorldId::parse(&world).ok_or_else(|| DraftsError::WrongWorld {
+                    path: self.path.clone(),
+                    draft: id,
+                    world,
+                })?,
+                editor: BlockName::new(&editor).map_err(|reason| DraftsError::WrongEditor {
+                    path: self.path.clone(),
+                    draft: id,
+                    reason,
+                })?,
                 text: row.get("text").map_err(&sqlite)?,
                 changed_ms: row.get("changed_ms").map_err(&sqlite)?,
                 holder: self.locks.holder(holder.as_deref())?,
@@ -288,7 +317,7 @@ impl DraftStore {
                 "UPDATE drafts
                  SET world_id = ?2, editor = ?3, holder = ?4,
                      changed_ms = MAX(?5, (
-                         SELECT COALESCE(MAX(changed_ms) + 1, ?5) FROM drafts
+                         SELECT COALESCE(MIN(MAX(changed_ms), ?6) + 1, ?5) FROM drafts
                          WHERE world_id = ?2 AND editor = ?3 AND id <> ?1
                      ))
                  WHERE id = ?1 RETURNING text",
@@ -298,6 +327,7 @@ impl DraftStore {
                     editor.as_ref(),
                     self.locks.own,
                     now_ms,
+                    i64::MAX - 1,
                 ],
                 |row| row.get("text"),
             )
@@ -328,7 +358,8 @@ impl DraftStore {
     ///
     /// # Errors
     ///
-    /// A [`DraftsError`] that names the path, also if another running client holds the draft.
+    /// A [`DraftsError`] that names the path, also if the file has the draft and this client does
+    /// not hold it.
     pub fn put(
         &self,
         id: DraftId,
@@ -358,7 +389,13 @@ impl DraftStore {
             )
             .map_err(at(&self.path))?;
         if changed == 0 {
-            return Err(DraftsError::Held(self.path.clone()));
+            return Err(
+                match check_holder(&self.conn, &self.path, &self.locks, id) {
+                    Err(TakeError::InUse) => DraftsError::Held(self.path.clone()),
+                    Err(TakeError::Failed(error)) => error,
+                    Ok(()) | Err(TakeError::Gone) => DraftsError::NotHeld(self.path.clone()),
+                },
+            );
         }
         Ok(())
     }
@@ -408,12 +445,12 @@ fn newest_free(
 
 /// Refuses the draft `id` if the file does not hold it or another running client does.
 fn check_holder(
-    transaction: &Transaction<'_>,
+    conn: &Connection,
     path: &Path,
     locks: &Locks,
     id: DraftId,
 ) -> Result<(), TakeError> {
-    let holder: Option<String> = transaction
+    let holder: Option<String> = conn
         .query_row(
             "SELECT holder FROM drafts WHERE id = ?1",
             [id.to_string()],
@@ -429,9 +466,13 @@ fn check_holder(
 }
 
 fn parse_id(id: &str, path: &Path) -> Result<DraftId, DraftsError> {
-    Ulid::from_string(id)
-        .map(DraftId)
-        .map_err(|_| DraftsError::WrongId(path.to_owned()))
+    // The crate also reads forms that it does not write, such as lower case.
+    let written = Ulid::from_string(id).ok();
+    let written = written.filter(|written| written.to_string() == id);
+    written.map(DraftId).ok_or_else(|| DraftsError::WrongId {
+        path: path.to_owned(),
+        id: id.to_owned(),
+    })
 }
 
 fn exclusive<'a>(conn: &'a mut Connection, path: &Path) -> Result<Transaction<'a>, DraftsError> {

@@ -446,10 +446,14 @@ impl State {
         history.walk_to(place, || draft).map(str::to_owned)
     }
 
-    /// Ends the walk of `world` through its history, and drops the text that the walk kept.
-    pub(crate) fn end_walk(&mut self, world: WorldId) {
-        if let Some(history) = self.history_mut(world) {
-            history.end_walk();
+    /// Ends the walk of `world` through its history. The text that the walk kept goes into the
+    /// history, unless it is one of `known`.
+    pub(crate) fn end_walk(&mut self, world: WorldId, known: &[String]) {
+        if let Some(history) = self.history_mut(world)
+            && let Some(draft) = history.end_walk()
+            && !known.contains(&draft)
+        {
+            history.push(&draft);
         }
     }
 

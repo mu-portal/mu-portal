@@ -971,6 +971,136 @@ fn an_editor_that_shows_an_entry_of_the_history() {
     assert_eq!(rows.sorted(), ["one", "two"]);
 }
 
+#[test]
+fn a_pulled_draft_ends_with_a_clear_or_a_send_at_once() {
+    let inputs: [fn(&mut Client); 2] = [
+        |app| ctrl(app, 'u'),
+        |app| {
+            key(app, KeyCode::Enter);
+        },
+    ];
+    for input in inputs {
+        let mut rows = Rows::with(&[(BRYN, "notes", "two")]);
+        let mut app = client(&mut rows);
+        open(&mut app, &mut rows, Some(BRYN));
+        pull(&mut app, &mut rows, "two");
+        assert_eq!(text(&app, "editor"), "two");
+        input(&mut app);
+        rows.run(&mut app);
+        assert_eq!((text(&app, "editor").as_str(), rows.only()), ("", None));
+    }
+}
+
+/// Moves the input focus to the other editor of [`TWO_EDITORS`].
+fn next_editor(app: &mut Client) {
+    press(app, KeyCode::Char('e'), Modifiers::ALT);
+}
+
+#[test]
+fn an_edited_entry_of_the_history_keeps_the_text_before_the_walk() {
+    let mut rows = Rows::with(&[(BRYN, "notes", "two")]);
+    let mut app = with_history(&mut rows, &["old"]);
+    type_text(&mut app, "one");
+    key(&mut app, KeyCode::Up);
+    type_text(&mut app, "x");
+    open(&mut app, &mut rows, Some(BRYN));
+    pull(&mut app, &mut rows, "two");
+    assert_eq!(rows.sorted(), ["two", "xold"]);
+    key(&mut app, KeyCode::Up);
+    assert_eq!(text(&app, "editor"), "one");
+}
+
+#[test]
+fn a_pull_and_a_delete_keep_the_text_of_a_walk_in_another_editor() {
+    let changes: [fn(&mut Client, &mut Rows); 2] = [
+        |app, rows| {
+            open(app, rows, Some(BRYN));
+            pull(app, rows, "two");
+        },
+        |app, rows| {
+            type_text(app, "two");
+            next_editor(app);
+            open(app, rows, None);
+            ctrl(app, 'x');
+            enter(app, rows);
+            key(app, KeyCode::Escape);
+            next_editor(app);
+        },
+    ];
+    for change in changes {
+        let mut rows = Rows::with(&[(BRYN, "notes", "two")]);
+        let mut app = client_with(&mut rows, TWO_EDITORS);
+        let sent = send(&mut app, "old");
+        update(&mut app, Msg::Reply(taken(&sent)));
+        type_text(&mut app, "one");
+        key(&mut app, KeyCode::Up);
+        next_editor(&mut app);
+        change(&mut app, &mut rows);
+        next_editor(&mut app);
+        assert_eq!(app.focused(), Some(ARIA));
+        // The send of the entry ends the draft `one`, so only the history has it.
+        key(&mut app, KeyCode::Enter);
+        key(&mut app, KeyCode::Up);
+        key(&mut app, KeyCode::Up);
+        let shown = [text(&app, "editor"), text(&app, "notes")];
+        assert!(shown.contains(&"one".to_owned()), "{shown:?}");
+    }
+}
+
+/// A client with the list open on the draft `two` of `notes`. The layout then shows `notes`, and
+/// the file did not give its draft yet.
+fn with_a_new_editor(rows: &mut Rows, before: fn(&mut Client)) -> Client {
+    let mut app = client_with(rows, ONE_EDITOR);
+    open(&mut app, rows, None);
+    before(&mut app);
+    set_layout(&mut app, TWO_EDITORS);
+    update(&mut app, Msg::Tick(NOON));
+    key(&mut app, KeyCode::Enter);
+    rows.run(&mut app);
+    app
+}
+
+#[test]
+fn a_pull_waits_for_the_draft_of_a_new_editor() {
+    let mut rows = Rows::with(&[(ARIA, "notes", "two")]);
+    let mut app = with_a_new_editor(&mut rows, |_| ());
+    let texts = |app: &Client| [text(app, "editor"), text(app, "notes")];
+    assert_eq!(texts(&app), ["", "two"]);
+    pull(&mut app, &mut rows, "two");
+    assert_eq!(texts(&app), ["two", ""]);
+    save(&mut app, &mut rows);
+    assert_eq!(rows.texts(), [(id(ARIA), "editor", "two")]);
+}
+
+#[test]
+fn a_delete_waits_for_the_draft_of_a_new_editor() {
+    let mut rows = Rows::with(&[(ARIA, "notes", "two")]);
+    let mut app = with_a_new_editor(&mut rows, |app| ctrl(app, 'x'));
+    assert_eq!(
+        (text(&app, "notes").as_str(), rows.only()),
+        ("two", Some("two"))
+    );
+    ctrl(&mut app, 'x');
+    enter(&mut app, &mut rows);
+    assert_eq!((text(&app, "notes").as_str(), rows.only()), ("", None));
+}
+
+#[test]
+fn another_id_of_a_world_that_has_drafts_under_both() {
+    let mut rows = Rows::with(&[(ARIA, "notes", "one")]);
+    rows.add(other_id(ARIA), "notes", "two", 1);
+    let mut app = client(&mut rows);
+    open(&mut app, &mut rows, Some(ARIA));
+    assert_eq!(list(&mut app).len(), 1);
+    update(&mut app, Msg::Client(reset_to(0, 0)));
+    let aria = world_as(ARIA, other_id(ARIA));
+    update(&mut app, Msg::Listed(Ok(vec![aria, world_of(BRYN)])));
+    assert_eq!(
+        list(&mut app),
+        ["notes  1000 d ago  one", "notes  999 d ago   two"]
+    );
+}
+
 /// Opens the list and starts the pull of its last row. The file does not answer yet.
 fn start_pull(app: &mut Client, rows: &mut Rows, arg: Option<&str>) {
     open(app, rows, arg);

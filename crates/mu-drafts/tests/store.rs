@@ -340,7 +340,7 @@ fn a_draft_with_a_wrong_id_gets_no_holder() {
     put(&store, "editor", "one", 1);
     change(dir.path(), "UPDATE drafts SET id = 'wrong', holder = NULL");
     let error = store.take(world(), &editor("editor")).unwrap_err();
-    assert!(matches!(error, DraftsError::WrongId(_)), "{error}");
+    assert!(matches!(error, DraftsError::WrongId { .. }), "{error}");
     // The row still has no holder, so this finds it.
     change(
         dir.path(),
@@ -411,13 +411,52 @@ fn a_list_of_drafts_with_one_time_starts_with_the_higher_id() {
 fn a_draft_with_a_wrong_place_fails_the_list() {
     let dir = data_dir();
     let mut store = DraftStore::open(dir.path()).unwrap();
-    put(&store, "editor", "one", 1);
+    let id = put(&store, "editor", "one", 1);
     change(dir.path(), "UPDATE drafts SET editor = 'No Name'");
     let error = store.list().unwrap_err();
-    assert!(matches!(error, DraftsError::WrongEditor(_)), "{error}");
+    assert!(
+        matches!(error, DraftsError::WrongEditor { draft, .. } if draft == id),
+        "{error}"
+    );
     change(dir.path(), "UPDATE drafts SET world_id = 'wrong'");
     let error = store.list().unwrap_err();
-    assert!(matches!(error, DraftsError::WrongId(_)), "{error}");
+    assert!(
+        matches!(error, DraftsError::WrongWorld { draft, .. } if draft == id),
+        "{error}"
+    );
+}
+
+#[test]
+fn an_id_in_lower_case_is_no_id_of_a_draft() {
+    let dir = data_dir();
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    put(&store, "editor", "one", 1);
+    change(dir.path(), "UPDATE drafts SET id = lower(id)");
+    let error = store.list().unwrap_err();
+    assert!(matches!(error, DraftsError::WrongId { .. }), "{error}");
+}
+
+#[test]
+fn a_put_of_a_draft_that_a_pull_left() {
+    let dir = data_dir();
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let left = put(&store, "editor", "one", 1);
+    let moved = put(&store, "notes", "two", 2);
+    pull(&mut store, moved, Some(left), 3).unwrap();
+    let error = store
+        .put(left, world(), &editor("editor"), "three", 4)
+        .unwrap_err();
+    assert!(matches!(error, DraftsError::NotHeld(_)), "{error}");
+}
+
+#[test]
+fn a_pull_beside_a_draft_with_the_largest_time() {
+    let dir = data_dir();
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    put(&store, "editor", "one", i64::MAX);
+    let moved = put(&store, "notes", "two", 1);
+    pull(&mut store, moved, None, 2).unwrap();
+    assert_eq!(store.list().unwrap()[1].changed_ms, i64::MAX);
 }
 
 #[test]

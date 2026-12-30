@@ -235,10 +235,16 @@ impl Core {
 
     /// Ends the walk through the history of `world`, for an editor that got another text. The next
     /// [`Self::newer`] then gives nothing, and the next [`Self::older`] starts at the newest text.
-    pub fn end_walk(&self, world: WorldId) {
+    /// The draft of the walk goes into the history, unless it is one of `known`, the texts that the
+    /// client keeps or deletes itself.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the interface of the core takes owned values"
+    )]
+    pub fn end_walk(&self, world: WorldId, known: Vec<String>) {
         let mut state = self.shared.state();
         let world = state.session.moved(world);
-        state.end_walk(world);
+        state.end_walk(world, &known);
     }
 
     /// The id of the world with the name `name`, for an entry of the client whose argument is a
@@ -340,7 +346,8 @@ impl Core {
         self.act(|state| state.save_draft(id, world, editor, text))
     }
 
-    /// Asks for each draft of this device. The answer holds each save before this call.
+    /// Asks for each draft of this device. The answer holds each save before this call that
+    /// worked.
     #[must_use]
     pub fn list_drafts(&self) -> DraftAsk {
         self.act(State::list_drafts)
@@ -366,8 +373,9 @@ impl Core {
         self.act(|state| state.delete_draft(id))
     }
 
-    /// Why a save of a draft that failed is still not repaired, or none if each one is. A text
-    /// over [`DRAFT_MAX`](crate::DRAFT_MAX) is not in it, because the core does not write it.
+    /// Why a draft is not saved, or none if each one is: a failed save is left, a save did not end,
+    /// or this client has no file and an editor holds a text. With a file, a text over
+    /// [`DRAFT_MAX`](crate::DRAFT_MAX) is not in it, because the core does not write it.
     #[must_use]
     pub fn unsaved_draft(&self) -> Option<String> {
         self.shared.state().drafts.unsaved()

@@ -257,8 +257,8 @@ const LAST_SAVE_WAIT: Duration = Duration::from_secs(2);
 
 /// Saves the draft of each editor of a world at the end of the client, and waits for the end of the
 /// saves, for at most 2 seconds. The driver of the core has to run. `changed` waits for the next
-/// change of the core, and gives false if none can come. Gives the reason if a text of such an
-/// editor is not saved then, also if an earlier warning gave it.
+/// change of the core, and gives false if none can come. Gives a warning if a save failed or did
+/// not end, or if a text is too large for a draft, also if an earlier warning said so.
 pub async fn save_last(
     model: &mut Model,
     mut changed: impl AsyncFnMut() -> bool,
@@ -268,12 +268,7 @@ pub async fn save_last(
     let ended = async { while core.snapshot().drafts_waiting > 0 && changed().await {} };
     // After the limit, the client ends with the saves that worked.
     let _ = tokio::time::timeout(LAST_SAVE_WAIT, ended).await;
-    let reason = if core.snapshot().drafts_waiting > 0 {
-        Some("the last save did not end".to_owned())
-    } else {
-        core.unsaved_draft()
-    };
-    reason
+    core.unsaved_draft()
         .map(|reason| format!("the drafts are not saved: {reason}"))
         .or_else(|| model.too_large_draft())
 }

@@ -1,7 +1,7 @@
 //! The drafts of the editors: the asks of the client, the answers that wait for it, the writes
 //! that run, and the warnings.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 use mu_client::WorldId;
 use mu_config::layout::BlockName;
@@ -17,6 +17,9 @@ pub const DRAFT_MAX: usize = 1024 * 1024;
 /// Why no draft is saved, listed, pulled or deleted without a file.
 const NO_FILE: &str = "this client has no file for the drafts";
 
+/// Why a text is not saved while its save still runs.
+const NO_END: &str = "the last save did not end";
+
 /// The drafts of one client.
 #[derive(Debug, Default)]
 pub(crate) struct Drafts {
@@ -26,9 +29,9 @@ pub(crate) struct Drafts {
     asked: u64,
     /// The answers that the client did not take yet, oldest first.
     replies: Vec<DraftReply>,
-    /// The count of the writes that run.
-    waiting: usize,
-    /// Whether the person knows that a write failed. It goes when a write changes the file and no
+    /// The writes that run, oldest first: whether each one saves or ends a draft.
+    writes: VecDeque<bool>,
+    /// Whether the person knows that a write failed. It goes when a step changes the file and no
     /// failed write is left.
     failed: bool,
     /// Whether the last read of a draft for an editor failed, so the person knows of it.
@@ -37,7 +40,7 @@ pub(crate) struct Drafts {
     unsaved: Option<String>,
     /// The drafts of a client without a file. None of them is saved.
     without_file: HashSet<DraftId>,
-    /// The warning of a write that failed. It goes when a write changes the file and no failed write
+    /// The warning of a write that failed. It goes when a step changes the file and no failed write
     /// is left.
     warning: Option<AlertId>,
     /// The editors whose text is over the limit, so the person knows of each one.
@@ -59,14 +62,17 @@ impl Drafts {
     }
 
     /// The count of the writes that run.
-    pub(crate) const fn waiting(&self) -> usize {
-        self.waiting
+    pub(crate) fn waiting(&self) -> usize {
+        self.writes.len()
     }
 
-    /// Why a write that is left failed.
+    /// Why a write that is left failed, or that a write did not end, or that there is no file for a
+    /// text that an editor holds.
     pub(crate) fn unsaved(&self) -> Option<String> {
-        let no_file = (!self.without_file.is_empty()).then(|| NO_FILE.to_owned());
-        self.unsaved.clone().or(no_file)
+        let no_file = (!self.without_file.is_empty()).then_some(NO_FILE);
+        let no_end = self.writes.contains(&true).then_some(NO_END);
+        let other = no_file.or(no_end).map(str::to_owned);
+        self.unsaved.clone().or(other)
     }
 
     /// Takes out the answers, oldest first.
@@ -133,8 +139,8 @@ impl State {
         ask
     }
 
-    /// Saves `text` as the draft `id` of `editor` of `world`, or as a new draft. Gives the id of
-    /// the draft that the file then holds.
+    /// Saves `text` as the draft `id` of `editor` of `world`, or as a new draft. Gives the id for
+    /// the next save, also with no file, so that [`Drafts::unsaved`] knows of the text.
     pub(crate) fn save_draft(
         &mut self,
         id: Option<DraftId>,
@@ -190,7 +196,7 @@ impl State {
     pub(crate) fn draft_answered(&mut self, answer: DraftAnswer) {
         let reply = match answer {
             DraftAnswer::Written(result) => {
-                self.drafts.waiting = self.drafts.waiting.saturating_sub(1);
+                self.drafts.writes.pop_front();
                 self.drafts_written(result);
                 return;
             }
@@ -250,7 +256,7 @@ impl State {
     }
 
     /// Takes the state of the writes after a step. A first failure gives a warning. The warning
-    /// goes when a write changed the file and no failed write is left.
+    /// goes when a step changed the file and no failed write is left.
     fn drafts_written(&mut self, writes: Result<bool, String>) {
         match writes {
             Ok(changed) => {
@@ -324,7 +330,8 @@ impl State {
     }
 
     fn draft_write(&mut self, step: DraftStep) {
-        self.drafts.waiting += 1;
+        let saves = matches!(step, DraftStep::Put { .. } | DraftStep::End { .. });
+        self.drafts.writes.push_back(saves);
         self.draft_step(step);
     }
 

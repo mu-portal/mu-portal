@@ -145,9 +145,19 @@ fn an_ended_walk_gives_no_draft_back() {
     let older = || rig.core.older(id(ARIA), "draft".to_owned());
     older();
     older();
-    rig.core.end_walk(id(ARIA));
+    rig.core.end_walk(id(ARIA), vec!["draft".to_owned()]);
     assert_eq!(rig.core.newer(id(ARIA)), None);
     assert_eq!(older().as_deref(), Some("two"));
+}
+
+#[test]
+fn an_ended_walk_keeps_a_draft_that_the_client_does_not_know() {
+    let rig = Rig::new();
+    rig.send("one");
+    let older = || rig.core.older(id(ARIA), "draft".to_owned());
+    older();
+    rig.core.end_walk(id(ARIA), vec!["another".to_owned()]);
+    assert_eq!(older().as_deref(), Some("draft"));
 }
 
 #[test]

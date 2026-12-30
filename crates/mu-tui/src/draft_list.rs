@@ -2,7 +2,7 @@
 //! a world and with typed text, and says which draft to pull or to delete.
 
 use mu_model::rank::rank_words;
-use mu_model::{DraftAsk, DraftHolder, DraftId, ListedDraft, WorldId};
+use mu_model::{DraftAsk, DraftHolder, DraftId, ListedDraft, WorldId, clean};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
@@ -139,6 +139,8 @@ impl DraftList {
         for draft in self.drafts.iter_mut().filter(|draft| draft.world == from) {
             draft.world = to;
         }
+        let (before, draft) = (self.selected, self.selected_draft().map(|draft| draft.id));
+        self.build_at(before, draft);
     }
 
     /// Takes the worlds of the client in their order, the current one, and the time.
@@ -156,7 +158,7 @@ impl DraftList {
 
     fn set_title(&mut self) {
         self.title = match self.scope {
-            Scope::World(world) => format!("Drafts: {}", self.name_of(world)),
+            Scope::World(world) => format!("Drafts: {}", clean(&self.name_of(world))),
             Scope::All => "Drafts: all worlds".to_owned(),
         };
     }
@@ -207,12 +209,7 @@ impl DraftList {
         drafts.retain(|draft| Some(draft.id) != own);
         self.drafts = drafts;
         self.state = State::Ready;
-        self.build();
-        let mut rows = self.rows.iter();
-        let same = rows.position(|row| Some(self.drafts[row.draft].id) == draft);
-        if let Some(place) = same.or(before) {
-            self.selected = self.rows.len().checked_sub(1).map(|last| place.min(last));
-        }
+        self.build_at(before, draft);
     }
 
     /// Notes that a pull or a delete runs, so the list takes no input until the next load ends.
@@ -455,6 +452,17 @@ impl DraftList {
             age @ MINUTE..HOUR => format!("{} m ago", age / MINUTE),
             age @ HOUR..DAY => format!("{} h ago", age / HOUR),
             age => format!("{} d ago", age / DAY),
+        }
+    }
+
+    /// Ranks the drafts of the scope again, and selects `draft`. If it is gone, it selects the row
+    /// at the place `before`, or the last row.
+    fn build_at(&mut self, before: Option<usize>, draft: Option<DraftId>) {
+        self.build();
+        let mut rows = self.rows.iter();
+        let same = rows.position(|row| Some(self.drafts[row.draft].id) == draft);
+        if let Some(place) = same.or(before) {
+            self.selected = self.rows.len().checked_sub(1).map(|last| place.min(last));
         }
     }
 
