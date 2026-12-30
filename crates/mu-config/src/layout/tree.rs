@@ -77,6 +77,17 @@ impl Node {
         }
     }
 
+    /// Whether a part of the tree has a size from the line of `owner`.
+    pub(super) fn sized_by(&self, owner: &BlockName) -> bool {
+        match self {
+            Self::Pane(_) => false,
+            Self::Split { parts, .. } => parts.iter().any(|part| {
+                (part.size.is_some() && part.owner.as_ref() == Some(owner))
+                    || part.node.sized_by(owner)
+            }),
+        }
+    }
+
     /// The path to the pane that holds `name`: the index of a part at each split.
     pub(super) fn path_of(&self, name: &BlockName) -> Option<Vec<usize>> {
         match self {
@@ -131,7 +142,7 @@ impl Node {
     }
 }
 
-/// The size of a part that went away, with the block whose line gave it.
+/// A size that a change drops, with the block whose line gave it.
 pub type LostSize = (BlockName, PartSize);
 
 /// Takes the size of `part` away, and puts it on `lost` if it had one.
@@ -144,9 +155,10 @@ fn lose(part: &mut Part, lost: &mut Vec<LostSize>) {
 /// The tree with no block `name`. An empty pane and a split of one part go away, and a split never
 /// holds a split of its own direction. The result is `None` if `name` was the only block.
 ///
-/// `lost` gets each size of a part that stays on the screen and cannot keep it: the split in the
-/// part joins the split around it, no block that is left in the part takes a size there, or each
-/// part of its split has a size. A split of one part that goes away says nothing of the size in it.
+/// `lost` gets each size that goes from a part whose blocks stay: the split in the part joins the
+/// split around it, or no block can stand for the part with that size. A split that is left with
+/// one part drops the size of that part. If each part of a split has a size, the first one loses
+/// its size.
 pub(super) fn without(node: Node, name: &BlockName, lost: &mut Vec<LostSize>) -> Option<Node> {
     match node {
         Node::Pane(mut blocks) => {
@@ -176,7 +188,10 @@ pub(super) fn without(node: Node, name: &BlockName, lost: &mut Vec<LostSize>) ->
                 }
             }
             if kept.len() < 2 {
-                return kept.pop().map(|part| part.node);
+                return kept.pop().map(|mut part| {
+                    lose(&mut part, lost);
+                    part.node
+                });
             }
             if kept.iter().all(|part| part.size.is_some()) {
                 lose(&mut kept[0], lost);

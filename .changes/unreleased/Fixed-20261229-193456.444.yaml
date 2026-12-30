@@ -1,3 +1,3 @@
 kind: Fixed
-body: A move of a block in arrange mode keeps the `max` of an editor. It also keeps the size of the block, if the new split has the same direction. If a move or `/block-hide` cannot keep a size, the client says which size went away. `/block-hide` also works if the block that is left in the place takes no size.
+body: A move of a block in arrange mode keeps the `max` of an editor. It also keeps the size of the block, if the new split has the same direction. If a move in arrange mode or a hide cannot keep a size, mu says which size went away, also in `mu layout`. A hide also works if the block that is left in the place takes no size.
 time: 2026-12-29T19:34:56.444665-05:00

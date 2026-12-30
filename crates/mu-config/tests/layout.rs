@@ -1079,6 +1079,43 @@ fn a_hide_that_leaves_a_block_with_no_size_drops_the_size() {
 }
 
 #[test]
+fn a_hide_of_the_only_block_with_no_size_drops_the_first_size() {
+    let changed = layout(&[
+        "output",
+        "editor below main",
+        "output as notices right of main, 30%",
+        "output as b left of main, 20%",
+    ])
+    .hide(&name_of("main"))
+    .expect("good");
+    assert_eq!(changed.lost, lost("b", 20));
+}
+
+#[test]
+fn a_split_left_with_one_part_names_its_size_also_if_a_move_builds_the_split_again() {
+    let changed = layout(&[
+        "output",
+        "editor below main",
+        "output as notices right of main, 30%",
+    ])
+    .place(step_of("output right of notices"))
+    .expect("good");
+    assert_eq!(changed.lost, lost("notices", 30));
+}
+
+#[test]
+fn a_size_that_other_blocks_keep_does_not_move() {
+    let [main, editor, scratch] = NARROW_SCRATCH;
+    let shared = layout(&[main, editor, scratch, "output as log above scratch"]);
+    assert_eq!(shared.moving_size(&name_of("scratch")), None);
+    let alone = layout(&NARROW_SCRATCH);
+    assert_eq!(
+        alone.moving_size(&name_of("scratch")),
+        Some(PartSize::Percent(37))
+    );
+}
+
+#[test]
 fn a_move_keeps_no_record_of_a_size_that_moves_with_its_block() {
     let [main, editor, scratch] = NARROW_SCRATCH;
     let changed = layout(&[main, editor, scratch, "tabs above scratch"])

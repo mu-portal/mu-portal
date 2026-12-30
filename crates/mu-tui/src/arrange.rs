@@ -102,6 +102,8 @@ struct Before {
     rewritten: bool,
     /// The count of the renames of the mode.
     renames: usize,
+    /// The count of the sizes dropped up to this state.
+    lost: usize,
 }
 
 /// What the text of a line of the last row is for.
@@ -188,8 +190,11 @@ pub(crate) struct Arrange {
     second: Option<BlockName>,
     /// Whether the last row lists the blocks that the layout can take.
     adding: bool,
-    /// The reason of the last move that the layout rules refused.
+    /// The message of the last step: why it did nothing or was refused, or which sizes it
+    /// dropped.
     message: Option<String>,
+    /// Each size that the changes of the mode up to the layout on the screen dropped.
+    lost: Vec<LostSize>,
     /// The block of a drag, and the cell of the mouse.
     drag: Option<(BlockName, u16, u16)>,
     /// What the press of the left button was on, until its release.
@@ -354,8 +359,9 @@ pub(crate) fn neighbor<'a>(
 }
 
 /// The change of `layout` that places `pick` with `place`, and the size of the block of the
-/// screen that the new line cannot keep. A move keeps the `max` of the block. It keeps the size
-/// of its part only if the new line splits in the direction of the old one.
+/// screen that the new line cannot keep. A move keeps the `max` of the block. The size of its
+/// part moves with it only if no other block stays in that part, and only if the new line splits
+/// in the direction of the old one.
 fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<(Change, Option<LostSize>)> {
     let old = match pick {
         Pick::New(..) => None,
@@ -369,10 +375,11 @@ fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<(Change, O
     let mut lost = None;
     if let Some(old) = old {
         step.max = old.max;
+        let size = layout.moving_size(&old.name);
         if old.place.dir() == step.place.dir() {
-            step.size = old.size;
+            step.size = size;
         } else {
-            lost = old.size.map(|size| (old.name.clone(), size));
+            lost = size.map(|size| (old.name.clone(), size));
         }
     }
     Some((Change::Place(step), lost))
@@ -395,6 +402,7 @@ impl Arrange {
             second: None,
             adding: false,
             message: None,
+            lost: Vec::new(),
             drag: None,
             press: None,
             mouse: None,
@@ -421,8 +429,8 @@ impl Arrange {
         self.adding
     }
 
-    /// The reason of the last step that did nothing or that the layout rules refused, until the
-    /// next key or click.
+    /// The message of the last step, until the next key or click: why it did nothing or was
+    /// refused, or which sizes it dropped.
     pub(crate) fn message(&self) -> Option<&str> {
         self.message.as_deref()
     }
@@ -469,6 +477,7 @@ impl Arrange {
             layout,
             rewritten: self.rewritten,
             renames: self.renames.len(),
+            lost: self.lost.len(),
         });
     }
 
@@ -591,6 +600,7 @@ impl Arrange {
                 }
                 self.rewritten |= changed.rewritten;
                 self.message = lost_notice(&changed.lost);
+                self.lost.extend(changed.lost);
                 Some(changed.layout)
             }
             Err(error) => {
@@ -726,14 +736,14 @@ impl Arrange {
             return None;
         };
         let Some(border) = borders.iter().find(|border| border.owner == *block) else {
-            // A block whose line takes a size can own no rule, when the lines of its neighbors
-            // carry the sizes beside it. `/block-size` sets its size all the same.
+            // A neighbor can own each rule beside a block whose line takes a size, and then
+            // `/block-size` still sets that size.
             let takes = layout
                 .steps()
                 .iter()
                 .any(|step| step.name == *block && step.takes_size());
             self.message = Some(if takes {
-                format!("no rule beside {block} sets its size: use /block-size")
+                format!("no rule beside {block} sets its size: save, then use /block-size")
             } else {
                 format!("{block} takes no size")
             });
@@ -766,6 +776,7 @@ impl Arrange {
         let before = self.undo.pop()?;
         self.rewritten = before.rewritten;
         self.renames.truncate(before.renames);
+        self.lost.truncate(before.lost);
         // The pick can name a block that the older layout does not hold.
         self.picked = None;
         self.second = None;
@@ -847,10 +858,22 @@ impl Model {
         };
         // A drag of a border ends with the mode.
         self.edits.forget_press();
-        if mode.rewritten && &mode.before != self.layout() {
+        self.say_saved(&mode);
+        self.end_edit(true);
+    }
+
+    /// The notices of a save of the layout of `mode`: that mu wrote the whole plan again, and
+    /// which sizes went away.
+    fn say_saved(&mut self, mode: &Arrange) {
+        if &mode.before == self.layout() {
+            return;
+        }
+        if mode.rewritten {
             self.say(Level::Info, REWRITTEN, true);
         }
-        self.end_edit(true);
+        if let Some(notice) = lost_notice(&mode.lost) {
+            self.say(Level::Info, &notice, true);
+        }
     }
 
     /// A key in arrange mode. The arrange keymap gives its entry, and no key reaches the editor.
@@ -933,9 +956,7 @@ impl Model {
             return;
         };
         self.edits.forget_press();
-        if mode.rewritten && &mode.before != self.layout() {
-            self.say(Level::Info, REWRITTEN, true);
-        }
+        self.say_saved(&mode);
         self.run(Command::LayoutSave(name.as_str().to_owned()));
         // The save is the last one of the edit, so its end puts back nothing older.
         self.end_edit(false);

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
 use mu_config::layout::{
-    BUILT_IN, BlockName, BuiltIn, Change, DEFAULT_LAYOUT, Layout, LayoutFile, Leftover,
+    BUILT_IN, BlockName, BuiltIn, Change, DEFAULT_LAYOUT, Layout, LayoutFile, Leftover, LostSize,
 };
 use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
@@ -1876,6 +1876,8 @@ pub struct Edited {
     pub rewritten: bool,
     /// What a rename did with a leftover table.
     pub leftover: Option<Leftover>,
+    /// Each size that the edit could not keep.
+    pub lost: Vec<LostSize>,
     /// The version of the file that the edit wrote, or of the file that it left as it is. None
     /// for a built-in layout that the edit left as it is.
     pub version: Option<LayoutVersion>,
@@ -2267,6 +2269,7 @@ impl Store {
                     plan: changed.layout.file(),
                     rewritten: false,
                     leftover: None,
+                    lost: Vec::new(),
                     version,
                 });
             }
@@ -2319,6 +2322,7 @@ impl Store {
                 plan: changed.layout.file(),
                 rewritten: changed.rewritten,
                 leftover: changed.leftover,
+                lost: changed.lost,
                 version: Some(version),
             })
         })

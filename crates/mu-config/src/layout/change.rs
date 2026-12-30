@@ -140,15 +140,16 @@ pub struct Changed {
     pub layout: Layout,
     /// Whether mu wrote the whole plan again, because no edit of one line gave the screen.
     pub rewritten: bool,
-    /// Each size of another part of the screen that the change could not keep.
+    /// Each size that the change could not keep, with the block whose line gave it.
     pub lost: Vec<LostSize>,
     /// What a rename did with a leftover table of the new name.
     pub leftover: Option<Leftover>,
 }
 
-/// The notice of the sizes that a change could not keep, if it lost one.
+/// The notice of the sizes that a change could not keep, if it lost one. Each entry is a block
+/// and its size.
 #[must_use]
-pub fn lost_notice(lost: &[LostSize]) -> Option<String> {
+pub fn lost_notice<B: std::fmt::Display, S: std::fmt::Display>(lost: &[(B, S)]) -> Option<String> {
     let sizes: Vec<String> = lost
         .iter()
         .map(|(block, size)| format!("the size {size} of {block}"))
@@ -378,6 +379,15 @@ impl Layout {
             lost: Vec::new(),
             leftover: None,
         })
+    }
+
+    /// The size that goes with `block` if the block moves: the size on its line, unless other
+    /// blocks stay in the part of that size and keep it.
+    #[must_use]
+    pub fn moving_size(&self, block: &BlockName) -> Option<PartSize> {
+        let size = self.steps.iter().find(|step| &step.name == block)?.size?;
+        let rest = tree::without(self.tree.clone(), block, &mut Vec::new());
+        (!rest.is_some_and(|rest| rest.sized_by(block))).then_some(size)
     }
 
     /// Puts the block of `step` on the screen. A block that is on the screen moves.

@@ -274,7 +274,7 @@ pub struct Row {
     pub parts: Vec<RowPart>,
     /// The parts that the screen has no room for, in the order in which the fit dropped them.
     pub dropped: Vec<RowPart>,
-    /// The reason of a refused change. The row shows it alone.
+    /// The message of the last step, or the reason of a refused text. The row shows it alone.
     pub reason: Option<String>,
 }
 

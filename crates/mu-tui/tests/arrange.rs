@@ -731,6 +731,41 @@ fn a_move_in_another_direction_keeps_the_max_and_names_the_size() {
 }
 
 #[test]
+fn a_move_out_of_a_shared_column_leaves_the_size_to_the_column() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "editor as scratch right of editor, 37%, max 3",
+        "output as log above scratch",
+    ]);
+    arrange(&mut app);
+    // `scratch` goes to the left of `editor`.
+    let (x, y, _, height) = area_of(&app, "editor");
+    drag_block(&mut app, "scratch", (x, y + height / 2));
+    let lines = app.layout().lines();
+    let sized: Vec<&String> = lines.iter().filter(|line| line.contains("37%")).collect();
+    assert_eq!(sized.len(), 1, "{lines:?}");
+    assert!(sized[0].starts_with("output as log "), "{lines:?}");
+    assert!(!last_row(&mut app).contains("went away"));
+}
+
+#[test]
+fn a_save_after_a_move_keeps_a_notice_of_the_lost_size() {
+    let mut app = laptop_with(SIZED_SCRATCH);
+    arrange(&mut app);
+    keys(&mut app, "cbj");
+    assert_eq!(
+        key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL).len(),
+        1
+    );
+    let shown = rows(&mut app).join("\n");
+    assert!(
+        shown.contains("the size 37% of scratch went away"),
+        "{shown}"
+    );
+}
+
+#[test]
 fn a_block_with_no_rule_of_its_own_names_the_command() {
     let mut app = laptop_with(&[
         "output",
@@ -742,7 +777,7 @@ fn a_block_with_no_rule_of_its_own_names_the_command() {
     keys(&mut app, "b>");
     let row = last_row(&mut app);
     assert!(
-        row.contains("no rule beside scratch sets its size: use /block-size"),
+        row.contains("no rule beside scratch sets its size: save, then use /block-size"),
         "{row}"
     );
 }
