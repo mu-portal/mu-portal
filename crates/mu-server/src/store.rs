@@ -2436,14 +2436,15 @@ mod tests {
 
             let mut led = old;
             for edit in edits {
-                match edit {
-                    WorldEdit::Add(world) | WorldEdit::Change(world, _) => {
-                        led.insert(world.name.clone(), world);
+                // An add is for a world that is not there, and each other edit for one that is.
+                let fits = match edit {
+                    WorldEdit::Add(world) => led.insert(world.name.clone(), world).is_none(),
+                    WorldEdit::Change(world, _) => {
+                        led.insert(world.name.clone(), world).is_some()
                     }
-                    WorldEdit::Remove(name) => {
-                        led.remove(&name);
-                    }
-                }
+                    WorldEdit::Remove(name) => led.remove(&name).is_some(),
+                };
+                prop_assert!(fits);
             }
             prop_assert_eq!(&led, &new);
             prop_assert_eq!(applied, new);
