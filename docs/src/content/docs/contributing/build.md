@@ -223,9 +223,25 @@ The job `rust` checks out the repository without the skipped files. A test that 
 
 Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` and the job `rust` in `.github/workflows/ci.yml`. A test makes sure that they are the same.
 
-### Pull requests that run on macOS
+### The runners of the Rust job
 
-The variable `MACOS_RUNNER` of the repository names the runner of the macOS job. A push to `main` uses it, and so does a pull request from a branch of this repository. If the variable is empty, or if the pull request comes from a fork, the job runs on `macos-latest` of GitHub.
+Two variables of the repository name the runners of the job `rust`. `LINUX_RUNNER` names the runner of the Linux job, and `MACOS_RUNNER` names the runner of the macOS job. A push to `main` uses them, and so does a pull request from a branch of this repository. If a variable is empty, or if the pull request comes from a fork, its job runs on the free runner of GitHub, `ubuntu-latest` or `macos-latest`. The name of each job does not change with its runner.
+
+A runner that is not free can cost money for each minute. To move the Linux job to another runner, give the label of that runner to the variable:
+
+```sh
+gh variable set LINUX_RUNNER --body "<label>"
+```
+
+To go back to the free runner, delete the variable:
+
+```sh
+gh variable delete LINUX_RUNNER
+```
+
+A run that already started keeps its runner.
+
+### Pull requests that run on macOS
 
 The macOS runner does one job at a time, and most changes have the same result on Linux and on macOS. So the job `rust` of a pull request always runs on Linux, and it runs on macOS only for one of these reasons:
 
