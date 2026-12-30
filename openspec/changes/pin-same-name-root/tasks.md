@@ -1,0 +1,15 @@
+# Tasks
+
+## 1. The fallback cause
+
+- [ ] 1.1 Add `self_signed_rsa` to `crates/mu-fake-server/src/certificates.rs`, and let the helper `roots` of `crates/mu-core/tests/tls.rs` take the certificate of the root, as D3 says. Add these tests to `crates/mu-core/tests/tls.rs`: `pin_with_a_same_name_root_of_another_key_kind_connects` for the scenario "A pinned certificate and a root with another kind of key", `pin_with_a_same_name_root_of_the_same_key_kind_connects` for "A pinned certificate and a root with the same kind of key", `no_pin_with_a_same_name_root_of_another_key_kind_shows_the_pin_line` for "No pin and a root with another kind of key", `no_pin_with_a_same_name_root_of_the_same_key_kind_shows_the_pin_line` for "No pin and a root with the same kind of key", `another_pin_with_a_same_name_root_is_refused` for "Another pin and a root with the same name", and `same_name_root_does_not_pass_another_host` for "A pinned certificate for another host and a root with the same name". Run them one time before the fix. Make sure that the first four fail with the signature error of the roots in their text, and that the last two pass. Verify with `cargo nextest run -p mu-core --test tls --locked`. Covers: A root with the name of the certificate and another key is a fallback cause
+- [ ] 1.2 Add the two errors of D1 to `is_fallback_cause`, and the words of D2 to `fallback_cause`, in `crates/mu-core/src/tls.rs`. Remove the arm of `cause` that no path reaches. Change the doc comment of `is_fallback_cause` so that it names the new cause. Make sure that the six tests of 1.1 pass in one run, and that each other test of the file still passes. Verify with `cargo nextest run -p mu-core --locked`. Covers: A root with the name of the certificate and another key is a fallback cause; A certificate that the roots reject shows its fingerprint
+- [ ] 1.3 Add a change note of the kind Fixed with `changie new`. Make sure that it says which worlds connect now, and what a world with no pin sees. Verify with `mise run lint:changes`. Covers: none
+
+## 2. The pages
+
+- [ ] 2.1 Add the new cause to the list of the causes that do not stop the pin in `docs/src/content/docs/decisions/tls.md`, and to the part "TLS and the pin" of `docs/src/content/docs/guides/configuration.md`. Make sure that no page names a GitHub issue. Verify with `mise run docs:check`. Verify by a read of `docs/src/content/docs/decisions/tls.md`: a reader learns that a trusted certificate with the name of the issuer and another key does not stop the pin, and why. Verify by a read of `docs/src/content/docs/guides/configuration.md`: a person whose machine trusts a certificate with the name of the game learns that a pin still connects the world. Covers: none
+
+## 3. The whole workspace
+
+- [ ] 3.1 Run every check of the workspace. Make sure that the test `common_name_only` of `crates/mu-cli/tests/tls.rs` passes in the Linux Rust job of the pull request, on the runner whose image trusts a certificate with the name `localhost`. Verify with `mise run check`. Covers: A root with the name of the certificate and another key is a fallback cause
