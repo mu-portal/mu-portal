@@ -64,7 +64,7 @@ These rules hold for both:
 
 ### Tests of a workflow, a task or a setting
 
-Such a test does one of two things. It compares two files that must agree, or it runs the script of a task and checks what the script does. Do not write a test that only repeats a line of the file.
+Such a test compares two files that must agree, runs the script of a task and checks what it does, or finds a fault that shows nowhere else. Do not write a test that only repeats a line of the file.
 
 The fixtures in `scripts/conftest.py` read the files:
 

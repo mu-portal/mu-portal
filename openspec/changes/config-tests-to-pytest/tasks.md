@@ -29,4 +29,4 @@
 
 ## 5. Checks
 
-- [ ] 5.1 Make a scratch clone with the sparse checkout of the job `rust`, and run the Rust check there. Make sure that no Rust test needs a file that the job does not have, and that the main checkout passes too. Verify with `mise run check`. Covers: One list of paths has no exceptions
+- [x] 5.1 Make a scratch clone with the sparse checkout of the job `rust`, and run the Rust check there. Make sure that no Rust test needs a file that the job does not have, and that the main checkout passes too. Verify with `mise run check`. Covers: One list of paths has no exceptions
