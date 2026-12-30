@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-30T19:14:37+00:00
-head: b6c2d27fa80b5ffbbe94a1725b9940486a9b59c2
-round: 8
+reviewed_at: 2026-12-30T19:25:49+00:00
+head: 914794b631664506a9a7183e8110fd5077a13d2f
+round: 9
 next_id: 27
 lenses:
   spec-lint: not-applicable
@@ -19,8 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-26 | verify | blocker | in-change | the requirement 'A small screen takes only a quit and its answer' is PARTIAL: The code does all that the requirement states. The gap is in the test of the scenario 'Esc keeps the client', for 'the line still waits to be sent'. The assertion reads a map of the test support that no code of the client changes, so a client that forgets the line at Esc passes. See ver-1. | review > requirement — "A small screen takes only a quit and its answer" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-25 | verify | should-fix | in-change | The last assertion of esc_keeps_the_client_on_a_small_screen stands for 'the line still waits to be sent', but it cannot see the client. released reads a map that the test support fills from each Send effect and empties only when the test gives a reply. A client that forgets the line at Esc passes the test. The count of the core shows only in the row before the Esc. | crates/mu-tui/tests/app.rs:8744 — "released(&app, "alpha/aria", "one");" | Replace line 8744 with a check of the count of the core after the Esc: press Ctrl+C again, draw at 30 by 24, and assert that row 1 starts with `1 unsent; leave?`. |  |  | false-test |
 
 ## Repeats
 
@@ -42,10 +40,11 @@ None.
 | 6 | implementation | retry | ebec20b7f9742474950d0319ee93b7ffeda3d4fb | 797cdf7028a06325181b7526079bb2ac3ca739d1665cdc07017b7c8d19e3a53b | fb8bd20856b4 | approve | 0 | 0 | 0 | 6 |  |
 | 7 | implementation | pass | 258d2d71ef37752dd81f11af58d747bafe55f3d6 | 797cdf7028a06325181b7526079bb2ac3ca739d1665cdc07017b7c8d19e3a53b | fb8bd20856b4 | approve | 0 | 0 | 0 | 0 |  |
 | 8 | implementation | pass | b6c2d27fa80b5ffbbe94a1725b9940486a9b59c2 | 797cdf7028a06325181b7526079bb2ac3ca739d1665cdc07017b7c8d19e3a53b | fb8bd20856b4 | changes-requested | 2 | 0 | 0 | 0 |  |
+| 9 | implementation | retry | 914794b631664506a9a7183e8110fd5077a13d2f | 797cdf7028a06325181b7526079bb2ac3ca739d1665cdc07017b7c8d19e3a53b | fb8bd20856b4 | approve | 0 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -58,7 +57,7 @@ judge: 2 questions, 0.000 USD
 | A bad binding of a modal key makes its layer bad | MET | crates/mu-config/src/layer.rs:303 — "CONFIRM_TABLE => Ok(KeyContext::Confirm),"; crates/mu-config/src/layer.rs:640 — "if !entry.contexts.has(context) {"; crates/mu-cli/tests/config_store.rs:418 — "&["clients/global.toml", "ctrl+n", "world-next"],"; crates/mu-cli/tests/config_store.rs:427 — "&["clients/global.toml", "alt+x", "modal-run"],"; crates/mu-cli/tests/config_store.rs:437 — "stderr_has(&show_dir(&dir).await, &["clients/global.toml", "editor"]);" |  | 8 |
 | The keys table holds the panes context | MET | crates/mu-config/src/layer.rs:286 — "table.clone_into(tables.of_mut(context_of_table(key)?));"; crates/mu-config/src/entries.rs:178 — "const fn answer(name: &'static str) -> EntryName {"; crates/mu-cli/tests/client.rs:4990 — "rows.iter().any(\|row\| row.contains("╭Commands"))"; crates/mu-cli/tests/config_store.rs:485 — "&["clients/global.toml", "alt+s", "arrange-save"]," |  | 8 |
 | A bad key sequence makes its layer bad | MET | crates/mu-config/src/layer.rs:577 — "if is_sequence && context != KeyContext::Panes {"; crates/mu-config/src/key.rs:305 — "if words.len() > SEQUENCE_MAX {"; crates/mu-cli/tests/config_store.rs:2432 — "stderr_has(&show_dir(&dir).await, &["clients/global.toml", "ctrl+o x"]);"; crates/mu-config/tests/keys.rs:701 — "KeyContext::Confirm,"; crates/mu-config/tests/keys.rs:647 — "fn bad_key_sequences() {" |  | 8 |
-| A small screen takes only a quit and its answer | PARTIAL | crates/mu-tui/src/update.rs:489 — "if model.too_small() {"; crates/mu-tui/src/update.rs:491 — "Some(bound) if bound.entry == EntryId::of("client-quit") => {"; crates/mu-tui/src/update.rs:1072 — "if model.asks_to_leave \|\| model.too_small() \|\| model.seen.load.is_some() {"; crates/mu-tui/src/config.rs:127 — "self.keys.end_sequence();"; crates/mu-tui/tests/app.rs:8696 — "assert_eq!((effects, app.input().as_str()), (vec![], "draft"));"; crates/mu-tui/tests/app.rs:8743 — "assert_eq!(after, "need 40x8, have 30x24");" | The code does all that the requirement states. The gap is in the test of the scenario 'Esc keeps the client', for 'the line still waits to be sent'. The assertion reads a map of the test support that no code of the client changes, so a client that forgets the line at Esc passes. See ver-1. | 8 |
+| A small screen takes only a quit and its answer | MET | crates/mu-tui/src/update.rs:491 — "Some(bound) if bound.entry == EntryId::of("client-quit") => {"; crates/mu-tui/src/update.rs:429 — "if model.asks_to_leave \|\| model.too_small() \|\| model.seen.load.is_some() {"; crates/mu-tui/src/update.rs:1072 — "if model.asks_to_leave \|\| model.too_small() \|\| model.seen.load.is_some() {"; crates/mu-tui/src/update.rs:587 — "Some("modal-close") => model.asks_to_leave = false,"; crates/mu-tui/src/config.rs:127 — "self.keys.end_sequence();"; crates/mu-tui/tests/app.rs:8696 — "assert_eq!((effects, app.input().as_str()), (vec![], "draft"));"; crates/mu-tui/tests/app.rs:8708 — "assert_eq!((effects, app.input().as_str()), (vec![], ""));"; crates/mu-tui/tests/app.rs:8651 — "assert_eq!(rows[0], format!("1 unsent; {LEAVE}"));"; crates/mu-tui/tests/app.rs:8720 — "assert_eq!((app.waiting().is_empty(), app.input().as_str()), (true, ""));"; crates/mu-tui/tests/app.rs:8743 — "assert_eq!(after, "need 40x8, have 30x24");"; crates/mu-tui/tests/app.rs:8746 — "assert!(again.starts_with("1 unsent; leave?"), "{again}");"; crates/mu-cli/tests/client.rs:5713 — "client.quit().await;" |  | 9 |
 | The client needs a screen of 40 columns and 8 rows | MET | crates/mu-tui/src/view.rs:128 — "if model.too_small() {"; crates/mu-tui/src/view.rs:206 — "let text = short_question(model).unwrap_or_else(\|\| {"; crates/mu-tui/src/model.rs:554 — "if columns < MIN_COLUMNS \|\| rows < MIN_ROWS)"; crates/mu-tui/tests/app.rs:8583 — "assert_eq!(rows[0], "need 40x8, have 39x24");"; crates/mu-tui/tests/app.rs:8642 — "assert_eq!(rows[0], format!("1 unsent; {LEAVE}"));"; crates/mu-tui/tests/app.rs:8731 — "assert_eq!(rows_sized(&mut app, 39, 24)[0], LEAVE);"; crates/mu-cli/tests/client.rs:5704 — ".wait_screen("a hidden cursor", vt100::Screen::hide_cursor)" |  | 8 |
 | A snapshot names the drafts that are not saved | MET | crates/mu-model/src/state/drafts.rs:79 — "let ids: HashSet<_> = ids.chain(&self.without_file).copied().collect();"; crates/mu-model/src/state/drafts.rs:193 — "self.drafts.without_file.insert(id);"; crates/mu-model/src/drafts.rs:214 — "ids: self.0.iter().map(\|each\| each.id).collect(),"; crates/mu-model/src/state.rs:983 — "\|\| a.unsaved_drafts != b.unsaved_drafts"; crates/mu-model/tests/drafts.rs:285 — "assert_eq!(change, Some(parts(&[StatePart::Drafts])));"; crates/mu-model/tests/drafts.rs:350 — "(1, named_ids(&[]))"; crates/mu-model/tests/drafts.rs:363 — "assert_eq!(written(Err(disk_full(&[draft]))), named_ids(&[draft]));"; crates/mu-model/tests/drafts.rs:1004 — "assert_eq!(unsaved(&client), named_ids(&[notes]));"; crates/mu-model/tests/drafts.rs:1072 — "assert_eq!(rig.core.snapshot().unsaved_drafts, named_ids(&[draft]));" |  | 8 |
 | The default keys of the modal context | MET | crates/mu-config/src/default-keys.toml:88 — ""ctrl+c" = "client-quit""; crates/mu-tui/src/update.rs:1337 — "quit_key(model);"; crates/mu-tui/src/update.rs:1371 — "model.modal = None;"; crates/mu-tui/tests/app.rs:1619 — "assert!(app.modal().is_none() && asks(&mut app), "Ctrl+{c}");"; crates/mu-tui/tests/app.rs:1573 — "assert!(shows(&mut app, "1 line not sent yet is dropped"));"; crates/mu-tui/tests/update.rs:2804 — "input == "/modal-run" && effects.is_empty() && notice.contains("/modal-run")," |  | 8 |
@@ -122,12 +121,6 @@ judge: 2 questions, 0.000 USD
 | A sequence in the modal table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_sequence_in_the_modal_table"}] | covered | pass | 8 |
 | A bad step | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_bad_step_in_a_sequence"}] | covered | pass | 8 |
 | A sequence in the confirm table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_sequence_in_the_confirm_table"},{"file":"crates/mu-config/tests/keys.rs","test":"a_sequence_in_another_table"}] | covered | pass | 8 |
-| Typing does nothing | [{"file":"crates/mu-tui/tests/app.rs","test":"typing_does_nothing"}] | covered | pass | 8 |
-| A paste does nothing | [{"file":"crates/mu-tui/tests/app.rs","test":"a_paste_does_nothing"}] | covered | pass | 8 |
-| Quit works | [{"file":"crates/mu-cli/tests/client.rs","test":"quit_works_on_a_small_screen"},{"file":"crates/mu-tui/tests/app.rs","test":"quit_acts_on_a_small_screen"}] | covered | pass | 8 |
-| Esc keeps the client | [{"file":"crates/mu-tui/tests/app.rs","test":"esc_keeps_the_client_on_a_small_screen"}] | partial | pass | 8 |
-| A question of the command on a small screen | [{"file":"crates/mu-tui/tests/app.rs","test":"a_question_of_the_command_on_a_small_screen"}] | covered | pass | 8 |
-| A key sequence ends | [{"file":"crates/mu-tui/tests/app.rs","test":"a_key_sequence_ends"}] | covered | pass | 8 |
 | A screen at the minimum | [{"file":"crates/mu-tui/tests/app.rs","test":"a_screen_at_the_minimum"}] | covered | pass | 8 |
 | A screen one column too narrow | [{"file":"crates/mu-tui/tests/app.rs","test":"a_screen_one_column_too_narrow"},{"file":"crates/mu-tui/tests/app.rs","test":"only_the_notice_shows_below_the_minimum"},{"file":"crates/mu-cli/tests/client.rs","test":"a_screen_one_column_too_narrow_hides_the_cursor"}] | covered | pass | 8 |
 | A screen one row too short | [{"file":"crates/mu-tui/tests/app.rs","test":"a_screen_one_row_too_short"},{"file":"crates/mu-tui/tests/app.rs","test":"only_the_notice_shows_below_the_minimum"}] | covered | pass | 8 |
@@ -235,6 +228,12 @@ judge: 2 questions, 0.000 USD
 | The resume has nothing to read | [{"file":"crates/mu-tui/tests/update.rs","test":"a_resume_with_nothing_to_read_ends_the_catch_up"}] | covered | pass | 8 |
 | The journal dropped events before the resume | [{"file":"crates/mu-tui/tests/app.rs","test":"the_box_counts_the_numbers_of_dropped_events"},{"file":"crates/mu-tui/tests/update.rs","test":"a_resume_after_dropped_events"}] | covered | pass | 8 |
 | A quit while the stream is lost | [{"file":"crates/mu-tui/tests/app.rs","test":"the_question_shows_in_place_of_disconnected"}] | covered | pass | 8 |
+| Typing does nothing | [{"file":"crates/mu-tui/tests/app.rs","test":"typing_does_nothing"}] | covered | pass | 9 |
+| A paste does nothing | [{"file":"crates/mu-tui/tests/app.rs","test":"a_paste_does_nothing"}] | covered | pass | 9 |
+| Quit works | [{"file":"crates/mu-cli/tests/client.rs","test":"quit_works_on_a_small_screen"},{"file":"crates/mu-tui/tests/app.rs","test":"quit_acts_on_a_small_screen"}] | covered | pass | 9 |
+| Esc keeps the client | [{"file":"crates/mu-tui/tests/app.rs","test":"esc_keeps_the_client_on_a_small_screen"}] | covered | pass | 9 |
+| A question of the command on a small screen | [{"file":"crates/mu-tui/tests/app.rs","test":"a_question_of_the_command_on_a_small_screen"}] | covered | pass | 9 |
+| A key sequence ends | [{"file":"crates/mu-tui/tests/app.rs","test":"a_key_sequence_ends"}] | covered | pass | 9 |
 
 ### Not run
 
@@ -242,183 +241,183 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-config --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-server -p mu-model -p mu-cli --test store --test config_store --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --test changes --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --test arrange --test keymap --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --test drafts --test draft_list --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --test app --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --test drafts --test presence --locked` (round 8)
-- exit 0: `mise run docs:check` (round 8)
-- exit 0: `mise run lint:changes` (round 8)
-- exit 0: `mise run check` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_command_with_no_world_in_focus)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_held_ctrl_d_keeps_the_client)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_quit_command_while_a_text_waits)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_screen_one_column_too_narrow_hides_the_cursor)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_thousand_mouse_reports_during_a_catch_up)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=bracketed_paste_at_the_start_and_at_exit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=ctrl_c_quits_client_only)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=input_during_a_catch_up_is_lost)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=late_kitty_keyboard_answer)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=mode_2026_at_exit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=mode_2027_already_on)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=modes_at_exit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=quit_by_command)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=quit_during_a_catch_up)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=quit_works_on_a_small_screen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=shift_enter_with_kitty_keyboard)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=terminal_with_kitty_keyboard)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=terminal_without_kitty_keyboard)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_palette_on_a_key_of_a_layer)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_step_in_a_sequence)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layer_with_no_key_that_cancels_stays_good)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_modal_entry_in_the_keys_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_sequence_in_the_confirm_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_sequence_in_the_modal_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_sequence_that_binds_the_leader)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_wheel_step_in_a_sequence)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_wheel_step_in_the_confirm_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_arrange_entry_in_the_keys_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_entry_of_the_panes_in_the_modal_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_key_context)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=another_entry_in_the_confirm_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=esc_as_a_later_step)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=four_steps_are_a_sequence)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_leader_after_the_first_step)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_source_of_a_confirm_key)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=too_many_steps)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=two_names_of_one_sequence)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_command_with_no_data_directory)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_with_no_data_directory)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_modal_entry_in_the_keys_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_sequence_in_another_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_wheel_step_in_the_confirm_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=an_entry_of_the_panes_in_the_modal_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=an_unknown_key_context)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=the_confirm_table_takes_only_its_two_answers)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_client_whose_file_does_not_open_names_only_a_text_that_is_left)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_core_with_no_file)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_save_after_the_file_did_not_open_fails_at_once)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=one_draft_fails_while_another_one_is_saved)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=the_snapshot_names_a_draft_from_its_failure_until_a_save_works)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hint_is_not_part_of_the_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_key_sequence_ends)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_paste_does_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_question_of_the_command_on_a_small_screen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_quit_warning_on_a_small_screen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_at_the_minimum)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_of_one_cell)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_one_column_too_narrow)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_one_row_too_short)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_argument_hides_the_hint)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_wrong_key_does_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_entry_with_no_key)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_c_and_ctrl_d_quit_from_a_modal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_c_ends_the_sequence)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_c_with_a_text_that_waits_closes_the_modal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_d_ends_the_sequence)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_d_quits_from_the_menu)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_space_closes_the_menu)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=esc_ends_the_sequence_and_keeps_the_alert)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=esc_keeps_the_client_on_a_small_screen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=only_the_notice_shows_below_the_minimum)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=quit_acts_on_a_small_screen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_in_the_help_does_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_moves_the_selection_of_the_menu)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_box_counts_the_numbers_of_dropped_events)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_box_shows_disconnected)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_detail_of_the_selected_entry)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_a_required_argument)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_an_entry_with_no_argument)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_an_optional_argument)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_stops_at_the_edge)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_line_is_sent_while_a_quit_waits)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_question_shows_in_place_of_disconnected)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_screen_grows_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=typing_does_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_built_in_name)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_arrow_key_still_moves)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_c_and_ctrl_d_quit_in_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=only_an_answer_ends_the_question_in_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_key_j_places_below)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_wheel_does_nothing_in_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_c_closes_the_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=esc_during_a_walk)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=esc_keeps_the_text_and_the_cursor)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test probe --locked -E 'test(=no_keyboard_answer_means_no_protocol)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_box_with_nothing_to_lose_has_only_its_keys)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_client_with_no_file_loses_its_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_command_asks_while_a_line_waits)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_command_asks_with_a_failed_save_in_another_editor)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_command_asks_with_a_text_that_no_save_took)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_command_with_no_file_and_no_other_text_leaves)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_command_with_nothing_to_lose_leaves)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_confirm_keymap_with_no_answer_is_refused)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_failed_save_is_a_loss)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_failed_save_of_an_editor_that_is_empty_now_is_no_loss)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_failed_save_of_the_command_itself_is_no_loss)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_held_key_never_leaves)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_key_of_a_layer_confirms)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_key_sequence_asks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_key_with_a_modifier_does_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_lost_server_keeps_the_question)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_new_configuration_keeps_the_question_and_gives_it_new_keys)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_new_size_keeps_the_question)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_paste_and_the_mouse_do_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_save_that_runs_is_no_loss)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_small_screen_asks_in_its_first_row)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_small_screen_names_the_losses)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_text_of_no_world_is_a_loss)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_text_over_the_limit_is_a_loss_and_one_at_the_limit_is_none)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_wheel_step_asks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=an_empty_editor_is_no_loss)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=another_key_does_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=ctrl_c_and_ctrl_d_ask)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=ctrl_c_can_confirm)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=each_row_is_whole_on_the_smallest_screen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=enter_and_space_leave)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=esc_stays)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=no_other_input_answers_the_question)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=one_key_for_each_answer_is_enough)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=space_bound_to_none_does_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_counts_the_lines_of_each_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_counts_the_lines_that_wait)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_hides_the_cursor)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_names_the_keys_of_a_layer)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_of_a_catch_up_asks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_of_a_catch_up_counts_the_lines_that_wait)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_end_of_a_catch_up_keeps_the_question)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_list_of_commands_asks_while_a_line_waits)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_look_of_the_box)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_question_runs_a_failed_save_again)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_question_starts_a_save_and_names_its_failure)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_question_takes_the_place_of_the_help)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_start_of_a_catch_up_keeps_the_question)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=enter_turns_on_bracketed_paste)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=leave_pops_the_keyboard_flag_only_after_a_push)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=leave_turns_off_bracketed_paste)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=leave_turns_off_mode_2026_first)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_dropped_paste_says_so)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_key_sequence_does_not_cross_the_live_point)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_key_sequence_quits_during_a_catch_up)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_letter_while_the_quit_of_a_catch_up_waits)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_line_typed_across_the_live_point)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_modal_entry_is_no_command)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_quit_crosses_the_live_point)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_resume_after_dropped_events)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_resume_moves_the_end_of_the_catch_up)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_resume_with_nothing_to_read_ends_the_catch_up)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_second_reset_keeps_the_dropped_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=esc_keeps_the_client_during_a_catch_up)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=keys_act_after_the_live_point)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=keys_that_type_no_text_drop_none)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=no_input_acts_during_a_catch_up)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_core_with_no_file_names_a_text_over_the_limit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_command_with_no_world_in_focus)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test editor --locked -E 'test(=each_key_inserts_a_line_break)'` (round 8)
+- exit 0: `cargo nextest run -p mu-config --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-server -p mu-model -p mu-cli --test store --test config_store --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --test changes --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --test arrange --test keymap --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --test drafts --test draft_list --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --test app --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --test drafts --test presence --locked` (round 9)
+- exit 0: `mise run docs:check` (round 9)
+- exit 0: `mise run lint:changes` (round 9)
+- exit 0: `mise run check` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_command_with_no_world_in_focus)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_held_ctrl_d_keeps_the_client)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_quit_command_while_a_text_waits)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_screen_one_column_too_narrow_hides_the_cursor)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_thousand_mouse_reports_during_a_catch_up)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=bracketed_paste_at_the_start_and_at_exit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=ctrl_c_quits_client_only)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=input_during_a_catch_up_is_lost)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=late_kitty_keyboard_answer)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=mode_2026_at_exit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=mode_2027_already_on)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=modes_at_exit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=quit_by_command)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=quit_during_a_catch_up)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=quit_works_on_a_small_screen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=shift_enter_with_kitty_keyboard)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=terminal_with_kitty_keyboard)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=terminal_without_kitty_keyboard)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_palette_on_a_key_of_a_layer)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_step_in_a_sequence)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layer_with_no_key_that_cancels_stays_good)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_modal_entry_in_the_keys_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_sequence_in_the_confirm_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_sequence_in_the_modal_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_sequence_that_binds_the_leader)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_wheel_step_in_a_sequence)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_wheel_step_in_the_confirm_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_arrange_entry_in_the_keys_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_entry_of_the_panes_in_the_modal_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_key_context)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=another_entry_in_the_confirm_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=esc_as_a_later_step)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=four_steps_are_a_sequence)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_leader_after_the_first_step)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_source_of_a_confirm_key)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=too_many_steps)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=two_names_of_one_sequence)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_command_with_no_data_directory)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_with_no_data_directory)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_modal_entry_in_the_keys_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_sequence_in_another_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_wheel_step_in_the_confirm_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=an_entry_of_the_panes_in_the_modal_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=an_unknown_key_context)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=the_confirm_table_takes_only_its_two_answers)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_client_whose_file_does_not_open_names_only_a_text_that_is_left)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_core_with_no_file)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_save_after_the_file_did_not_open_fails_at_once)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=one_draft_fails_while_another_one_is_saved)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=the_snapshot_names_a_draft_from_its_failure_until_a_save_works)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hint_is_not_part_of_the_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_key_sequence_ends)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_paste_does_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_question_of_the_command_on_a_small_screen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_quit_warning_on_a_small_screen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_at_the_minimum)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_of_one_cell)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_one_column_too_narrow)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_one_row_too_short)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_argument_hides_the_hint)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_wrong_key_does_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_entry_with_no_key)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_c_and_ctrl_d_quit_from_a_modal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_c_ends_the_sequence)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_c_with_a_text_that_waits_closes_the_modal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_d_ends_the_sequence)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_d_quits_from_the_menu)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=ctrl_space_closes_the_menu)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=esc_ends_the_sequence_and_keeps_the_alert)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=esc_keeps_the_client_on_a_small_screen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=only_the_notice_shows_below_the_minimum)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=quit_acts_on_a_small_screen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_in_the_help_does_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_moves_the_selection_of_the_menu)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_box_counts_the_numbers_of_dropped_events)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_box_shows_disconnected)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_detail_of_the_selected_entry)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_a_required_argument)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_an_entry_with_no_argument)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_an_optional_argument)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_stops_at_the_edge)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_line_is_sent_while_a_quit_waits)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_question_shows_in_place_of_disconnected)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_screen_grows_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=typing_does_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_built_in_name)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_arrow_key_still_moves)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_c_and_ctrl_d_quit_in_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=only_an_answer_ends_the_question_in_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_key_j_places_below)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_wheel_does_nothing_in_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_c_closes_the_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=esc_during_a_walk)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=esc_keeps_the_text_and_the_cursor)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test probe --locked -E 'test(=no_keyboard_answer_means_no_protocol)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_box_with_nothing_to_lose_has_only_its_keys)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_client_with_no_file_loses_its_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_command_asks_while_a_line_waits)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_command_asks_with_a_failed_save_in_another_editor)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_command_asks_with_a_text_that_no_save_took)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_command_with_no_file_and_no_other_text_leaves)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_command_with_nothing_to_lose_leaves)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_confirm_keymap_with_no_answer_is_refused)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_failed_save_is_a_loss)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_failed_save_of_an_editor_that_is_empty_now_is_no_loss)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_failed_save_of_the_command_itself_is_no_loss)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_held_key_never_leaves)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_key_of_a_layer_confirms)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_key_sequence_asks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_key_with_a_modifier_does_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_lost_server_keeps_the_question)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_new_configuration_keeps_the_question_and_gives_it_new_keys)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_new_size_keeps_the_question)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_paste_and_the_mouse_do_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_save_that_runs_is_no_loss)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_small_screen_asks_in_its_first_row)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_small_screen_names_the_losses)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_text_of_no_world_is_a_loss)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_text_over_the_limit_is_a_loss_and_one_at_the_limit_is_none)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=a_wheel_step_asks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=an_empty_editor_is_no_loss)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=another_key_does_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=ctrl_c_and_ctrl_d_ask)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=ctrl_c_can_confirm)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=each_row_is_whole_on_the_smallest_screen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=enter_and_space_leave)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=esc_stays)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=no_other_input_answers_the_question)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=one_key_for_each_answer_is_enough)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=space_bound_to_none_does_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_counts_the_lines_of_each_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_counts_the_lines_that_wait)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_hides_the_cursor)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_names_the_keys_of_a_layer)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_of_a_catch_up_asks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_of_a_catch_up_counts_the_lines_that_wait)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_end_of_a_catch_up_keeps_the_question)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_list_of_commands_asks_while_a_line_waits)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_look_of_the_box)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_question_runs_a_failed_save_again)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_question_starts_a_save_and_names_its_failure)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_question_takes_the_place_of_the_help)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_start_of_a_catch_up_keeps_the_question)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=enter_turns_on_bracketed_paste)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=leave_pops_the_keyboard_flag_only_after_a_push)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=leave_turns_off_bracketed_paste)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=leave_turns_off_mode_2026_first)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_dropped_paste_says_so)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_key_sequence_does_not_cross_the_live_point)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_key_sequence_quits_during_a_catch_up)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_letter_while_the_quit_of_a_catch_up_waits)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_line_typed_across_the_live_point)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_modal_entry_is_no_command)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_quit_crosses_the_live_point)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_resume_after_dropped_events)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_resume_moves_the_end_of_the_catch_up)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_resume_with_nothing_to_read_ends_the_catch_up)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_second_reset_keeps_the_dropped_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=esc_keeps_the_client_during_a_catch_up)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=keys_act_after_the_live_point)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=keys_that_type_no_text_drop_none)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=no_input_acts_during_a_catch_up)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_core_with_no_file_names_a_text_over_the_limit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_command_with_no_world_in_focus)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test editor --locked -E 'test(=each_key_inserts_a_line_break)'` (round 9)
 
 ## Dropped
 
@@ -426,32 +425,7 @@ None.
 
 ## Lens notes
 
-- verify: The three read checks of task 5.2 hold: guides/client.md (Leave the client, The keys of the confirm box), the row of client-quit in guides/commands.md against registry.rs, and the entry confirm box in glossary.md.
-- verify: apply.json lists each of the 15 tasks as done, and tasks.md has no post-merge group.
-- verify: a_text_waits in crates/mu-cli/tests/client.rs waits for alpha/aria in the top row, which can show before the text goes. No order of events fails: the stall is set before the text, and one terminal gives both lines in order.
-- verify: No test runs /client-quit with a text of no world. No scenario asks for it, and the command uses the same losses function that a_text_of_no_world_is_a_loss tests with Ctrl+C.
-- verify: This batch read the code of the quit command, the losses and the question. The store, the service and the proto of D1 belong to the requirements of other batches and were not read here.
-- verify: The warning of a refused confirm keymap is tested as a kept notice in mu-tui. No test of the built binary reads it on the screen. The arrange warning takes the same path in config.rs, and no_key_leaves_the_mode reads that one on the screen of the built binary.
-- verify: The code of both requirements holds. The only gap of this batch is one assertion of one test, and the fix changes no code of the project.
-- verify: This batch read D3, D4, D5 and D7 only where the two requirements depend on them, and found no drift there. Batch 1 reads the read checks.
-- verify: The change after a failure in the_snapshot_names_a_draft_from_its_failure_until_a_save_works also follows from the lower drafts_waiting. The compare of unsaved_drafts alone decides in a_core_with_no_file, which asserts that the change names exactly the drafts. So the defect of R-16 and R-18 is gone.
-- verify: A save that starts before the core knows that the file did not open is not named between the answer NotOpen and the answer to that save. The first sentence of the requirement can be read to ask for it. It lowers no grade: the scenario starts after the warning, D6 limits the set to saves after that point, the thread gives the second answer with no work on the file, and mu-tui saves no editor before its own answer came, except at the exit, which waits for the saves. A later client of the core that saves before the answer could see that short state.
-- verify: Batch 4 read no read check of tasks.md, because batch 1 reads them. It checked D6 only for the part of the core and for loses_a_draft in crates/mu-tui/src/drafts.rs.
-- verify: The test ctrl_d_quits_from_the_menu proves what its scenario shows, but not which table binds the key. Without the row ctrl+d of [keys.completion], on_menu_key closes the menu and gives the key to the panes, which bind ctrl+d to client-quit too. The change does not touch that row, so this is no finding.
-- verify: [keys.completion] also binds wheel-up and wheel-down. These are wheel steps and no keys, and the standing requirement on the mouse wheel in a modal of client-overlay asks for them.
-- verify: The tests of this batch assert Effect::Quit, not the exit status. crates/mu-tui/src/run.rs line 367 ends the loop on that effect, for each way to the box.
-- verify: This batch compared D3, D4 and D5 with the code of the two requirements only. The other batches grade the rest of the change, and batch 1 reads the read checks of tasks.md.
-- verify: The change has two scenarios with the name "Nothing to lose" in client-quit. The matrix has one row for each, and the reason names its requirement.
-- verify: The invariants I1, I2 and I3 hold in crates/mu-tui/src/update.rs. Their tests no_other_input_answers_the_question and no_press_of_a_quit_key_ends_the_client exist in crates/mu-tui/tests/question.rs, and run 5 takes the whole file.
-- verify: unlisted-edge: a text that a person types into an editor while a pull into that editor still runs gets no save when the box opens, because save_where skips an editor with a pending pull. The save at the end of the client takes it.
-- verify: unlisted-edge: a send of one text with several lines counts as 1 line in the box, because Snapshot::unsent counts texts.
-- verify: On a screen of 40 columns the two rows of the detail area cannot hold the whole text of client-quit. This is no finding: the standing entry-view spec already has a detail area that cannot hold a description (scenario 'A description longer than the detail area'), and the page of the entry shows the full text.
-- verify: The generated test the_search_changes_no_editor also compares the text and the walk after each input in the search, Ctrl+C and Esc included.
-- verify: The test of Ctrl+C now asserts that no modal is open after Ctrl+G and Ctrl+C, so it fails if Ctrl+C runs `leader c`. The defect of R-19 and R-22 is gone.
-- verify: The two tests of the start sequences (R-20 and R-21 of prior.json) now compare the place of the sequence with the start of the first synchronized update, so a mode or a flag that comes after the first frame fails them.
-- verify: terminal_without_kitty_keyboard reads only the output after the greeting, so its check for the push cannot see a push at the start. Its check for the pop still fails on such a push, because push_keyboard_flag records the flag for the exit.
-- verify: unlisted-edge: during a catch-up on a screen under 40 columns or 8 rows, a key sequence of client-quit does not act. The requirement on a small screen in client-layout excludes a key sequence.
-- verify: unlisted-edge: a key that [keys.confirm] binds to none, such as space, does not count as dropped text while a quit waits during a catch-up. D5 of design.md states this.
+- verify: R-25 and R-26 are gone at head: after the Esc, esc_keeps_the_client_on_a_small_screen presses Ctrl+C again and reads the count of unsent lines in the row that the client draws. That count comes from the snapshot of the core, so a client that forgets the line at Esc fails the test.
 
 ## Ledger
 
@@ -481,8 +455,8 @@ None.
 | R-22 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A key that is not a next key ends the sequence"] | resolved | resolved in round 6 from fixed e06234c67e395ee7d6893db57b43c40c14b575cf | 5 |  |  | the requirement 'A key that is not a next key ends the sequence' is PARTIAL: The code does all that the requirement states. The gap is in the tests, for the sentence "That key SHALL do nothing else. This SHALL hold for Esc, for Ctrl+C". The only test of Ctrl+C still passes if Ctrl+G and Ctrl+C open the list of commands through `leader c`. See ver-1. |
 | R-23 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client restores the terminal"] | resolved | resolved in round 6 from fixed e06234c67e395ee7d6893db57b43c40c14b575cf | 5 |  |  | the requirement 'The client restores the terminal' is PARTIAL: The code does all that the requirement states. The gap is in the test of the scenario 'Bracketed paste at the start and at exit', for 'before its first frame'. The test reads the output at the greeting, which comes in a later frame than the first one, so a mode that goes on between the two passes. See ver-1. |
 | R-24 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client turns on the kitty keyboard protocol"] | resolved | resolved in round 6 from fixed e06234c67e395ee7d6893db57b43c40c14b575cf | 5 |  |  | the requirement 'The client turns on the kitty keyboard protocol' is PARTIAL: The code does all that the requirement states. The gap is in the test of the scenario 'A terminal with the protocol', for 'before its first frame'. The test checks only that the push is in the output when the greeting shows, which is after the first frame, so a later push passes. See ver-2. |
-| R-25 | 8 | 8 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",8744] | fixed | 1ce8fc84c074ff3932a1aa2d050a13b5625ae30b | 8 |  |  | The last assertion of esc_keeps_the_client_on_a_small_screen stands for 'the line still waits to be sent', but it cannot see the client. released reads a map that the test support fills from each Send effect and empties only when the test gives a reply. A client that forgets the line at Esc passes the test. The count of the core shows only in the row before the Esc. |
-| R-26 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A small screen takes only a quit and its answer"] | fixed | 1ce8fc84c074ff3932a1aa2d050a13b5625ae30b | 8 |  |  | the requirement 'A small screen takes only a quit and its answer' is PARTIAL: The code does all that the requirement states. The gap is in the test of the scenario 'Esc keeps the client', for 'the line still waits to be sent'. The assertion reads a map of the test support that no code of the client changes, so a client that forgets the line at Esc passes. See ver-1. |
+| R-25 | 8 | 9 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",8744] | resolved | resolved in round 9 from fixed 1ce8fc84c074ff3932a1aa2d050a13b5625ae30b | 8 |  |  | The last assertion of esc_keeps_the_client_on_a_small_screen stands for 'the line still waits to be sent', but it cannot see the client. released reads a map that the test support fills from each Send effect and empties only when the test gives a reply. A client that forgets the line at Esc passes the test. The count of the core shows only in the row before the Esc. |
+| R-26 | 8 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A small screen takes only a quit and its answer"] | resolved | resolved in round 9 from fixed 1ce8fc84c074ff3932a1aa2d050a13b5625ae30b | 8 |  |  | the requirement 'A small screen takes only a quit and its answer' is PARTIAL: The code does all that the requirement states. The gap is in the test of the scenario 'Esc keeps the client', for 'the line still waits to be sent'. The assertion reads a map of the test support that no code of the client changes, so a client that forgets the line at Esc passes. See ver-1. |
 
 ## Reviewed files
 
@@ -530,7 +504,7 @@ None.
 | crates/mu-tui/src/registry.rs | 52e79e84cd4815db237b1c81171a018880ba2dca | sha256:9f2c26952a02a5d7f44738f6a608cb037c5605520acfed9c00005fa5e16e8aac |
 | crates/mu-tui/src/update.rs | 315082c5037ec6b54ec8e6f00a113c5e58647262 | sha256:440ddec96bde89aa35c26e18a443507225ee47916bd2ceb3bc73e867f3f53cef |
 | crates/mu-tui/src/view.rs | 56da968c3a73eef173cac0bb3819e1eff128608f | sha256:2ecf6f68663a26bb64bafa3a2541c2dc2d9d7861ec602acef2fbf6eaa6663563 |
-| crates/mu-tui/tests/app.rs | 09a53d4ab053094a7c3a4095bd4aef2fa2768f74 | sha256:9f12893747cd668ad879930bf12c00d7b3c0d7de0181bfedd16e5a52080675a2 |
+| crates/mu-tui/tests/app.rs | 6a99d32ec8269daa07899db5e9ccb5b21e147cb6 | sha256:b0042eb434a35e6a771a3aea3689690e06857b0e8bad96a10efccbe04757f2b9 |
 | crates/mu-tui/tests/arrange.rs | 8dd9c45c98b0f7c7f552a7b4f9ddaf1de7f70f01 | sha256:9c6a3ffe559246fde3e2529e156be45ab8f4f022e50bccf5b51d7b04b2c04654 |
 | crates/mu-tui/tests/draft_list.rs | 670b572923f8d7e46213ff0a53dfe50fa1ca229d | sha256:1c24427e95490bf67eb607c66ac8d243bc0320cbdd07dda12284f0409502e06c |
 | crates/mu-tui/tests/drafts.rs | 20e480a837078b99175dca472d492cdecd8497c2 | sha256:31750992674fbbc4203b7609da3c85da8c4d5649c939cc13a85a982fdb5bf601 |
