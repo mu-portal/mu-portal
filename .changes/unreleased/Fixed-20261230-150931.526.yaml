@@ -1,0 +1,3 @@
+kind: Fixed
+body: A TLS world with a `pin` connects also if the trust store of the machine holds a certificate with the name of the certificate of the game and another key, such as the certificate that Debian and Ubuntu make for the host name of the machine. Before, the server refused the certificate of the game with a signature error. A world with no `pin` now gets the refusal that shows the `pin` line, and `mu world import` asks about the pin.
+time: 2026-12-30T15:09:31.52663-05:00
