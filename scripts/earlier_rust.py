@@ -8,11 +8,12 @@
 An edit of the title or the description of a pull request changes no file, but CI runs again. The
 job `affected` asks this script, and a yes skips the job `rust`. The check `ci-ok` of that run is
 then green, so a yes needs proof: the newest result of each system passed, the newest attempt of no
-run failed the Rust check, and no newer run stopped before its end. A run that a person runs again
-gets a no. Each doubt is a no.
+run failed the Rust check, and no newer run stopped before its end. If the pull request needs
+macOS, one of the systems is macOS. A run that a person runs again gets a no. Each doubt is a no.
 
-The task `ci:earlier-rust` runs it, with the commit in HEAD_COMMIT. It writes `passed=true` or
-`passed=false` to the file in GITHUB_OUTPUT, and it ends with the status 0 for both.
+The task `ci:earlier-rust` runs it, with the commit in HEAD_COMMIT and the need for macOS in
+MACOS. Only `false` there means that Linux is enough. It writes `passed=true` or `passed=false` to
+the file in GITHUB_OUTPUT, and it ends with the status 0 for both.
 """
 
 import os
@@ -20,7 +21,7 @@ import re
 import sys
 from pathlib import Path
 
-from rust_check import LIMIT, Refused, gh
+from rust_check import LIMIT, MACOS_JOB, Refused, gh
 
 # The name of the job `rust` in a run that did not start it for each system.
 UNSTARTED = "rust (${{ matrix.os }})"
@@ -36,8 +37,9 @@ def listed(path: str, key: str) -> list:
     return items
 
 
-def check_passed(repo: str, commit: str, own_run: str) -> None:
-    """Raises Refused unless the runs of `commit` prove that the job `rust` passed.
+def check_passed(repo: str, commit: str, own_run: str, needs_macos: bool) -> None:
+    """Raises Refused unless the runs of `commit` prove that the job `rust` passed on each
+    system that it needs.
 
     The run `own_run`, which asks, does not count.
     """
@@ -64,6 +66,8 @@ def check_passed(repo: str, commit: str, own_run: str) -> None:
     for name, run in systems.items():
         if run["conclusion"] != "success":
             raise Refused(f"The newest {name} of the commit {commit} did not pass")
+    if needs_macos and MACOS_JOB not in systems:
+        raise Refused(f"The pull request needs macOS, and the commit {commit} did not run there")
     oldest_pass = min(run["id"] for run in systems.values())
     for run in checks:
         if run["conclusion"] in FAILED:
@@ -95,11 +99,12 @@ def main() -> int:
     repo, commit = os.environ["GITHUB_REPOSITORY"], os.environ["HEAD_COMMIT"]
     own_run, output = os.environ["GITHUB_RUN_ID"], Path(os.environ["GITHUB_OUTPUT"])
     attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+    needs_macos = os.environ["MACOS"] != "false"
     passed = "false"
     try:
         if attempt != "1":
             raise Refused("A person runs this run again")
-        check_passed(repo, commit, own_run)
+        check_passed(repo, commit, own_run, needs_macos)
     except Refused as reason:
         print(f"{reason}, so the changed files decide", file=sys.stderr)
     except (AttributeError, KeyError, TypeError, ValueError) as error:

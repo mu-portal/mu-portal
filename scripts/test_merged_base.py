@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -10,31 +11,15 @@ import pytest
 import merged_base
 
 
-def git(*words: str) -> str:
-    """The answer of git in the current directory."""
-    answer = subprocess.run(["git", *words], capture_output=True, text=True, check=True)
-    return answer.stdout.strip()
-
-
-def commit(message: str) -> str:
-    git("commit", "--allow-empty", "--quiet", "--message", message)
-    return git("rev-parse", "HEAD")
-
-
 @pytest.fixture
-def merge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
+def merge(git: Callable[..., str]) -> tuple[str, str]:
     """A repository at a merge of a branch into `main`, which got a commit after the branch left
     it. It gives the first and the second parent of the merge."""
-    # A hook sets GIT_DIR, and then git would write to the repository of the project.
-    for name in [name for name in os.environ if name.startswith("GIT_")]:
-        monkeypatch.delenv(name)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    for role in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{role}_NAME", "Test")
-        monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.org")
-    monkeypatch.chdir(tmp_path)
-    git("init", "--quiet", "--initial-branch=main")
+
+    def commit(message: str) -> str:
+        git("commit", "--allow-empty", "--quiet", "--message", message)
+        return git("rev-parse", "HEAD")
+
     commit("start")
     git("switch", "--quiet", "--create", "branch")
     head = commit("work of the branch")
@@ -93,6 +78,7 @@ def test_the_first_parent_is_no_head(
     ],
 )
 def test_another_shape_of_the_commit_names_no_base(
+    git: Callable[..., str],
     merge: tuple[str, str],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

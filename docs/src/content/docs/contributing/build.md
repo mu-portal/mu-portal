@@ -186,13 +186,34 @@ The list has no exceptions. A change of any other file runs the check. The check
 
 A push to `main` uses the same list. Each commit on `main` keeps its own run, so a later push does not cancel the check of an earlier commit. In a pull request, a new commit cancels the older run, and so does a new base branch.
 
-An edit of the title or the description of a pull request runs CI again, for the checks of these texts. It does not cancel a run in progress, but waits for it. Then it skips the job `rust` if the newest result of each system for the commit passed, the newest attempt of no run failed the Rust check, and no newer run was cancelled. In each case of doubt, and in a run that a person runs again, the changed files decide, as for any other run. That is also the case after two edits while a run is in progress, because the first one is cancelled while it waits. `scripts/earlier_rust.py` holds this rule. Until the second run ends its check of the title, the pull request can show the green `ci-ok` of the first run.
+An edit of the title or the description of a pull request runs CI again, for the checks of these texts. It does not cancel a run in progress, but waits for it. Then it skips the job `rust` if the newest result of each system that the pull request needs passed for the commit, the newest attempt of no run failed the Rust check, and no newer run was cancelled. In each case of doubt, and in a run that a person runs again, the changed files decide if the job runs, and it then runs on Linux and on macOS. That is also the case after two edits while a run is in progress, because the first one is cancelled while it waits. `scripts/earlier_rust.py` holds this rule. Until the second run ends its check of the title, the pull request can show the green `ci-ok` of the first run.
 
 In CI, the job `affected` makes the decision. For a pull request, CI checks out the test merge, which is the merge of the branch into its base branch. The job compares it with the commit of the base branch in that merge. So a commit that the base branch got later does not start the Rust job. `scripts/merged_base.py` names that commit. In case of doubt, or after a change of the base branch, the job has no such commit. It then compares with the base that the event of the pull request records, which can be older. The check `ci-ok` accepts a skipped `rust` job only if `affected` decided it. If `affected` fails, `ci-ok` fails.
 
 The job `rust` checks out the repository without the skipped files. A test that opens one of them passes on your machine, and it fails in CI because the file is missing. If the test is about a text, remove it, because a review covers the text. If it is about a script, write it in Python beside the script, as the page [Scripts and their tests](/contributing/scripts/) says. A test that only lists a directory under a skipped path can pass in CI, so a review must find it.
 
 Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` and the job `rust` in `.github/workflows/ci.yml`. A test makes sure that they are the same.
+
+### Pull requests that run on macOS
+
+The macOS runner does one job at a time, and most changes have the same result on Linux and on macOS. So the job `rust` of a pull request always runs on Linux, and it runs on macOS only for one of these reasons:
+
+- A changed Rust file under `crates/` holds a platform condition, such as `target_os`, `cfg(unix)` or `consts::OS`, or it held one before the change.
+- The change touches a build file. That is each `Cargo.toml` and `build.rs` under `crates/`, each file in the folder `build/` of a crate, and each file outside `crates/`, `spikes/`, `.agents/`, `openspec/` and `renovate.json`.
+- The description asks for it.
+- The decision is not certain, for example if CI has no commit to compare with.
+
+To ask for macOS, write this line in the description of the pull request:
+
+```text
+Check on macOS: yes
+```
+
+A reason can follow on the same line. The words inside a sentence or inside a comment of one line do not count. If you add the line later, the edit starts CI again, and the job then runs on both systems. The line does not start the job for a change of only skipped paths.
+
+Ask for macOS if your change can differ there with no platform condition in the file. Examples are the pseudo-terminal, signals, sockets, file names and the order of a directory listing. If nobody asks, such a difference first shows on `main`, because each push to `main` runs the job on both systems. A release needs a check that passed on both.
+
+`scripts/rust_systems.py` makes the decision, and the log of the job `affected` gives its reason.
 
 ## Rules for the main branch
 

@@ -23,7 +23,7 @@ SKIPPED: Checks = [DECIDED, SKIP]
 
 def rust(macos: str | None) -> Checks:
     """The checks of a commit whose job `rust` passed on Linux."""
-    return [DECIDED, ("rust (linux)", "success"), ("rust (macos)", macos)]
+    return [DECIDED, ("rust (ubuntu-latest)", "success"), ("rust (macos-latest)", macos)]
 
 
 PASSED = rust("success")
@@ -34,7 +34,7 @@ ENDED = ["completed", "completed"]
 GH = """#!/bin/sh
 case "$2" in
   */check-runs*) echo '{"total_count": 2, "check_runs": [
-    {"name": "rust (linux)", "conclusion": "RESULT", "app": {"slug": "github-actions"}, "details_url": "/actions/runs/1/job/2"},
+    {"name": "rust (macos-latest)", "conclusion": "RESULT", "app": {"slug": "github-actions"}, "details_url": "/actions/runs/1/job/2"},
     {"name": "ci-ok", "conclusion": "success", "app": {"slug": "github-actions"}, "details_url": "/actions/runs/1/job/3"}]}' ;;
   */actions/workflows/ci.yml/runs*) echo '{"total_count": 1, "workflow_runs": [{"id": 1, "status": "completed"}]}' ;;
   *) echo '[{"sha": "c0", "parents": []}]' ;;
@@ -136,6 +136,11 @@ def test_the_last_rust_check_did_not_pass(
     refuses("commit c1 did not pass")
 
 
+def test_a_check_with_no_macos_job(github: GitHub, refuses: Refuses) -> None:
+    github(SKIPPED, [DECIDED, ("rust (ubuntu-latest)", "success")], PASSED)
+    refuses("Rust check of the commit c1 did not run on macOS")
+
+
 @pytest.mark.parametrize(
     "checks",
     [
@@ -208,7 +213,7 @@ def test_the_run_of_the_push_has_ended(
 
 
 def test_an_incomplete_list_of_runs(monkeypatch: pytest.MonkeyPatch, refuses: Refuses) -> None:
-    check = {"name": "rust (linux)", "conclusion": "success"}
+    check = {"name": "rust (ubuntu-latest)", "conclusion": "success"}
     answers = iter(
         [
             [{"sha": "c0", "parents": []}],
@@ -221,7 +226,7 @@ def test_an_incomplete_list_of_runs(monkeypatch: pytest.MonkeyPatch, refuses: Re
 
 
 def test_an_incomplete_list_of_checks(monkeypatch: pytest.MonkeyPatch, refuses: Refuses) -> None:
-    check = {"name": "rust (linux)", "conclusion": "success"}
+    check = {"name": "rust (ubuntu-latest)", "conclusion": "success"}
     answers = iter([[{"sha": "c0", "parents": []}], {"total_count": 2, "check_runs": [check]}])
     monkeypatch.setattr(rust_check, "gh", lambda path: next(answers))
     refuses("did not list each check of the commit c0")

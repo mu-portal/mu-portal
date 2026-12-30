@@ -152,7 +152,7 @@ The task `release:gate` checks the tag of each release after the binaries ran, j
 - a tag that exists on another commit than the one of the release
 - a final version from a commit that is not on `main`
 - a final version from a commit whose check `ci-ok` did not pass
-- a final version while the newest Rust check on `main` did not pass
+- a final version while the newest Rust check on `main` did not pass, or did not run on macOS
 
 For each commit, the task reads only the checks of the run of CI for the push to `main`, because the same commit can also be the head of a pull request. It refuses the release while such a run has not ended.
 

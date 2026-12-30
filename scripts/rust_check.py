@@ -8,6 +8,8 @@
 CI skips the job `rust` for a commit that changes only text. So the check `ci-ok` of such a commit
 says nothing about the code. This script starts at the commit of the release and follows the first
 parent of each commit of `main` to the newest one that ran the job. It changes nothing.
+A passed job counts only if it also ran on macOS. The run of a pull request can leave macOS out, so
+this check is the last one that finds a difference there.
 It reads only the run of CI for the push to `main`. The same commit can be the head of a pull
 request, and the run of that one says nothing about `main`.
 CI compares a push with the commit that `main` had before it. That commit is the first parent only
@@ -25,6 +27,8 @@ from collections.abc import Iterator
 
 # The check that the rules of `main` require.
 REQUIRED_CHECK = "ci-ok"
+# The name of the job `rust` on macOS.
+MACOS_JOB = "rust (macos-latest)"
 # The most items that one page of GitHub holds.
 LIMIT = 100
 
@@ -109,7 +113,8 @@ def passed_ci(repo: str, commit: str) -> None:
 
 
 def ran_rust(repo: str, commit: str) -> bool:
-    """True if the job `rust` passed for `commit`, and False if CI decided to skip it.
+    """True if the job `rust` passed for `commit` on each system, and False if CI decided to
+    skip it.
 
     Any other result raises Refused, so the search never goes past a commit whose check failed.
     """
@@ -118,6 +123,8 @@ def ran_rust(repo: str, commit: str) -> bool:
     rust = {result for name, result in results if name.startswith("rust (")}
     affected = {result for name, result in results if name == "affected"}
     if rust == {"success"}:
+        if not any(name == MACOS_JOB for name, _ in results):
+            raise Refused(f"The Rust check of the commit {commit} did not run on macOS")
         return True
     if rust == {"skipped"} and affected == {"success"}:
         return False
