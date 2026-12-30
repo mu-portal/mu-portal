@@ -4371,11 +4371,12 @@ fn a_style_of_each_field_loads() {
 
 #[test]
 fn an_unknown_field_of_a_style() {
-    let config = game_rule(&styled("Aria", "{ colour = \"red\" }"));
-    fails_naming(
-        &config.list(),
-        &["games/alpha.toml", "rules.chan.style.colour"],
-    );
+    // A theme takes `underline-color`, and a line rule does not.
+    for field in ["colour", "underline-color"] {
+        let config = game_rule(&styled("Aria", &format!("{{ {field} = \"red\" }}")));
+        let path = format!("rules.chan.style.{field}");
+        fails_naming(&config.list(), &["games/alpha.toml", &path]);
+    }
 }
 
 #[test]

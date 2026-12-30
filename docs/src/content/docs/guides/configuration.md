@@ -478,7 +478,7 @@ To turn a rule off, put its name in `disable.rules`. In `global.toml`, this turn
 rules = ["mux-channel"]
 ```
 
-A rule of yours with the name `mux-page` or `mux-channel` replaces the whole built-in rule, so give it its own `stream`. With no `stream` and no `stop`, it does nothing, and mu gives no error. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the two rules with the source `built-in <type>`.
+A rule of yours with the name `mux-page` or `mux-channel` replaces the whole built-in rule, so give it its own `stream`. With no `stream`, no `stop` and no `style`, it does nothing, and mu gives no error. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the two rules with the source `built-in <type>`.
 
 ### Try the rules
 
