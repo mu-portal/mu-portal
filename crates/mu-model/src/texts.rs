@@ -22,8 +22,12 @@ pub(crate) fn no_world(what: &str) -> String {
     format!("there is no current world, so {what}")
 }
 
-/// The text of a notice for a name that no world that shows has.
+/// The text of a notice for a name that no world that shows has. The text does not repeat a name
+/// with a space, because the words after the name can be a password.
 pub(crate) fn unknown_world(world: &str) -> String {
+    if world.contains(char::is_whitespace) {
+        return "no world has a name with a space".to_owned();
+    }
     format!("no world is named {world}")
 }
 

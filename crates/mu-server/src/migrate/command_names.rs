@@ -83,6 +83,31 @@ pub(super) fn holds_old_value(file: &DocumentMut, table: &Values) -> bool {
     })
 }
 
+/// The old and the new value of the first binding whose value differs between the texts `before`
+/// and `after` of one layer, and whose new entry is a word of `reason`. The steps replace a value
+/// in its place, so the bindings of both texts have the same order.
+pub(super) fn replaced_value(before: &str, after: &str, reason: &str) -> Option<(String, String)> {
+    let values = |text: &str| -> Option<Vec<String>> {
+        let mut file: DocumentMut = text.parse().ok()?;
+        let values = bindings_mut(&mut file).into_iter();
+        Some(
+            values
+                .filter_map(|value| value.as_str().map(str::to_owned))
+                .collect(),
+        )
+    };
+    let in_reason = |value: &str| {
+        let entry = value.split(' ').next();
+        reason
+            .split(|letter: char| !(letter.is_ascii_alphanumeric() || letter == '-'))
+            .any(|word| entry == Some(word))
+    };
+    values(before)?
+        .into_iter()
+        .zip(values(after)?)
+        .find(|(old, new)| old != new && in_reason(new))
+}
+
 /// Replaces each old text of `table` in a keys table of `file` with its new text, and keeps the
 /// comments around the value.
 pub(super) fn replace_values(file: &mut DocumentMut, table: &Values) {

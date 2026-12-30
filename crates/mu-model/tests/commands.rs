@@ -131,6 +131,24 @@ fn a_digit_for_another_command() {
 }
 
 #[test]
+fn a_word_after_the_name_of_a_world_does_not_show() {
+    let rig = Rig::new();
+    rig.take();
+    assert_eq!(
+        (
+            rig.send("/world-connect alpha/aria s3cret"),
+            rig.alert(),
+            rig.take().0
+        ),
+        (
+            Sent::Refused,
+            Some(notice(Level::Warning, "no world has a name with a space")),
+            vec![]
+        )
+    );
+}
+
+#[test]
 fn an_unknown_command_is_refused() {
     let rig = Rig::new();
     assert_eq!(
