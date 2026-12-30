@@ -1646,9 +1646,8 @@ impl Store {
         })
     }
 
-    /// The changes from `applied` to the worlds of `load`, in the order of the names, a
-    /// notice for each configured world with the name of a fake world, and the values of each
-    /// world that leaves. `applied` then holds the new set.
+    /// The changes from `applied` to the worlds of `load`, as [`edits_between`] gives them. A
+    /// world of `load` is no longer one that leaves.
     fn world_edits(
         &self,
         applied: &mut BTreeMap<WorldName, ResolvedWorld>,
@@ -1658,42 +1657,17 @@ impl Store {
         Vec<Notice>,
         BTreeMap<WorldName, ResolvedWorld>,
     ) {
-        let mut edits = Vec::new();
-        let mut notices = Vec::new();
-        let gone: Vec<WorldName> = applied
-            .keys()
-            .filter(|name| {
-                !load.keeps(name) && !load.worlds().iter().any(|world| world.name == **name)
-            })
-            .cloned()
-            .collect();
         let mut leaving = self.leaving.lock().unwrap_or_else(PoisonError::into_inner);
         for world in load.worlds() {
             leaving.remove(&world.name);
         }
         drop(leaving);
-        let mut removed = BTreeMap::new();
-        for name in gone {
-            if let Some(world) = applied.remove(&name) {
-                removed.insert(name.clone(), world);
-            }
-            edits.push(WorldEdit::Remove(name));
-        }
-        for world in load.worlds() {
-            if self.fake_worlds.contains(&world.name) {
-                let name = &world.name;
-                let path = format!("characters/{}/{}.toml", name.game(), name.character());
-                notices.push(Notice::new(
-                    &path,
-                    &format!("a fake world has the name {name}, so the server ignores this world"),
-                ));
-                continue;
-            }
-            let old = applied.insert(world.name.clone(), world.clone());
-            edits.extend(WorldEdit::of(old.as_ref(), world));
-        }
-        edits.sort_by(|a, b| a.name().cmp(b.name()));
-        (edits, notices, removed)
+        edits_between(
+            applied,
+            load.worlds(),
+            |name| load.keeps(name),
+            &self.fake_worlds,
+        )
     }
 
     /// The reload, for a caller that holds the lock of the reloads. It also gives the snapshot,
@@ -2334,10 +2308,145 @@ impl Store {
     }
 }
 
+/// The changes from `applied` to `worlds`, in the order of the names, a notice for each world
+/// of `worlds` with a name of `fake_worlds`, and the values of each world that leaves. A world
+/// leaves when `worlds` does not hold its name and `keeps` does not accept it. `applied` then
+/// holds the new set.
+fn edits_between(
+    applied: &mut BTreeMap<WorldName, ResolvedWorld>,
+    worlds: &[ResolvedWorld],
+    keeps: impl Fn(&WorldName) -> bool,
+    fake_worlds: &BTreeSet<WorldName>,
+) -> (
+    Vec<WorldEdit>,
+    Vec<Notice>,
+    BTreeMap<WorldName, ResolvedWorld>,
+) {
+    let mut edits = Vec::new();
+    let mut notices = Vec::new();
+    let gone: Vec<WorldName> = applied
+        .keys()
+        .filter(|name| !keeps(name) && !worlds.iter().any(|world| world.name == **name))
+        .cloned()
+        .collect();
+    let mut removed = BTreeMap::new();
+    for name in gone {
+        if let Some(world) = applied.remove(&name) {
+            removed.insert(name.clone(), world);
+        }
+        edits.push(WorldEdit::Remove(name));
+    }
+    for world in worlds {
+        if fake_worlds.contains(&world.name) {
+            let name = &world.name;
+            let path = format!("characters/{}/{}.toml", name.game(), name.character());
+            notices.push(Notice::new(
+                &path,
+                &format!("a fake world has the name {name}, so the server ignores this world"),
+            ));
+            continue;
+        }
+        let old = applied.insert(world.name.clone(), world.clone());
+        edits.extend(WorldEdit::of(old.as_ref(), world));
+    }
+    edits.sort_by(|a, b| a.name().cmp(b.name()));
+    (edits, notices, removed)
+}
+
 /// The path of `server.toml`, if its entry differs between `before` and `after`.
 fn changed_server_file(before: &DirSnapshot, after: &DirSnapshot) -> Vec<String> {
     (before.server_file() != after.server_file())
         .then(|| mu_core::world::SERVER_FILE.to_owned())
         .into_iter()
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    const NAMES: [&str; 5] = [
+        "alpha/aria",
+        "alpha/bea",
+        "beta/cy",
+        "beta/dot",
+        "gamma/eve",
+    ];
+
+    /// A set of worlds: some of [`NAMES`], each with one of three window widths, so two sets
+    /// often hold the same world.
+    fn worlds() -> impl Strategy<Value = BTreeMap<WorldName, ResolvedWorld>> {
+        proptest::collection::btree_map(proptest::sample::select(&NAMES[..]), 1..=3_u16, 0..=5)
+            .prop_map(|widths| {
+                widths
+                    .into_iter()
+                    .map(|(name, columns)| {
+                        let name: WorldName = name.parse().unwrap();
+                        let secret = "env:UNUSED".parse().unwrap();
+                        let world = ResolvedWorld {
+                            columns,
+                            ..ResolvedWorld::with_default_login(name.clone(), secret)
+                        };
+                        (name, world)
+                    })
+                    .collect()
+            })
+    }
+
+    /// Whether an edit adds, changes or removes, and the world that it names.
+    fn listed(edits: &[WorldEdit]) -> Vec<(&'static str, WorldName)> {
+        edits
+            .iter()
+            .map(|edit| {
+                let kind = match edit {
+                    WorldEdit::Add(_) => "add",
+                    WorldEdit::Change(..) => "change",
+                    WorldEdit::Remove(_) => "remove",
+                };
+                (kind, edit.name().clone())
+            })
+            .collect()
+    }
+
+    proptest! {
+        #[test]
+        fn the_change_list_of_the_same_worlds_is_empty(set in worlds()) {
+            let mut applied = set.clone();
+            let same: Vec<ResolvedWorld> = set.values().cloned().collect();
+            let (edits, ..) = edits_between(&mut applied, &same, |_| false, &BTreeSet::new());
+            prop_assert_eq!(listed(&edits), []);
+            prop_assert_eq!(applied, set);
+        }
+
+        #[test]
+        fn the_change_list_leads_to_the_new_worlds_in_any_order(
+            (old, new, shuffled) in (worlds(), worlds()).prop_flat_map(|(old, new)| {
+                let list: Vec<ResolvedWorld> = new.values().cloned().collect();
+                (Just(old), Just(new), Just(list).prop_shuffle())
+            }),
+        ) {
+            let sorted: Vec<ResolvedWorld> = new.values().cloned().collect();
+            let mut applied = old.clone();
+            let (edits, ..) = edits_between(&mut applied, &shuffled, |_| false, &BTreeSet::new());
+            let (in_order, ..) =
+                edits_between(&mut old.clone(), &sorted, |_| false, &BTreeSet::new());
+            prop_assert_eq!(listed(&edits), listed(&in_order));
+
+            let mut led = old;
+            for edit in edits {
+                match edit {
+                    WorldEdit::Add(world) | WorldEdit::Change(world, _) => {
+                        led.insert(world.name.clone(), world);
+                    }
+                    WorldEdit::Remove(name) => {
+                        led.remove(&name);
+                    }
+                }
+            }
+            prop_assert_eq!(&led, &new);
+            prop_assert_eq!(applied, new);
+        }
+    }
 }
