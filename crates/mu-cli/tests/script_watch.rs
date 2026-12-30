@@ -10,7 +10,7 @@ use mu_fake_server::{Listening, ScriptedGame};
 use mu_proto::{EventKind, Source};
 use rustix::process::Signal;
 use support::process::{BOUND, PW, ServerBuilder, ServerProcess, Session, named, wait_until};
-use support::{ConfigDir, connected, game, game_gets, reload, reload_lines};
+use support::{ConfigDir, connected, game, game_gets, make_dirs, reload, reload_lines};
 
 mod support;
 
@@ -43,7 +43,7 @@ fn character_on(port: u16) -> String {
 fn save(dir: &ConfigDir, path: &str, text: &str) {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
     let target = dir.path().join(path);
-    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    make_dirs(target.parent().unwrap());
     let temporary = dir.path().join(format!(
         ".save-{}.tmp",
         COUNT.fetch_add(1, Ordering::Relaxed)

@@ -69,12 +69,13 @@ pub(crate) fn start(store: Arc<Store>, portal: Portal, mut stop: watch::Receiver
 /// changes, or an error wakes `wake`. A pass reads the whole directory, so the wakes of several
 /// batches can make one pass.
 ///
-/// A pass puts a saved script on the open sessions, so the watch does not start if another user can
-/// write a script: `mu config reload` needs the private socket, and a pass must not need less.
+/// A pass puts a saved script on the open sessions, and `mu config reload` needs the private socket
+/// for that. So the watch does not start if another user can write `dir` or its `scripts/`. The
+/// check runs one time, and it does not read the directories under `scripts/`.
 fn watcher(dir: &Path, wake: Arc<Notify>) -> notify::Result<Debouncer<RecommendedWatcher>> {
     let root = dir.canonicalize().map_err(notify::Error::io)?;
     only_owner_writes(&root)?;
-    // Only the owner of `root` can make a missing `scripts/` later.
+    // A missing `scripts/` passes, because only the owner of `root` can make it later.
     match only_owner_writes(&root.join(SCRIPTS)) {
         Err(error) if is_missing(&error) => {}
         checked => checked?,
