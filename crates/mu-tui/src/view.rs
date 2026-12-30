@@ -1189,7 +1189,7 @@ fn draw_status(frame: &mut Frame, at: (u16, u16), status: Status, style: Style) 
 /// The lines of the hint with no world.
 const HINT: [&str; 3] = [
     "No worlds yet.",
-    "Add a world to the configuration directory of the server. The guide First run shows how.",
+    "Add a world with mu world add on the host of the server. The page Your first world shows how.",
     "Type /help-toggle for the commands and the keys.",
 ];
 
