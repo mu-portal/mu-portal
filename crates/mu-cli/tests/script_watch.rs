@@ -1,7 +1,8 @@
 //! The watcher of the scripts of a running server, on the binary: a saved script applies with
 //! no reload.
 
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -483,6 +484,40 @@ async fn a_configuration_directory_that_does_not_exist() {
         .filter(|line| names_the_watcher(line))
         .collect();
     assert_eq!(warnings.len(), 1, "{stderr:?}");
+}
+
+/// The warnings about the watcher of a server whose directory `path` under the configuration
+/// directory has `mode`.
+async fn warnings_with_mode(path: &str, mode: u32) -> Vec<String> {
+    let dir = ConfigDir::empty().file(A, &adds("!"));
+    let path = dir.path().join(path);
+    fs::set_permissions(&path, Permissions::from_mode(mode)).unwrap();
+    let session = started(watching(dir.path())).await;
+    let mut stderr = all_stderr(session.server).await;
+    stderr.retain(|line| names_the_watcher(line));
+    stderr
+}
+
+#[tokio::test]
+async fn a_configuration_directory_that_others_can_write() {
+    let warnings = warnings_with_mode("", 0o777).await;
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("0777"), "{warnings:?}");
+}
+
+#[tokio::test]
+async fn a_scripts_directory_that_the_group_can_write() {
+    let warnings = warnings_with_mode("scripts", 0o775).await;
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].contains("scripts has the mode 0775"),
+        "{warnings:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_scripts_directory_that_others_can_only_read() {
+    assert_eq!(warnings_with_mode("scripts", 0o755).await, [""; 0]);
 }
 
 #[tokio::test]
