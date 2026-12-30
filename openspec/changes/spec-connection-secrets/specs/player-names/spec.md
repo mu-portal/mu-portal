@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A pattern of the list that is off stays off
-A pattern of the list that is off SHALL stay off until the world connects again or a reload changes the table `names.who` of the world, also for a later request. Such a reload SHALL turn each pattern of the list on.
+A pattern of the list that went off while the server read a reply to `command` SHALL stay off for each later reply, until the world connects again or a reload changes the table `names.who` of the world. Such a reload SHALL turn each pattern of the list on for these replies.
 
 #### Scenario: A pattern stays off
 - **GIVEN** a connected world with `names.who.first = '^(a|aa)+\1b'`, which passes the backtrack limit on a line of 100 letters `a`
