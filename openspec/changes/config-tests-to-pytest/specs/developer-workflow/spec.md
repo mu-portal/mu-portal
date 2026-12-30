@@ -2,12 +2,22 @@
 
 ## MODIFIED Requirements
 
+### Requirement: Dependency policy
+The repository SHALL hold the dependency policy in `deny.toml`, and the `check` task SHALL run it. The policy SHALL allow no copyleft license. The policy SHALL apply to a crate that cannot be published and to a dependency behind an optional feature. The policy SHALL refuse a wildcard dependency, an unknown source and an allowed source that no crate uses.
+
+#### Scenario: The policy file holds the policy
+- **WHEN** a reader reads `deny.toml`
+- **THEN** the allowed list holds at least one license and no license of the GPL, AGPL, LGPL or SSPL families
+- **AND** the option that ignores a private crate is off
+- **AND** the dependency tree is read with all features on
+- **AND** a wildcard dependency, an unknown registry, an unknown git source and an allowed source that no crate uses are each denied
+
 ### Requirement: One list of paths has no exceptions
-The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/`, `architecture/`, `docs/`, `.changes/`, `scripts/`, `packaging/`, `.github/rulesets/`, each workflow except `ci.yml`, each file whose name ends in `.md`, and the files `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml` and `pytest.toml`. The list SHALL have no exceptions. The CI workflow and the hook before a push SHALL each hold the same list.
+The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/`, `architecture/`, `docs/`, `.changes/`, `scripts/`, `packaging/`, `.github/rulesets/`, each workflow except `ci.yml`, each file whose name ends in `.md`, and the files `.github/zizmor.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml` and `pytest.toml`. The list SHALL have no exceptions. The CI workflow and the hook before a push SHALL each hold the same list.
 
 #### Scenario: The copies of the list are equal
 - **WHEN** a reader compares `skippedPaths` in `hk.pkl` with the filter `rust` of the job `affected` and with the sparse checkout of the job `rust`, both in `.github/workflows/ci.yml`
-- **THEN** `skippedPaths` holds `openspec/**`, `architecture/**`, `docs/**`, `.changes/**`, `scripts/**`, `packaging/**`, `.github/rulesets/**`, `.github/workflows/games*.yml`, `.github/workflows/release*.yml`, `.github/workflows/site.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml` and `**/*.md`, and no other pattern
+- **THEN** `skippedPaths` holds `openspec/**`, `architecture/**`, `docs/**`, `.changes/**`, `scripts/**`, `packaging/**`, `.github/rulesets/**`, `.github/workflows/games*.yml`, `.github/workflows/release*.yml`, `.github/workflows/site.yml`, `.github/zizmor.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml` and `**/*.md`, and no other pattern
 - **AND** the filter holds `**` and then each of these patterns with `!` in front, and no other pattern
 - **AND** the sparse checkout holds `/*` and then each of these patterns with `!` in front, and no other pattern
 
@@ -54,7 +64,7 @@ WHEN a pull request starts the job `rust` and no file that it changes can differ
 
 ### Requirement: Hooks call the tasks
 **Reason**: The scenario "A scan or a docs check in the wrong place fails" goes away, because its test goes away. OpenSpec refuses a delta that takes a scenario out of a requirement, so the requirement gets a new name.
-**Migration**: The requirement "Git hooks call the tasks" holds the same text and each other scenario.
+**Migration**: The requirement "Git hooks call the tasks" holds the same rules, two more tasks for the hook before a commit, and each other scenario.
 
 ### Requirement: The main branch requires the checks
 **Reason**: The scenario "A skip of rust with no decision fails" goes away, because its test goes away. OpenSpec refuses a delta that takes a scenario out of a requirement, so the requirement gets a new name.
@@ -79,7 +89,7 @@ WHEN a pull request starts the job `rust` and no file that it changes can differ
 ## ADDED Requirements
 
 ### Requirement: Git hooks call the tasks
-The repository SHALL provide git hooks through `hk`. The hook before a commit SHALL call the `fmt` task, the `lint:actions` task, the `lint:changes` task, the `lint:specs` task and the `test:audit` task. It SHALL also scan the staged content for secrets. The hook before a push SHALL call the `check` task if the push can break it, and the `docs:check` task if it adds or edits a text file in `docs/` or `architecture/`. The hook for a commit message SHALL hold the conventional commit check.
+The repository SHALL provide git hooks through `hk`. The hook before a commit SHALL call the tasks `fmt`, `lint:actions`, `lint:changes`, `lint:specs`, `test:audit`, `test:scripts` and `test:config`. It SHALL also scan the staged content for secrets. The hook before a push SHALL call the `check` task if the push can break it, and the `docs:check` task if it adds or edits a text file in `docs/` or `architecture/`. The hook for a commit message SHALL hold the conventional commit check.
 
 #### Scenario: The hook file wires the tasks
 - **WHEN** a reader reads `hk.pkl`
@@ -91,6 +101,8 @@ The repository SHALL provide git hooks through `hk`. The hook before a commit SH
 - **WHEN** a reader reads `hk.pkl`
 - **THEN** a top-level step with a glob under `openspec/` calls `mise run lint:specs`
 - **AND** a top-level step with a glob under `.agents/skills/tracking-audit/` calls `mise run test:audit`
+- **AND** a top-level step with a glob under `scripts/` calls `mise run test:scripts`
+- **AND** a top-level step with a glob under `.github/workflows/` calls `mise run test:config`
 - **AND** the `pre-commit` hook holds the `gitleaks` builtin with the scan `staged`
 - **AND** a step of the `pre-push` hook with globs under `docs/` and `architecture/` calls `mise run docs:check`
 

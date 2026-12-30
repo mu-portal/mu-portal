@@ -6,7 +6,7 @@ See proposal.md for the reason. The CI job `hooks` runs each hook step on each f
 
 Facts, and how each one was checked:
 
-- The filter of the job `affected`, the push hook and the sparse checkout read the new list in the same way. A run of `picomatch`, which the filter action uses, and `git ls-files` with the same patterns gave the same 741 of 2,512 files. A scratch clone with the sparse checkout left the same files out.
+- The filter of the job `affected`, the push hook and the sparse checkout read the new list in the same way. A run of `picomatch`, which the filter action uses, and `git ls-files` with the same patterns gave the same 741 of 2,537 files. A scratch clone with the sparse checkout left the same files out.
 - After the move, no Rust file of `crates/` opens a file under a skipped path, and no command of the job `rust` starts a script of `scripts/`. A search of the crates and of the tasks showed both.
 - `mise` installs PyYAML beside pytest from the option `with`. A scratch `mise.toml` with this option ran a test that imports it.
 - PyYAML reads the key `on` of a workflow as the value true with its safe loader. A run showed it. Its `BaseLoader` gives each key and each value as a text, so the key stays `on`. Task 1.1 checks that.
@@ -19,7 +19,7 @@ Facts, and how each one was checked:
 
 **Goals:**
 
-- Each moved test finds the same fault as the Rust test that it replaces, apart from the three that D1 names.
+- Each moved test finds the same fault as the Rust test that it replaces, apart from the four that D1 names.
 - The job `rust` does not start for a change of only the approved paths.
 
 **Non-Goals:**
@@ -33,7 +33,9 @@ Facts, and how each one was checked:
 
 `table.md` in this folder is the table that the owner approved, with one row and one reason for each of the 187 tests. A moved test keeps its name with `test_` in front, so a reader finds each row.
 
-Three moved tests check less than before. `ci_skips_rust_by_the_decision_only` keeps the rule that a missing answer runs the job. `games_workflow_triggers` and `a_release_file_starts_a_dry_run` keep the rule that each path exists. One test checks more: `the_notes_check_refuses_a_bad_tree` gets the case of a `CHANGELOG.md` that somebody edited by hand, because a scenario asks for it and no test covers it.
+Four moved tests check less than before. `ci_skips_rust_by_the_decision_only` keeps the rule that a missing answer runs the job. `games_workflow_triggers` and `a_release_file_starts_a_dry_run` keep the rule that each path exists. `one_path_list_decides_the_skip` compares the three lists with each other, and not with a fourth copy in the test.
+
+Three tests check more. `the_notes_check_refuses_a_bad_tree` gets the case of a `CHANGELOG.md` that somebody edited by hand, because a scenario asks for it and no test covers it. The tests of the secrets and of `mise` in a release find the workflows by the pattern `release*.yml`, so a new workflow of a release cannot pass unseen. `a_release_file_starts_a_dry_run` also asks for a file that fits the pattern `release*.yml`.
 
 The alternative was to move each test. It keeps 87 tests that fail only for an edit on purpose, or for a fault that shows without them.
 
@@ -42,7 +44,7 @@ The alternative was to move each test. It keeps 87 tests that fail only for an e
 | File in `scripts/` | Tests |
 |---|---|
 | `test_config.py` | The 8 about CI, the hooks, the forks, the identity and the games workflow |
-| `test_release_config.py` | The 14 about the workflows of a release |
+| `test_release_config.py` | The 15 about the workflows of a release |
 | `test_release_gate.py` | `release:gate` and `release:start` |
 | `test_release_verify.py` | `release:verify` |
 | `test_release_licenses.py` | `release:crates`, `release:licenses` and `release:sbom` |
@@ -55,7 +57,7 @@ The alternative was one Python file for each Rust file. The Rust file for the ta
 
 ### D3: The shared parts are fixtures in `conftest.py`
 
-`task_script` gives the script of a task from `mise.toml`. `stand_ins` gives a directory with stand-ins that write their name and their arguments as one JSON line, and it runs a script with these stand-ins first on `PATH` and with no other environment. `workflow` reads a workflow with the `BaseLoader` of PyYAML. `test_release_tap.py` and `test_homebrew_cask.py` read `mise.toml` with code of their own, and they use `task_script` instead.
+`task_script` gives the script of a task from `mise.toml`. `stand_ins` gives a directory with stand-ins that write their name and their arguments as one JSON line, and it runs a script with these stand-ins first on `PATH` and with no other environment. `workflow` reads a workflow with the `BaseLoader` of PyYAML. `repo` is the root of the repository, `signing_identifier` is the identifier of the signed program, and `release_targets` holds the two targets of a release. `test_release_tap.py` and `test_homebrew_cask.py` read `mise.toml` with code of their own, and they use `task_script` instead. They and `test_rust_check.py` use `repo`, and `test_homebrew_cask.py` uses `signing_identifier`.
 
 The stand-ins of `docs/pictures/test_make.py` and the `brew` of `test_homebrew_cask.py` stay. Each one acts as a program with a state, and the log of its calls is a small part of it.
 
@@ -71,17 +73,19 @@ The alternative was one step with each path. Then a commit of `Cargo.lock` waits
 
 ### D6: The longer list stands in the three places of today
 
-`skippedPaths` in `hk.pkl`, the filter `rust` and the sparse checkout in `ci.yml` hold the 16 patterns of the spec. The patterns for the workflows are `games*.yml`, `release*.yml` and `site.yml`, so a new workflow with another name runs the Rust check. `scripts/rust_systems.py` loses its exception for `renovate.json`, because its input holds no skipped file.
+`skippedPaths` in `hk.pkl`, the filter `rust` and the sparse checkout in `ci.yml` hold the 17 patterns of the spec. The patterns for the workflows are `games*.yml`, `release*.yml` and `site.yml`, so a new workflow with another name runs the Rust check. `scripts/rust_systems.py` loses its exception for `renovate.json`, because its input holds no skipped file.
 
-The alternative was `.github/workflows/**` with an exception for `ci.yml`. The spec says that the list has no exceptions.
+The settings of `zizmor` are in the list, because the owner wants no Rust check for them. The alternative was `.github/workflows/**` with an exception for `ci.yml`. The spec says that the list has no exceptions.
 
-### D7: A tool takes the place of six tests
+### D7: A tool takes the place of five tests
 
 | Dropped test | What checks it |
 |---|---|
 | `textarea_comes_from_the_fork`, `termina_comes_from_the_fork` | `cargo deny check` with `unused-allowed-source = "deny"` in `deny.toml` |
 | `one_release_of_dist`, `the_button_starts_a_dry_run_by_default` | `mise run lint:release` |
-| `each_action_of_a_release_has_a_commit`, `the_limits_of_the_token` | `mise run lint:actions` |
+| `each_action_of_a_release_has_a_commit` | `mise run lint:actions` |
+
+`the_limits_of_the_token` moves to pytest. `zizmor` finds a token with no limit, but a run on edited copies showed that it accepts another repository and one more permission.
 
 ### D8: The boundary check keeps 20 tests
 
@@ -89,7 +93,7 @@ The alternative was `.github/workflows/**` with an exception for `ci.yml`. The s
 
 ### D9: The pages and the instructions follow the change
 
-The pages about the build, the scripts, the review and the change notes state the longer list, the tests in Python and the task `test:config`. The two instructions of CodeRabbit do the same. The library rows of `openspec/config.yaml` name `scripts/conftest.py`. Review alone covers these texts.
+The pages about the build, the scripts, the review and the change notes state the longer list, the tests in Python and the task `test:config`. The two instructions of CodeRabbit do the same. The page `decisions/client-layers.md` names two dropped tests, and it names the tests that stay instead. The library rows of `openspec/config.yaml` name `scripts/conftest.py`. Review alone covers these texts.
 
 ## Risks / Trade-offs
 
@@ -109,7 +113,8 @@ Merge. To undo, revert the commit.
 |---|---|
 | One list of paths has no exceptions | D6 |
 | A pull request runs the Rust check on macOS only where the platform can matter | D6 |
-| Git hooks call the tasks | D1 |
+| Dependency policy | D7 |
+| Git hooks call the tasks | D1, D5 |
 | The main branch requires one check | D1, D2 |
 | The repository holds no signing identity | D1, D2 |
 | A task checks the change notes | D1, D2 |
@@ -123,7 +128,7 @@ Merge. To undo, revert the commit.
 
 - `scripts/test_config.py` (new) and `scripts/test_release_config.py` (new) follow `scripts/test_rust_check.py`, which compares a script with the ruleset file.
 - `scripts/test_release_gate.py` (new), `scripts/test_release_verify.py` (new), `scripts/test_release_licenses.py` (new), `scripts/test_release_sign.py` (new), `scripts/test_release_prove.py` (new), `scripts/test_change_notes.py` (new) and `scripts/test_client_task.py` (new) follow `scripts/test_release_tap.py`, which runs a shell task of `mise.toml`.
-- The fixtures `task_script`, `stand_ins` and `workflow` stand in `scripts/conftest.py`, beside the fixture `git`. For these tests they take over the work of `crates/mu-cli/tests/support/mod.rs`, which keeps what `crates/mu-cli/tests/build_task.rs` uses.
+- The fixtures of D3 stand in `scripts/conftest.py`, beside the fixture `git`. For these tests they take over the work of `crates/mu-cli/tests/support/mod.rs`, which keeps what `crates/mu-cli/tests/build_task.rs` uses.
 - The rule for PyYAML in `renovate.json` follows the rule for VHS in the same file.
 - The step `config` in `hk.pkl` follows the step `scripts` in the same file.
 - `openspec/changes/config-tests-to-pytest/table.md` (new) is the approved table.
@@ -141,5 +146,6 @@ Merge. To undo, revert the commit.
 
 - A Rust test that only lists a directory under a skipped path. It can pass without the files, so a review must find it, as the page about the build says.
 - A new workflow with another name than the patterns. It runs the Rust check until somebody adds it to the list.
-- `.github/zizmor.yml`, `.github/actionlint.yaml` and other files that no Rust check reads. They are not in the approved list, so a change of them still runs the Rust check.
+- `.github/actionlint.yaml` and other files that no Rust check reads. They are not in the approved list, so a change of them still runs the Rust check.
+- A pattern that is wrong in all three lists in the same way. Only a review finds it.
 - A commit that deletes a file which a trigger path names. The hook before the commit can miss it, but the CI job `hooks` runs the test on each pull request.

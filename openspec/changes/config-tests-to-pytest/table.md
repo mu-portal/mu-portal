@@ -67,7 +67,7 @@ In the column "Scenario", the letter names the spec: D is `developer-workflow`, 
 | 57 | each_job_of_a_release_pins_mise | release workflows | each job states the mise release | none | PYTEST | an absent line takes the newest mise into the signing job |
 | 58 | the_signing_job_builds_nothing | release-build.yml, mise.toml | the job with the key runs no build code | R299 | PYTEST | build code would reach the certificate |
 | 59 | one_step_names_the_key_of_the_app | release workflows | one step sees the app key | R529 | PYTEST | the key writes to the tap |
-| 60 | the_limits_of_the_token | release-tap.yml | the token writes contents of the tap only | R534 | TOOL | zizmor github-app (new tool): no repository or permission limit fails |
+| 60 | the_limits_of_the_token | release-tap.yml | the token writes contents of the tap only | R534 | PYTEST | zizmor passes with another repository or one more permission |
 | 61 | the_push_job_starts_nothing_of_the_release | release-tap.yml, mise.toml | the job with the token runs no release file | R538 | PYTEST | a release program would get a write token |
 | 62 | the_push_gets_the_whole_tap | release-tap.yml | checkout of the tap with all history | none | DROP | without it the task fails loudly |
 | 63 | the_push_waits_for_the_install | release-tap.yml | push only after the install test | R486 | PYTEST | users would get a cask that nobody installed |

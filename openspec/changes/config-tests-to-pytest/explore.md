@@ -24,7 +24,7 @@ If nothing is done: a change of one line in a workflow or a script keeps running
 | id | assumption | if false | status | evidence | memory |
 |---|---|---|---|---|---|
 | A1 | no command of the job rust reads a file under a new skipped path after the move | the job fails in CI | tested | a search of the crates for each new path finds readers only in the four test files that go away; the job runs check, build, free-disk and test:slow-connect, and none of them starts a script of scripts/ | none: no choice is hard to undo |
-| A2 | the sparse checkout and the push hook read the wider list in the same way | the hook skips a check that CI needs, or the reverse | tested | a scratch clone with the 16 patterns and git ls-files with the same pathspecs gave the same list of files | none: no choice is hard to undo |
+| A2 | the sparse checkout and the push hook read the wider list in the same way | the hook skips a check that CI needs, or the reverse | tested | a scratch clone with the 17 patterns and git ls-files with the same pathspecs gave the same list of files | none: no choice is hard to undo |
 | A3 | the filter of the job affected reads the patterns with a star in a file name as git does | a change of games.yml runs the Rust check, or a change of ci.yml skips it | tested | picomatch 2.3.1 with the option dot, as the action at its pinned commit calls it, and git ls-files with the same patterns gave the same list for each file of the repository; of .github/workflows only ci.yml is left | none: no choice is hard to undo |
 | A4 | mise installs PyYAML beside pytest from the option with | the tests cannot read a workflow | tested | a scratch mise.toml with with = ["pyyaml==6.0.3"] ran a test that imports yaml, with Python 3.15 | none: no choice is hard to undo |
 | A5 | Renovate does not read the option with | a second rule for the pin is a duplicate | tested | the readme of its mise manager says that it updates only the primary version of a tool, and the function that reads a pypi tool gets no options | none: no choice is hard to undo |
@@ -35,13 +35,13 @@ If nothing is done: a change of one line in a workflow or a script keeps running
 
 | id | question | answer | decided | hard | notice | shown |
 |---|---|---|---|---|---|---|
-| C1 | what happens to each of the 187 tests | 87 go, 74 move to pytest, 6 go to a tool that already checks the fact, 20 stay in Rust, as the approved table says | operator | no | yes | yes |
-| C2 | which paths does the Rust check skip | the 16 patterns with the approved words | operator | no | yes | yes |
+| C1 | what happens to each of the 187 tests | 87 go, 75 move to pytest, 5 go to a tool that already checks the fact, 20 stay in Rust, as the approved table says | operator | no | yes | yes |
+| C2 | which paths does the Rust check skip | the 17 patterns with the approved words | operator | no | yes | yes |
 | C3 | what reads YAML in the tests | PyYAML | operator | no | no | yes |
 | C4 | do the moved tests run on macOS in CI | no, on Linux only | operator | no | yes | yes |
 | C5 | what does the hook before a commit run for a configuration file | only the tests that read the configuration, through the new task test:config; the whole test:scripts for scripts/, mise.toml, packaging/ and .changie.yaml | agent | no | yes | yes |
 | C6 | who updates the pin of PyYAML | Renovate, through a rule of its own in renovate.json | agent | no | yes | yes |
-| C7 | does the change skip more paths than the approved ones, such as .github/zizmor.yml | no | agent | no | yes | yes |
+| C7 | does the change skip the settings of zizmor too | yes, .github/zizmor.yml is one of the 17 patterns | operator | no | yes | yes |
 | C8 | does scripts/rust_systems.py keep its exception for renovate.json | no, because the file is a skipped path now and never reaches the script | agent | no | yes | yes |
 | C9 | how are the moved tests split into files | one file for each task of a release, one for the CI configuration, one for the release workflows, one for the change notes and one for the client task | agent | no | no | no |
 | C10 | does the change touch the 16 tests that check the boundary checker itself | no, issue 1133 decides that | operator | no | no | yes |
