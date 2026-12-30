@@ -132,7 +132,9 @@ jobs:
         with:
           script: |
             const volume = Boolean(process.env.NSC_CACHE_PATH)
-            core.setOutput('kind', volume ? 'namespace' : 'github')
+            const kind = volume ? 'namespace' : 'github'
+            core.info(`Cache kind: ${kind}`)
+            core.setOutput('kind', kind)
             if (volume) core.exportVariable('CARGO_INCREMENTAL', '0')
       # The skipped files are not here, so a test that opens one of them fails. Remove such a test,
       # or write a test of a script in Python: the list has no exceptions. A test that lists a
@@ -153,6 +155,9 @@ jobs:
       - uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
         if: steps.cache.outputs.kind == 'namespace'
         with:
+          # With no `spacectl` on the runner, the action would download the newest one with no
+          # checksum. The pin of the action does not cover that program.
+          spacectl-system-binary: require
           cache: |
             rust
             mise

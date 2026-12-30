@@ -197,7 +197,7 @@ A Rust test opens no file under a skipped path. The part [Changes that skip the 
 
 ## Continuous integration
 
-The workflow `.github/workflows/ci.yml` runs the same tasks on each pull request. One part of them does not run for some changes, as [Changes that skip the Rust check](#changes-that-skip-the-rust-check) says. Each command step of the workflow is one `mise` task, and the workflow states no command and no tool release itself. The first step of the job `rust` is a short script of an action, because it runs before `mise` is installed.
+The workflow `.github/workflows/ci.yml` runs the same tasks on each pull request. One part of them does not run for some changes, as [Changes that skip the Rust check](#changes-that-skip-the-rust-check) says. Each command step of the workflow is one `mise` task, and the workflow states no command and no tool release itself. The first step of the job `rust` is a short script of an action, because it runs before the job installs `mise`.
 
 For a pull request, CI also checks the title, and asks for a change note where the change needs one. The page [Changelog and versions](/contributing/changelog/) states the rules.
 
@@ -254,11 +254,11 @@ A runner of [Namespace](https://namespace.so) can keep a cache volume, a disk th
 | Rust files | The volume holds the registry and the Git sources of `cargo`, and `target/` | `Swatinem/rust-cache` uses the cache of GitHub |
 | Tools of `mise` | The volume holds the data directory of `mise` | `jdx/mise-action` uses the cache of GitHub |
 
-With a cache volume, the job mounts it with `namespacelabs/nscloud-cache-action`, and it reads and writes no cache of GitHub. It also turns off the incremental builds of `cargo`, as `Swatinem/rust-cache` does, so that `target/` stays small. Nothing removes old build output from the volume.
+With a cache volume, the job mounts it with `namespacelabs/nscloud-cache-action`, and it reads and writes no cache of GitHub. It also turns off the incremental builds of `cargo`, as `Swatinem/rust-cache` does, so that `target/` stays small. The step `ci:free-disk` removes the output of the crates of the project, but nothing removes the old output of the dependencies.
 
 With no cache volume, the key of the Rust cache holds the name and the release of the system. So a runner does not get the files that a runner with another system saved. The task `ci:system-version` gives this value. A runner of Namespace with no cache volume is such a runner too.
 
-The volume is one disk for all branches that run on that runner. So a pull request of this repository can change the tools that a later run of `main` uses. The release workflows do not use these runners.
+The volume is one disk for all branches that run on that runner. So a pull request of this repository can change the tools, the sources of the dependencies and the build output that a later run of `main` uses. To stop this, let only `main` update the volume, with the setting [Protect caches from updates](https://namespace.so/docs/solutions/github-actions/caching) of Namespace. A run of another branch then reads the volume, and Namespace does not keep its changes. The release workflows do not use these runners.
 
 ### Pull requests that run on macOS
 
