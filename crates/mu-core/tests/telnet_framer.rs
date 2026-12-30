@@ -356,6 +356,47 @@ fn charset_is_not_offered() {
     );
 }
 
+/// A name that a CHARSET request offers and that is not UTF-8: a near name, or any bytes.
+fn other_set() -> impl Strategy<Value = Vec<u8>> {
+    prop_oneof![
+        proptest::sample::select(
+            &[
+                "ISO-8859-1",
+                "US-ASCII",
+                "UTF-16",
+                "UTF-8X",
+                "XUTF-8",
+                "UTF8"
+            ][..]
+        )
+        .prop_map(|name| name.as_bytes().to_vec()),
+        proptest::collection::vec(any::<u8>(), 0..8),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn charset_utf_8_is_accepted_at_each_place_with_each_separator(
+        name in "[Uu][Tt][Ff]-8",
+        separator in any::<u8>().prop_filter("a byte of the name", |byte| {
+            !b"utf-8".contains(&byte.to_ascii_lowercase())
+        }),
+        mut others in proptest::collection::vec(other_set(), 0..6),
+        place in any::<proptest::sample::Index>(),
+    ) {
+        for other in &mut others {
+            other.retain(|byte| *byte != separator);
+        }
+        prop_assume!(others.iter().all(|other| !other.eq_ignore_ascii_case(b"UTF-8")));
+        others.insert(place.index(others.len() + 1), name.clone().into_bytes());
+        let body = [&[separator][..], &others.join(&separator)].concat();
+        prop_assert_eq!(
+            charset_reply(&body),
+            charset_answer(&[&[charset::ACCEPTED][..], name.as_bytes()].concat())
+        );
+    }
+}
+
 /// The CHARSET requests of the `TinyMUX` family, as each server sends them. `PennMUSH` puts the
 /// codeset of its locale after UTF-8, here the name of the C locale. `RhostMUSH` uses a space as
 /// its separator and names one set.
