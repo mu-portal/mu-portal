@@ -32,7 +32,7 @@ KNOWN_FILES = ("renovate.json",)
 # less and gives no error.
 CONDITION = "|".join(
     [
-        "target_(os|vendor|family|env|arch)",
+        "target_(os|vendor|family|env|arch|feature|has_atomic)",
         r"cfg[a-z_]*!? *[({[](.*[^a-z_])?(unix|windows)([^a-z_]|$)",
         "env::consts",
         "consts::(OS|FAMILY|ARCH)",

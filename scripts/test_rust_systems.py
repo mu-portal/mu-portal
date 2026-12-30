@@ -89,6 +89,8 @@ def test_a_file_that_cannot_differ_needs_no_macos(ask: Callable, path: str) -> N
         '#[cfg(target_family = "wasm")]',
         '#[cfg(target_env = "gnu")]',
         '#[cfg_attr(target_arch = "aarch64", ignore)]',
+        '#[cfg(target_feature = "neon")]',
+        '#[cfg(target_has_atomic = "128")]',
         "#[cfg(unix)]",
         "#[cfg(not(windows))]",
         "#[cfg(all(not(test), unix))]",

@@ -11,7 +11,7 @@ WHEN a pull request starts the job `rust` and no file that it changes can differ
 - **THEN** it answers that macOS is not needed
 
 #### Scenario: A Rust file with a platform condition
-- **GIVEN** a pull request that changes a Rust file under `crates/` whose text names an operating system, a vendor, a family, an architecture or an environment of the target, such as `target_os`, `cfg(unix)` or `consts::OS`
+- **GIVEN** a pull request that changes a Rust file under `crates/` whose text names an operating system, a vendor, a family, an architecture, an environment, a feature or an atomic size of the target, such as `target_os`, `cfg(unix)` or `consts::OS`
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed, and it names the file
 
