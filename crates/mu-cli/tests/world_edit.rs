@@ -3,7 +3,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Output, Stdio};
+use std::process::Output;
 use std::sync::Arc;
 
 use connectrpc::ErrorCode;
@@ -20,7 +20,7 @@ use support::process::{
 };
 use support::{
     ConfigDir, InTest, OP_TOKEN, fake_op, game_file, mu_async, mu_command, mu_with, op_table,
-    reload, stderr, stdout,
+    output_with_stdin, reload, stderr, stdout,
 };
 
 mod support;
@@ -1210,22 +1210,11 @@ fn aria_login() -> Vec<&'static str> {
 
 /// Runs `mu world <args> --server <socket>` with stdin of exactly `input`.
 async fn world_stdin(socket: &Path, args: &[&str], input: &str) -> Output {
-    use tokio::io::AsyncWriteExt as _;
-
     let url = server_url(socket);
     let mut all = vec!["world"];
     all.extend(args);
     all.extend(["--server", url.as_str()]);
-    let mut command = tokio::process::Command::from(mu_command(&all, &[]));
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    let mut stdin = child.stdin.take().unwrap();
-    stdin.write_all(input.as_bytes()).await.unwrap();
-    drop(stdin);
-    child.wait_with_output().await.unwrap()
+    output_with_stdin(mu_command(&all, &[]), input.as_bytes()).await
 }
 
 /// Runs `mu world add <world>` with `flags` on the server, with stdin of exactly `input`.

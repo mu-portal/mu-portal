@@ -3959,7 +3959,7 @@ fn names_of(kind: &str, lines: &[&str]) -> Vec<String> {
         &[],
         input.as_bytes(),
     );
-    stdout(&output)
+    succeeds(&output)
         .lines()
         .map(|line| line.split('\t').next().unwrap_or_default().to_owned())
         .collect()
