@@ -26,7 +26,7 @@ from pathlib import Path, PurePosixPath
 # The line that asks for macOS, after spaces, a bullet or a quote mark.
 REQUEST = re.compile(r"^[ \t>*+-]*check on macos:[ \t]*yes\b", re.IGNORECASE | re.MULTILINE)
 # The files outside these places are build files.
-KNOWN_FOLDERS = ("crates/", "spikes/", ".agents/", "openspec/")
+KNOWN_FOLDERS = ("crates/", "spikes/", ".agents/")
 KNOWN_FILES = ("renovate.json",)
 # A Rust text that can differ by platform. Do not use `\b` here: with it, the git of a Mac finds
 # less and gives no error.

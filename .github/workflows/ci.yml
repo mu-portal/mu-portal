@@ -76,8 +76,7 @@ jobs:
           filters: |
             rust:
               - '**'
-              - '!openspec/changes/**'
-              - '!openspec/specs/**'
+              - '!openspec/**'
               - '!architecture/**'
               - '!docs/**'
               - '!.changes/**'
@@ -135,8 +134,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /*
-            !openspec/changes/**
-            !openspec/specs/**
+            !openspec/**
             !architecture/**
             !docs/**
             !.changes/**

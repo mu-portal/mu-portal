@@ -4,7 +4,7 @@ import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Builtin
 // A push that changes only files under the skipped paths cannot break the Rust check, and no Rust
 // test opens one of these files. The list has no exceptions. The workflow ci.yml holds the same
 // paths.
-local skippedPaths = List("openspec/changes/**", "openspec/specs/**", "architecture/**", "docs/**", ".changes/**", "**/*.md")
+local skippedPaths = List("openspec/**", "architecture/**", "docs/**", ".changes/**", "**/*.md")
 local function pathspecs(magic: String, paths: List<String>): String =
     paths.map((path) -> "\":(\(magic))\(path)\"").join(" ")
 // The ref line of git ends with the commit that the remote branch has now. If from_ref is that
