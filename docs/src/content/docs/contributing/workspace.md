@@ -21,7 +21,7 @@ sidebar:
 | Crate | Holds |
 |---|---|
 | `mu-proto` | API schema and generated code |
-| `mu-config` | Shared configuration: the fields of a client layer, the key names, the entry names, the default keys, the stream names, the walk of game text, the finder of its URLs, the lock of a file, the pattern engine and the styles of the line rules |
+| `mu-config` | Shared configuration: the fields of a client layer, the key names, the entry names, the default keys, the stream names, the walk of game text, the finder of its URLs, the lock of a file, the writer of a report on stderr, the pattern engine and the styles of the line rules |
 | `mu-core` | Server engine, with no knowledge of the wire format |
 | `mu-server` | API server: the adapter between the engine and the schema |
 | `mu-identity` | What the server and a device share: the keys, the TLS between them, the pairing link and the start of an iroh endpoint |
@@ -72,6 +72,14 @@ To add a crate or a dependency between crates, change these in the same change:
 2. The crate layout view in `architecture/model.c4`.
 
 To add a third-party dependency, add it to `[workspace.dependencies]` in the root `Cargo.toml`. Then name it in the crate with `workspace = true`. Also add it to the third allowlist, `ALLOWED_CRATES`, in `crates/mu-cli/tests/workspace_boundary.rs`, for each crate that uses it.
+
+Cargo chooses no release that is younger than the minimum age in `.cargo/config.toml`. To lock a younger release of one crate, such as an urgent security fix, run this command:
+
+```bash
+CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <version>
+```
+
+The variable turns the check off for the whole command, so do not use it with a plain `cargo update`. If the lock file already holds a younger release, a build needs no setting.
 
 ## How to change a request of the API
 

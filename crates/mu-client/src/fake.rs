@@ -32,8 +32,8 @@ pub struct Talk {
     pub report_ends: Vec<&'static str>,
     /// Each report that came.
     pub reports: mpsc::UnboundedSender<proto::ReportPresenceRequest>,
-    /// Each request of `Send`, `Connect` and `SearchLines` that came. The server answers each one
-    /// with an empty message.
+    /// Each request of `Send`, `Connect`, `SearchLines` and `SaveLayout` that came. The server
+    /// answers each one with an empty message.
     pub asked: mpsc::UnboundedSender<Asked>,
 }
 
@@ -47,6 +47,8 @@ pub enum Asked {
     Connect(proto::ConnectRequest),
     /// A request of `SearchLines`.
     SearchLines(proto::SearchLinesRequest),
+    /// A request of `SaveLayout`.
+    SaveLayout(proto::SaveLayoutRequest),
 }
 
 /// A server that plays one [`Talk`]. It is the transport to itself.
@@ -117,8 +119,16 @@ impl FakeServer {
                 view,
                 proto::VIEW_SERVICE_SEARCH_LINES_SPEC.method(),
                 handler_fn(taken::<_, proto::SearchLinesResponse>(
-                    asked,
+                    asked.clone(),
                     Asked::SearchLines,
+                )),
+            )
+            .route(
+                proto::LAYOUT_SERVICE_SAVE_LAYOUT_SPEC.service(),
+                proto::LAYOUT_SERVICE_SAVE_LAYOUT_SPEC.method(),
+                handler_fn(taken::<_, proto::SaveLayoutResponse>(
+                    asked,
+                    Asked::SaveLayout,
                 )),
             );
         Self(ConnectRpcService::new(router))

@@ -2,7 +2,8 @@
 //! names of the entries that a key can run, the names of a client, the theme, and the match rule
 //! of a search text. It finds the URLs of a line. The server checks a layer with this crate, and
 //! the terminal client applies it. It also reads the header of a SQLite file, and names the copy of
-//! a file of an older format, for each crate that keeps one, and it takes the lock of a file.
+//! a file of an older format, for each crate that keeps one, takes the lock of a file, and writes a
+//! report on stderr.
 
 pub mod ansi;
 mod default_keys;
@@ -21,6 +22,7 @@ pub mod pattern;
 mod player_name;
 mod quote_text;
 mod reply_form;
+mod report;
 pub mod sqlite;
 pub mod stream;
 pub mod theme;
@@ -45,6 +47,7 @@ pub use names::{DEVICE_MAX, DeviceName, DevicePattern, Kind, LayoutName, NameErr
 pub use player_name::{NameList, PLAYER_NAME_MAX, PlayerName, is_name_space};
 pub use quote_text::{QUOTE_END_MAX, QUOTE_PREFIX_MAX, QuoteTextError, check_quote_text};
 pub use reply_form::{REPLY_MAX, ReplyForm};
+pub use report::report;
 pub use world_name::{
     BadWorldKey, BadWorldName, Choice, GameName, PART_MAX, PART_RULE, SaveTarget, WORLD_KEY_MAX,
     WORLDS_ALL, WORLDS_CURRENT, WorldKey, WorldName, WorldPattern, WorldPatterns, is_part,
