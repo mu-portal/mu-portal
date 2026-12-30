@@ -1,0 +1,3 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: "Five Rust test files in `crates/mu-cli/tests/` check files of the repository and not the program `mu`. Nothing here needs a Rust compile, and part of it does not need to exist. Change the scenarios, move what stays to pytest, drop the rest, then widen the skipped paths."
