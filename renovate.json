@@ -214,6 +214,18 @@
       ]
     },
     {
+      "description": [
+        "mu declares buffa because its own code and its generated code use it. The same messages go to connectrpc and to the validators, so mu must use the buffa version of those crates. With two versions, mu-proto does not compile.",
+        "Three crates hold buffa below 0.10: connectrpc 0.10.0, protovalidate-buffa 0.9.3 and protoc-gen-protovalidate-buffa 0.13.2 all need buffa 0.9.",
+        "Remove this rule when each of the three has a release that needs buffa 0.10. Before that update merges, a person checks that buffa 0.10 does not change the bytes of the stored records or of the messages between the server and a client."
+      ],
+      "matchPackageNames": [
+        "buffa",
+        "buffa-codegen"
+      ],
+      "allowedVersions": "<0.10.0"
+    },
+    {
       "description": "ratatui-termina uses one termina version and mu-tui must use the same one, so they move together",
       "groupName": "termina",
       "matchPackageNames": [
