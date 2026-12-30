@@ -69,9 +69,10 @@ fn exits(output: &Output, expected: i32) {
     assert_eq!(
         output.status.code(),
         Some(expected),
-        "stdout: {}\nstderr: {}",
+        "stdout: {}\nstderr: {}\n{}",
         stdout(output),
-        stderr(output)
+        stderr(output),
+        support::ended(output)
     );
 }
 

@@ -131,7 +131,12 @@ fn open_socket_dir_is_refused() {
             &["server", "--socket", &text(&socket)],
             &[("MU_SOCKET", None)],
         );
-        assert_eq!(output.status.code(), Some(1), "mode {open:o}");
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "mode {open:o}\n{}",
+            support::ended(&output)
+        );
         assert!(stderr(&output).contains(&text(&dir)), "mode {open:o}");
         assert!(!socket.exists(), "mode {open:o}");
     }
@@ -142,7 +147,7 @@ async fn second_server_is_refused() {
     let server = ServerBuilder::new().start().await;
     let socket = text(server.socket());
     let second = mu_with(&["server", "--socket", &socket], &[("MU_SOCKET", None)]);
-    assert_eq!(second.status.code(), Some(1));
+    assert_eq!(second.status.code(), Some(1), "{}", support::ended(&second));
     let second = stderr(&second);
     assert!(
         second.contains(&socket) && second.contains("already"),
@@ -175,7 +180,7 @@ fn regular_file_at_socket_path_is_kept() {
         &["server", "--socket", &text(&socket)],
         &[("MU_SOCKET", None)],
     );
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     let stderr = stderr(&output);
     assert!(stderr.contains(&text(&socket)), "{stderr}");
     assert_eq!(fs::read_to_string(&socket).unwrap(), "keep");
@@ -302,7 +307,8 @@ fn a_fake_name_that_is_configured_reads_no_secret() {
             err.contains("MU_CLASH_SECRET"),
         ),
         (Some(1), true, false),
-        "{err}"
+        "{err}\n{}",
+        support::ended(&output)
     );
 }
 

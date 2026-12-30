@@ -60,7 +60,7 @@ fn the_notes_check_takes_a_good_tree() {
         with_note(notes_tree(), "a.yaml", &note("Added")),
     ] {
         let output = lint_changes(&tree);
-        support::succeeded(&output);
+        assert!(output.status.success(), "{}", stderr(&output));
     }
 }
 

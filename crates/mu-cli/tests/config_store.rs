@@ -230,7 +230,7 @@ async fn a_bad_world_still_stops_the_start() {
         .arg(dir.path())
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
 }
 
 /// The URL of the socket of `server`.
@@ -285,7 +285,8 @@ fn one_line_with(output: &Output, texts: &[&str]) {
         .collect();
     assert!(
         lines.len() == 1 && output.status.code() == Some(0),
-        "{stderr}"
+        "{stderr}\n{}",
+        support::ended(output)
     );
 }
 
@@ -301,7 +302,7 @@ async fn no_clients_directory() {
     assert!(
         output.status.code() == Some(0) && has_line(&output, "echo = \"dim\" # default"),
         "{}",
-        stdout(&output)
+        support::ended(&output)
     );
 }
 
@@ -466,7 +467,8 @@ async fn the_layer_stays_good() {
     let line = "\n\"ctrl+s\" = \"none\" # clients/global.toml\n";
     assert!(
         output.status.success() && text.find(line).is_some_and(|at| at > table),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
     let stderr = stderr(&output);
     assert!(!stderr.contains("clients/global.toml"), "{stderr}");
@@ -690,7 +692,7 @@ async fn no_server() {
             && stderr(&output).contains(&socket.display().to_string())
             && !socket.exists(),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -740,7 +742,7 @@ async fn an_unknown_os_flag() {
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("windows"),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -771,9 +773,10 @@ async fn a_reload_applies_a_client_layer() {
     assert!(
         reloaded.status.code() == Some(0)
             && has_line(&output, "echo = \"hide\" # clients/global.toml"),
-        "{}{}",
+        "{}{}\n{}",
         stderr(&reloaded),
-        stdout(&output)
+        stdout(&output),
+        support::ended(&reloaded)
     );
     drop(dir);
 }
@@ -791,7 +794,7 @@ async fn mu_config_refuses_an_open_socket_directory() {
             && stdout(&output).is_empty()
             && stderr(&output).contains(&format!("{} has the mode 0755", socket_dir.display())),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -822,9 +825,10 @@ async fn a_reload_of_a_removed_directory_keeps_the_layers() {
         reloaded.status.code() == Some(1)
             && stderr(&reloaded).contains("the configuration directory does not exist")
             && has_line(&output, "echo = \"show\" # clients/global.toml"),
-        "{}{}",
+        "{}{}\n{}",
         stderr(&reloaded),
-        stdout(&output)
+        stdout(&output),
+        support::ended(&reloaded)
     );
 }
 
@@ -860,9 +864,10 @@ async fn a_reload_with_a_bad_layer() {
         lines.len() == 1
             && reloaded.status.code() == Some(1)
             && has_line(&output, "echo = \"show\" # clients/global.toml"),
-        "{}{}",
+        "{}{}\n{}",
         stderr(&reloaded),
-        stdout(&output)
+        stdout(&output),
+        support::ended(&reloaded)
     );
     drop(dir);
 }
@@ -882,7 +887,9 @@ async fn a_reload_applies_a_new_world() {
     let names: Vec<&str> = worlds.iter().map(|world| world.name.as_str()).collect();
     assert_eq!(
         (reloaded.status.code(), names),
-        (Some(0), vec!["alpha/aria", "beta/bryn"])
+        (Some(0), vec!["alpha/aria", "beta/bryn"]),
+        "{}",
+        support::ended(&reloaded)
     );
     drop(dir);
 }
@@ -901,7 +908,7 @@ async fn a_reload_with_a_bad_world_file() {
                 .any(|line| line.contains("characters/alpha/aria.toml") && line.contains("port"))
             && worlds.iter().any(|world| world.name == "alpha/aria"),
         "{}",
-        stderr(&reloaded)
+        support::ended(&reloaded)
     );
     drop(dir);
 }
@@ -916,7 +923,12 @@ async fn a_reload_with_two_bad_world_files() {
         .file("characters/alpha/aria.toml", "port = 0\n")
         .file("characters/beta/bryn.toml", "port = 0\n");
     let reloaded = reload(server.socket()).await;
-    assert_eq!(reloaded.status.code(), Some(1));
+    assert_eq!(
+        reloaded.status.code(),
+        Some(1),
+        "{}",
+        support::ended(&reloaded)
+    );
     stderr_has(
         &reloaded,
         &["characters/alpha/aria.toml", "characters/beta/bryn.toml"],
@@ -937,7 +949,7 @@ async fn a_reload_with_a_bad_game_of_two_worlds() {
     assert!(
         lines == 1 && reloaded.status.code() == Some(1),
         "{}",
-        stderr(&reloaded)
+        support::ended(&reloaded)
     );
     drop(dir);
 }
@@ -956,7 +968,8 @@ async fn a_bad_game_does_not_hide_a_bad_character_of_another_game() {
             && text.contains("games/alpha.toml")
             && text.contains("characters/gamma/gil.toml")
             && !text.contains("characters/alpha/aria.toml"),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&reloaded)
     );
     drop(dir);
 }
@@ -967,7 +980,12 @@ async fn a_reload_with_two_stray_files() {
     let server = start(dir.path()).await;
     let dir = dir.file("worlds.toml", "").file("games/Beta.toml", "");
     let reloaded = reload(server.socket()).await;
-    assert_eq!(reloaded.status.code(), Some(1));
+    assert_eq!(
+        reloaded.status.code(),
+        Some(1),
+        "{}",
+        support::ended(&reloaded)
+    );
     stderr_has(&reloaded, &["worlds.toml", "games/Beta.toml"]);
     drop(dir);
 }
@@ -988,9 +1006,10 @@ async fn a_reload_with_a_link_to_nothing_in_games() {
         reloaded.status.code() == Some(1)
             && stderr(&reloaded).contains("games/ghost.toml")
             && has_line(&output, "echo = \"hide\" # clients/global.toml"),
-        "{}{}",
+        "{}{}\n{}",
         stderr(&reloaded),
-        stdout(&output)
+        stdout(&output),
+        support::ended(&reloaded)
     );
     drop(dir);
 }
@@ -1006,9 +1025,8 @@ async fn a_reload_lists_a_changed_server_file() {
             && stdout(&reloaded)
                 .lines()
                 .any(|line| line.contains("server.toml") && line.contains("restart")),
-        "{}{}",
-        stdout(&reloaded),
-        stderr(&reloaded)
+        "{}",
+        support::ended(&reloaded)
     );
     drop(dir);
 }
@@ -1059,7 +1077,7 @@ async fn a_reload_with_no_server() {
             && stderr(&output).contains(&socket.display().to_string())
             && !dir.path().join("server.log").exists(),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
 }
 
@@ -1612,7 +1630,9 @@ async fn an_argument_for_an_entry_that_can_run_with_none() {
     let output = show_dir(&dir).await;
     assert_eq!(
         (stderr(&output).as_str(), output.status.code()),
-        ("", Some(0))
+        ("", Some(0)),
+        "{}",
+        support::ended(&output)
     );
 }
 
@@ -2417,7 +2437,8 @@ async fn a_reload_after_a_migration() {
     let text = stderr(&output);
     assert!(
         output.status.success() && !text.contains(".before-"),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
     assert!(
         server

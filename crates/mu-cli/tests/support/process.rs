@@ -285,16 +285,28 @@ impl ServerBuilder {
     /// Starts the server and waits until it serves.
     pub async fn start(self) -> ServerProcess {
         let mut process = self.spawn();
-        let serving = wait_until(
-            BOUND,
-            "serving line",
-            process.wait_stderr(|line| line.starts_with(SERVING)),
-        )
-        .await;
-        let Some(line) = serving else {
-            // The stderr of the server closed, so the server ends.
-            let status = process.wait_exit().await;
-            panic!("the server exited, {status}: {:?}", process.stderr());
+        // Not `wait_until`: its panic would lose the status and the stderr of the server.
+        let serving =
+            tokio::time::timeout(BOUND, process.wait_stderr(|line| line.starts_with(SERVING)))
+                .await;
+        let line = match serving {
+            Ok(Some(line)) => line,
+            Ok(None) => {
+                let ended = tokio::time::timeout(BOUND, process.child.wait()).await;
+                let status = match ended {
+                    Ok(Ok(status)) => status.to_string(),
+                    other => format!("no exit status: {other:?}"),
+                };
+                panic!(
+                    "the server closed its stderr, {status}: {:?}",
+                    process.stderr()
+                );
+            }
+            Err(tokio::time::error::Elapsed { .. }) => panic!(
+                "no serving line within {BOUND:?}, status {:?}: {:?}",
+                process.child.try_wait(),
+                process.stderr()
+            ),
         };
         let socket = served(&line).expect("a serving line").0;
         ServerProcess { socket, ..process }
@@ -361,15 +373,15 @@ impl ServerBuilder {
                 None => command.env_remove(name),
             }
         }
-        let child = pair.slave.spawn_command(command).unwrap();
+        let mut child = pair.slave.spawn_command(command).unwrap();
         drop(pair.slave);
-        let output = Arc::new(watch::channel(Vec::new()).0);
+        let (output, mut receiver) = watch::channel(Vec::new());
         let mut reader = pair.master.try_clone_reader().unwrap();
-        let bytes = Arc::clone(&output);
+        // The thread holds the one sender, so the wait below ends at the end of the output.
         std::thread::spawn(move || {
             let mut buffer = [0_u8; 4096];
             while let Ok(n @ 1..) = reader.read(&mut buffer) {
-                bytes.send_modify(|all| all.extend_from_slice(&buffer[..n]));
+                output.send_modify(|all| all.extend_from_slice(&buffer[..n]));
             }
         });
         let serving = |all: &[u8]| {
@@ -377,15 +389,20 @@ impl ServerBuilder {
                 .split('\n')
                 .find_map(|line| served(line.trim_end_matches('\r')))
         };
-        let mut receiver = output.subscribe();
-        let found = wait_until(BOUND, "serving line", async {
-            receiver
-                .wait_for(|all| serving(all).is_some())
-                .await
-                .map(|all| serving(&all))
-        })
-        .await;
-        let socket = found.ok().flatten().expect("a serving line").0;
+        let found = tokio::time::timeout(BOUND, receiver.wait_for(|all| serving(all).is_some()))
+            .await
+            .map(|found| found.ok().and_then(|all| serving(&all)));
+        let Ok(Some((socket, ..))) = found else {
+            // An end of the output means that the server ends. A timeout means that it runs.
+            let status = match found {
+                Ok(_) => format!("{:?}", child.wait()),
+                Err(_elapsed) => format!("{:?}", child.try_wait()),
+            };
+            panic!(
+                "no serving line, status {status}: {}",
+                String::from_utf8_lossy(&receiver.borrow())
+            );
+        };
         PtyServer {
             socket,
             child,

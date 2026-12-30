@@ -39,7 +39,7 @@ fn without_env_values(help: &str) -> String {
 }
 
 fn assert_usage_error(output: &Output, verb: &str) {
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(2), "{}", support::ended(output));
     assert!(output.stdout.is_empty(), "stdout is empty");
     assert!(names_verb(&stderr(output), verb), "stderr names {verb:?}");
 }
@@ -53,7 +53,7 @@ fn names_verb(stderr: &str, verb: &str) -> bool {
 fn help_lists_verbs() {
     let output = mu(&["--help"]);
     let help = stdout(&output);
-    assert_eq!(output.status.code(), Some(0));
+    support::succeeded(&output);
     assert!(help.lines().any(|line| line.starts_with("Usage: mu")));
 
     let listed = listed_verbs(&help);
@@ -75,7 +75,12 @@ fn help_lists_verbs() {
 fn no_help_says_id(path: &[&str], read: &mut Vec<String>) {
     let output = mu(&[path, &["--help"]].concat());
     let help = stdout(&output);
-    assert_eq!(output.status.code(), Some(0), "{path:?}");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{path:?}\n{}",
+        support::ended(&output)
+    );
     let says_id = without_env_values(&help)
         .split(|c: char| !c.is_alphanumeric())
         .any(|word| word.eq_ignore_ascii_case("id") || word.eq_ignore_ascii_case("ids"));
@@ -113,7 +118,12 @@ fn help_for_one_verb() {
 
         let output = mu(&[verb, "--help"]);
         let help = stdout(&output);
-        assert_eq!(output.status.code(), Some(0), "{verb}");
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{verb}\n{}",
+            support::ended(&output)
+        );
         assert!(help.contains(&format!("Usage: mu {verb}")), "{verb}");
         assert!(help.contains(&description), "{verb}");
     }
@@ -125,7 +135,12 @@ fn no_verb_equals_client() {
     let client = mu(&["client"]);
     assert_eq!(bare.stdout, client.stdout);
     assert_eq!(bare.stderr, client.stderr);
-    assert_eq!(bare.status.code(), client.status.code());
+    assert_eq!(
+        bare.status.code(),
+        client.status.code(),
+        "{}",
+        support::ended(&bare)
+    );
 }
 
 #[test]
@@ -135,21 +150,21 @@ fn version_verb() {
     let start = concat!("mu ", env!("CARGO_PKG_VERSION"), " (");
     assert!(line.starts_with(start) && line.ends_with(")\n"), "{line:?}");
     assert_eq!(line.lines().count(), 1);
-    assert_eq!(output.status.code(), Some(0));
+    support::succeeded(&output);
 }
 
 #[test]
 fn version_flag_matches_verb() {
     let flag = mu(&["--version"]);
     assert_eq!(flag.stdout, mu(&["version"]).stdout);
-    assert_eq!(flag.status.code(), Some(0));
+    support::succeeded(&flag);
 }
 
 #[test]
 fn version_verbose_labels() {
     let output = mu(&["version", "--verbose"]);
     let text = stdout(&output);
-    assert_eq!(output.status.code(), Some(0));
+    support::succeeded(&output);
     let facts: BTreeMap<&str, &str> = text
         .lines()
         .skip(1)
@@ -203,7 +218,7 @@ fn non_utf8_verb_is_usage_error() {
         .arg(OsStr::from_bytes(b"serv\xff"))
         .output()
         .expect("the mu binary runs");
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(2), "{}", support::ended(&output));
     assert!(output.stdout.is_empty(), "stdout is empty");
 }
 
@@ -223,6 +238,6 @@ proptest! {
 #[test]
 fn server_help_names_wait_for_restore() {
     let output = mu(&["server", "--help"]);
-    assert_eq!(output.status.code(), Some(0));
+    support::succeeded(&output);
     assert!(stdout(&output).contains("--wait-for-restore"));
 }

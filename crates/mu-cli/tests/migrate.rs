@@ -51,9 +51,9 @@ async fn a_pending_journal_migration() {
     let (dir, path) = format_1();
     let before = fs::read(&path).unwrap();
     let output = migrate(dir.path(), &["--journal-file", path.to_str().unwrap()]).await;
+    support::succeeded(&output);
     let out = stdout(&output);
     let shown = path.display().to_string();
-    support::succeeded(&output);
     assert!(
         out.lines().any(|line| line.contains(&shown)
             && line.contains("format 1")
@@ -146,7 +146,8 @@ async fn a_journal_that_does_not_check() {
         output.status.code() == Some(1)
             && text.contains(&path.display().to_string())
             && text.contains("event 3"),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
     assert_eq!(fs::read(&path).unwrap(), before);
 }
@@ -181,7 +182,8 @@ async fn a_flag_that_names_another_journal() {
         output.status.code() == Some(2)
             && text.contains(&path.display().to_string())
             && text.contains(&other.display().to_string()),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
 }
 
@@ -196,7 +198,8 @@ async fn a_journal_file_that_is_no_journal() {
         output.status.code() == Some(1)
             && text.contains(&path.display().to_string())
             && text.contains("not a journal file"),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
     assert!(
         !stdout(&output).contains("nothing to migrate"),
@@ -218,7 +221,8 @@ async fn a_held_journal_of_an_older_format() {
     let text = stderr(&output);
     assert!(
         output.status.code() == Some(1) && text.contains(&path.display().to_string()),
-        "{text}"
+        "{text}\n{}",
+        support::ended(&output)
     );
     assert_eq!(fs::read(&path).unwrap(), before);
 }
@@ -295,9 +299,8 @@ async fn a_failed_directory_keeps_the_line_of_the_journal() {
         stdout(&output).contains(&path.display().to_string())
             && stderr(&output).contains(&conf.display().to_string())
             && output.status.code() == Some(1),
-        "{}{}",
-        stdout(&output),
-        stderr(&output)
+        "{}",
+        support::ended(&output)
     );
 }
 
@@ -309,9 +312,8 @@ async fn a_configuration_path_that_is_a_file() {
     let output = migrate(dir.path(), &["--config", conf.to_str().unwrap()]).await;
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains(&conf.display().to_string()),
-        "{}{}",
-        stdout(&output),
-        stderr(&output)
+        "{}",
+        support::ended(&output)
     );
 }
 

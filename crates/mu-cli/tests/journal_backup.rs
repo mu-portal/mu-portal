@@ -142,7 +142,7 @@ async fn backup_of_five(dir: &Arc<TempDir>) -> (PathBuf, String) {
     let server = on_file(dir, "src.db").start().await;
     let file = dir.path().join("b.jsonl");
     let output = backup(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let id = hello(&server).await.journal_id;
     stop(server).await;
     (file, id)
@@ -153,7 +153,7 @@ async fn backup_of_empty(dir: &Arc<TempDir>) -> (PathBuf, String) {
     let server = on_file(dir, "empty.db").start().await;
     let file = dir.path().join("empty.jsonl");
     let output = backup(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let id = hello(&server).await.journal_id;
     stop(server).await;
     (file, id)
@@ -183,7 +183,13 @@ fn changed(from: &Path, name: &str, change: impl FnOnce(&mut Vec<Value>)) -> Pat
 }
 
 fn fails_with(output: &Output, text: &str) {
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(output));
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}\n{}",
+        stderr(output),
+        support::ended(output)
+    );
     assert!(stderr(output).contains(text), "{}", stderr(output));
 }
 
@@ -364,7 +370,7 @@ async fn restore_into_a_new_journal() {
     let server = on_file(&dir, "new.db").start().await;
     let again = dir.path().join("again.jsonl");
     let output = backup(&server, &again).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let without_mu = |file: &Path| {
         let mut values = lines(file);
         values[0].as_object_mut().unwrap().remove("mu");
@@ -381,7 +387,7 @@ async fn the_journal_goes_on_after_a_restore() {
     let (file, id) = backup_of_five(&dir).await;
     let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     holds(&server, 8).await;
     stop(server).await;
     let server = on_file(&dir, "new.db").start().await;
@@ -395,7 +401,7 @@ async fn a_restored_file_keeps_its_journal_id() {
     let (file, id) = backup_of_five(&dir).await;
     let server = waiting(&dir, "new.db").start().await;
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     stop(server).await;
     let db = Connection::open(dir.path().join("new.db")).unwrap();
     let stored: String = db
@@ -416,11 +422,11 @@ async fn a_restored_world_keeps_its_key() {
     assert_eq!(key.as_str().map(str::len), Some(26));
     let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     holds(&server, 6).await;
     let again = dir.path().join("again.jsonl");
     let output = backup(&server, &again).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let new = &lines(&again)[6];
     assert_eq!((new["seq"].as_u64(), &new["world_key"]), (Some(6), &key));
 }
@@ -435,7 +441,7 @@ async fn the_id_in_a_line_of_a_backup() {
     assert_eq!((worlds[0].name.as_str(), id.len()), (WORLD, 26));
     let file = dir.path().join("b.jsonl");
     let output = backup(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let event = &lines(&file)[1];
     assert_eq!(
         (event["world"].as_str(), event["world_key"].as_str()),
@@ -473,7 +479,7 @@ async fn a_world_of_the_backup() {
     assert_ne!(before[WORLD], key);
 
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let after = ids(&server.client()).await;
     assert_eq!(after[WORLD], key);
     assert_eq!(after[BRYN].len(), 26);
@@ -496,7 +502,7 @@ async fn a_client_that_reads_the_list() {
     let start = changes().await;
 
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert!(changes().await > start);
     assert_eq!(ids(&client).await[WORLD], key);
 }
@@ -516,7 +522,7 @@ async fn a_restore_with_no_loaded_world() {
     let start = changes().await;
 
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     assert!(changes().await > start);
 }
 
@@ -539,7 +545,7 @@ async fn the_id_of_the_world_after_a_restore() {
     assert_ne!(ids(&server.client()).await[WORLD], key);
 
     let output = restore_on(server.socket(), &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     // The world connects after the restore, and the game then says `go`.
     assert_eq!(support::lines_at(&game, 1).await, [key]);
 }
@@ -577,7 +583,7 @@ async fn a_restore_of_a_backup_with_empty_prompts() {
             Some(0)
         ),
         "{}",
-        stderr(&output)
+        support::ended(&output)
     );
     assert_ne!(Some(new.as_str()), old[0]["journal_id"].as_str());
     let logged = server.wait_stderr(|line| {
@@ -700,10 +706,10 @@ async fn a_backup_of_the_restored_journal_has_the_version_2() {
     let file = version_1(&dir);
     let server = waiting(&dir, "new.db").start().await;
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let again = dir.path().join("b2.jsonl");
     let output = backup(&server, &again).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let values = lines(&again);
     assert_eq!(values[0]["version"].as_u64(), Some(2));
     let keys_of = |world: &str| -> Vec<&str> {
@@ -796,7 +802,7 @@ async fn a_second_restore_after_an_empty_backup() {
     let (empty, _) = backup_of_empty(&dir).await;
     let (file, _) = backup_of_five(&dir).await;
     let server = waiting(&dir, "new.db").start().await;
-    assert_eq!(restore(&server, &empty).await.status.code(), Some(0));
+    support::succeeded(&restore(&server, &empty).await);
     fails_with(&restore(&server, &file).await, "--wait-for-restore");
     assert_eq!(hello(&server).await.last_seq, 0);
 }
@@ -991,7 +997,7 @@ async fn a_held_world_with_a_bad_script_records_nothing() {
         .await;
     still_waits(&server).await;
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     wait_until(BOUND, "the script error", async {
         while !events(&server)
             .await
@@ -1012,7 +1018,7 @@ async fn the_worlds_connect_after_a_restore() {
     let (file, _) = backup_of_empty(&dir).await;
     let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     server.up(WORLD).await;
 }
 
@@ -1023,7 +1029,7 @@ async fn a_wait_on_a_journal_with_events_fails() {
     let dir = shared_dir();
     five_events(&dir).await;
     let output = waiting(&dir, "src.db").output().await;
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     assert!(
         stderr(&output).contains("the journal holds events"),
         "{}",
@@ -1041,7 +1047,7 @@ async fn restart(server: &ServerProcess, flags: &[&str]) {
     let mut args = vec!["server", "restart", "--server", &url];
     args.extend_from_slice(flags);
     let output = mu_async(&args, &[]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     wait_until(BOUND, "the restarted server", async {
         loop {
             if let Ok(mut stream) = server.client().subscribe(1).await
@@ -1063,7 +1069,7 @@ async fn a_restart_after_a_restore_does_not_wait() {
     let (file, _) = backup_of_five(&dir).await;
     let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     server.up(WORLD).await;
     restart(&server, &["--force"]).await;
     server.up(WORLD).await;
@@ -1077,7 +1083,7 @@ async fn a_restart_while_waiting_keeps_the_autoconnect() {
     restart(&server, &[]).await;
     still_waits(&server).await;
     let output = restore(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     server.up(WORLD).await;
 }
 
@@ -1108,10 +1114,10 @@ async fn the_world_of_an_event_after_a_rename() {
     let url = server_url(server.socket());
     let rename = ["world", "rename", WORLD, "beta/bryn", "--server", &url];
     let output = mu_async(&rename, &[]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let file = dir.path().join("b.jsonl");
     let output = backup(&server, &file).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let lines = lines(&file);
     let events = &lines[1..];
     assert!(events.len() >= 3, "{events:?}");
@@ -1289,7 +1295,7 @@ impl Sealed {
             "{}",
             stderr(&output)
         );
-        assert_eq!(output.status.code(), Some(0));
+        support::succeeded(&output);
         server
     }
 }
@@ -1351,7 +1357,7 @@ async fn a_backup_for_two_recipients() {
         path(&keys),
     ];
     let output = journal(server.socket(), &args).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     for identity in [&sealed.key, &other] {
         same_lines(&decrypted(&file, identity), &sealed.text());
     }
@@ -1368,7 +1374,7 @@ async fn an_empty_journal_for_a_recipient() {
     let public = key.to_public().to_string();
     let args = ["backup", path(&file), "--recipient", &public];
     let output = journal(server.socket(), &args).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let text = decrypted(&file, &key);
     let header: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(
@@ -1399,7 +1405,7 @@ async fn a_backup_passphrase_on_stdin() {
     let file = sealed.dir.path().join("b.age");
     let args = ["backup", path(&file), "--passphrase"];
     let output = journal_stdin(server.socket(), &args, &format!("{PASSPHRASE}\n")).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let identity = scrypt::Identity::new(SecretString::from(PASSPHRASE));
     same_lines(&decrypted(&file, &identity), &sealed.text());
 }
@@ -1451,7 +1457,7 @@ async fn a_backup_passphrase_with_a_key() {
     for option in ["--recipient", "--recipients-file"] {
         let args = ["backup", path(&file), "--passphrase", option, "value"];
         let output = journal(&socket, &args).await;
-        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+        assert_eq!(output.status.code(), Some(2), "{}", support::ended(&output));
         for name in ["--passphrase", option] {
             assert!(stderr(&output).contains(name), "{}", stderr(&output));
         }
@@ -1529,7 +1535,7 @@ async fn a_restore_with_an_identity_file() {
     let server = on_file(&sealed.dir, "new.db").start().await;
     let again = sealed.dir.path().join("again.jsonl");
     let output = backup(&server, &again).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     same_lines(&std::fs::read_to_string(&again).unwrap(), &sealed.text());
 }
 
@@ -1585,7 +1591,7 @@ async fn a_restore_of_an_encrypted_version_1_backup() {
         "{}",
         stderr(&output)
     );
-    assert_eq!(output.status.code(), Some(0));
+    support::succeeded(&output);
 }
 
 #[tokio::test]

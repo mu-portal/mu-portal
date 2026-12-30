@@ -45,14 +45,25 @@ async fn secret(server: &ServerProcess, args: &[&str], input: &str) -> Output {
 /// Asserts that `output` exited with `code` and that stderr names each of `names`.
 fn exits_naming(output: &Output, code: i32, names: &[&str]) {
     let error = stderr(output);
-    assert_eq!(output.status.code(), Some(code), "stderr: {error}");
+    assert_eq!(
+        output.status.code(),
+        Some(code),
+        "stderr: {error}\n{}",
+        support::ended(output)
+    );
     for name in names {
         assert!(error.contains(name), "stderr names {name}: {error}");
     }
 }
 
 fn ok(output: &Output) {
-    assert_eq!(output.status.code(), Some(0), "stderr: {}", stderr(output));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}\n{}",
+        stderr(output),
+        support::ended(output)
+    );
 }
 
 /// A server of `dir` with the Keychain in memory.
@@ -221,7 +232,7 @@ async fn not_a_reference() {
         "",
     )
     .await;
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(2), "{}", support::ended(&output));
     assert!(!stderr(&output).contains("hunter2") && !stdout(&output).contains("hunter2"));
 }
 

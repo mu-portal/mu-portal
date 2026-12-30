@@ -387,7 +387,7 @@ fn without_the_test_keychain(stderr: &[String]) -> Vec<&String> {
 #[tokio::test]
 async fn server_without_endpoint_writes_only_the_serving_line() {
     let run = Setup::new(&[]).one_send().await;
-    assert!(run.status.success());
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     let lines = without_the_test_keychain(&run.stderr);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].starts_with(SERVING), "{lines:?}");
@@ -397,7 +397,7 @@ async fn server_without_endpoint_writes_only_the_serving_line() {
 async fn traces_and_metrics_reach_the_collector() {
     let collector = Collector::start(Mode::Http).await;
     let run = Setup::endpoint(&collector.url()).one_send().await;
-    assert!(run.status.success());
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     for path in ["/v1/traces", "/v1/metrics"] {
         let requests: Vec<_> = collector
             .requests()
@@ -541,7 +541,7 @@ async fn sdk_disabled_turns_the_export_off() {
         .env(SDK_DISABLED, "TRUE")
         .one_send()
         .await;
-    assert!(run.status.success());
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     assert!(collector.requests().is_empty(), "{:?}", collector.paths());
 }
 
@@ -563,7 +563,7 @@ async fn sdk_disabled_with_another_value_is_named() {
 #[tokio::test]
 async fn sdk_disabled_with_another_value_and_no_endpoint_writes_only_the_serving_line() {
     let run = Setup::new(&[]).env(SDK_DISABLED, "1").one_send().await;
-    assert!(run.status.success());
+    assert!(run.status.success(), "{}: {:?}", run.status, run.stderr);
     let lines = without_the_test_keychain(&run.stderr);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].starts_with(SERVING), "{lines:?}");

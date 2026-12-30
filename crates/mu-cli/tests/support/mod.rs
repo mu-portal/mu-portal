@@ -390,8 +390,8 @@ pub fn succeeded(output: &Output) {
 /// Asserts that `output` failed with status 1, and that stderr holds each of `names`.
 #[track_caller]
 pub fn fails_naming(output: &Output, names: &[&str]) {
-    let error = stderr(output);
     assert_eq!(output.status.code(), Some(1), "{}", ended(output));
+    let error = stderr(output);
     for name in names {
         assert!(error.contains(name), "stderr names {name}: {error}");
     }

@@ -554,5 +554,5 @@ async fn a_bad_value_of_the_setting() {
         .arg("maybe")
         .output()
         .await;
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(2), "{}", support::ended(&output));
 }

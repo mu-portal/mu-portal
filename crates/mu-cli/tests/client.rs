@@ -169,7 +169,12 @@ fn refused_without_terminal(on: PtyOn) {
     let url = server_url(&dir.path().join("s.sock"));
     let output = mu_on_pty(&["client", "--server", &url], on, dir.path());
     let stderr = stderr(&output);
-    assert_eq!(output.status.code(), Some(1), "{on:?}");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{on:?}\n{}",
+        support::ended(&output)
+    );
     assert!(stderr.contains("terminal"), "{on:?}: {stderr}");
     assert!(!stderr.contains("not implemented"), "{on:?}");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "{on:?}");
@@ -1190,7 +1195,7 @@ async fn a_rename_by_a_verb_while_a_client_is_attached() {
         &url,
     ];
     let output = mu_async(&rename, &[]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     let renamed = |top: &str| top.contains("alpha/cara") && !top.contains("alpha/aria");
     client.wait_top("the tab of the new name", renamed).await;
     client.send(b"/world-switch alpha/cara\r");
@@ -1243,7 +1248,7 @@ async fn an_output_of_a_list_shows_the_renamed_world() {
         &url,
     ];
     let output = mu_async(&rename, &[]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     client
         .wait_rows("the pane of comms under the new name", |rows| {
             shows_comms(rows, "alpha/cara")
@@ -5768,7 +5773,7 @@ async fn a_client_sees_the_new_id() {
         &url,
     ];
     let output = mu_async(&rename, &[]).await;
-    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    support::succeeded(&output);
     client
         .wait_top("the new name", |top| {
             top.contains("alpha/ann") && top.contains("beta/bryn") && !top.contains("alpha/aria")
