@@ -4419,6 +4419,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mu-convert"
+version = "0.2.0"
+dependencies = [
+ "mu-config",
+ "mu-proto",
+]
+
+[[package]]
 name = "mu-core"
 version = "0.2.0"
 dependencies = [
@@ -4519,6 +4527,7 @@ dependencies = [
  "linkify",
  "mu-client",
  "mu-config",
+ "mu-convert",
  "mu-drafts",
  "mu-proto",
  "proptest",
@@ -4581,6 +4590,7 @@ dependencies = [
  "linkify",
  "moka",
  "mu-config",
+ "mu-convert",
  "mu-core",
  "mu-fake-server",
  "mu-identity",

@@ -1,4 +1,5 @@
-//! The conversions between a layout file and the API message that carries it.
+//! The conversions between a layout file and the API message that carries it. The server and each
+//! client use them, so both read a layout the same way.
 
 use mu_config::layout::{Group, LayoutFile, TableFile};
 use mu_proto as proto;
@@ -14,11 +15,12 @@ pub fn layout_file(plan: &proto::Plan) -> LayoutFile {
             .outputs
             .iter()
             .map(|(name, table)| {
+                let group = group_of(table.group.as_known());
                 let file = TableFile {
                     show: (!table.show.is_empty()).then(|| table.show.clone()),
                     omit: table.omit.clone(),
                     worlds: (!table.worlds.is_empty()).then(|| table.worlds.clone()),
-                    group: group_text(table.group.as_known()),
+                    group: group.map(|group| group.as_str().to_owned()),
                 };
                 (name.clone(), file)
             })
@@ -50,12 +52,12 @@ pub fn plan_message(file: LayoutFile) -> proto::Plan {
     }
 }
 
-/// The value of the field `group` of a layout file for `group` of the API. An unknown number
-/// reads as no group.
-fn group_text(group: Option<proto::OutputGroup>) -> Option<String> {
+/// The group that `group` of the API names. An unknown number reads as no group.
+#[must_use]
+pub fn group_of(group: Option<proto::OutputGroup>) -> Option<Group> {
     match group? {
-        proto::OutputGroup::OUTPUT_GROUP_STREAM => Some(Group::Stream.as_str().to_owned()),
-        proto::OutputGroup::OUTPUT_GROUP_PLAYER => Some(Group::Player.as_str().to_owned()),
+        proto::OutputGroup::OUTPUT_GROUP_STREAM => Some(Group::Stream),
+        proto::OutputGroup::OUTPUT_GROUP_PLAYER => Some(Group::Player),
         proto::OutputGroup::OUTPUT_GROUP_UNSPECIFIED => None,
     }
 }

@@ -33,6 +33,7 @@ use crate::images::Images;
 use crate::migrate::Outcome;
 use crate::presence::{self, Presence};
 use mu_config::{DeviceName, Kind, NameError, Os};
+use mu_convert::{group_of, layout_file, plan_message};
 
 use crate::secrets::{
     self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter, check_secret_name, store_name_of,
@@ -43,8 +44,7 @@ use crate::store::{
 };
 use mu_config::WorldPatterns;
 use mu_config::layout::{
-    BlockName, Change, Group, Layout, LayoutFile, Leftover, LineRef, Step, TableChange, TableFile,
-    describe,
+    BlockName, Change, Group, Layout, Leftover, LineRef, Step, TableChange, describe,
 };
 use mu_config::stream::Patterns;
 use mu_core::journal::migrate::empty_prompts;
@@ -392,7 +392,7 @@ pub fn client_config(
         sources: config.sources.into_iter().collect(),
         notices: config.notices.iter().map(notice).collect(),
         layout_name: config.layout_name,
-        layout: plan(config.layout).into(),
+        layout: plan_message(config.layout).into(),
         layout_version: version_text(config.layout_version.as_ref()),
         layout_steps: config.layout_steps.into_iter().map(layout_step).collect(),
         tab_label: config.tab_label,
@@ -461,55 +461,10 @@ fn named_layout(layout: NamedLayout) -> proto::NamedLayout {
         key: layout.key.unwrap_or_default(),
         version: version_text(layout.version.as_ref()),
         name: layout.name,
-        plan: plan(layout.plan).into(),
+        plan: plan_message(layout.plan).into(),
         built_in: layout.built_in,
         steps: layout.steps.into_iter().map(layout_step).collect(),
         ..Default::default()
-    }
-}
-
-/// The API message of the plan of a layout.
-fn plan(file: LayoutFile) -> proto::Plan {
-    proto::Plan {
-        lines: file.place,
-        quiet: file.quiet,
-        outputs: file
-            .outputs
-            .into_iter()
-            .map(|(name, table)| {
-                let table = proto::OutputTable {
-                    show: table.show.unwrap_or_default(),
-                    omit: table.omit,
-                    worlds: table.worlds.unwrap_or_default(),
-                    group: output_group(table.group.as_deref()).into(),
-                    ..Default::default()
-                };
-                (name, table)
-            })
-            .collect(),
-        ..Default::default()
-    }
-}
-
-/// The plan of a layout of an API message. An empty `show` is the default, and an empty
-/// `worlds` follows the current world.
-fn layout_file(plan: proto::Plan) -> LayoutFile {
-    LayoutFile {
-        place: plan.lines,
-        quiet: plan.quiet,
-        outputs: plan
-            .outputs
-            .into_iter()
-            .map(|(name, table)| {
-                let table = TableFile {
-                    show: (!table.show.is_empty()).then_some(table.show),
-                    omit: table.omit,
-                    worlds: (!table.worlds.is_empty()).then_some(table.worlds),
-                    group: group_text(table.group.as_known()),
-                };
-                (name, table)
-            })
-            .collect(),
     }
 }
 
@@ -520,29 +475,10 @@ fn patterns(field: &str, list: &proto::PatternList) -> Result<Patterns, ConnectE
     })
 }
 
-/// The value of the field `group` of a layout file for `group` of the API. An unknown number
-/// reads as no group.
-fn group_text(group: Option<proto::OutputGroup>) -> Option<String> {
-    match group? {
-        proto::OutputGroup::OUTPUT_GROUP_STREAM => Some(Group::Stream.as_str().to_owned()),
-        proto::OutputGroup::OUTPUT_GROUP_PLAYER => Some(Group::Player.as_str().to_owned()),
-        proto::OutputGroup::OUTPUT_GROUP_UNSPECIFIED => None,
-    }
-}
-
-/// The API value of the field `group` of a layout file.
-fn output_group(text: Option<&str>) -> proto::OutputGroup {
-    match text.and_then(Group::parse) {
-        Some(Group::Stream) => proto::OutputGroup::OUTPUT_GROUP_STREAM,
-        Some(Group::Player) => proto::OutputGroup::OUTPUT_GROUP_PLAYER,
-        None => proto::OutputGroup::OUTPUT_GROUP_UNSPECIFIED,
-    }
-}
-
 /// The new `group` of a change: unspecified removes the field.
 fn group_change(change: &proto::GroupChange) -> Result<Option<Group>, ConnectError> {
     match change.group.as_known() {
-        Some(group) => Ok(group_text(Some(group)).as_deref().and_then(Group::parse)),
+        Some(group) => Ok(group_of(Some(group))),
         None => Err(ConnectError::invalid_argument(format!(
             "group: the number {} names no group",
             change.group.to_i32()
@@ -1759,7 +1695,7 @@ impl proto::LayoutService for PortalApi {
                 .store
                 .save_layout(
                     &request.name,
-                    layout_file(request.plan.into_option().unwrap_or_default()),
+                    layout_file(&request.plan.into_option().unwrap_or_default()),
                     LayoutVersion::named(&request.base_version),
                     device,
                     key,
@@ -1799,7 +1735,7 @@ impl proto::LayoutService for PortalApi {
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::EditLayoutResponse {
                 name: edited.name,
-                plan: plan(edited.plan).into(),
+                plan: plan_message(edited.plan).into(),
                 rewritten: edited.rewritten,
                 leftover: leftover(edited.leftover).into(),
                 lost: edited
