@@ -169,6 +169,10 @@ The counter `mu.client.drafts` counts each step of the file, so it counts the th
 | The core pulls a draft for a client | D1, D2 |
 | The core deletes a draft for a client | D1, D2 |
 | The core names a write that is left | D4 |
+| A modal draws over the panes and moves none | D6 |
+| The content of a modal gives its size | D6 |
+| A modal scrolls its lines | D6 |
+| The keys move the selection | D5 |
 
 ## Reuse
 

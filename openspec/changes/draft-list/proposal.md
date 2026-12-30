@@ -56,6 +56,8 @@ The three new entries add the noun `draft` to the dictionary of the commands, in
 
 - `editor-drafts`: a pull moves a draft from one editor to another, and the client warns about unsaved drafts by one rule.
 - `client-model`: the core lists, pulls and deletes drafts for a client, and says which text is not saved.
+- `client-overlay`: the list of the drafts has the same place, size, backdrop and scroll as the history search.
+- `history-search`: a key of an entry of the list of the drafts counts as not bound in the history search.
 
 ## Impact
 
