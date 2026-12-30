@@ -721,6 +721,18 @@ fn open_menu(model: &mut Model) {
     fit_modal(model);
 }
 
+/// Opens the modal `opened` next to the editor with the input focus, with its selected row in view. With no
+/// room for it, nothing changes. Gives whether it opened.
+fn open_at_editor(model: &mut Model, opened: Modal) -> bool {
+    if !opened.has_room(model.screen_rect()) {
+        return false;
+    }
+    model.editors.completion_mut().forget();
+    model.modal = Some(opened);
+    fit_modal(model);
+    true
+}
+
 /// Opens the history search of the current world, above or below the editor with the input
 /// focus. The search text is the text of the editor if that text is one line. With no current
 /// world, or no room for the frame, the search row and one row next to the editor, it does
@@ -737,13 +749,8 @@ fn open_history_search(model: &mut Model) {
         filter.clear();
     }
     let anchor = crate::geometry::menu_anchor(model);
-    let search = Modal::history(Search::new(&model.core().history(world), &filter, anchor));
-    if !search.has_room(model.screen_rect()) {
-        return;
-    }
-    model.editors.completion_mut().forget();
-    model.modal = Some(search);
-    fit_modal(model);
+    let search = Search::new(&model.core().history(world), &filter, anchor);
+    open_at_editor(model, Modal::history(search));
 }
 
 /// Opens the search view of the current world with the lines of `kinds`, above or below the
@@ -762,14 +769,10 @@ fn open_search(model: &mut Model, entry: &str, kinds: SearchKinds, text: Option<
     let anchor = crate::geometry::menu_anchor(model);
     let text = text.unwrap_or_default();
     let view = SearchView::new(world, kinds, text, model.zone.clone(), anchor);
-    let view = Modal::journal(view);
-    if !view.has_room(model.screen_rect()) {
-        return;
+    if open_at_editor(model, Modal::journal(view)) {
+        follow_search(model);
+        fit_modal(model);
     }
-    model.editors.completion_mut().forget();
-    model.modal = Some(view);
-    follow_search(model);
-    fit_modal(model);
 }
 
 /// Gives the core what an open search view asks for: its lines, its search text, a find, and

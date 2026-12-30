@@ -21,7 +21,7 @@ const MARGIN_Y: u16 = 1;
 const CHROME_X: u16 = 4;
 /// The rows of a modal around its content: the frame above and below.
 const CHROME_Y: u16 = 2;
-/// The most rows of the list of the history search.
+/// The most rows of a list next to the editor that a search text narrows.
 const SEARCH_ROWS: u16 = 10;
 
 /// What a modal shows.
@@ -335,7 +335,7 @@ impl Modal {
         match &self.content {
             Content::Entries(_) => None,
             Content::Completion(menu) => menu_area(menu, screen),
-            Content::History(search) => search_area(search, screen),
+            Content::History(search) => search_area(search.text_count(), search.anchor(), screen),
             Content::Search(view) => lines_area(view, screen),
         }
     }
@@ -426,15 +426,15 @@ fn menu_area(menu: &Menu, screen: Rect) -> Option<Rect> {
     beside_editor(menu.anchor(), wanted, CHROME_Y + 1, screen)
 }
 
-/// The box of the history search on a screen of `screen`, or none with no room. It is as wide as
-/// the screen, and it needs the rows of its frame, the search row and one row of the list. Its
-/// height comes from the count of the different texts of the history, so the search text does not
-/// change it.
-fn search_area(search: &Search, screen: Rect) -> Option<Rect> {
-    let rows = u16::try_from(search.text_count()).unwrap_or(u16::MAX);
+/// The box of a list at `anchor` that a search text narrows, on a screen of `screen`, or none with
+/// no room. It is as wide as the screen, and it needs the rows of its frame, the search row and one
+/// row of the list. Its height comes from `count`, the rows of the list with no search text, so the
+/// search text does not change it.
+fn search_area(count: usize, anchor: Anchor, screen: Rect) -> Option<Rect> {
+    let rows = u16::try_from(count).unwrap_or(u16::MAX);
     let anchor = Anchor {
         x: screen.x,
-        ..search.anchor()
+        ..anchor
     };
     let wanted = (screen.width, CHROME_Y + 1 + rows.clamp(1, SEARCH_ROWS));
     beside_editor(anchor, wanted, CHROME_Y + 2, screen)

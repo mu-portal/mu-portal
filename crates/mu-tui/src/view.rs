@@ -272,8 +272,8 @@ fn entry_styles(model: &Model) -> crate::entry_view::Styles {
     }
 }
 
-/// The open modal over the panes. [`draw_menu`] draws the completion menu and [`draw_history`] the
-/// history search, with no backdrop. The rest is the entry view. Each cell outside it first takes
+/// The open modal over the panes. [`draw_menu`] draws the completion menu and
+/// [`draw_history`] the history search, with no backdrop. The rest is the entry view. Each cell outside it first takes
 /// the style of `modal-backdrop`. Then the box of the modal is cleared and drawn: a rounded frame in
 /// `modal-frame` and the title in `modal-title`. Inside one column of padding on each side, the
 /// first row is the filter row, with the cursor of the terminal at the end of the filter. The rows
@@ -473,15 +473,52 @@ fn draw_menu(
     mark_selected(frame, inner, menu.selected(), offset, selected);
 }
 
-/// The history search in `area`: a rounded frame with the title, the rows of the list from the row
-/// `offset`, and the search row under them. The list sits on the search row, so each empty row is
-/// above it. With no row it shows `no match`. The selected row takes the style `modal-selected`.
-/// The search row shows the end of a search text that does not fit, and its last cell is for the
-/// cursor of the terminal, which sits after the text. Each row takes the widths of `profile`. No
-/// backdrop.
+/// The history search in `area`, as [`draw_list_at_editor`] draws a list.
 fn draw_history(
     frame: &mut Frame,
     search: &Search,
+    place: (Rect, usize),
+    profile: &Profile,
+    styles: &crate::entry_view::Styles,
+    list_styles: (Style, Style, Style, Style),
+) {
+    let list = ListAtEditor {
+        title: history_search::TITLE,
+        count: search.row_count(),
+        selected: search.selected(),
+        empty: crate::completion::NO_MATCH,
+        line: &|at, width| search.line(at, styles, width, profile),
+        filter: search.filter(),
+        note: None,
+    };
+    draw_list_at_editor(frame, &list, place, profile, styles, list_styles);
+}
+
+/// What [`draw_list_at_editor`] shows.
+struct ListAtEditor<'a> {
+    title: &'a str,
+    /// The count of the rows.
+    count: usize,
+    /// The place of the selected row.
+    selected: Option<usize>,
+    /// The one row of a list with no row.
+    empty: &'a str,
+    /// The line of the row at a place, for a width.
+    line: &'a dyn Fn(usize, usize) -> Line<'static>,
+    /// The search text.
+    filter: &'a str,
+    /// A text at the right end of the search row.
+    note: Option<String>,
+}
+
+/// The list `of` in `area`: a rounded frame with the title, the rows of the list from the row
+/// `offset`, and the search row under them. The list sits on the search row, so each empty row is
+/// above it. The selected row takes the style `modal-selected`. The search row shows the end of a
+/// search text that does not fit beside the note, and one cell after it is for the cursor of the
+/// terminal. Each row takes the widths of `profile`. No backdrop.
+fn draw_list_at_editor(
+    frame: &mut Frame,
+    of: &ListAtEditor<'_>,
     (area, offset): (Rect, usize),
     profile: &Profile,
     styles: &crate::entry_view::Styles,
@@ -491,9 +528,9 @@ fn draw_history(
         return;
     }
     let rows = usize::from(area.height.saturating_sub(3));
-    let count = search.row_count();
+    let count = of.count;
     let range = (offset, rows, count);
-    let inner = list_frame(frame, area, history_search::TITLE, range, (border, title));
+    let inner = list_frame(frame, area, of.title, range, (border, title));
     let held = u16::try_from(count.saturating_sub(offset).min(rows)).unwrap_or(u16::MAX);
     let row = Rect {
         y: inner.bottom().saturating_sub(1),
@@ -507,22 +544,34 @@ fn draw_history(
     };
     let width = usize::from(padded(list).width);
     let shown: Vec<Line<'static>> = if count == 0 {
-        vec![Line::raw(crate::completion::NO_MATCH)]
+        vec![Line::raw(of.empty.to_owned())]
     } else {
         (offset..count)
             .take(rows)
-            .map(|at| search.line(at, styles, width, profile))
+            .map(|at| (of.line)(at, width))
             .collect()
     };
     frame.buffer_mut().set_style(padded(inner), lines);
     for (line, area) in shown.iter().zip(padded(list).rows()) {
         draw_line(frame, line, area, profile);
     }
-    mark_selected(frame, list, search.selected(), offset, selected);
-    let row = padded(row);
+    mark_selected(frame, list, of.selected, offset, selected);
+    let mut row = padded(row);
+    if let Some(note) = &of.note {
+        let columns = u16::try_from(profile.width_of(note)).unwrap_or(u16::MAX);
+        let place = Rect {
+            x: row.right().saturating_sub(columns).max(row.x),
+            width: columns.min(row.width),
+            ..row
+        };
+        let note = Line::styled(note.clone(), styles.filter);
+        draw_line(frame, &note, place, profile);
+        // One column stays free between the cursor and the note.
+        row.width = row.width.saturating_sub(columns.saturating_add(1));
+    }
     // The columns of `> ` and of the cursor.
     let room = usize::from(row.width.saturating_sub(3));
-    let (text, used) = profile.cut(search.filter(), room, true);
+    let (text, used) = profile.cut(of.filter, room, true);
     draw_line(frame, &filter_line(text, styles), row, profile);
     let used = u16::try_from(used).unwrap_or(u16::MAX);
     frame.set_cursor_position((row.x.saturating_add(2).saturating_add(used), row.y));

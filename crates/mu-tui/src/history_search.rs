@@ -3,22 +3,17 @@
 
 use std::collections::HashSet;
 
-use ratatui::style::Style;
-use ratatui::text::{Line, Span};
-use unicode_segmentation::UnicodeSegmentation;
+use ratatui::text::Line;
 
 use crate::completion::Anchor;
-use crate::entry_view::{Styles, erase_last, marked};
+use crate::entry_view::{Styles, erase_last};
 use crate::modal::ModalMove;
+use crate::text_row::{one_line, text_row};
 use crate::width::Profile;
 use mu_model::rank::rank_words;
 
 /// The title of the history search, on the top row of its frame.
 pub(crate) const TITLE: &str = "History";
-/// The sign of a line break in a row.
-pub(crate) const BREAK: &str = "\u{23ce}";
-/// The end of a row that does not show its whole text.
-pub(crate) const ELLIPSIS: &str = "\u{2026}";
 
 /// A text of the history, at its newest place.
 #[derive(Clone, Debug)]
@@ -159,9 +154,8 @@ impl Search {
         self.selected = step.target(self.selected, self.rows.len(), rows);
     }
 
-    /// The line of the row `at` in a list `width` cells wide. Each line break is `⏎` in
-    /// `styles.filter`, and each tab is one space. A text that does not fit ends with `…`. The
-    /// widths come from `profile`.
+    /// The line of the row `at` in a list `width` cells wide: its text with a sign for each line
+    /// break, and with `…` at the end if it does not fit. The widths come from `profile`.
     #[must_use]
     pub fn line(
         &self,
@@ -174,30 +168,7 @@ impl Search {
             return Line::default();
         };
         let text = self.entries[row.entry].text.as_str();
-        let (shown, fits) = cut(text, width, profile);
-        let mut spans = Vec::new();
-        let mut place = 0;
-        for piece in shown.split_inclusive(['\n', '\t']) {
-            let words = piece.trim_end_matches(['\n', '\t']);
-            spans.extend(marked(
-                words,
-                place,
-                &row.matched,
-                Style::default(),
-                styles.matched,
-            ));
-            if piece.ends_with('\n') {
-                spans.push(Span::styled(BREAK, styles.filter));
-            } else if piece.ends_with('\t') {
-                spans.push(Span::raw(" "));
-            }
-            let count = piece.graphemes(true).count();
-            place = place.saturating_add(u32::try_from(count).unwrap_or(u32::MAX));
-        }
-        if !fits {
-            spans.push(Span::raw(ELLIPSIS));
-        }
-        Line::from(spans)
+        Line::from(text_row(text, &row.matched, styles, width, profile))
     }
 
     /// Ranks the entries again, and selects the last row.
@@ -216,11 +187,6 @@ impl Search {
     }
 }
 
-/// `text` with one space for each tab.
-fn one_line(text: &str) -> String {
-    text.replace('\t', " ")
-}
-
 /// Each different text of `history` at its newest place, the newest first.
 fn entries_of(history: &[String]) -> Vec<Entry> {
     let mut seen = HashSet::new();
@@ -234,26 +200,4 @@ fn entries_of(history: &[String]) -> Vec<Entry> {
             place,
         })
         .collect()
-}
-
-/// The start of `text` that shows in `width` cells, and whether it is the whole text. The start
-/// of a text that does not fit leaves the cells of `…` free.
-fn cut<'a>(text: &'a str, width: usize, profile: &Profile) -> (&'a str, bool) {
-    let room = width.saturating_sub(profile.width(ELLIPSIS));
-    let mut used = 0;
-    let mut kept = 0;
-    for (at, grapheme) in text.grapheme_indices(true) {
-        used += match grapheme {
-            "\n" => profile.width(BREAK),
-            "\t" => 1,
-            _ => profile.width(grapheme),
-        };
-        if used > width {
-            return (&text[..kept], false);
-        }
-        if used <= room {
-            kept = at + grapheme.len();
-        }
-    }
-    (text, true)
 }
