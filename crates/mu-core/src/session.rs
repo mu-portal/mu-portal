@@ -1459,6 +1459,7 @@ impl Session {
             Ok(password) => self.open(password, 0, true),
             Err(failure) if failure.needs_person => Err(failure.error),
             Err(failure) => {
+                self.failed = self.failed.saturating_add(1);
                 self.on_failed_read(&failure.error);
                 return;
             }
@@ -1468,15 +1469,12 @@ impl Session {
         }
     }
 
-    /// Counts a read of the secret that can work later as a failed attempt. Its event names the
-    /// time to the next attempt.
+    /// Sets the wait after a failed read of the secret that can work later, or ends the attempts.
+    /// Its event names the time to the next attempt.
     fn on_failed_read(&mut self, error: &PortalError) {
         self.conn = Conn::Down;
         let after = match self.backoff() {
-            Some(backoff) => {
-                self.failed = self.failed.saturating_add(1);
-                self.next_attempt(backoff, FailureKind::Secret)
-            }
+            Some(backoff) => self.next_attempt(backoff, FailureKind::Secret),
             None => AfterDrop::Rest,
         };
         let mut text = self.enter(&after, &error.to_string());
@@ -1617,11 +1615,11 @@ impl Session {
 
     /// Connects the world for a `Connect` of `origin`. A refusal starts nothing, and an attempt
     /// that runs or waits goes on. The same is true for a failed read of the secret, with one
-    /// exception: nobody waits for a connect of the server, so a read that can work later counts
-    /// as the first failed attempt of a reconnect.
+    /// exception: no person repeats a connect of the server, so after a read that can work later
+    /// the world waits for its first attempt, and the error says so.
     async fn connect(&mut self, origin: Origin, depth: u8) -> Result<(), PortalError> {
         self.prepare()?;
-        let failure = match self.read_secret().await {
+        let mut failure = match self.read_secret().await {
             Ok(password) => return self.open(password, depth, false),
             Err(failure) => failure,
         };
@@ -1629,6 +1627,9 @@ impl Session {
             self.failed = 0;
             self.in_row = None;
             self.on_failed_read(&failure.error);
+            if let PortalError::NoSecret(_, reason) = &mut failure.error {
+                reason.push_str(", and the server tries again");
+            }
         }
         Err(failure.error)
     }

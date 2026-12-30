@@ -1117,14 +1117,32 @@ async fn a_failed_read_at_the_start_gets_more_attempts() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn failed_reads_from_the_start_reach_the_limit() {
+async fn the_first_read_of_the_start_is_no_attempt() {
     let game = closing_game();
     let store = ScriptedStore::new(|_| unreachable());
     let portal = portal(vec![at_start(&game, &store, backoff(3))], Vec::new());
     portal.connect_at_start().await;
-    let texts = failed_reads(&portal, 3).await;
-    assert!(texts[2].contains("3 attempts"), "{texts:?}");
+    let texts = failed_reads(&portal, 4).await;
+    assert!(texts[3].contains("3 attempts"), "{texts:?}");
     assert_eq!(state(&portal), WorldState::Disconnected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connect_by_the_server_starts_the_counts_again() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|_| unreachable());
+    let portal = portal(vec![at_start(&game, &store, backoff(3))], Vec::new());
+    portal.connect_at_start().await;
+    failed_reads(&portal, 4).await;
+    let error = portal
+        .connect_as_server(&world_name("alpha/aria"))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().ends_with("tries again"), "{error}");
+    let wait = store.wait_after(5).await;
+    assert!(is_first(wait), "{wait:?}");
+    let texts = failed_reads(&portal, 8).await;
+    assert!(texts[7].contains("3 attempts"), "{texts:?}");
 }
 
 /// Connects a world whose `store` gives no secret at the start, and checks that nothing follows.
