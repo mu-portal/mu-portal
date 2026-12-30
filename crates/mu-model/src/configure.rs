@@ -3,10 +3,10 @@
 use mu_client::LayoutVersion;
 use mu_config::layout::Layout;
 use mu_config::{Echo, IdleMinutes, KeyContext, Label, SeenRules, Segment, TimeDividers};
+use mu_convert::layout_file;
 use mu_proto::{Binding, GetClientConfigResponse, LayoutStep};
 
 use crate::edge::{Configuration, KeyBinding, Level};
-use crate::plan::layout_file;
 use crate::state::State;
 use crate::state::layout_set::WorldLayouts;
 use crate::state::renames::{Move, path};

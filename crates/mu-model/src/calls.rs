@@ -6,6 +6,7 @@ use std::io;
 use mu_client::{ClientError, LayoutVersion, NamedWorld, PortalClient, SaveError, SaveFrom};
 use mu_config::layout::BlockName;
 use mu_config::{Choice, Kind, Os};
+use mu_convert::plan_message;
 use mu_proto::__buffa::oneof::search_lines_request::Start;
 use mu_proto::{LineKind, SearchLinesRequest};
 use tokio::sync::mpsc;
@@ -15,7 +16,6 @@ use crate::edge::{Picture, PictureAnswer, PictureFailure, PictureResult, SearchK
 use crate::input::{
     CallError, ControlError, DraftStep, Effect, FillKind, Input, LayoutError, SearchFrom,
 };
-use crate::plan::plan_message;
 
 /// The kind of a task of the client: a call to the server, or a timer of the client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
