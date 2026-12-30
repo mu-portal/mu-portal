@@ -628,9 +628,12 @@ impl State {
     /// The end of the write of a layout that is with the server. The next write then goes out.
     fn on_layout_saved(&mut self, result: Result<Option<LayoutVersion>, LayoutError>) {
         let Some(write) = self.writes.ended() else {
-            tracing::warn!(
-                "a result of a layout write came while no write was out, so mu drops it"
-            );
+            // The core sends one write at a time, so only a fault of a driver gives this. The
+            // client keeps no log, so a failure shows as a notice.
+            if let Err(LayoutError::Failed(reason) | LayoutError::Conflict { reason, .. }) = result
+            {
+                self.notice(Level::Warning, &not_taken(&reason));
+            }
             return;
         };
         match (write, result) {

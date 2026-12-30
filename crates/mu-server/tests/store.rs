@@ -1300,6 +1300,25 @@ async fn a_save_to_a_fifo_is_refused() {
 }
 
 #[tokio::test]
+async fn a_save_to_a_socket_is_refused() {
+    let dir = world_dir();
+    fs::create_dir_all(dir.path().join("clients/layouts")).unwrap();
+    // The path of a socket has a short limit, so the socket is made in a shorter place.
+    let short = dir.path().join("s");
+    let _socket = std::os::unix::net::UnixListener::bind(&short).expect("a socket");
+    fs::rename(&short, dir.path().join(MINE)).unwrap();
+    let store = open(dir.path());
+    let error = save_mine(&store, TWO_LINES, None)
+        .await
+        .expect_err("a socket")
+        .to_string();
+    assert!(
+        error.contains(MINE) && error.contains("no regular file"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
 async fn a_save_to_a_file_that_the_server_cannot_read_is_refused() {
     let dir = world_dir();
     let text = "place = [\"editor\"]\n";

@@ -199,9 +199,9 @@ impl LayoutWrites {
     }
 
     /// Keeps `save`, whose name the layout with the version `existing` has, so that the same save
-    /// again replaces that version. Only a save of a layout with another name than the one on the
-    /// screen can be confirmed. A choice that waits comes between the two saves, so with one it
-    /// keeps nothing.
+    /// again replaces that version. Only a save that started from a layout with another name
+    /// ([`Start::New`]) can be confirmed. A choice that waits comes between the two saves, so with
+    /// one it keeps nothing.
     pub(crate) fn await_confirmation(&mut self, save: Save, existing: LayoutVersion) {
         let chosen = |write: &Write| matches!(write, Write::Use { .. });
         if save.start == Start::Shown || self.waiting.iter().any(chosen) {
@@ -253,7 +253,7 @@ impl LayoutWrites {
 mod tests {
     use super::*;
 
-    /// A save of the layout `mine`, after the server took it from the writes.
+    /// A save of the layout `mine`, after it went to the server and its write ended.
     fn sent(writes: &mut LayoutWrites, shown: bool) -> Save {
         let name = LayoutName::new("mine").expect("a layout name");
         let layout = Layout::parse(&["output", "editor below main"]).expect("a layout");

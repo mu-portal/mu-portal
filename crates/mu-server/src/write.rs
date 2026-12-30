@@ -1,12 +1,13 @@
 //! The writes of the configuration store, and the edits of the texts that it writes. Each write goes to a temporary file in the target directory, and a rename puts it in
 //! place, so a reader never sees a part of a file.
 
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Read as _, Write as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
 use mu_config::WorldPattern;
-use rustix::fs::{Mode, OFlags};
+use rustix::fs::OFlags;
 use toml_edit::{DocumentMut, Item, Key, RawString, Table, Value, value};
 
 /// Why a directory of the store is not there for a write.
@@ -66,7 +67,8 @@ fn resolved(target: &Path) -> Result<PathBuf, String> {
 /// # Errors
 ///
 /// The text of the error of the read, with `shown`, the path relative to the configuration
-/// directory. Something at `target` that is no regular file is an error too, and it is not opened.
+/// directory. Something at `target` that is no regular file is an error too, and nothing of it is
+/// read.
 pub fn read_whole(target: &Path, shown: &str) -> Result<Option<Vec<u8>>, String> {
     let failed = |error: &dyn std::fmt::Display| format!("{shown}: {error}");
     // With a file in place of a directory of the path, no file is at `target`.
@@ -77,18 +79,26 @@ pub fn read_whole(target: &Path, shown: &str) -> Result<Option<Vec<u8>>, String>
         )
     };
     let target = resolved(target).map_err(|error| failed(&error))?;
+    let not_regular = || failed(&"is no regular file, so the server does not write it");
     // The check is of the open file, so no other file can take its place before the read.
     // Without `NONBLOCK`, the open of a FIFO with no writer waits for one.
-    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    let mut file = match rustix::fs::open(&target, flags, Mode::empty()).map_err(io::Error::from) {
-        Ok(opened) => File::from(opened),
+    let opened = OpenOptions::new()
+        .read(true)
+        .custom_flags(OFlags::NONBLOCK.bits().cast_signed())
+        .open(&target);
+    let mut file = match opened {
+        Ok(file) => file,
         Err(error) if missing(&error) => return Ok(None),
-        Err(error) => return Err(failed(&error)),
+        // A socket cannot be opened, so its type gives the reason.
+        Err(error) => {
+            return Err(match fs::metadata(&target) {
+                Ok(found) if !found.is_file() => not_regular(),
+                _ => failed(&error),
+            });
+        }
     };
     if !file.metadata().map_err(|error| failed(&error))?.is_file() {
-        return Err(failed(
-            &"is no regular file, so the server does not write it",
-        ));
+        return Err(not_regular());
     }
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)
