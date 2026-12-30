@@ -27,7 +27,6 @@ from pathlib import Path, PurePosixPath
 REQUEST = re.compile(r"^[ \t>*+-]*check on macos:[ \t]*yes\b", re.IGNORECASE | re.MULTILINE)
 # The files outside these places are build files.
 KNOWN_FOLDERS = ("crates/", "spikes/", ".agents/")
-KNOWN_FILES = ("renovate.json",)
 # A Rust text that can differ by platform. Do not use `\b` here: with it, the git of a Mac finds
 # less and gives no error.
 CONDITION = "|".join(
@@ -60,7 +59,7 @@ def changed_files(text: str) -> list[str]:
 def is_build_file(name: str) -> bool:
     """True for a file that shapes the build, and for each file in an unknown place."""
     if not name.startswith(KNOWN_FOLDERS):
-        return name not in KNOWN_FILES
+        return True
     path = PurePosixPath(name)
     # The folder `build/` of a crate holds the modules of its build script.
     return path.parts[0] == "crates" and (

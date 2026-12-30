@@ -80,6 +80,18 @@ jobs:
               - '!architecture/**'
               - '!docs/**'
               - '!.changes/**'
+              - '!scripts/**'
+              - '!packaging/**'
+              - '!.github/rulesets/**'
+              - '!.github/workflows/games*.yml'
+              - '!.github/workflows/release*.yml'
+              - '!.github/workflows/site.yml'
+              - '!.github/zizmor.yml'
+              - '!hk.pkl'
+              - '!renovate.json'
+              - '!dist-workspace.toml'
+              - '!.changie.yaml'
+              - '!pytest.toml'
               - '!**/*.md'
       # Most changes have the same result on both systems, and the macOS runner does one job at
       # a time. The script answers that macOS is needed for each doubt.
@@ -124,9 +136,9 @@ jobs:
           ${{ fromJSON(needs.affected.outputs.macos == 'false'
           && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     steps:
-      # The skipped files are not here, so a test that opens one of them fails. Remove such a test,
-      # or write a test of a script in Python: the list has no exceptions. A test that lists a
-      # directory under a skipped path can pass without the missing files.
+      # The skipped files are not here, so a Rust test that opens one of them fails. Write such a
+      # test in Python in scripts/, because the list has no exceptions. A test that lists a directory
+      # with skipped files can pass without the missing files.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -137,6 +149,18 @@ jobs:
             !architecture/**
             !docs/**
             !.changes/**
+            !scripts/**
+            !packaging/**
+            !.github/rulesets/**
+            !.github/workflows/games*.yml
+            !.github/workflows/release*.yml
+            !.github/workflows/site.yml
+            !.github/zizmor.yml
+            !hk.pkl
+            !renovate.json
+            !dist-workspace.toml
+            !.changie.yaml
+            !pytest.toml
             !**/*.md
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
