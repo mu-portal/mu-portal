@@ -6,7 +6,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::entries::{ARRANGE_TABLE, ArgUse, COMPLETION_TABLE, EntryName, KeyContext, MODAL_TABLE};
+use crate::entries::{
+    ARRANGE_TABLE, ArgUse, COMPLETION_TABLE, EntryName, KeyContext, MODAL_TABLE, WORLD_ENTRIES,
+};
 use crate::key::KeySequence;
 use crate::label::{FieldError, LABEL_DEFAULT, Label, Segment};
 use crate::layout::DEFAULT_LAYOUT;
@@ -657,6 +659,15 @@ fn split_value(value: &str) -> (&str, Option<&str>) {
     let (name, rest) = value.split_once(' ').unwrap_or((value, ""));
     let arg = rest.trim_matches(' ');
     (name, (!arg.is_empty()).then_some(arg))
+}
+
+/// The world that the value of a binding names: the argument of an entry of [`WORLD_ENTRIES`]. None
+/// for each other entry. Its argument is a free text, such as a line for a game or the setting of an
+/// output, so a name in it is only a part of that text.
+#[must_use]
+pub fn world_of_binding(value: &str) -> Option<&str> {
+    let (name, arg) = split_value(value);
+    arg.filter(|_| WORLD_ENTRIES.contains(&name))
 }
 
 /// The name of the entry that starts a leader sequence.

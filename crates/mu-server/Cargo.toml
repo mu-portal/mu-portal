@@ -25,6 +25,7 @@ image = { workspace = true }
 iroh = { workspace = true }
 moka = { workspace = true }
 mu-config = { path = "../mu-config" }
+mu-convert = { path = "../mu-convert" }
 mu-core = { path = "../mu-core" }
 mu-identity = { path = "../mu-identity" }
 mu-proto = { path = "../mu-proto" }

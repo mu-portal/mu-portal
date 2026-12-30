@@ -21,18 +21,31 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
     ("mu-proto", &[]),
     ("mu-core", &["mu-config"]),
     ("mu-config", &[]),
+    ("mu-convert", &["mu-config", "mu-proto"]),
     ("mu-identity", &["mu-config"]),
     ("mu-remote", &["mu-client", "mu-config", "mu-identity"]),
     ("mu-drafts", &["mu-client", "mu-config", "mu-identity"]),
     ("mu-fake-server", &["mu-core"]),
     (
         "mu-server",
-        &["mu-config", "mu-core", "mu-identity", "mu-proto"],
+        &[
+            "mu-config",
+            "mu-convert",
+            "mu-core",
+            "mu-identity",
+            "mu-proto",
+        ],
     ),
     ("mu-client", &["mu-proto"]),
     (
         "mu-model",
-        &["mu-client", "mu-config", "mu-drafts", "mu-proto"],
+        &[
+            "mu-client",
+            "mu-config",
+            "mu-convert",
+            "mu-drafts",
+            "mu-proto",
+        ],
     ),
     ("mu-tui", &["mu-config", "mu-model"]),
     (
@@ -113,6 +126,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "x509-parser",
         ],
     ),
+    ("mu-convert", &[]),
     (
         "mu-config",
         &[

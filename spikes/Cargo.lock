@@ -3780,12 +3780,22 @@ name = "mu-config"
 version = "0.2.0"
 dependencies = [
  "fancy-regex 0.22.0",
+ "linkify",
  "serde",
+ "thiserror 2.0.26",
  "toml",
  "unicode-segmentation",
  "vte",
  "wildmatch",
  "winnow",
+]
+
+[[package]]
+name = "mu-convert"
+version = "0.2.0"
+dependencies = [
+ "mu-config",
+ "mu-proto",
 ]
 
 [[package]]
@@ -3870,9 +3880,9 @@ dependencies = [
  "hyper",
  "image",
  "iroh",
- "linkify",
  "moka",
  "mu-config",
+ "mu-convert",
  "mu-core",
  "mu-identity",
  "mu-proto",
@@ -3883,6 +3893,7 @@ dependencies = [
  "reqwest-ssrf-guard",
  "rusqlite",
  "rusqlite_migration",
+ "rustix",
  "rustls",
  "secrecy",
  "security-framework",

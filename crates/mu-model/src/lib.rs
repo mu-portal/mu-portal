@@ -20,7 +20,6 @@ mod load;
 mod matches;
 mod names;
 mod outbox;
-mod plan;
 mod quote;
 pub mod rank;
 mod server;
@@ -50,8 +49,8 @@ pub use input::{
     NextLayout, ReadError, SearchFrom,
 };
 pub use mu_client::{NamedWorld, WorldId};
+pub use mu_convert::{layout_file, output_group, plan_message};
 pub use mu_drafts::{Draft, DraftHolder, DraftId, ListedDraft};
-pub use plan::{layout_file, output_group, plan_message};
 pub use state::drafts::{DRAFT_MAX, draft_too_large};
 pub use state::lines::CAPACITY;
 pub use state::notices::NO_OUTPUT_MAX;

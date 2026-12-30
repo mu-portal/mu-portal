@@ -102,8 +102,8 @@ service WorldService {
   rpc RemoveWorld(RemoveWorldRequest) returns (RemoveWorldResponse);
 
   // Gives a disconnected world a new name. The world keeps its character file, the scripts of
-  // its character, the item of its password that the server made, its layout entries, its place in
-  // the lists `worlds` of the layout files, and its history. A new game gets a copy of the game file and of the scripts of the old game.
+  // its character, the item of its password that the server made, its layout entries, the key
+  // bindings that name it, its place in the lists `worlds` of the layout files, and its history. A new game gets a copy of the game file and of the scripts of the old game.
   rpc RenameWorld(RenameWorldRequest) returns (RenameWorldResponse);
 }
 
