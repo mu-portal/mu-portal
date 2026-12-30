@@ -27,11 +27,11 @@ hk install --mise
 
 | Hook | Checks |
 |---|---|
-| Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The release workflow against its settings, if the workflow or a file of its settings changed. The part [Change the release workflow](/contributing/changelog/#change-the-release-workflow) names these files. The tests of the tracking audit, if a file of that skill changed. The tests of the scripts, if a file under `scripts/` changed. A scan of the staged content for secrets, with `gitleaks` |
+| Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The release workflow against its settings, if the workflow or a file of its settings changed. The part [Change the release workflow](/contributing/changelog/#change-the-release-workflow) names these files. The tests of the tracking audit, if a file of that skill changed. The tests of the scripts, if a file that they read changed, such as `mise.toml` or a file under `scripts/` or `packaging/`. The tests of the configuration, if a workflow, `hk.pkl` or `Cargo.lock` changed. A scan of the staged content for secrets, with `gitleaks` |
 | The commit message | The Conventional Commits format |
 | Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit adds or edits a text file under `docs/` or `architecture/`, or the file of the default keys |
 
-The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill, and `test:scripts` runs the tests of the scripts in `scripts/`. CI runs all three through the hook checks. The page [Scripts and their tests](/contributing/scripts/) says how to write a script and its test.
+The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill, and `test:scripts` runs the tests in `scripts/`. The task `test:config` runs only the tests there that compare the files of the configuration. CI runs all four through the hook checks. The page [Scripts and their tests](/contributing/scripts/) says how to write a script and its test.
 
 If the secret scan finds a secret in the staged content, the commit stops. Remove the secret from the file and stage the file again. The file `.gitleaks.toml` lists the paths that the scan does not report: the test fixtures, whose keys are made for the tests, and the lockfiles. A key for a test goes under `tests/fixtures/` of its crate.
 
@@ -188,9 +188,11 @@ Write a test that forces the order that fails. Such a test fails each time befor
 
 ## What the tests cover
 
-The project tests what it owns: its code, its configuration and its requirements. A test does not prove that a tool works. For example, a test makes sure that the `lint` task turns each warning into an error. No test proves that Clippy finds a defect.
+The project tests what it owns: its code, its configuration and its requirements. A test does not prove that a tool works. For example, a test makes sure that the copies of the list of the skipped paths are the same. No test proves that Git or GitHub reads such a list correctly.
 
-A Rust test opens no file under a skipped path. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) lists these paths. So these rules hold for a text that people write, such as a page, a note or a spec:
+A test of a workflow, a task or a setting is Python, and it stands in `scripts/`. The page [Scripts and their tests](/contributing/scripts/) shows how to write one. Only the tests of the task `build` are Rust.
+
+A Rust test opens no file in a skipped path. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) lists these paths. These rules hold for a text that people write, such as a page, a note or a spec:
 
 - No test proves that the text holds a word, a heading, a link or a table. A review checks it.
 - No Rust test compares the text with the code. If a text must follow the code, a script writes that part of the text, and `mise run docs:check` compares it.
@@ -203,15 +205,25 @@ For a pull request, CI also checks the title, and asks for a change note where t
 
 ### Changes that skip the Rust check
 
-The Rust check takes minutes, and a change of only text cannot break it. So CI skips the job `rust` for a change of only files under these skipped paths, and the hook before a push skips `mise run check`:
+The Rust check takes minutes, and a change of a page, a script or a workflow of a release cannot break it. So CI skips the job `rust` for a change of only files in these skipped paths, and the hook before a push skips `mise run check`:
 
 - `openspec/`
 - `architecture/`
 - `docs/`
 - `.changes/`
+- `scripts/`
+- `packaging/`
+- `.github/rulesets/`
+- the workflows in `.github/workflows/` whose names start with `games` or `release`, and `site.yml` there
+- `.github/zizmor.yml`
+- `hk.pkl`
+- `renovate.json`
+- `dist-workspace.toml`
+- `.changie.yaml`
+- `pytest.toml`
 - each file whose name ends in `.md`
 
-The list has no exceptions. A change of any other file runs the check. The check also runs if the decision is not certain, for example if Git cannot compare the commits of a push.
+The list has no exceptions. A change of any other file runs the check, also a change of `ci.yml` or of a new workflow with another name. The check also runs if the decision is not certain, for example if Git cannot compare the commits of a push.
 
 A push to `main` uses the same list. Each commit on `main` keeps its own run, so a later push does not cancel the check of an earlier commit. In a pull request, a new commit cancels the older run, and so does a new base branch.
 
@@ -219,7 +231,7 @@ An edit of the title or the description of a pull request runs CI again, for the
 
 In CI, the job `affected` makes the decision. For a pull request, CI checks out the test merge, which is the merge of the branch into its base branch. The job compares it with the commit of the base branch in that merge. So a commit that the base branch got later does not start the Rust job. `scripts/merged_base.py` names that commit. In case of doubt, or after a change of the base branch, the job has no such commit. It then compares with the base that the event of the pull request records, which can be older. The check `ci-ok` accepts a skipped `rust` job only if `affected` decided it. If `affected` fails, `ci-ok` fails.
 
-The job `rust` checks out the repository without the skipped files. A test that opens one of them passes on your machine, and it fails in CI because the file is missing. If the test is about a text, remove it, because a review covers the text. If it is about a script, write it in Python beside the script, as the page [Scripts and their tests](/contributing/scripts/) says. A test that only lists a directory under a skipped path can pass in CI, so a review must find it.
+The job `rust` checks out the repository without the skipped files. A Rust test that opens one of them passes on your machine, and it fails in CI because the file is missing. If the test is about a text, remove it, because a review covers the text. If it is about a script, a workflow, a task or a setting, write it in Python, as the page [Scripts and their tests](/contributing/scripts/) says. A Rust test that only lists a directory with skipped files can pass in CI, so a review must find it.
 
 Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` and the job `rust` in `.github/workflows/ci.yml`. A test makes sure that they are the same.
 
@@ -250,7 +262,7 @@ A job that already started keeps its runner.
 The macOS runner does one job at a time, and most changes have the same result on Linux and on macOS. So the job `rust` of a pull request always runs on Linux, and it runs on macOS only for one of these reasons:
 
 - A changed Rust file under `crates/` holds a platform condition, such as `target_os`, `cfg(unix)` or `consts::OS`, or it held one before the change.
-- The change touches a build file. Under `crates/`, that is each `Cargo.toml`, each `build.rs` and each file in the folder `build/` of a crate. Each file in another place counts too. The exceptions are the skipped paths, `spikes/`, `.agents/` and `renovate.json`.
+- The change touches a build file. Under `crates/`, that is each `Cargo.toml`, each `build.rs` and each file in the folder `build/` of a crate. Each file in another place counts too. The exceptions are the skipped paths, `spikes/` and `.agents/`.
 - The description asks for it.
 - The decision is not certain, for example if CI has no commit to compare with.
 
