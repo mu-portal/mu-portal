@@ -241,6 +241,20 @@ description = "Run the tests of mu-cli with a slow connect step, to find a test 
 # It builds the whole workspace, as the test task does, so no dependency is built a second time.
 run = "cargo nextest run --workspace --features mu-server/slow-connect --locked -E 'package(=mu-cli)'"
 
+[tasks."ci:system-version"]
+description = "Write the name and the release of the system for the cache key of CI"
+run = '''
+set -eu
+if [ -r /etc/os-release ]; then
+  . /etc/os-release
+  version="$ID-$VERSION_ID"
+else
+  release="$(sw_vers -productVersion)"
+  version="macos-${release%%.*}"
+fi
+echo "version=$version" >> "$GITHUB_OUTPUT"
+'''
+
 [tasks."ci:free-disk"]
 description = "Remove the build output of the workspace, so that CI has the disk for another build"
 run = "cargo clean --workspace --locked"
