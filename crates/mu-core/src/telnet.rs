@@ -171,3 +171,4 @@ mod tests {
         assert_eq!(MARK, [255, 253, 6]);
     }
 }
+// Trial of the macOS selection. This branch is never merged.
