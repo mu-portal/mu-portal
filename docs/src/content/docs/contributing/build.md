@@ -157,6 +157,18 @@ Renovate reads the `tests/` directories, so it updates the pins in the game imag
 
 The pages of the part "Games" and the tables of the built-in types in [The configuration files](/guides/configuration/) repeat values of the types, results of their scripts and the list of what the live tests check. No command writes these texts. After a change to a built-in type, to one of its scripts or to the live tests, correct them by hand.
 
+## Test with a slow connect
+
+A game sees a connection before the server has the world as connected. A test that sends a line in that gap passes on a fast machine and fails now and then on a loaded one. To find such a test, run the tests of `mu-cli` with a server that holds back each connection for 100 milliseconds:
+
+```sh
+mise run test:slow-connect
+```
+
+The feature `slow-connect` of the crate `mu-server` holds the delay. It is off unless this task turns it on. CI runs the task on Linux.
+
+If a test fails only in this run, make it wait for the state of the world in the server before it acts. Do not add a sleep to the test.
+
 ## What the tests cover
 
 The project tests what it owns: its code, its configuration and its requirements. A test does not prove that a tool works. For example, a test makes sure that the `lint` task turns each warning into an error. No test proves that Clippy finds a defect.

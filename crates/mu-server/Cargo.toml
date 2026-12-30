@@ -11,6 +11,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# For a test run only: each connect to a game takes 100 ms longer. `mise run test:slow-connect`
+# turns it on, and no build of a release does.
+slow-connect = []
+
 [dependencies]
 axum = { workspace = true }
 backon = { workspace = true }

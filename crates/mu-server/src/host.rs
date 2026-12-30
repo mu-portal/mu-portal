@@ -96,6 +96,8 @@ impl WorldRecipe {
         } else {
             Arc::new(TcpTransport::new(world.host.clone(), world.port))
         };
+        #[cfg(feature = "slow-connect")]
+        let transport: Arc<dyn Transport> = Arc::new(crate::slow_connect::Slow(transport));
         let settings = TelnetSettings {
             tune: world.tune(),
             ..TelnetSettings::default()

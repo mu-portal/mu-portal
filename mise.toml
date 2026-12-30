@@ -230,6 +230,10 @@ run = [
   "cargo test --workspace --doc --locked",
 ]
 
+[tasks."test:slow-connect"]
+description = "Run the tests of mu-cli with a slow connect step, to find a test that races the server"
+run = "cargo nextest run -p mu-cli --features mu-server/slow-connect --locked"
+
 [tasks."test:games"]
 description = "Run the live tests against real games in containers. Needs a Docker engine"
 run = "cargo nextest run -p mu-server --test live_games --locked --run-ignored only --profile games"
