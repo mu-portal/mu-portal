@@ -567,6 +567,11 @@ impl Relay {
         relay
     }
 
+    /// A relay on `relay.sock` in the directory of `server`, in front of its socket.
+    pub fn before(server: &ServerProcess) -> Self {
+        Self::start(&server.dir().path().join("relay.sock"), server.socket())
+    }
+
     /// The socket of the relay.
     pub fn socket(&self) -> &Path {
         &self.front
@@ -706,6 +711,22 @@ pub fn server_url(socket: &Path) -> String {
     format!("unix://{}", url.path())
 }
 
+/// Checks, within [`BOUND`], that the server at `socket` answers `ListWorlds` with no world.
+pub async fn lists_no_world(socket: &Path) {
+    let worlds = wait_until(
+        BOUND,
+        "ListWorlds reply",
+        PortalClient::unix(socket).list_worlds(),
+    )
+    .await;
+    assert_eq!(
+        worlds.map(|worlds| worlds.len()),
+        Ok(0),
+        "ListWorlds on {}",
+        socket.display()
+    );
+}
+
 /// Runs `mu server restart --force` on the server at `socket`, and waits until the new run
 /// serves.
 pub async fn restart(socket: &Path) {
@@ -721,7 +742,7 @@ pub async fn restart(socket: &Path) {
     super::succeeded(&output);
 }
 
-/// A server with its client and one open event stream, and every event the stream gave.
+/// A server with its client and one open event stream, and every item the stream gave.
 pub struct Session {
     /// The server.
     pub server: ServerProcess,
@@ -729,6 +750,7 @@ pub struct Session {
     pub client: PortalClient,
     events: std::pin::Pin<Box<dyn futures::Stream<Item = mu_client::ClientEvent> + Send>>,
     seen: Vec<mu_proto::Event>,
+    items: Vec<mu_client::ClientEvent>,
 }
 
 impl Session {
@@ -741,12 +763,58 @@ impl Session {
     pub fn on(server: ServerProcess) -> Self {
         let client = server.client();
         let events = Box::pin(client.events(None));
+        Self::with_stream(server, client, events)
+    }
+
+    /// A new stream from the first event through `socket`, such as the socket of a relay.
+    /// [`Self::client`] still calls `server`.
+    pub fn through(server: ServerProcess, socket: &Path) -> Self {
+        let client = server.client();
+        let events = Box::pin(PortalClient::unix(socket).events(None));
+        Self::with_stream(server, client, events)
+    }
+
+    fn with_stream(
+        server: ServerProcess,
+        client: PortalClient,
+        events: std::pin::Pin<Box<dyn futures::Stream<Item = mu_client::ClientEvent> + Send>>,
+    ) -> Self {
         Self {
             server,
             client,
             events,
             seen: Vec::new(),
+            items: Vec::new(),
         }
+    }
+
+    /// Reads the stream to the next item of any kind that `check` accepts, not only an event.
+    /// Unlike [`Self::until`], it does not look at what the stream gave before.
+    pub async fn next_item(
+        &mut self,
+        what: &str,
+        check: impl Fn(&mu_client::ClientEvent) -> bool,
+    ) -> mu_client::ClientEvent {
+        wait_until(BOUND, what, async {
+            loop {
+                let item = futures::StreamExt::next(&mut self.events)
+                    .await
+                    .expect("the stream has no end");
+                if let mu_client::ClientEvent::Event(event) = &item {
+                    self.seen.push(event.clone());
+                }
+                self.items.push(item.clone());
+                if check(&item) {
+                    return item;
+                }
+            }
+        })
+        .await
+    }
+
+    /// Every item that the stream gave so far.
+    pub fn items(&self) -> &[mu_client::ClientEvent] {
+        &self.items
     }
 
     /// Starts a server with these fake worlds and waits for the greeting of each.
@@ -772,7 +840,9 @@ impl Session {
         if let Some(event) = self.seen.iter().find(|event| check(event)) {
             return event.clone();
         }
+        let items = &mut self.items;
         let events = futures::StreamExt::filter_map(&mut self.events, |item| {
+            items.push(item.clone());
             std::future::ready(match item {
                 mu_client::ClientEvent::Event(event) => Some(event),
                 _ => None,

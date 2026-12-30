@@ -21,6 +21,11 @@ pub mod pairing;
 pub mod presence;
 pub mod process;
 
+/// The stdout line of `mu config reload` for a swap of the scripts of `world`.
+pub fn applied_line(world: &str) -> String {
+    format!("{world}: {}", mu_core::SCRIPTS_APPLIED)
+}
+
 /// A send of one text, with a queue of its own, for a test that needs no order of the sends.
 pub trait SendText {
     /// Sends `text` to `world`, which the server lists. Gives the number of its event, or none
