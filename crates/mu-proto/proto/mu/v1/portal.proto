@@ -739,6 +739,16 @@ message EditLayoutResponse {
   string version = 4;
   // What a rename did with a table of the new name that no line placed.
   LeftoverTable leftover = 5;
+  // Each size of the layout that the edit could not keep.
+  repeated LostSize lost = 6;
+}
+
+// A size of a layout that an edit dropped.
+message LostSize {
+  // The block whose line gave the size.
+  string block = 1;
+  // The size, as a line of a plan writes it.
+  string size = 2;
 }
 
 // What a rename did with a leftover table.

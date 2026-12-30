@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use clap::{ArgGroup, Args, Subcommand};
 use mu_client::{ClientError, Refusal};
 use mu_config::layout::{
-    BlockName, Layout, Leftover, REWRITTEN, leftover_notice, numbered, preview,
+    BlockName, Layout, Leftover, REWRITTEN, leftover_notice, lost_notice, numbered, preview,
 };
 use mu_config::layout::{Group, group_value};
 use mu_config::stream::Patterns;
@@ -509,6 +509,14 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
     })?;
     if reply.rewritten {
         crate::warn(VERB, &REWRITTEN);
+    }
+    let lost: Vec<(&str, &str)> = reply
+        .lost
+        .iter()
+        .map(|lost| (lost.block.as_str(), lost.size.as_str()))
+        .collect();
+    if let Some(notice) = lost_notice(&lost) {
+        crate::warn(VERB, &notice);
     }
     let leftover = match reply.leftover.as_known() {
         Some(proto::LeftoverTable::LEFTOVER_TABLE_TAKEN) => Some(Leftover::Taken),
