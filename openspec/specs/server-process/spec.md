@@ -432,7 +432,7 @@ BEFORE it stops anything, the server SHALL run its command name with its argumen
 - **THEN** it exits 0, the game gets no new connection, and the first server keeps serving
 
 ### Requirement: A restart brings the worlds back
-AFTER a restart, each world that was not disconnected SHALL connect again, and each world that was disconnected SHALL stay disconnected, whatever its `autoconnect` says. A world that is new to the server SHALL follow its `autoconnect`. A world that the configuration no longer holds SHALL be ignored. IF the record of the worlds does not parse, THEN the server SHALL warn and follow `autoconnect`.
+AFTER a restart, each world that was not disconnected SHALL connect again, and each world that was disconnected SHALL stay disconnected, whatever its `autoconnect` says. A world that the server already started to connect by itself SHALL count as not disconnected. A world that is new to the server SHALL follow its `autoconnect`. A world that the configuration no longer holds SHALL be ignored. IF the record of the worlds does not parse, THEN the server SHALL warn and follow `autoconnect`.
 
 #### Scenario: A world connected by hand comes back
 - **GIVEN** a world without `autoconnect` that the user connected
@@ -463,6 +463,11 @@ AFTER a restart, each world that was not disconnected SHALL connect again, and e
 - **GIVEN** a connected world whose file the user removes
 - **WHEN** the user restarts the server with `--force`
 - **THEN** the server starts and does not list that world
+
+#### Scenario: A restart while the server reads the password of a world
+- **GIVEN** a world with `autoconnect = true` and a password in a secret store, and a server that just started and still waits for the secret store to give the password, so the world is disconnected
+- **WHEN** the user runs `mu server restart`
+- **THEN** the new server connects the world
 
 ### Requirement: The server host uses the parts that its caller gives
 The server host SHALL record each event in the journal that its caller gives. It SHALL run each server handler that its caller gives, in the order of the calls. It SHALL read the password of a configured world from the secret store that its caller gives. A configured world SHALL get the same setup at the start, at a reload and at an add through the API.
