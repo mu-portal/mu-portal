@@ -41,20 +41,20 @@ Enforced by: `ci_runs_the_build_task`, `ci_skips_rust_by_the_decision_only` and 
 
 ### D2: A script searches for the conditions at the time of the run
 
-The task `ci:rust-systems` runs `scripts/rust_systems.py`. The script gets the list of files from the filter, so it holds no copy of the skipped paths. It asks `git grep` for the Rust files with a platform condition, in the test merge and in its first parent. A changed file in one of the two answers needs macOS.
+The task `ci:rust-systems` runs `scripts/rust_systems.py`. The script gets the list of files from the filter, so it holds no copy of the skipped paths. It gets the base from the output of the step `merge`, which `scripts/merged_base.py` writes after its check of the second parent. The script finds no base of its own, and an empty base needs macOS. It asks `git grep` for the Rust files with a platform condition, in the checked-out commit and in the base. A changed file in one of the two answers needs macOS. The option `-z` keeps git from writing a name outside ASCII in another form than the filter does.
 
 | Form | How it goes stale | What catches it |
 |---|---|---|
 | A list of paths in the workflow | A new file gets a `cfg`, or a file moves. This happens in ordinary work | Nothing, unless a test compares the list with the code. That test is the scan |
 | A scan at the time of the run | Somebody writes a condition in a form that the pattern does not know | The run of `main`, after the merge |
 
-The scan is the choice, because ordinary work does not make it stale. The pattern knows `target_os`, `target_vendor`, `target_family`, `target_env`, `target_arch`, `unix` and `windows` in a `cfg`, and `consts::OS`, `consts::FAMILY` and `consts::ARCH`. On the commit 1dedb50c it finds the 18 files of the issue. A match in a comment or a string counts too, which only runs macOS once more.
+The scan is the choice, because ordinary work does not make it stale. The pattern knows `target_os`, `target_vendor`, `target_family`, `target_env`, `target_arch`, `unix` and `windows` in a `cfg`, `consts::OS`, `consts::FAMILY`, `consts::ARCH` and `env::consts`. It holds no `\b`, because the git of a Mac then misses `cfg(unix)` and gives no error. On the commit 1dedb50c it finds the 18 files of the issue under `crates/`. It also finds one under `spikes/`, which the Rust check does not build, so that one does not count. A match in a comment or a string counts too, which only runs macOS once more.
 
 Enforced by: `scripts/test_rust_systems.py`.
 
 ### D3: Each other file needs macOS, unless its folder is known
 
-A fixed list of build files goes stale in the unsafe direction: the list of the issue does not hold `rust-toolchain.toml`. So the script holds the opposite list, the places whose files cannot differ by platform: `crates/` without each `Cargo.toml` and `build.rs`, `spikes/`, `.agents/`, `openspec/` and `renovate.json`. A file anywhere else needs macOS. If this list goes stale, macOS runs without need.
+A fixed list of build files goes stale in the unsafe direction: the list of the issue does not hold `rust-toolchain.toml`. So the script holds the opposite list, the places whose files cannot differ by platform: `crates/` without each `Cargo.toml`, each `build.rs` and the folder `build/` of a crate, `spikes/`, `.agents/`, `openspec/` and `renovate.json`. A file anywhere else needs macOS. If this list goes stale, macOS runs without need.
 
 Of the 255 commits of December that needed the job, 161 need macOS with this list and 157 with the list of the issue.
 
@@ -62,7 +62,7 @@ Enforced by: `scripts/test_rust_systems.py`.
 
 ### D4: A line in the description asks for macOS
 
-The line is `Check on macOS: yes`. An edit of the description already starts CI, and the event holds the new text. The line `Changelog: none, <reason>` works in the same way.
+The line is `Check on macOS: yes`. An edit of the description already starts CI, and the event holds the new text. The line `Changelog: none, <reason>` works in the same way. Spaces, a bullet or a quote mark can stand before the line, its letter case does not matter, and a reason can follow `yes`. A description from the web form has Windows line ends, which change nothing.
 
 The line does not start the job `rust`. A pull request of only skipped paths skips the job on both systems as today, also with the line, because the skipped paths decide first.
 
@@ -72,15 +72,15 @@ Enforced by: `scripts/test_rust_systems.py`.
 
 ### D5: An earlier result counts only for the systems that are needed
 
-`scripts/earlier_rust.py` finds each job by the start `rust (`, and not by the name of a system. It requires a pass of each system that it finds. For a commit that ran Linux only it finds one job. So it must know if macOS is needed: the step gets the answer of D2, and then a missing `rust (macos-latest)` is a doubt.
+`scripts/earlier_rust.py` finds each job by the start `rust (`, and not by the name of a system. It requires a pass of each system that it finds. For a commit that ran Linux only it finds one job. So it must know if macOS is needed: the step gets the answer of D2, and then a missing `rust (macos-latest)` is a doubt. Only the answer `false` means that macOS is not needed, so an empty answer needs it. The new step stands before the step `earlier`, and `decision_gaps` pins this link.
 
-After a doubt about the earlier result, the output `macos` is true. So if somebody takes back the request of D4 after the macOS job failed, the new run checks macOS again.
+The output `macos` is also true if the step `earlier` answered `passed=false`. A step that did not run gives no answer, and that is no doubt. So the first run of a new commit follows D2, and an edit after a doubt runs both systems. So if somebody takes back the request of D4 after the macOS job failed, the new run checks macOS again.
 
 Enforced by: `scripts/test_earlier_rust.py` and `ci_skips_rust_by_the_decision_only`.
 
 ### D6: The release gate asks for a macOS job
 
-`scripts/rust_check.py` also finds the jobs by the start `rust (`. It reads only the runs of a push to `main`, so a pull request that ran Linux only does not count there. Until now a passed job `rust` always included macOS, because the matrix was static. Now the script requires a passed `rust (macos-latest)` itself.
+`scripts/rust_check.py` also finds the jobs by the start `rust (`. It reads only the runs of a push to `main`, so a pull request that ran Linux only does not count there. Until now a passed job `rust` always included macOS, because the matrix was static. Now the script requires a passed `rust (macos-latest)` itself. It holds this name in one constant, and `scripts/earlier_rust.py` imports it.
 
 Enforced by: `scripts/test_rust_check.py`.
 
@@ -104,7 +104,9 @@ Enforced by: `scripts/test_rust_check.py`.
 ## Reuse
 
 - `scripts/rust_systems.py` (new) follows `scripts/merged_base.py`, a script of the same job that writes to the output of its step.
-- `scripts/test_rust_systems.py` (new) follows `scripts/test_merged_base.py`, which makes real git repositories.
+- The base commit comes from `scripts/merged_base.py`.
+- `scripts/conftest.py` (new) gets the git helper and the isolation of git from `scripts/test_merged_base.py`, and that test and `scripts/test_rust_systems.py` (new) both use it.
+- `scripts/earlier_rust.py` imports the name of the macOS job from `scripts/rust_check.py`, as it imports `gh` and `Refused`.
 - The task `ci:rust-systems` in `mise.toml` follows the task `ci:merged-base`.
 - The guards in `crates/mu-cli/tests/repo_config.rs` get the new facts of the workflow. No new test reads the workflow.
 - The search for the line follows the task `lint:change-note` in `mise.toml`.
@@ -121,4 +123,7 @@ Enforced by: `scripts/test_rust_check.py`.
 - A Rust file with no condition of its own whose module is under a condition in another file. None exists today: the one such module stands inside `keychain.rs`. The run of `main` catches a later one.
 - A Rust file whose code differs by platform at the time of the run, with no condition, such as a call of `uname`. The run of `main` catches it.
 - A pull request that somebody closes after a requested macOS job failed, edits to remove the line, and opens again. The new run then decides from the files.
-- No test of the project can show how GitHub names a job that it skips before it reads the matrix. If the name changes, `scripts/earlier_rust.py` sees a doubt and runs both systems. A trial pull request shows the name.
+- No test of the project can show how GitHub names a job that it skips before it reads the matrix. If the name changes, `scripts/earlier_rust.py` sees a doubt and runs both systems. If the name also loses the start `rust (`, `scripts/rust_check.py` refuses each release after a commit of only text. A trial pull request shows the name before the merge.
+- A `cfg` over several lines with `unix` or `windows` on a line of its own, because `git grep` reads one line at a time. Both names have the same value on Linux and on macOS.
+- The whole request line inside a comment of several lines. It counts as a request, so macOS runs without need.
+- A list of files or a description above the limit of 128 KiB for one variable. The job `affected` then fails, and `ci-ok` fails with it. Nothing is skipped.

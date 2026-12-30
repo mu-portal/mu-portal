@@ -11,17 +11,17 @@ WHEN a pull request starts the job `rust` and no file that it changes can differ
 - **THEN** it answers that macOS is not needed
 
 #### Scenario: A Rust file with a platform condition
-- **GIVEN** a pull request that changes a Rust file whose text names an operating system, a vendor, a family, an architecture or an environment of the target, such as `target_os`, `cfg(unix)` or `consts::OS`
+- **GIVEN** a pull request that changes a Rust file under `crates/` whose text names an operating system, a vendor, a family, an architecture or an environment of the target, such as `target_os`, `cfg(unix)` or `consts::OS`
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed, and it names the file
 
 #### Scenario: A platform condition that the pull request removes
-- **GIVEN** a pull request that deletes the last platform condition of a Rust file, or deletes the file
+- **GIVEN** a pull request that deletes the last platform condition of a Rust file under `crates/`, or deletes the file
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed
 
 #### Scenario: A build file
-- **GIVEN** a pull request that changes a `Cargo.toml` or a `build.rs` under `crates/`
+- **GIVEN** a pull request that changes a `Cargo.toml`, a `build.rs` or a file in the folder `build/` of a crate under `crates/`
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed, and it names the file
 
@@ -48,9 +48,10 @@ WHEN the description of a pull request holds the line `Check on macOS: yes`, the
 - **GIVEN** a pull request that changes only Rust files with no platform condition, with the line `Check on macOS: yes` in its description
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed, and it names the request as the reason
+- **AND** a bullet or a quote mark before the line, another letter case, and text after `yes` change nothing
 
 #### Scenario: The words inside another line
-- **GIVEN** the same pull request, whose description holds these words only inside a sentence or a comment
+- **GIVEN** the same pull request, whose description holds these words only inside a sentence or inside a comment of one line
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is not needed
 
@@ -121,7 +122,7 @@ WHEN a pull request is edited, its base branch stays the same, the newest Rust r
 - **THEN** the step that asks for the earlier result runs only for an `edited` event with the same base branch
 
 ### Requirement: A doubt runs the Rust check
-IF the earlier results of the commit do not prove that the Rust check passed, THEN the changed files SHALL decide if the job `rust` runs, and a job that runs SHALL run on Linux and on macOS. They do not prove it after a missing result, a missing macOS result that the pull request needs, a Rust check that failed in the newest attempt of any run, a newer run that was cancelled, a newer Rust check that still runs, an answer that is incomplete or not readable, or when a person runs the run again.
+IF an edit asks for the earlier results and they do not prove that the Rust check passed, THEN the changed files SHALL decide if the job `rust` runs, and it SHALL then run on both systems. They do not prove it after a missing result, a missing macOS result that the pull request needs, a Rust check that failed in the newest attempt of any run, a newer run that was cancelled, a newer Rust check that still runs, an answer that is incomplete or not readable, or when a person runs the run again.
 
 #### Scenario: One system failed
 - **GIVEN** a commit whose job `rust` failed on one system

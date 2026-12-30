@@ -21,7 +21,7 @@ Not in this change: batches for the runs of `main` (issue #1087), the runner tha
 - A difference between the platforms with no platform condition shows on `main` after the merge, and not in the pull request.
 - The saving is smaller over a longer time than on the day of the issue. On 2026-12-29, 7 of the 23 open pull requests need macOS. Of the 255 commits of December that needed the job, 161 need macOS. Of those 161, 97 change a build file and no Rust file with a condition.
 - The build files are more than the issue lists. For example, `rust-toolchain.toml`, `.cargo/config.toml`, `.config/nextest.toml` and `deny.toml` count too. A new file outside the known folders counts as a build file.
-- `cfg(unix)` counts as a platform condition, although it is true on both systems. With it, the search finds the 18 files of the issue.
+- `cfg(unix)` counts as a platform condition, although it is true on both systems. With it, the search finds the 18 files of the issue under `crates/`.
 - If a pull request does not need macOS, it shows no macOS check. The log of the job `affected` gives the reason.
 - An edit of the title after a failed Rust check runs both systems again.
 
