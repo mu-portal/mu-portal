@@ -126,7 +126,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: mise run check
       - run: mise run build
-      # The delay changes the build, so this comes last. One system is enough to find a race.
+      # The delay changes the build, so this comes last. One system is enough to find a race. The
+      # runner has no disk for both builds, so the output of the first one goes away before.
+      - if: matrix.os == 'ubuntu-latest'
+        run: mise run ci:free-disk
       - if: matrix.os == 'ubuntu-latest'
         run: mise run test:slow-connect
 

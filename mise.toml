@@ -232,7 +232,12 @@ run = [
 
 [tasks."test:slow-connect"]
 description = "Run the tests of mu-cli with a slow connect step, to find a test that races the server"
-run = "cargo nextest run -p mu-cli --features mu-server/slow-connect --locked"
+# It builds the whole workspace, as the test task does, so no dependency is built a second time.
+run = "cargo nextest run --workspace --features mu-server/slow-connect --locked -E 'package(=mu-cli)'"
+
+[tasks."ci:free-disk"]
+description = "Remove the build output of the workspace, so that CI has the disk for another build"
+run = "cargo clean --workspace --locked"
 
 [tasks."test:games"]
 description = "Run the live tests against real games in containers. Needs a Docker engine"
