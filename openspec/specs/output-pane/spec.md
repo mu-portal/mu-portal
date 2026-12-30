@@ -62,7 +62,7 @@ If the last row of the newest line is on the screen, the pane is at the bottom. 
 - **THEN** the rows show `9`, `10` and `11`
 
 ### Requirement: A resize keeps the top line
-The pane SHALL keep its scroll position as a line and a byte in that line. After a resize, the top row SHALL be the row that holds that byte, in the new wrap. A pane at the bottom SHALL stay at the bottom.
+The pane SHALL keep its scroll position as a line and a byte in that line. After a resize, the top row SHALL be the row that holds that byte, in the new wrap. IF the top row is a time divider, THEN that time divider SHALL stay the top row. IF all rows from the top row to the newest line fit in the pane after the resize, THEN the pane SHALL go to the bottom instead. A pane at the bottom SHALL stay at the bottom.
 
 #### Scenario: A narrower pane
 - **GIVEN** a pane 40 columns wide, scrolled back so that its top row starts the line `line 50`
@@ -73,6 +73,18 @@ The pane SHALL keep its scroll position as a line and a byte in that line. After
 - **GIVEN** a pane 40 columns wide at the bottom, whose newest line is `the quick brown fox jumps over the lazy dog`
 - **WHEN** the pane becomes 20 columns wide
 - **THEN** the last row shows `dog`
+
+#### Scenario: A resize with a time divider as the top row
+- **GIVEN** a pane 20 columns wide and 3 rows high that holds the lines `1` to `10`, where the line `5` has a time divider of the date `Sat 26 Dec`
+- **AND** the pane is scrolled back so that its rows show that time divider, `5` and `6`
+- **WHEN** the pane becomes 15 columns wide and 4 rows high
+- **THEN** the top row starts with `── Sat 26 Dec`, and the rows below it show `5`, `6` and `7`
+
+#### Scenario: A resize that shows the newest line
+- **GIVEN** a pane 20 columns wide and 3 rows high that holds the lines `1` to `10`, scrolled back so that it shows `7`, `8` and `9`
+- **WHEN** the pane becomes 5 rows high
+- **THEN** the pane shows `6` to `10`
+- **AND** it shows each new line that arrives
 
 ### Requirement: The pane drops its oldest lines
 The pane SHALL keep at most its capacity of lines. Past that capacity, it SHALL drop the oldest lines. A scroll position on a dropped line SHALL move to the oldest line that the pane keeps. A pane with no lines SHALL render an empty area, and a drop of zero lines SHALL change nothing.
@@ -524,7 +536,7 @@ IF the words of a time divider and their `── ` do not fit in the text area, 
 - **THEN** its row is `── reconne`
 
 ### Requirement: A time divider scrolls as a row and counts as no line
-A time divider SHALL count as a row of the pane for each scroll, for the bottom of the pane and for the question whether all rows fit. It SHALL NOT count as a line for the scroll bar. A time divider that is the top row SHALL stay the top row after a resize and after new lines. IF a setting then removes it, THEN the first row of its line SHALL be the top row.
+A time divider SHALL count as a row of the pane for each scroll, for the bottom of the pane and for the question whether all rows fit. It SHALL NOT count as a line for the scroll bar. A time divider that is the top row SHALL stay the top row after new lines and after a resize. IF a setting removes it, THEN the first row of its line SHALL be the top row. IF, after a resize or that removal, all rows from the top row to the newest line fit, THEN the pane SHALL go to the bottom instead.
 
 #### Scenario: Scroll by one row onto a time divider
 - **GIVEN** a pane 3 rows high at the bottom, whose top row is the first row of a line with a time divider
@@ -532,9 +544,10 @@ A time divider SHALL count as a row of the pane for each scroll, for the bottom 
 - **THEN** the top row is first the time divider and then the first row of that line
 
 #### Scenario: A resize with a time divider at the top
-- **GIVEN** a scrolled pane whose top row is a time divider
-- **WHEN** the pane gets another width
-- **THEN** the top row is still that time divider
+- **GIVEN** a pane 20 columns wide and 3 rows high that holds the lines `1` to `10`, where the line `5` has a time divider of the date `Sat 26 Dec`
+- **AND** the pane is scrolled back so that its rows show that time divider, `5` and `6`
+- **WHEN** the pane becomes 15 columns wide and 4 rows high
+- **THEN** the top row starts with `── Sat 26 Dec`
 
 #### Scenario: New lines with a time divider at the top
 - **GIVEN** a scrolled pane whose top row is a time divider
@@ -560,6 +573,12 @@ A time divider SHALL count as a row of the pane for each scroll, for the bottom 
 - **GIVEN** a scrolled pane whose top row is a time divider with only a date
 - **WHEN** the client gets a configuration with `date = false`
 - **THEN** the top row is the first row of the line that was under the time divider
+
+#### Scenario: The setting goes off and the newest line then shows
+- **GIVEN** a pane 3 rows high that holds the lines `1` to `9`, where the lines `8` and `9` each have a time divider with only a date
+- **AND** the pane is scrolled back by one row, so that it shows the time divider of `8`, `8` and the time divider of `9`
+- **WHEN** the client gets a configuration with `date = false`
+- **THEN** the pane is at the bottom and shows `7`, `8` and `9`
 
 ### Requirement: A time divider holds no text to select
 A cell of a time divider SHALL map to no position. A press on it SHALL start no selection and SHALL remove the selection of the pane. A drag over it SHALL leave the end of the selection where it is. The text of a copy SHALL hold no part of a time divider.
@@ -652,7 +671,7 @@ The target of a link SHALL be the URL as the line shows it, in its encoded form,
 
 #### Scenario: A link of the game
 - **GIVEN** the client shows `alpha/aria`
-- **WHEN** the game sends the line ESC `]8;;https://evil.example/` ESC `\` `click` ESC `]8;;` ESC `\`
+- **WHEN** the game sends the line ESC `]8;;https://evil.example.org/` ESC `\` `click` ESC `]8;;` ESC `\`
 - **THEN** the screen shows `click`, and it is in no link
 
 #### Scenario: The longest link
