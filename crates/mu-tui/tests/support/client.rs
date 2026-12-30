@@ -612,6 +612,12 @@ impl Client {
         )
     }
 
+    /// The text of the warning or the error that the core gives the alert bar.
+    pub fn alert(&self) -> Option<String> {
+        let alert = self.core.snapshot().alert?;
+        Some(alert.notice.text)
+    }
+
     /// The input history of `world`, the oldest entry first, or none for an unknown world.
     pub fn history(&self, world: &str) -> Option<Vec<&'static str>> {
         let world = self.core.snapshot().world(world)?.id;

@@ -15,14 +15,14 @@ expression: "help_look(80, 24)"
   │ editor-undo                     ctrl+z                            undo t │
   │ editor-redo                     ctrl+shift+z                      bring  │
   │ editor-next                     alt+e, ctrl+g e n                 give t │
+  │ draft-list [world]                                                list t │
+  │ draft-next-world                ctrl+w                            in the │
+  │ draft-delete                    ctrl+x                            in the │
   │                                                                          │
   │ ── Completion ────────────────────────────────────────────────────────── │
   │ completion-accept               tab                               in a c │
-  │ completion-next                 shift+tab                         in a c │
-  │ completion-menu                 ctrl+space                        in a c │
-  │                                                                          │
   │ ──────────────────────────────────────────────────────────────────────── │
 ──│ enter, ctrl+m · send the text of the editor as one line                  │──
   │                                                                          │
-──╰──────────────────────────────────────────────────────────────────1-16/132╯──
+──╰──────────────────────────────────────────────────────────────────1-16/135╯──
 alpha/aria

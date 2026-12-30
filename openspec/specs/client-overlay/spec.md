@@ -7,7 +7,7 @@ Defines the modal of the terminal client, one box that the client draws over its
 ## Requirements
 
 ### Requirement: A modal draws over the panes and moves none
-The client SHALL show at most one modal. It SHALL draw the modal after every pane, the alert bar and the statusline, so the modal covers them. The client SHALL clear each cell under the modal before it draws the modal. Each pane SHALL keep its place and its rows. Each cell outside the modal SHALL show what it shows with no modal, in the style of `modal-backdrop` added to its own style. The completion menu, the history search and the search view SHALL add no backdrop.
+The client SHALL show at most one modal. It SHALL draw the modal after every pane, the alert bar and the statusline, so the modal covers them. The client SHALL clear each cell under the modal before it draws the modal. Each pane SHALL keep its place and its rows. Each cell outside the modal SHALL show what it shows with no modal, in the style of `modal-backdrop` added to its own style. The completion menu, the history search, the search view and the draft list SHALL add no backdrop.
 
 #### Scenario: The panes keep their place
 - **GIVEN** the client runs on a screen of 80 columns and 24 rows with the fake world `alpha/aria`, and `main` shows the line `hello`
@@ -36,8 +36,13 @@ The client SHALL show at most one modal. It SHALL draw the modal after every pan
 - **WHEN** the user presses Ctrl+F
 - **THEN** the search view shows, and no cell outside it has the attribute `dim`
 
+#### Scenario: The draft list has no backdrop
+- **GIVEN** `clients/global.toml` holds `[theme.modal-backdrop]` with `dim = true`, and the current world has a draft
+- **WHEN** the user runs `/draft-list`
+- **THEN** the list shows, and no cell outside it has the attribute `dim`
+
 ### Requirement: The content of a modal gives its size
-Except the history search and the search view, a modal SHALL be as wide as its longest line, plus 2 columns of frame and 2 of padding. The title of the completion menu SHALL count as one of its lines. Its height SHALL be its lines, plus 2 rows of frame. The lines of the entry view SHALL be its filter row and the rows of its full help layout. The entry view SHALL leave 2 columns left and right, and 1 row above and below. If it does not fit, it SHALL fill that space. The client SHALL center it.
+Except the history search, the search view and the draft list, a modal SHALL be as wide as its longest line, plus 2 columns of frame and 2 of padding. The title of the completion menu SHALL count as one of its lines. Its height SHALL be its lines plus 2 rows of frame. The lines of the entry view SHALL be its filter row and its full help layout. The entry view SHALL leave 2 columns left and right, and 1 row above and below. If it does not fit, it SHALL fill that space. The client SHALL center it.
 
 #### Scenario: A modal in the center
 - **GIVEN** the client runs on a screen of 120 columns and 40 rows
@@ -71,7 +76,7 @@ A modal SHALL have a frame with rounded corners in the style of `modal-frame`. I
 - **AND** no cell of the modal has a background color
 
 ### Requirement: A modal scrolls its lines
-A modal SHALL open at its first line, and the history search and the search view at their last. IF the lines of a modal do not fit, THEN the bottom row of its frame SHALL show the rows in view as `<first>-<last>/<count>`, except in the search view. The move entries `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom` SHALL move the selection of the entry view and of the history search. The modal SHALL scroll the fewest lines that show the selected row.
+A modal SHALL open at its first line, and the history search, the search view and the draft list at their last. IF its lines do not fit, THEN the bottom of its frame SHALL show the rows in view as `<first>-<last>/<count>`, except in the search view. The entries `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom` SHALL move the selection of the entry view, the history search and the draft list. A move SHALL scroll the fewest lines to show the selected row.
 
 #### Scenario: Page down in the help
 - **GIVEN** the view is open in the help layout on a screen of 80 columns and 24 rows

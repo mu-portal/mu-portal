@@ -247,13 +247,13 @@ pub(crate) fn replace(model: &mut Model, found: &Matches, index: usize, text: &s
 /// The most rows that the completion menu shows.
 pub const MENU_ROWS: usize = 8;
 
-/// The text of the one row of a completion menu or a history search with no match.
+/// The text of the one row of a modal next to the editor with no match.
 pub const NO_MATCH: &str = "no match";
 
-/// Where the completion menu or the history search can sit next to the editor with the input focus.
+/// Where a modal can sit next to the editor with the input focus.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Anchor {
-    /// The column of the left edge of the menu. The history search does not use it.
+    /// The column of the left edge of the completion menu. The other modals do not use it.
     pub x: u16,
     /// The row under the bottom row of the frame of a modal above the editor: the rule above the
     /// editor, or else the first row of the editor.

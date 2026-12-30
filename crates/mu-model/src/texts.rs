@@ -8,7 +8,7 @@ use mu_client::{NO_WORLD_ID, NamedWorld, WorldId};
 use mu_config::layout::BlockName;
 
 use crate::edge::{
-    FoundLine, Held, Level, Owner, QuoteEnds, QuotePlan, Returned, SendMode, WorldStatus,
+    FoundLine, Held, Level, Owner, QuoteEnds, QuotePlan, Returned, SendMode, StatePart, WorldStatus,
 };
 use crate::history::History;
 use crate::input::Effect;
@@ -444,6 +444,27 @@ impl State {
         let place = usize::try_from(place).ok()?;
         let history = self.history_mut(world)?;
         history.walk_to(place, || draft).map(str::to_owned)
+    }
+
+    /// Ends the walk of `world` through its history. The text that the walk kept goes into the
+    /// history, unless it is one of `known`.
+    pub(crate) fn end_walk(&mut self, world: WorldId, known: &[String]) {
+        if let Some(history) = self.history_mut(world)
+            && let Some(draft) = history.end_walk()
+            && !known.contains(&draft)
+            && history.push(&draft)
+        {
+            self.outbox.mark(StatePart::History);
+        }
+    }
+
+    /// The world that shows with the name `name`. For no such world, a warning says so.
+    pub(crate) fn world_named(&mut self, name: &str) -> Option<WorldId> {
+        let index = self.session.find_named(name);
+        if index.is_none() {
+            self.hint(Level::Warning, &unknown_world(name));
+        }
+        index.map(|index| self.session.at(index).id())
     }
 
     fn history_mut(&mut self, world: WorldId) -> Option<&mut History> {
