@@ -73,6 +73,8 @@ To add a crate or a dependency between crates, change these in the same change:
 
 To add a third-party dependency, add it to `[workspace.dependencies]` in the root `Cargo.toml`. Then name it in the crate with `workspace = true`. Also add it to the third allowlist, `ALLOWED_CRATES`, in `crates/mu-cli/tests/workspace_boundary.rs`, for each crate that uses it.
 
+Cargo chooses only a release that is at least 3 days old, because `.cargo/config.toml` sets this minimum age. To lock a younger release, such as an urgent security fix, set `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` for that one command. A build with a lock file that holds a younger release needs no setting.
+
 ## How to change a request of the API
 
 The schema is `crates/mu-proto/proto/mu/v1/portal.proto`. A new request that names a world that exists takes the id of the world in a field `world_id`, and never the name. The decision [Ids and names](/decisions/ids-and-names/#the-id-in-a-request) gives the rule.
