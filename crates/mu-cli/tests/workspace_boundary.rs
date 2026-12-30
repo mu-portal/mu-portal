@@ -116,6 +116,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
     (
         "mu-config",
         &[
+            "linkify",
             "proptest",
             "serde",
             "tempfile",
@@ -196,7 +197,6 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "hyper-util",
             "image",
             "iroh",
-            "linkify",
             "moka",
             "notify",
             "notify-debouncer-mini",

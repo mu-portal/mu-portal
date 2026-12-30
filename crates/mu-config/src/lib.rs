@@ -22,6 +22,7 @@ mod reply_form;
 pub mod sqlite;
 pub mod stream;
 pub mod theme;
+pub mod urls;
 mod world_name;
 
 pub use default_keys::{DefaultKeys, default_keys, parse_default_keys};
