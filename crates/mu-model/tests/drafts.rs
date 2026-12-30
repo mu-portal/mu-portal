@@ -278,7 +278,11 @@ fn a_core_with_no_file() {
     assert_eq!(now.drafts_waiting, 0);
     let first = now.alert.expect("a warning");
     assert_eq!(first.notice, warning);
-    assert_eq!((save(saved, "two"), save(saved, "")), (saved, None));
+    assert_eq!(save(saved, "two"), saved);
+    while rig.port.take().change.is_some() {}
+    assert_eq!(save(saved, ""), None);
+    let change = rig.port.take().change.map(|change| change.what);
+    assert_eq!(change, Some(parts(&[StatePart::Drafts])));
     assert_eq!(rig.core.unsaved_draft(), None);
     assert_eq!(rig.core.snapshot().unsaved_drafts, named_ids(&[]));
     // The next text gives no second warning.
@@ -345,8 +349,9 @@ fn the_snapshot_names_a_draft_from_its_failure_until_a_save_works() {
         (now.drafts_waiting, now.unsaved_drafts),
         (1, named_ids(&[]))
     );
-    let _ = rig.port.take();
     let written = |result| {
+        // Only the changes of this answer count.
+        while rig.port.take().change.is_some() {}
         rig.port.feed(Input::Draft(DraftAnswer::Written(result)));
         // The warning also writes a line, which is a change of its own.
         let changes: Vec<Changed> =

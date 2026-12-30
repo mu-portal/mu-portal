@@ -1007,10 +1007,13 @@ fn ctrl_c_closes_the_search() {
     let effects = press(&mut app, KeyCode::Char('c'), Modifiers::CONTROL);
     assert!(!effects.contains(&Effect::Quit), "{effects:?}");
     assert!(app.modal().is_none());
-    let rows = support::block_rows(&mut app, "main");
-    let asks = rows.iter().any(|row| row.contains("leave the client?"));
-    assert!(asks, "{rows:?}");
+    let asks = |app: &mut Client| {
+        let rows = support::block_rows(app, "main");
+        rows.iter().any(|row| row.contains("leave the client?"))
+    };
+    assert!(asks(&mut app));
     key(&mut app, KeyCode::Escape);
+    assert!(!asks(&mut app));
     assert_eq!((title(&app), app.input()), (None, "draft".to_owned()));
 }
 
