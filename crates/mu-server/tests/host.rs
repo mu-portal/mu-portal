@@ -4,11 +4,10 @@
 mod support;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
 use mu_core::world::DirSnapshot;
 use mu_core::{
     Command, EnvSecretStore, Event, EventKind, Handler, Journal, MemoryJournal, Seq, Subscription,
@@ -23,10 +22,9 @@ use mu_server::{Control, Ending, HostBuilder, Identity, UnixSocket};
 use tempfile::TempDir;
 use tokio::io::AsyncReadExt as _;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{oneshot, watch};
-use tokio::task::JoinHandle;
+use tokio::sync::watch;
 
-use support::backup_of;
+use support::{Serving, backup_of};
 
 /// How long a test waits for a step of the server.
 const BOUND: Duration = Duration::from_secs(15);
@@ -69,87 +67,6 @@ fn config(port: u16, character: &str) -> TempDir {
 /// A builder over `dir`.
 fn builder(dir: &Path) -> HostBuilder {
     HostBuilder::new(Some(dir), DirSnapshot::take(dir).unwrap())
-}
-
-/// A host that serves. A test ends it with [`Serving::stop`] or [`Serving::ended`], which join
-/// the serve task, so an error or a panic of the server fails the test.
-struct Serving {
-    _dir: TempDir,
-    socket: PathBuf,
-    stop: Option<oneshot::Sender<()>>,
-    task: Option<JoinHandle<Ending>>,
-}
-
-impl Serving {
-    /// Opens the host of `builder` and serves it on a socket in a private directory.
-    fn start(builder: HostBuilder) -> Self {
-        let host = builder.open().unwrap();
-        let dir = tempfile::Builder::new()
-            .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-            .tempdir()
-            .unwrap();
-        let socket = dir.path().join("s.sock");
-        let identity = Identity {
-            version: "test".to_owned(),
-            binary_size: 0,
-            binary_modified_ns: 0,
-        };
-        let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
-        let (stop, stopped) = oneshot::channel::<()>();
-        let served = UnixSocket::bind(&socket).unwrap();
-        let task = tokio::spawn(async move {
-            host.serve(served, control, async move {
-                let _ = stopped.await;
-            })
-            .await
-            .unwrap()
-        });
-        Self {
-            _dir: dir,
-            socket,
-            stop: Some(stop),
-            task: Some(task),
-        }
-    }
-
-    /// Asks the host to stop, and waits for its end.
-    async fn stop(mut self) {
-        // A host that ended by itself takes no stop, and `ended` shows why it ended.
-        let _ = self.stop.take().unwrap().send(());
-        assert_eq!(self.ended().await, Ending::Exit);
-    }
-
-    /// Waits for the end of the host.
-    async fn ended(mut self) -> Ending {
-        tokio::time::timeout(BOUND, self.task.take().unwrap())
-            .await
-            .expect("the host ends")
-            .expect("the host serves with no error")
-    }
-
-    /// A client of one service of the host, which `client` makes.
-    fn client<C>(&self, client: impl FnOnce(SharedHttp2Connection, ClientConfig) -> C) -> C {
-        let authority = axum::http::Uri::from_static("http://localhost");
-        let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
-        client(connection, ClientConfig::new(authority))
-    }
-
-    /// The field `id` of the world `world` in `ListWorlds`.
-    async fn id_of(&self, world: &str) -> String {
-        support::id_of(&self.client(proto::ViewServiceClient::new), world).await
-    }
-}
-
-impl Drop for Serving {
-    fn drop(&mut self) {
-        if let Some(task) = self.task.take() {
-            task.abort();
-            assert!(
-                std::thread::panicking(),
-                "the test ends the host with Serving::stop or Serving::ended"
-            );
-        }
-    }
 }
 
 /// A handler that keeps the sequence number of each `Connected` event that it gets, and writes

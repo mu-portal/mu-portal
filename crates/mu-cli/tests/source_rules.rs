@@ -161,8 +161,8 @@ impl Rules {
     };
 }
 
-/// A hit that the test accepts: a literal with a code of telnet that is not a code of telnet, or
-/// a timer of the engine.
+/// A hit that the test accepts: a literal with a code of telnet that is not a code of telnet, a
+/// timer of the engine, or a name of the engine that `mu-cli` uses.
 struct Allowed {
     rule: Rule,
     /// The crate of the file.
