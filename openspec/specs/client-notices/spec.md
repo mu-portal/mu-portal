@@ -227,15 +227,6 @@ The alert bar SHALL keep one warning or error for each world, and one for no wor
 - **WHEN** a warning of no world and a warning of `alpha/aria` both come at the time 0 of the clock of the client
 - **THEN** the alert bar shows the warning of `alpha/aria`
 
-### Requirement: The hint of a quit is no notice
-The hint of a quit, under the requirement "The first press of a quit shows a hint", SHALL cover the alert bar only while the quit is armed. It SHALL NOT take the place of a notice, and the time of a warning SHALL NOT apply to it. WHILE the hint shows, `alert-dismiss` SHALL end the quit and remove only the hint.
-
-#### Scenario: Esc on the hint of a quit
-- **GIVEN** the alert bar shows an error of no world, and the user pressed Ctrl+C
-- **WHEN** the user presses Esc
-- **THEN** the alert bar shows the error
-- **AND** a Ctrl+C then shows `press ctrl+c again to quit`, and the client still runs
-
 ### Requirement: An older line takes the theme in use
 WHEN the client applies a configuration with another theme, each notice line and each system line of a pane SHALL take its leader and its style. This SHALL also hold for a line that came before. The text and the colors that a game sent SHALL NOT change.
 

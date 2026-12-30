@@ -152,25 +152,25 @@ While the entry view or the history search is open, each key SHALL go to the mod
 - **AND** after Esc the editor holds `draft`
 
 ### Requirement: The default keys of the modal context
-By default, the modal context SHALL bind Esc to `modal-close`, Enter to `modal-run` and Backspace to `modal-erase`. It SHALL bind F1 to `help-toggle`, Ctrl+Shift+P to `commands-toggle`, and Ctrl+C and Ctrl+D to `client-quit`. A first press of `client-quit` SHALL close the modal, so its hint shows. Up, Down, PageUp, PageDown, Home and End SHALL run `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom`. A modal entry SHALL NOT run as a command.
+By default, the modal context SHALL bind Esc to `modal-close`, Enter to `modal-run` and Backspace to `modal-erase`. It SHALL bind F1 to `help-toggle`, Ctrl+Shift+P to `commands-toggle`, and Ctrl+C and Ctrl+D to `client-quit`. `client-quit` SHALL close the modal and open the confirm box. Up, Down, PageUp, PageDown, Home and End SHALL run `modal-up`, `modal-down`, `modal-page-up`, `modal-page-down`, `modal-top` and `modal-bottom`. A modal entry SHALL NOT run as a command.
 
 #### Scenario: Ctrl+C still quits
 - **GIVEN** no text waits for the server, and the view is open in the help layout
 - **WHEN** the user presses Ctrl+C
-- **THEN** the modal closes, the alert bar shows `press ctrl+c again to quit`, and the client still runs
-- **WHEN** the user presses Ctrl+C again
-- **THEN** the client quits
+- **THEN** no `Help` shows, a box with the title `leave the client?` shows, and the client still runs
+- **WHEN** the user presses Enter
+- **THEN** the client exits with status 0
 
 #### Scenario: Ctrl+D quits from a modal
 - **GIVEN** no text waits for the server, and the view is open in the help layout
-- **WHEN** the user presses Ctrl+D two times
-- **THEN** the client quits
+- **WHEN** the user presses Ctrl+D and then Enter
+- **THEN** the client exits with status 0
 
 #### Scenario: Ctrl+C with a text that waits closes the modal
-- **GIVEN** a text waits for the server, and the view is open in the help layout
+- **GIVEN** 1 line waits to be sent, and the view is open in the help layout
 - **WHEN** the user presses Ctrl+C
-- **THEN** the modal closes
-- **AND** the alert bar shows the warning that the text is not sent yet
+- **THEN** no `Help` shows
+- **AND** a box with the title `leave the client?` shows `1 line not sent yet is dropped`
 - **AND** the client still runs
 
 #### Scenario: A modal entry is no command
@@ -304,8 +304,9 @@ By default, the completion context SHALL bind Tab to `modal-down`, Shift+Tab to 
 
 #### Scenario: Ctrl+D quits from the menu
 - **GIVEN** no text waits for the server, and the user typed `/la` and pressed Ctrl+Space
-- **WHEN** the user presses Ctrl+D two times
-- **THEN** the client quits
+- **WHEN** the user presses Ctrl+D and then Enter
+- **THEN** after the Ctrl+D no menu shows, and a box with the title `leave the client?` shows
+- **AND** after the Enter the client exits with status 0, and no text goes to a world
 
 #### Scenario: Tab in the help does nothing
 - **GIVEN** the view is open in the help layout, and the first entry is selected

@@ -67,13 +67,13 @@ WHILE a sequence waits, a key that is not one of its next steps SHALL end the wa
 #### Scenario: Ctrl+C ends the sequence and does not quit
 - **GIVEN** the client runs with the built-in keys
 - **WHEN** the user presses Ctrl+G and Ctrl+C
-- **THEN** the client still runs, and no alert bar shows
-- **AND** two more presses of Ctrl+C quit it
+- **THEN** the client still runs, and no box with the title `leave the client?` shows
+- **AND** a second Ctrl+C opens that box
 
 #### Scenario: Ctrl+D ends the sequence and does not disconnect
 - **GIVEN** the client runs with the built-in keys, and `alpha/aria` is the current world and is connected
 - **WHEN** the user presses Ctrl+G, W and Ctrl+D
-- **THEN** the client still runs, `alpha/aria` is still connected, and no alert bar shows
+- **THEN** the client still runs, `alpha/aria` is still connected, and no box with the title `leave the client?` shows
 
 ### Requirement: Other input ends a waiting sequence
 WHILE a sequence waits, a press of a mouse button, a wheel step or a paste SHALL end the wait. It SHALL then act as it does with no wait. A client configuration with a new revision SHALL also end the wait. A mouse move, a release of a button and output from a world SHALL NOT end it.

@@ -124,66 +124,6 @@ If the event stream ends, the client SHALL show `disconnected` in the top row an
 - **WHEN** the stream resumes on the same server, and no world gets a new event
 - **THEN** the top row no longer shows `disconnected`
 
-### Requirement: Ctrl+C quits the client only
-By default, Ctrl+C and Ctrl+D SHALL run the entry `client-quit`. The first press of a key of `client-quit` SHALL NOT quit. A second press less than 2000 milliseconds after it, by the clock of the client, SHALL quit. The client SHALL then leave the alternate screen, restore the terminal and exit with status 0. The server and its worlds SHALL keep running. A later press SHALL count as a first press again. Any other key between the two SHALL cancel the quit.
-
-#### Scenario: Quit
-- **GIVEN** the client is attached to a server
-- **WHEN** the user presses Ctrl+C two times
-- **THEN** the client exits with status 0
-- **AND** `ListWorlds` on the server still returns each world in the state `connected`
-
-#### Scenario: One press does not quit
-- **GIVEN** the client is attached to a server, and no text waits for the server
-- **WHEN** the user presses Ctrl+C
-- **THEN** the client still runs
-
-#### Scenario: Ctrl+D quits
-- **GIVEN** the client is attached to a server, and the editor holds `hi`
-- **WHEN** the user presses Ctrl+D
-- **THEN** the client still runs, and the editor holds `hi`
-- **WHEN** the user presses Ctrl+D again
-- **THEN** the client exits with status 0
-
-#### Scenario: A key sequence of quit
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader q" = "client-quit"`
-- **WHEN** the user presses Ctrl+G, Q, Ctrl+G and Q within 2 seconds
-- **THEN** the client quits
-
-#### Scenario: Two different keys of quit
-- **GIVEN** the client runs with the built-in keys
-- **WHEN** the user presses Ctrl+C and then Ctrl+D
-- **THEN** the client quits
-
-#### Scenario: The second press just in time
-- **GIVEN** the user pressed Ctrl+C at the time 0 of the clock of the client
-- **WHEN** the user presses Ctrl+C at the time 1999 milliseconds
-- **THEN** the client quits
-
-#### Scenario: The second press too late
-- **GIVEN** the user pressed Ctrl+C at the time 0 of the clock of the client
-- **WHEN** the user presses Ctrl+C at the time 2000 milliseconds
-- **THEN** the client does not quit, and the alert bar shows `press ctrl+c again to quit`
-- **WHEN** the user presses Ctrl+C at the time 3000 milliseconds
-- **THEN** the client quits
-
-#### Scenario: Quit while lines wait
-- **GIVEN** the user pressed Alt+Enter on the lines `one`, `two` and `three`, and the server did not answer `one` yet
-- **WHEN** the user presses Ctrl+C
-- **THEN** the client does not quit, and the screen shows a warning line that contains `3 lines not sent yet`
-- **WHEN** the user presses Ctrl+C again
-- **THEN** the client quits
-
-#### Scenario: Quit while only the line with the server waits
-- **GIVEN** the user typed `one` and pressed Enter, and the server did not answer yet
-- **WHEN** the user presses Ctrl+C
-- **THEN** the client does not quit, and the screen shows a line that contains `1 line not sent yet`
-
-#### Scenario: Another key between the two
-- **GIVEN** the user pressed Ctrl+C, and the client did not quit
-- **WHEN** the user types `x` and presses Ctrl+C
-- **THEN** the client does not quit
-
 ### Requirement: A style lasts to its reset
 An SGR style of a game line SHALL last into the next game lines of the same world, until an SGR sequence resets it. The client SHALL support the 16 named colors, the 256 indexed colors and 24-bit colors.
 
@@ -360,22 +300,22 @@ The client SHALL turn on mouse capture and bracketed paste at the start. When it
 
 #### Scenario: The modes at exit
 - **GIVEN** a terminal that reports mode 2027 as known and off, so the client turned on mouse capture and mode 2027
-- **WHEN** the user presses Ctrl+C two times
+- **WHEN** the user presses Ctrl+C and then Enter
 - **THEN** the client writes the sequences that turn off mouse capture and mode 2027 before it exits
 
 #### Scenario: Mode 2027 was already on
 - **GIVEN** a terminal that reports mode 2027 as on
-- **WHEN** the user presses Ctrl+C two times
+- **WHEN** the user presses Ctrl+C and then Enter
 - **THEN** the client writes the sequence that turns off mouse capture
 - **AND** the client writes no sequence that turns off mode 2027
 
 #### Scenario: Bracketed paste at the start and at exit
-- **WHEN** the user starts `mu client` and presses Ctrl+C two times
+- **WHEN** the user starts `mu client` and presses Ctrl+C and then Enter
 - **THEN** the client writes ESC `[?2004h` before its first frame
 - **AND** the client writes ESC `[?2004l` before it exits
 
 #### Scenario: Mode 2026 at exit
-- **WHEN** the user presses Ctrl+C two times
+- **WHEN** the user presses Ctrl+C and then Enter
 - **THEN** the client writes ESC `[?2026l` after its last frame, before the sequences that turn off mouse capture
 
 #### Scenario: A panic in the middle of a frame
@@ -576,13 +516,13 @@ The startup probe SHALL ask the terminal for its kitty keyboard flags, before th
 
 #### Scenario: A terminal with the protocol
 - **GIVEN** a terminal that answers the kitty keyboard query with ESC `[?0u`
-- **WHEN** the user starts `mu client` and presses Ctrl+C two times
+- **WHEN** the user starts `mu client` and presses Ctrl+C and then Enter
 - **THEN** the client writes ESC `[>1u` before its first frame
 - **AND** the client writes ESC `[<1u` before it exits
 
 #### Scenario: A terminal without the protocol
 - **GIVEN** a terminal that answers the device attributes query and not the kitty keyboard query
-- **WHEN** the user starts `mu client` and presses Ctrl+C two times
+- **WHEN** the user starts `mu client` and presses Ctrl+C and then Enter
 - **THEN** the client writes no ESC `[>1u` and no ESC `[<1u`
 
 #### Scenario: Shift+Enter with the protocol
@@ -916,52 +856,6 @@ IF the task that panicked was a call of the client to the server, THEN the last 
 - **THEN** it draws nothing on the screen
 - **AND** it ends with the error `a task of the client panicked`
 
-### Requirement: The first press of a quit shows a hint
-The first press of a key of `client-quit` SHALL show the hint `press <key> again to quit` in the alert bar, with the key name or the key sequence of that press. IF texts wait for the server, THEN the hint SHALL be `<count> not sent yet; press <key> again to quit and drop them`. The hint SHALL show only while the quit is armed. It SHALL replace no notice, and it SHALL add no line to the notices output. When it goes, the alert bar SHALL show what it showed before.
-
-#### Scenario: The hint names the key
-- **GIVEN** the client runs with the built-in keys
-- **WHEN** the user presses Ctrl+D
-- **THEN** the alert bar shows `press ctrl+d again to quit`
-
-#### Scenario: The hint names a key sequence
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader q" = "client-quit"`
-- **WHEN** the user presses Ctrl+G and then Q
-- **THEN** the alert bar shows `press leader q again to quit`
-
-#### Scenario: The hint with a text that waits
-- **GIVEN** the user typed `one` and pressed Enter, and the server did not answer yet
-- **WHEN** the user presses Ctrl+C
-- **THEN** the alert bar shows `1 line not sent yet; press ctrl+c again to quit and drop them`
-
-#### Scenario: The hint goes after 2 seconds
-- **GIVEN** the user pressed Ctrl+C at the time 0 of the clock of the client
-- **WHEN** the clock of the client reaches 1999 milliseconds
-- **THEN** the alert bar still shows `press ctrl+c again to quit`
-- **WHEN** the clock of the client reaches 2000 milliseconds
-- **THEN** the top row of the pane of `main` shows no alert bar
-
-#### Scenario: Another key removes the hint
-- **GIVEN** the user pressed Ctrl+C
-- **WHEN** the user types `x`
-- **THEN** the top row of the pane of `main` shows no alert bar, and the editor holds `x`
-
-#### Scenario: The hint adds no line
-- **GIVEN** the layout `default` is in use
-- **WHEN** the user presses Ctrl+C
-- **THEN** no output that shows the stream `notices` holds `press ctrl+c`
-
-#### Scenario: The hint keeps an error of the world
-- **GIVEN** the alert bar shows an error of `alpha/aria`, which is the current world
-- **WHEN** the user presses Ctrl+C, and then types `x`
-- **THEN** after the Ctrl+C the alert bar shows `press ctrl+c again to quit`
-- **AND** after the `x` the alert bar shows the error
-
-#### Scenario: The count follows the lines that wait
-- **GIVEN** the user typed `one` and pressed Enter, the server did not answer yet, and the user pressed Ctrl+C
-- **WHEN** the server takes the line
-- **THEN** the alert bar shows `press ctrl+c again to quit`
-
 ### Requirement: The echo of a send is in the stream sent
 The client SHALL give the echo line of each player event the one stream `sent`, whatever streams the event carries. So the echo SHALL show only in an output that shows `sent`.
 
@@ -1079,67 +973,6 @@ WHEN a catch-up runs for 100 milliseconds, the client SHALL draw a framed box in
 - **WHEN** 100 milliseconds pass
 - **THEN** row 1 shows `need 40x8, have 39x24`, and the screen shows no box
 
-### Requirement: Only quit acts during a catch-up
-WHILE a catch-up runs, a key or a key sequence of the entry `client-quit` SHALL run it with its two presses. Each other key SHALL only cancel an armed quit, and end a key sequence that waits. Each paste and each mouse event SHALL run nothing. This SHALL hold also before the first list of the worlds ends. In place of the alert bar, the box SHALL show the hint `press <key> again to quit`. If texts wait for the server, the hint SHALL be `<count> unsent; <key> again quits`.
-
-#### Scenario: Quit during a catch-up
-- **GIVEN** `mu client` runs, and its stream stopped in the middle of the replay
-- **WHEN** the user presses Ctrl+C
-- **THEN** the box shows `press ctrl+c again to quit`
-- **WHEN** the user presses Ctrl+C again
-- **THEN** the client exits with status 0
-
-#### Scenario: Keys, a paste and the mouse do nothing
-- **GIVEN** `mu client` runs, and its stream stopped in the middle of the replay
-- **WHEN** the user types `hi`, presses Enter, pastes `hello` and turns the mouse wheel, and then the stream goes on to the live point
-- **THEN** the editor is empty, and the pane is at its bottom
-- **AND** the server records no player event for `hi` or `hello`
-
-#### Scenario: A key sequence of quit
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader q" = "client-quit"`, and a catch-up runs
-- **WHEN** the user presses Ctrl+G, Q, Ctrl+G and Q within 2 seconds
-- **THEN** the client quits
-
-#### Scenario: Another key cancels the quit
-- **GIVEN** a catch-up runs, and the user pressed Ctrl+C
-- **WHEN** the user types `x` and presses Ctrl+C
-- **THEN** the client does not quit
-
-#### Scenario: The hint with a text that waits
-- **GIVEN** the user sent `one`, the server did not answer yet, and a Reset started a catch-up
-- **WHEN** the user presses Ctrl+C, and the box shows
-- **THEN** the box shows `1 unsent; ctrl+c again quits`
-
-#### Scenario: Keys act after the live point
-- **GIVEN** a Reset came with the last sequence number 3
-- **WHEN** the event 3 comes, and the user then types `hi`
-- **THEN** the editor holds `hi`
-
-### Requirement: The client reads its input during a catch-up
-WHILE a catch-up runs, the client SHALL read each key, each paste and each mouse report from the terminal when it arrives. No input of the catch-up SHALL act after the live point. Dropped text only sets the notice and the held send of the two requirements on dropped text. WHEN a catch-up starts or ends, the client SHALL end a key sequence that waits and cancel an armed quit.
-
-#### Scenario: A key sequence does not cross the live point
-- **GIVEN** a catch-up runs, and the user pressed Ctrl+G
-- **WHEN** the catch-up ends, and the user then types `hi`
-- **THEN** the editor holds `hi`
-
-#### Scenario: A quit does not cross the live point
-- **GIVEN** a catch-up runs, and the user pressed Ctrl+C
-- **WHEN** the catch-up ends, and the user presses Ctrl+C within 2 seconds of the first press
-- **THEN** the client does not quit, and the alert bar shows `press ctrl+c again to quit`
-
-#### Scenario: A quit armed before the Reset
-- **GIVEN** the user ran `/client-quit` while lines wait, so the quit waits for its second run
-- **WHEN** a Reset starts a catch-up, and the user presses Ctrl+C one time
-- **THEN** the client does not quit
-
-#### Scenario: More mouse reports than the terminal holds
-- **GIVEN** `mu client` runs, and its stream stopped in the middle of the replay
-- **WHEN** the terminal sends 1,000 reports of the mouse wheel and then Ctrl+C
-- **THEN** the box shows `press ctrl+c again to quit`
-- **WHEN** the stream goes on to the live point
-- **THEN** the editor is empty, and the pane is at its bottom
-
 ### Requirement: A catch-up ends an edit on the screen
 WHEN a catch-up starts, the client SHALL close an open modal. It SHALL end arrange mode and a drag of a border with no save. At the live point, a notice SHALL say that the journal loaded again, so arrange mode or the drag ended. The catch-up SHALL change no editor text and no input history. The texts that wait SHALL still go back to the editor, as after each Reset.
 
@@ -1166,7 +999,7 @@ WHEN a catch-up starts, the client SHALL close an open modal. It SHALL end arran
 - **THEN** the screen shows the layout with no modal
 
 ### Requirement: A catch-up goes on after a lost stream
-IF the event stream ends during a catch-up, THEN the catch-up SHALL go on, and the box SHALL show `disconnected` until the resume. The hint of an armed quit SHALL show in place of it. After the resume, the catch-up SHALL end at the last sequence number that the new stream gives.
+IF the event stream ends during a catch-up, THEN the catch-up SHALL go on, and the box SHALL show `disconnected` until the resume. The question of a quit that waits for its answer SHALL show in place of it. After the resume, the catch-up SHALL end at the last sequence number that the new stream gives.
 
 #### Scenario: The stream ends in the middle
 - **GIVEN** a Reset came with the last sequence number 6, and the client read the events 1 and 2
@@ -1185,6 +1018,12 @@ IF the event stream ends during a catch-up, THEN the catch-up SHALL go on, and t
 - **GIVEN** a Reset came with the last sequence number 6, the client read the events 1 and 2, and the stream ended
 - **WHEN** the stream resumes with the last sequence number 9, and its first event is the event 5, because the journal dropped the events 3 and 4
 - **THEN** the box shows `5 of 9 events`, and the catch-up ends at the event 9
+
+#### Scenario: A quit while the stream is lost
+- **GIVEN** the client runs with the built-in keys, a catch-up runs, the stream ended, and the box of the catch-up shows `disconnected`
+- **WHEN** the user presses Ctrl+C, and then Esc
+- **THEN** after the Ctrl+C the box shows `leave? enter yes, esc no` and no `disconnected`
+- **AND** after the Esc the box shows `disconnected` again
 
 ### Requirement: A resume with no Reset starts no catch-up
 WHEN the event stream resumes with no Reset and no catch-up runs, the client SHALL draw each event of the gap as it comes. Each key SHALL act in that time.
@@ -1220,7 +1059,7 @@ WHEN a catch-up that dropped text ends, the client SHALL show a warning that say
 - **THEN** a notice contains `typed text was dropped`
 
 #### Scenario: Keys that type no text
-- **GIVEN** a catch-up runs, and the user pressed Ctrl+C, Enter, Up and Ctrl+G, and turned the mouse wheel
+- **GIVEN** a catch-up runs, and the user pressed Ctrl+C, Up, Esc, Enter and Ctrl+G, and turned the mouse wheel
 - **WHEN** the catch-up ends
 - **THEN** no notice contains `typed text was dropped`
 
@@ -1974,3 +1813,57 @@ WHEN the core moves a shown world to another id, the client SHALL keep the tab o
 - **GIVEN** the client shows `alpha/aria` as the current world, and its editor holds `draft`
 - **WHEN** a Reset comes, and then a list gives `alpha/aria` another id
 - **THEN** the screen shows the tab of `alpha/aria` as the current world, and `draft` in the editor
+
+### Requirement: A catch-up takes only a quit and its answer
+WHILE a catch-up runs, only a key or a key sequence of `client-quit`, and then a key of the confirm context, SHALL act. Each other key SHALL only end a key sequence that waits. Each paste and each mouse event SHALL run nothing. This SHALL hold also before the first list of the worlds ends. A key that would type a character and that runs no entry SHALL count as dropped text, also while a quit waits for its answer.
+
+#### Scenario: Quit during a catch-up
+- **GIVEN** `mu client` runs with the built-in keys, and its stream stopped in the middle of the replay
+- **WHEN** the user presses Ctrl+C, and then Enter
+- **THEN** after the Ctrl+C the box of the catch-up shows `leave? enter yes, esc no`
+- **AND** after the Enter the client exits with status 0
+
+#### Scenario: Keys, a paste and the mouse do nothing
+- **GIVEN** `mu client` runs, and its stream stopped in the middle of the replay
+- **WHEN** the user types `hi`, presses Enter, pastes `hello` and turns the mouse wheel, and then the stream goes on to the live point
+- **THEN** the editor is empty, and the pane is at its bottom
+- **AND** the server records no player event for `hi` or `hello`
+
+#### Scenario: A key sequence of quit
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"leader q" = "client-quit"`, Ctrl+G is the leader key, and a catch-up runs
+- **WHEN** the user presses Ctrl+G, Q and Enter
+- **THEN** the client exits with status 0
+
+#### Scenario: Esc keeps the client
+- **GIVEN** a catch-up runs, the server is not lost, and the user pressed Ctrl+C
+- **WHEN** the user presses Esc
+- **THEN** the box of the catch-up shows no `leave?`, and the catch-up goes on
+
+#### Scenario: A letter while the quit waits
+- **GIVEN** a catch-up runs, and the user pressed Ctrl+C
+- **WHEN** the user types `x` and presses Esc, and then the catch-up ends
+- **THEN** the client still runs, the editor is empty, and a notice contains `typed text was dropped`
+
+#### Scenario: Keys act after the live point
+- **GIVEN** a Reset came with the last sequence number 3
+- **WHEN** the event 3 comes, and the user then types `hi`
+- **THEN** the editor holds `hi`
+
+### Requirement: No input of a catch-up acts after it
+WHILE a catch-up runs, the client SHALL read each key, each paste and each mouse report from the terminal when it arrives. No input of the catch-up SHALL act after the live point, with two exceptions. Dropped text sets the notice and the held send of the two requirements on dropped text. A quit that waits for its answer stays open. WHEN a catch-up starts or ends, the client SHALL end a key sequence that waits.
+
+#### Scenario: A key sequence does not cross the live point
+- **GIVEN** a catch-up runs, and the user pressed Ctrl+G
+- **WHEN** the catch-up ends, and the user then types `hi`
+- **THEN** the editor holds `hi`
+
+#### Scenario: A quit crosses the live point
+- **GIVEN** the client runs with the built-in keys, a catch-up runs, and the user pressed Ctrl+C
+- **WHEN** the catch-up ends, and the user presses Ctrl+C again
+- **THEN** the client still runs, and a box with the title `leave the client?` shows
+
+#### Scenario: More mouse reports than the terminal holds
+- **GIVEN** `mu client` runs with the built-in keys, and its stream stopped in the middle of the replay
+- **WHEN** the terminal sends 1,000 reports of the mouse wheel, Ctrl+C and Esc, and then the stream goes on to the live point
+- **THEN** after the Ctrl+C the box of the catch-up shows `leave? enter yes, esc no`
+- **AND** after the live point the editor is empty, and the pane is at its bottom

@@ -167,44 +167,6 @@ A bad command names no entry, or an entry that does not run as a command. It can
 - **WHEN** the user types `/world-connect 2` and presses Enter
 - **THEN** a warning line contains `no world is named 2`
 
-### Requirement: Quit by the command client-quit
-`/client-quit`, and the entry `client-quit` that the entry view runs, SHALL quit at once, with no hint. IF texts wait for the server, THEN the first `/client-quit` SHALL NOT quit. It SHALL show a warning line with their count and arm the quit. The keys that type the next command SHALL NOT cancel that arm, except as "Below the minimum only quit acts" says. A second `/client-quit` or a key of `client-quit` SHALL then quit. Any other send or command, also a bad command, SHALL cancel the arm.
-
-#### Scenario: Quit
-- **GIVEN** no text of a world waits for the server
-- **WHEN** the user types `/client-quit` and presses Enter
-- **THEN** the client exits with status 0
-- **AND** the server is still running
-
-#### Scenario: Quit from the list of commands
-- **GIVEN** no text of a world waits for the server
-- **WHEN** the user presses Ctrl+Shift+P, types `client-quit` and presses Enter
-- **THEN** the client quits
-
-#### Scenario: Quit twice while a text waits
-- **GIVEN** a text of `alpha/aria` waits for the server
-- **WHEN** the user types `/client-quit` and presses Enter
-- **THEN** the screen shows a warning line and holds `1 line not sent yet`
-- **WHEN** the user types `/client-quit` and presses Enter again
-- **THEN** the client exits with status 0
-
-#### Scenario: A key of quit after a /quit while a text waits
-- **GIVEN** a text of `alpha/aria` waits for the server, and the user submitted `/client-quit` at the time 0 of the clock of the client
-- **WHEN** the user presses Ctrl+C at the time 5000 milliseconds
-- **THEN** the client quits
-
-#### Scenario: Another command cancels the quit
-- **GIVEN** a text of `alpha/aria` waits for the server
-- **WHEN** the user types `/client-quit` and presses Enter, then types `/fly` and presses Enter, presses Ctrl+U to clear the editor, then types `/client-quit` and presses Enter
-- **THEN** the client is still running
-- **AND** after the last Enter the screen shows a warning line and holds `1 line not sent yet`
-
-#### Scenario: A command with no world in focus
-- **GIVEN** a server with no world
-- **WHEN** the user types `/help-toggle` and presses Enter
-- **THEN** the help modal shows a line that holds `world-connect`
-- **AND** the client is still running
-
 ### Requirement: Each entry has one group
 Each entry of the registry SHALL have one group. The groups SHALL be, in order, `Editor`, `Completion`, `History`, `Scroll`, `Search`, `Worlds`, `Blocks`, `Layouts`, `Arrange`, `Modal` and `Client`. Each group SHALL hold at least one entry.
 
@@ -291,3 +253,56 @@ The dictionary of the commands SHALL hold the noun `pane-tab` in the group `Bloc
 #### Scenario: No default key sends a text
 - **WHEN** a test reads each binding of the built-in keys
 - **THEN** no binding runs `pane-tab-send`
+
+### Requirement: The command client-quit leaves if nothing is lost
+`/client-quit`, and the entry `client-quit` that the list of commands runs, SHALL end the client at once if the quit loses no text. IF lines wait to be sent, THEN they SHALL open the confirm box of the capability `client-quit` and SHALL NOT end the client. They SHALL do the same if an editor holds a text that is not saved as its draft, or a text of no world. The line of the command itself SHALL NOT count.
+
+#### Scenario: Quit
+- **GIVEN** no line waits to be sent, and each draft is saved
+- **WHEN** the user types `/client-quit` and presses Enter
+- **THEN** the client exits with status 0, and no box with the title `leave the client?` showed
+- **AND** the server is still running
+
+#### Scenario: Quit from the list of commands
+- **GIVEN** no line waits to be sent, and each draft is saved
+- **WHEN** the user presses Ctrl+Shift+P, types `client-quit` and presses Enter
+- **THEN** the client exits with status 0
+
+#### Scenario: A line waits
+- **GIVEN** the client runs with the built-in keys, and 1 line of `alpha/aria` waits to be sent
+- **WHEN** the user types `/client-quit` and presses Enter, and then presses Enter again
+- **THEN** after the first Enter the client still runs, and a box with the title `leave the client?` shows `1 line not sent yet is dropped`
+- **AND** after the second Enter the client exits with status 0
+
+#### Scenario: A line waits, from the list of commands
+- **GIVEN** 1 line of `alpha/aria` waits to be sent
+- **WHEN** the user presses Ctrl+Shift+P, types `client-quit` and presses Enter
+- **THEN** the client still runs, the list of commands is closed, and a box with the title `leave the client?` shows
+
+#### Scenario: A draft that is not saved
+- **GIVEN** a layout with the editors `editor` and `notes`, `notes` holds `hi`, the save of `hi` failed, and `editor` has the input focus
+- **WHEN** the user types `/client-quit` and presses Enter
+- **THEN** the client still runs, and a box with the title `leave the client?` shows `unsaved drafts are lost`
+
+#### Scenario: A text whose save did not start
+- **GIVEN** a client with no place for the file of the drafts, a layout with the editors `editor` and `notes`, and `editor` has the input focus
+- **AND** `notes` holds `hi`, and no save of `hi` started
+- **WHEN** the user types `/client-quit` and presses Enter
+- **THEN** the client still runs, and a box with the title `leave the client?` shows `unsaved drafts are lost`
+
+#### Scenario: Only the draft of the command failed
+- **GIVEN** a layout with the editors `editor` and `notes`, `notes` holds `hi`, the draft of `hi` is saved, and `editor` has the input focus
+- **AND** the file of the drafts then takes no write, the user typed `/client-quit`, and the save of that line failed
+- **WHEN** the user presses Enter
+- **THEN** the client exits with status 0, and no box with the title `leave the client?` showed
+
+#### Scenario: Only the command in the editor
+- **GIVEN** a client with no place for the file of the drafts, whose one editor is empty, and no line waits to be sent
+- **WHEN** the user types `/client-quit` and presses Enter
+- **THEN** the client exits with status 0
+
+#### Scenario: A command with no world in focus
+- **GIVEN** a server with no world
+- **WHEN** the user types `/help-toggle` and presses Enter
+- **THEN** the help modal shows a line that holds `world-connect`
+- **AND** the client is still running

@@ -358,8 +358,8 @@ WHEN the history search closes with no Enter, the editor SHALL keep its text and
 #### Scenario: Ctrl+C closes the search
 - **GIVEN** no text waits for the server, the editor holds `draft`, and the history search is open
 - **WHEN** the user presses Ctrl+C
-- **THEN** no modal shows, and the alert bar shows `press ctrl+c again to quit`
-- **AND** the editor holds `draft`
+- **THEN** the history search is closed, and a box with the title `leave the client?` shows
+- **AND** after Esc no modal shows, and the editor holds `draft`
 
 #### Scenario: Esc during a walk
 - **GIVEN** the user sent `one` and `two` to the current world, and pressed Up
