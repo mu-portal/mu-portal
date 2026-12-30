@@ -1,0 +1,9 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: |
+  Issue #1109: The spec `world-rename` and the code disagree. The requirement at
+  line 112 of `openspec/specs/world-rename/spec.md` says "Each other line of a
+  file SHALL stay". Since #1102, a rename of a world also writes the new name into
+  the key bindings that name the world. This change updates the requirement and
+  its scenarios to what `mu` does. It changes no code, unless a scenario has no
+  test.
