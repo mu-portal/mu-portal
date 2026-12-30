@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A certificate that the roots reject shows its fingerprint
-A fallback cause is an unknown issuer, a certificate that signs itself, a wrong key purpose, the dates, or a root with the same name and another key. IF the roots reject the certificate of a world with no pin only for fallback causes, and its name matches, THEN the server SHALL refuse it. The disconnect event SHALL name the `host:port`, the cause and the line `pin = "<fingerprint>"`. The fingerprint SHALL be the SHA-256 of the certificate in upper-case hex pairs joined by `:`.
+A fallback cause is an unknown issuer, a certificate that signs itself, a wrong key purpose, the dates, or a signature that no certificate with the issuer name made. IF the roots reject the certificate of a world with no pin only for fallback causes, and its name matches, THEN the server SHALL refuse it. The disconnect event SHALL name the `host:port`, the cause and the line `pin = "<fingerprint>"`. The fingerprint SHALL be the SHA-256 of the certificate in upper-case hex pairs joined by `:`.
 
 #### Scenario: A self-signed certificate with no pin
 - **GIVEN** a fake game over TLS on `127.0.0.1` with a self-signed certificate for `127.0.0.1`
@@ -19,8 +19,8 @@ A fallback cause is an unknown issuer, a certificate that signs itself, a wrong 
 
 ## ADDED Requirements
 
-### Requirement: A root with the name of the certificate and another key is a fallback cause
-IF a trusted root has the subject of the certificate of a game and another key, and the roots reject the certificate only because the key of that root did not sign it, THEN the server SHALL treat the rejection as a fallback cause. This SHALL hold for a root key of the kind of the certificate key and for a root key of another kind. The disconnect event of a world with no pin SHALL name the cause as `no certificate with the name of its issuer signed it`.
+### Requirement: A certificate that no certificate with the name of its issuer signed has a fallback cause
+IF the roots reject the certificate of a game alone only because no certificate with the name of its issuer signed it, THEN the server SHALL treat the rejection as a fallback cause. A trusted root with that name and another key gives this rejection, for a key of the kind of the signature and for a key of another kind. The disconnect event of a world with no pin SHALL name the cause as `no certificate with the name of its issuer signed it`.
 
 #### Scenario: A pinned certificate and a root with another kind of key
 - **GIVEN** an engine whose only trusted root is a self-signed certificate with the common name `game.example.org` and an RSA key
@@ -57,3 +57,24 @@ IF a trusted root has the subject of the certificate of a game and another key, 
 - **AND** a fake game over TLS on `127.0.0.1` with another self-signed certificate for the DNS name `other.example.org` that has the common name `game.example.org` and an ECDSA key
 - **WHEN** the world of the game, with `host = "127.0.0.1"` and the pin of the certificate of the game, connects
 - **THEN** the journal holds one disconnect event whose text starts with `the connect failed: 127.0.0.1:<port>:` and contains `other.example.org`
+
+#### Scenario: An expired pinned certificate and a root with the same name
+- **GIVEN** an engine whose only trusted root is a self-signed certificate with the common name `game.example.org` and an RSA key
+- **AND** a fake game over TLS on `127.0.0.1` with another self-signed certificate for `127.0.0.1` that has the common name `game.example.org` and an ECDSA key, and that expired a day ago
+- **WHEN** the world of the game, with the pin of the certificate of the game, connects
+- **THEN** the world reads the first bytes that the game sends
+
+### Requirement: The certificates that a game adds do not hide another cause
+WHEN the roots reject the chain that a game shows because a certificate with the name of an issuer did not sign, the server SHALL ask the roots about the certificate of the game with no other certificate of the game. The answer for the certificate alone SHALL decide between a fallback cause and a refusal.
+
+#### Scenario: A broken name constraint and an added certificate
+- **GIVEN** an engine whose only trusted root is a test authority with the common name `mu test authority`, whose name constraints exclude `127.0.0.0/8`
+- **AND** a fake game over TLS on `127.0.0.1` that shows a certificate for `127.0.0.1` that the authority signs, and after it a self-signed certificate of another authority with the common name `mu test authority` and another ECDSA key
+- **WHEN** the world of the game, with the pin of the first certificate, connects
+- **THEN** the journal holds one disconnect event whose text starts with `the connect failed: 127.0.0.1:<port>: the certificate is refused:`
+
+#### Scenario: An expired certificate with a broken name constraint and an added certificate
+- **GIVEN** an engine whose only trusted root is a test authority with the common name `mu test authority`, whose name constraints exclude `127.0.0.0/8`
+- **AND** a fake game over TLS on `127.0.0.1` that shows a certificate for `127.0.0.1` that the authority signs and that expired a day ago, and after it a self-signed certificate of another authority with the common name `mu test authority` and another ECDSA key
+- **WHEN** the world of the game, with the pin of the first certificate, connects
+- **THEN** the journal holds one disconnect event whose text starts with `the connect failed: 127.0.0.1:<port>: the certificate is refused:`

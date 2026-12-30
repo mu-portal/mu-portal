@@ -84,7 +84,7 @@ fn signed(
     signed_with(params, &KeyPair::generate().unwrap(), sign)
 }
 
-/// A certificate with the key `key`.
+/// A certificate of `params` with the next serial number, which `sign` signs for `key`.
 fn signed_with(
     mut params: CertificateParams,
     key: &KeyPair,
@@ -108,8 +108,7 @@ pub fn self_signed(params: CertificateParams) -> Signed {
     })
 }
 
-/// A certificate that signs itself with a new RSA key. Each other test certificate has an ECDSA
-/// key.
+/// A certificate that signs itself with a new RSA key. [`self_signed`] makes an ECDSA key.
 #[must_use]
 pub fn self_signed_rsa(params: CertificateParams) -> Signed {
     let key = KeyPair::generate_for(&rcgen::PKCS_RSA_SHA256).unwrap();
@@ -227,6 +226,13 @@ impl GameTls {
             versions: vec![&version::TLS13, &version::TLS12],
             groups: None,
         }
+    }
+
+    /// Shows `certificate` after the certificates so far, as a certificate of the chain.
+    #[must_use]
+    pub fn also_shows(mut self, certificate: CertificateDer<'static>) -> Self {
+        self.chain.push(certificate);
+        self
     }
 
     /// A game that shows `certificate` alone and signs with `key`, for a certificate that

@@ -9,6 +9,8 @@ A world with a pinned certificate that signs itself cannot connect on a machine 
 - A rejection by the roots becomes a fallback cause if a trusted root has the name of the certificate and another key. This holds for a root key of another kind, such as RSA against ECDSA, and for a root key of the same kind.
 - A world with the pin of such a certificate connects.
 - A world with no pin gets the refusal of a fallback cause. Its text names the cause as `no certificate with the name of its issuer signed it`, and it shows the line `pin = "<fingerprint>"`. Before the change, the text was `the certificate is refused: invalid peer certificate: UnsupportedSignatureAlgorithmForPublicKeyContext { … }` for a key of another kind, and `the signature of the certificate is bad` for a key of the same kind.
+- `mu world import` asks about the pin of such a certificate, as for each other fallback cause. Before the change, it said that the world cannot connect.
+- If the roots give this signature error for the chain of a game, the server asks the roots again about the certificate of the game alone. So a certificate that the game adds to its chain cannot turn a refusal, such as a broken name constraint, into a fallback cause.
 - The decision page on TLS and the configuration guide name the new cause.
 
 Not in the change:
@@ -30,7 +32,7 @@ None.
 
 ### Modified Capabilities
 
-- `world-tls`: the list of the fallback causes gets a trusted root with the name of the certificate and another key. A new requirement states what a world with a pin and a world with no pin get for it.
+- `world-tls`: the list of the fallback causes gets a trusted root with the name of the certificate and another key. Two new requirements state what a world with a pin and a world with no pin get for it, and that a certificate that the game adds does not hide another cause.
 
 ## Impact
 

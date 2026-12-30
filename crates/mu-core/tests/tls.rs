@@ -1,5 +1,6 @@
 //! The TLS transport against fake games with test certificates. The roots of these tests are a
-//! test authority, through the webpki verifier of rustls, in place of the roots of the system.
+//! test authority or one certificate that signs itself, through the webpki verifier of rustls,
+//! in place of the roots of the system.
 
 use std::io;
 use std::sync::Arc;
@@ -188,20 +189,22 @@ async fn broken_name_constraint_is_refused() {
     );
 }
 
-/// The parameters of a certificate for `names` with the common name `game.example.org`. Two
-/// certificates of these parameters have one subject, so a root of them has the name of the
-/// issuer of a game certificate of them, and another key.
+/// The parameters of a certificate for `names` with the common name `game.example.org`. Each
+/// certificate of these parameters signs itself with a new key. So a root and a game certificate
+/// of them have one name and two keys.
 fn same_name(names: &[&str]) -> CertificateParams {
     params(names, Some("game.example.org"))
 }
 
-/// A trusted root with the name of the game certificate and an RSA key, which is another kind
-/// of key.
+/// A root with the name of the game certificate and an RSA key. The key is of another kind
+/// than the ECDSA signature of the game certificate, so the roots say that the algorithm does
+/// not fit the key.
 fn root_of_another_key_kind() -> Signed {
     self_signed_rsa(same_name(&[]))
 }
 
-/// A trusted root with the name of the game certificate and another ECDSA key.
+/// A root with the name of the game certificate and another ECDSA key. The key is of the kind
+/// of the signature, so the roots say that the signature is bad.
 fn root_of_the_same_key_kind() -> Signed {
     self_signed(same_name(&[]))
 }
@@ -290,6 +293,53 @@ async fn same_name_root_does_not_pass_another_host() {
             && text.contains("other.example.org"),
         "{text}"
     );
+}
+
+/// Checks that a pinned certificate that breaks the name constraint of its authority is refused,
+/// when the game also shows a certificate with the name of the authority and another key. The
+/// roots then find a second path, whose signature error ranks above the name constraint.
+async fn junk_certificate_does_not_hide_the_name_constraint(params: CertificateParams) {
+    let authority = Authority::excluding_localhost();
+    let signed = authority.sign(params);
+    let tls = GameTls::new(&signed).also_shows(Authority::new().der);
+    let (_game, listening) = game(tls).await;
+    let pin = Some(Fingerprint::of(&signed.der));
+    let text = refusal_text(transport(
+        &listening,
+        roots(&authority.der, Vec::new()),
+        pin,
+    ))
+    .await;
+    assert!(
+        text.starts_with(&format!(
+            "the connect failed: {}: the certificate is refused:",
+            key(&listening)
+        )),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn junk_certificate_of_the_game_does_not_hide_a_broken_name_constraint() {
+    junk_certificate_does_not_hide_the_name_constraint(params(&["127.0.0.1"], None)).await;
+}
+
+#[tokio::test]
+async fn junk_certificate_of_the_game_does_not_hide_a_broken_name_constraint_after_the_dates() {
+    let mut params = params(&["127.0.0.1"], None);
+    valid_between(&mut params, -30, -1);
+    junk_certificate_does_not_hide_the_name_constraint(params).await;
+}
+
+#[tokio::test]
+async fn expired_pin_with_a_same_name_root_connects() {
+    let root = root_of_another_key_kind();
+    let mut params = same_name(&["127.0.0.1"]);
+    valid_between(&mut params, -30, -1);
+    let signed = self_signed(params);
+    let (_game, listening) = game(GameTls::new(&signed)).await;
+    let pin = Some(Fingerprint::of(&signed.der));
+    connect_and_read(&transport(&listening, roots(&root.der, Vec::new()), pin)).await;
 }
 
 /// Connects with the pin of a certificate, then connects to a game that shows the same

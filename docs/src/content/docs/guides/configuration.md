@@ -179,7 +179,7 @@ Many games show a certificate that signs itself, or one that expired. The roots 
 the connect failed: mux.example.org:4201: the roots of the system do not trust the certificate: its issuer is not known. Its SHA-256 fingerprint is 3F:9A:…:C2. Compare it with the fingerprint that the owner of the game gives. To trust only this certificate, add the line `pin = "3F:9A:…:C2"` to the table `tls` of the world
 ```
 
-The trust store of your machine can hold a certificate with the name of the certificate of the game and another key. Debian and Ubuntu make one with the host name of the machine. The cause then reads `no certificate with the name of its issuer signed it`, and the same `pin` line connects the world.
+The cause can also read `no certificate with the name of its issuer signed it`. Then the trust store of your machine holds a certificate with the name of the issuer and another key. The package `ssl-cert` of Debian and Ubuntu writes one with the host name of the machine. A certificate that somebody changed gives the same words, so compare the fingerprint for this cause too. `mu world import` asks about the pin for this cause as for each other one.
 
 Before you add the line, compare the fingerprint with the one that the owner of the game gives. `openssl x509 -fingerprint -sha256` prints the same form, after the text `sha256 Fingerprint=`. Copy only the part after `=`. Then run `mu config reload`.
 
