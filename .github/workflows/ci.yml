@@ -124,6 +124,16 @@ jobs:
           ${{ fromJSON(needs.affected.outputs.macos == 'false'
           && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     steps:
+      # A runner of Namespace with a cache volume sets NSC_CACHE_PATH, which an `if:` cannot read.
+      # This script runs before `mise` is installed, so it cannot be a task. It also turns off
+      # incremental builds with a volume, as Swatinem/rust-cache does, so that `target` stays small.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        id: cache
+        with:
+          script: |
+            const volume = Boolean(process.env.NSC_CACHE_PATH)
+            core.setOutput('kind', volume ? 'namespace' : 'github')
+            if (volume) core.exportVariable('CARGO_INCREMENTAL', '0')
       # The skipped files are not here, so a test that opens one of them fails. Remove such a test,
       # or write a test of a script in Python: the list has no exceptions. A test that lists a
       # directory under a skipped path can pass without the missing files.
@@ -138,10 +148,28 @@ jobs:
             !docs/**
             !.changes/**
             !**/*.md
+      # The volume holds the Rust files, with `target`, and the tools of mise. It comes after the
+      # checkout, which would remove `target`, and before the tool install.
+      - uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
+        if: steps.cache.outputs.kind == 'namespace'
+        with:
+          cache: |
+            rust
+            mise
+      # With a volume, this job reads and writes no cache of GitHub.
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: v2026.12.20
+          cache: ${{ steps.cache.outputs.kind != 'namespace' }}
+      # The cache below does not key on the release of the system, and build scripts of a newer
+      # system can fail on an older one.
+      - run: mise run ci:system-version
+        id: system
+        if: steps.cache.outputs.kind != 'namespace'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.cache.outputs.kind != 'namespace'
+        with:
+          key: ${{ steps.system.outputs.version }}
       - run: mise run check
       - run: mise run build
       # The delay changes the build, so this comes last. One system is enough to find a race. The
