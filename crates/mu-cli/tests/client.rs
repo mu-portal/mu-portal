@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use mu_client::PortalClient;
 use mu_proto::{EventKind, Source, WorldState};
 
 use mu_core::telnet::{DO, GA, IAC, WONT};
@@ -45,14 +44,7 @@ async fn a_client_with_no_server_starts_one() {
             .success()
     );
     // The server outlives the client that started it.
-    assert_eq!(
-        PortalClient::unix(&socket)
-            .list_worlds()
-            .await
-            .unwrap()
-            .len(),
-        0
-    );
+    support::process::lists_no_world(&socket).await;
     let log = std::fs::read_to_string(&log).unwrap();
     assert!(log.lines().any(|line| line.starts_with(SERVING)), "{log}");
 }
@@ -195,7 +187,7 @@ fn loss_rows(rows: &[String]) -> usize {
 #[tokio::test]
 async fn lost_stream_resumes_through_relay() {
     let server = ServerBuilder::new().fake_worlds(TWO_WORLDS).start().await;
-    let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+    let relay = Relay::before(&server);
     let mut client = PtyClient::start(relay.socket(), server.dir().path());
     client.wait_greeting().await;
     relay.hold();
@@ -290,7 +282,7 @@ async fn the_replay_is_drawn_once() {
 async fn in_a_catch_up() -> (Session, Relay, PtyClient, (Listening, ConfigDir)) {
     let (session, held) = recorded_lines().await;
     let dir = session.server.dir().path().to_owned();
-    let relay = Relay::start(&dir.join("relay.sock"), session.server.socket());
+    let relay = Relay::before(&session.server);
     relay.stall_at("line-050");
     let client = PtyClient::start(relay.socket(), &dir);
     wait_text(&client, "loading the journal").await;
@@ -1275,7 +1267,7 @@ async fn quit_by_command() {
 /// waiting for the server.
 async fn a_text_waits() -> (ServerProcess, Relay, PtyClient) {
     let server = ServerBuilder::new().fake_worlds(TWO_WORLDS).start().await;
-    let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+    let relay = Relay::before(&server);
     let mut client = PtyClient::start(relay.socket(), server.dir().path());
     client.wait_greeting().await;
     relay.stall();
@@ -1974,7 +1966,7 @@ async fn a_reload_while_the_stream_is_down() {
         .arg(config.path())
         .start()
         .await;
-    let relay = Relay::start(&server.dir().path().join("relay.sock"), server.socket());
+    let relay = Relay::before(&server);
     let mut client = PtyClient::start_args(
         relay.socket(),
         server.dir().path(),

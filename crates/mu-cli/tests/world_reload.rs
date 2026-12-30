@@ -8,8 +8,8 @@ use support::process::{
     BOUND, PW, ServerBuilder, ServerProcess, Session, named, server_url, wait_until,
 };
 use support::{
-    ConfigDir, connected, game, game_file, game_gets, mu_async, reload, reload_lines, stderr,
-    stdout,
+    ConfigDir, applied_line, connected, game, game_file, game_gets, mu_async, reload, reload_lines,
+    stderr, stdout,
 };
 
 mod support;
@@ -465,7 +465,7 @@ async fn each_field_that_can_wait() {
     assert_eq!(
         lines,
         [
-            SCRIPTS_APPLIED,
+            applied_line(WORLD).as_str(),
             "alpha/aria: changed, host, port, tls and login apply at the next connect"
         ]
     );
@@ -871,14 +871,15 @@ async fn a_new_port_beside_a_changed_script() {
     drop(dir);
 }
 
-const SCRIPTS_APPLIED: &str = "alpha/aria: scripts changed, applied";
-
 #[tokio::test]
 async fn a_changed_script() {
     let dir = ConfigDir::base().file(A, &adds("!"));
     let server = serving(&dir).start().await;
     let dir = dir.file(A, &adds("?"));
-    assert_eq!(reload_lines(server.socket()).await, [SCRIPTS_APPLIED]);
+    assert_eq!(
+        reload_lines(server.socket()).await,
+        [applied_line(WORLD).as_str()]
+    );
     drop(dir);
 }
 
@@ -892,7 +893,7 @@ async fn a_script_and_a_field() {
     let changed = "alpha/aria: changed, applied";
     assert_eq!(
         reload_lines(server.socket()).await,
-        [SCRIPTS_APPLIED, changed]
+        [applied_line(WORLD).as_str(), changed]
     );
     drop(dir);
 }
@@ -902,7 +903,10 @@ async fn a_changed_script_that_logs_at_its_load() {
     let (game, _listening, dir, server) = connected_with(&adds("!")).await;
     let logs = format!("print('loaded')\nmu.log.warn('new')\n{}", adds("?"));
     let dir = dir.file(A, &logs);
-    assert_eq!(reload_lines(server.socket()).await, [SCRIPTS_APPLIED]);
+    assert_eq!(
+        reload_lines(server.socket()).await,
+        [applied_line(WORLD).as_str()]
+    );
     assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     assert_eq!(script_errors_until(server, "script a: new").await.len(), 1);
     drop(dir);
