@@ -9,6 +9,11 @@ mu-portal is one Rust binary, `mu`, with a server and terminal clients for MUSH 
 - `.changes/` holds the change notes, and Changie builds `CHANGELOG.md` from it. The page `contributing/changelog.md` states the versions and the release steps.
 - `mise.toml` holds the check commands. `mise run check` runs every check of the Rust workspace.
 
+## Skills to load
+
+- Before you write or change prose in a spec, an OpenSpec artifact or a page, load the skill `simple-english`.
+- Before you write, change or review Rust code, load the skill `rust-best-practices`.
+
 ## Tracking duties
 
 - Each issue that you open gets a kind or type label. If it serves a phase, it also gets the milestone of that phase.

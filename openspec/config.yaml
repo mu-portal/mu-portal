@@ -53,8 +53,16 @@ context: |
   Rust code: the `rust-best-practices` skill is the standard for writing and
   reviewing Rust. Load it before a task changes Rust code.
 
+  Scenarios: each scenario stands alone. A reader who has only the requirement
+  and the scenario understands its WHEN and its THEN, with no fact from
+  another scenario, the design, the code or an issue. This holds in each
+  artifact that states a scenario, and a review reports a scenario that
+  breaks it.
+
   Prose: artifacts and documentation use plain English and follow the
-  simple-english rules. Live documentation states no version literal.
+  simple-english rules. Load the `simple-english` skill before a task writes
+  or changes an artifact or a page. Live documentation states no version
+  literal.
 
   One-test commands: cargo: `cargo nextest run -p <crate> --test <file> --locked -E 'test(=<test name>)'`
 
@@ -83,6 +91,11 @@ rules:
   specs:
     - Write each scenario so that a test on the built binary or on another
       observable output can decide it
+    - Write each scenario so that it stands alone for a reader who has only
+      the requirement and the scenario. The WHEN states the state before and
+      the one event. The THEN states each result that a person or a test can
+      see. Give each value, limit and text in the scenario, and rely on no
+      fact that only another scenario, the design or the code holds
     - Write no requirement and no scenario about the text of a document, such as
       a page, a note or a spec. Its review covers the text
     - If only a test of a test or of a tool that the project does not own could
