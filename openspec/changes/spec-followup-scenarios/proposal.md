@@ -9,15 +9,15 @@ The specs do not match the code at four places. Follow-up issues added tests or 
 - `world-editing`: add the scenario of an add that cannot read the configuration directory again (#303).
 - `entry-view`: give the scenario "Case does not matter" a title that says what it shows (#706). **BREAKING** for the spec only: the requirement "The filter ranks the entries that match" is removed and added under a new name.
 - `developer-workflow`: add the scenario of the CI run of the tests with a slow connect (#457).
-- `world-sessions`: the scenario of the system line after a reload turns the script watcher off (#398).
+- `world-sessions`: the scenario of the system line after a reload turns the script watcher off, and states the line that the game gets and that the journal holds exactly one echo event (#398).
 
 This change closes #303 and #398. It is part of #706 and #457, which are closed already.
 
 ### Choices that you will notice
 
 - No key, default, limit or refusal of `mu` changes.
-- `entry-view`: OpenSpec refuses a new scenario title inside a modified requirement. So the requirement "The filter ranks the entries that match" is removed, and it comes back as "The filter shows the matches in one ranked list" with the same text. It moves to the end of the spec file.
-- No test proves that the slow connect delays only the connect step. Review covers that sentence.
+- `entry-view`: OpenSpec refuses a new scenario title inside a modified requirement. So the requirement "The filter ranks the entries that match" is removed, and it comes back as "The filter shows the matches in one ranked list" with the same statement. The retitled scenario also states the empty filter, the entry `editor-undo` and the four presses of Backspace. It moves to the end of the spec file.
+- No test proves that the slow connect adds 100 ms, or that it delays only the connect step. Review covers both.
 
 ### Difference from the convention of the field
 

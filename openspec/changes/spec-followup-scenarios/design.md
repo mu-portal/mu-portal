@@ -22,7 +22,7 @@ OpenSpec refuses a delta that changes the title of a scenario inside a modified 
 
 ### D3: The delay sentence is checked by review
 
-A test enforces the step and the task of the slow-connect run. Review alone enforces that the feature delays only the connect step, as the owner agreed. A test of the delay would sit in `mu-server`, and the slow-connect run of CI covers only `mu-cli`.
+A test enforces the step and the task of the slow-connect run. Review alone enforces the length of the delay, 100 ms (`DELAY` in `crates/mu-server/src/slow_connect.rs`), and that the feature delays only the connect step. The owner agreed on 2026-12-30 to review alone for the last step of the scenario. A test of the delay would sit in `mu-server`, and the slow-connect run of CI covers only `mu-cli`.
 
 ### D4: The test takes the name of the new title
 
@@ -51,4 +51,4 @@ None.
 
 ## Not covered
 
-- No test proves that the feature `slow-connect` delays only the connect step, and not the login or a reload of the scripts. Review alone covers it (D3).
+- No test proves that the feature `slow-connect` delays a connect by 100 ms, or that it delays only the connect step, and not the login or a reload of the scripts. Review alone covers it (D3).
