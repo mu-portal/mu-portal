@@ -165,7 +165,9 @@ A game sees a connection before the server has the world as connected. A test th
 mise run test:slow-connect
 ```
 
-The feature `slow-connect` of the crate `mu-server` holds the delay. It is off unless this task turns it on. CI runs the task on Linux.
+The feature `slow-connect` of the crate `mu-server` holds the delay. No build of `mu` to use or to release turns it on. CI runs the task on Linux.
+
+The task leaves a slow `target/debug/mu` behind. Build again before you use that file.
 
 If a test fails only in this run, make it wait for the state of the world in the server before it acts. Do not add a sleep to the test.
 

@@ -1461,6 +1461,25 @@ fn test_bound_secs(nextest: &str, profile: &str) -> Option<u64> {
 }
 
 #[test]
+fn ci_runs_the_tests_with_a_slow_connect() {
+    let mise = repo_file("mise.toml");
+    assert!(task_runs(
+        &mise,
+        "test:slow-connect",
+        "cargo nextest run ",
+        &["-p", "mu-cli", "--features", "mu-server/slow-connect"]
+    ));
+    let workflow = yaml(&repo_file(".github/workflows/ci.yml"));
+    let step = workflow["jobs"]["rust"]["steps"]
+        .as_array()
+        .expect("the job rust has steps")
+        .iter()
+        .find(|step| step["run"] == "mise run test:slow-connect")
+        .expect("a step runs the task");
+    assert_eq!(step["if"], "matrix.os == 'ubuntu-latest'");
+}
+
+#[test]
 fn games_task_runs_the_live_tests() {
     assert!(runs_the_live_tests(&repo_file("mise.toml")));
 }
