@@ -95,6 +95,7 @@ impl WorldRecipe {
             )),
             TlsSettings::Off => Arc::new(TcpTransport::new(world.host.clone(), world.port)),
         };
+        let transport = connect_step(transport);
         let settings = TelnetSettings {
             tune: world.tune(),
             ..TelnetSettings::default()
@@ -113,6 +114,14 @@ impl WorldRecipe {
             None => setup,
         }
     }
+}
+
+/// The transport of a world, a fake world included. With the feature `slow-connect`, each connect
+/// of it takes longer.
+fn connect_step(transport: Arc<dyn Transport>) -> Arc<dyn Transport> {
+    #[cfg(feature = "slow-connect")]
+    let transport: Arc<dyn Transport> = Arc::new(crate::slow_connect::Slow(transport));
+    transport
 }
 
 /// The parts of a server that vary from one host to another. Each part has a default, except
@@ -477,7 +486,8 @@ impl Host {
         worlds.extend(fakes.into_iter().map(|(id, mut fake)| {
             as_before(&mut fake.world);
             let load = load_scripts(&fake.world, &id);
-            let setup = WorldSetup::new(fake.world, fake.password, fake.transport).with_id(id);
+            let transport = connect_step(fake.transport);
+            let setup = WorldSetup::new(fake.world, fake.password, transport).with_id(id);
             with_hooks(setup, load.hooks, load.notes)
         }));
         let shown_journal = journal

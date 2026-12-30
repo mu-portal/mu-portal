@@ -20,12 +20,17 @@ const PULL_REQUEST_JOB: &str = "commits";
 const GENERATED_WORKFLOW: &str = "release.yml";
 const DECISION_JOB: &str = "affected";
 const FILTER_ACTION: &str = "dorny/paths-filter@";
-/// The output of the decision job: false only for an answer that is false.
+/// The output `rust` of the decision job: false only for an answer that is false.
 const RUST_DECISION: &str =
     "${{ steps.filter.outputs.rust != 'false' && steps.earlier.outputs.passed != 'true' }}";
 /// The task that says if the commit already passed the job `rust`, and the only events that ask it.
 const EARLIER_TASK: &str = "mise run ci:earlier-rust";
 const EARLIER_CONDITION: &str = "github.event.action == 'edited' && !github.event.changes.base";
+/// macOS is needed for a push, for each uncertain answer, and after a doubt about the earlier
+/// result.
+const MACOS_DECISION: &str =
+    "${{ steps.systems.outputs.macos != 'false' || steps.earlier.outputs.passed == 'false' }}";
+const SYSTEMS_TASK: &str = "mise run ci:rust-systems";
 /// The task that names the commit that a test merge holds as its base, the only events that ask it,
 /// and the one base that the filter gets.
 const MERGE_TASK: &str = "mise run ci:merged-base";
@@ -402,7 +407,11 @@ const RUST_RUNNER: &str = "${{ matrix.os == 'macos-latest' \
     && github.event.pull_request.head.repo.full_name == github.repository \
     && vars.MACOS_RUNNER || matrix.os }}";
 
-/// What keeps the `rust` job of a workflow from a run of the `build` task on Linux and on macOS.
+/// The systems of the `rust` job: only the answer that macOS is not needed leaves it out.
+const RUST_SYSTEMS: &str = r#"${{ fromJSON(needs.affected.outputs.macos == 'false' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}"#;
+
+/// What keeps the `rust` job of a workflow from a run of the `build` task on Linux, and on macOS
+/// where it is needed.
 fn build_job_gaps(workflow: &str) -> Vec<&'static str> {
     let workflow = yaml(workflow);
     let job = &workflow["jobs"]["rust"];
@@ -417,20 +426,16 @@ fn build_job_gaps(workflow: &str) -> Vec<&'static str> {
         }
         Some(_) => {}
     }
-    let systems = job["strategy"]["matrix"]["os"].as_array();
-    let runs_on = |system: &str| {
-        job["runs-on"] == RUST_RUNNER
-            && systems
-                .into_iter()
-                .flatten()
-                .filter_map(Json::as_str)
-                .any(|runner| runner.starts_with(system))
-    };
-    if !runs_on("ubuntu-") {
-        gaps.push("not on Linux");
+    if job["runs-on"] != RUST_RUNNER {
+        gaps.push("another runner");
     }
-    if !runs_on("macos-") {
-        gaps.push("not on macOS");
+    // scripts/rust_check.py finds the macOS job by the whole name.
+    if job["name"] != "rust (${{ matrix.os }})" {
+        gaps.push("another name");
+    }
+    // The whole matrix is compared, because `exclude` can remove a system too.
+    if job["strategy"]["matrix"] != serde_json::json!({"os": RUST_SYSTEMS}) {
+        gaps.push("not on Linux, and on macOS where it is needed");
     }
     gaps
 }
@@ -568,7 +573,7 @@ fn path_list_gaps(workflow: &str, hk_pkl: &str) -> Vec<&'static str> {
     gaps
 }
 
-/// What lets CI skip the job `rust` with no decision that the change cannot break it.
+/// What lets CI skip the job `rust`, or leave macOS out, with no decision that allows it.
 fn decision_gaps(workflow: &str) -> Vec<&'static str> {
     let workflow = yaml(workflow);
     let job = &workflow["jobs"][DECISION_JOB];
@@ -617,15 +622,31 @@ fn decision_gaps(workflow: &str) -> Vec<&'static str> {
     {
         gaps.push("an error of the filter does not fail the job affected");
     }
-    let earlier = job["steps"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|step| step["id"] == "earlier");
+    if job["outputs"]["macos"] != MACOS_DECISION {
+        gaps.push("the output for macOS is not true for each uncertain answer");
+    }
+    // The step reads the filter, and the step `earlier` reads its answer.
+    let selected = steps
+        .iter()
+        .skip_while(|step| step["id"] != "filter")
+        .take_while(|step| step["id"] != "earlier")
+        .any(|step| {
+            step["id"] == "systems"
+                && step["run"] == SYSTEMS_TASK
+                && step["if"] == "github.event_name == 'pull_request'"
+                && step["env"]["BASE_COMMIT"] == MERGE_BASE
+                && step["env"]["CHANGED_FILES"] == "${{ steps.filter.outputs.rust_files }}"
+                && step["env"]["PR_BODY"] == "${{ github.event.pull_request.body }}"
+        });
+    if !selected || filter.is_none_or(|step| step["with"]["list-files"] != "json") {
+        gaps.push("the need for macOS is not read from the changed files and the description");
+    }
+    let earlier = steps.iter().find(|step| step["id"] == "earlier");
     if earlier.is_none_or(|step| {
         step["run"] != EARLIER_TASK
             || step["if"] != EARLIER_CONDITION
             || step["env"]["HEAD_COMMIT"] != "${{ github.event.pull_request.head.sha }}"
+            || step["env"]["MACOS"] != "${{ steps.systems.outputs.macos }}"
     }) {
         gaps.push("the earlier result is not read for an edit with the same base only");
     }
@@ -1488,6 +1509,41 @@ fn test_bound_secs(nextest: &str, profile: &str) -> Option<u64> {
     let period = duration_secs(slow.get("period")?.as_str()?)?;
     let times = u64::try_from(slow.get("terminate-after")?.as_integer()?).ok()?;
     Some(period * times)
+}
+
+#[test]
+fn ci_runs_the_tests_with_a_slow_connect() {
+    let mise = repo_file("mise.toml");
+    assert!(task_runs(
+        &mise,
+        "test:slow-connect",
+        "cargo nextest run ",
+        &[
+            "--workspace",
+            "--features",
+            "mu-server/slow-connect",
+            "'package(=mu-cli)'"
+        ]
+    ));
+    assert!(task_runs(
+        &mise,
+        "ci:free-disk",
+        "cargo clean ",
+        &["--workspace"]
+    ));
+    let workflow = yaml(&repo_file(".github/workflows/ci.yml"));
+    let steps = workflow["jobs"]["rust"]["steps"]
+        .as_array()
+        .expect("the job rust has steps");
+    let slow = steps
+        .iter()
+        .position(|step| step["run"] == "mise run test:slow-connect")
+        .expect("a step runs the task");
+    // The runner has the disk for the second build only after the first one goes away.
+    assert_eq!(steps[slow - 1]["run"], "mise run ci:free-disk");
+    for step in &steps[slow - 1..=slow] {
+        assert_eq!(step["if"], "matrix.os == 'ubuntu-latest'");
+    }
 }
 
 #[test]

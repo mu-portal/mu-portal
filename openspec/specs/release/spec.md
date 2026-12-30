@@ -405,7 +405,7 @@ Each archive SHALL hold the file `THIRD-PARTY-LICENSES.txt` with the license tex
 - **THEN** the script fails and names the part
 
 ### Requirement: A final version needs a passed Rust check
-IF the tag of a release has no pre-release part and CI skipped the Rust check for its commit, THEN the release SHALL stop, unless the Rust check passed for the newest earlier commit of `main` that needed it. The task `release:gate` SHALL ask this question each time it runs.
+IF the tag of a release has no pre-release part and CI skipped the Rust check for its commit, THEN the release SHALL stop, unless the Rust check passed for the newest earlier commit of `main` that needed it. A Rust check SHALL count as passed only if each job of it passed and one of them ran on macOS. The task `release:gate` SHALL ask this question each time it runs.
 
 #### Scenario: Only text changed after a checked commit
 - **GIVEN** a release commit whose run skipped the job `rust`, and an earlier commit of `main` whose job `rust` passed
@@ -415,6 +415,11 @@ IF the tag of a release has no pre-release part and CI skipped the Rust check fo
 #### Scenario: The last commit with a Rust check did not pass
 - **GIVEN** a release commit whose run skipped the job `rust`
 - **WHEN** the job `rust` failed, was cancelled or still runs for the newest earlier commit that did not skip it
+- **THEN** the gate fails and names that commit
+
+#### Scenario: A Rust check with no macOS job
+- **GIVEN** a commit of `main` whose job `rust` ran on Linux only and passed
+- **WHEN** the gate comes to that commit
 - **THEN** the gate fails and names that commit
 
 #### Scenario: A commit with no decision

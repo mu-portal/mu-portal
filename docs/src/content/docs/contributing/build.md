@@ -159,6 +159,20 @@ Renovate reads the `tests/` directories, so it updates the pins in the game imag
 
 The pages of the part "Games" and the tables of the built-in types in [The configuration files](/guides/configuration/) repeat values of the types, results of their scripts and the list of what the live tests check. No command writes these texts. After a change to a built-in type, to one of its scripts or to the live tests, correct them by hand.
 
+## Test with a slow connect
+
+A game sees a connection before the server has the world as connected. A test that sends a line in that gap passes on a fast machine and fails now and then on a loaded one. To find such a test, run the tests of `mu-cli` with a server that holds back each connection for 100 milliseconds:
+
+```sh
+mise run test:slow-connect
+```
+
+The feature `slow-connect` of the crate `mu-server` holds the delay. No build of `mu` to use or to release turns it on. CI runs the task on Linux.
+
+The task leaves a slow `target/debug/mu` behind. Build again before you use that file.
+
+If a test fails only in this run, make it wait for the state of the world in the server before it acts. Do not add a sleep to the test.
+
 ## What the tests cover
 
 The project tests what it owns: its code, its configuration and its requirements. A test does not prove that a tool works. For example, a test makes sure that the `lint` task turns each warning into an error. No test proves that Clippy finds a defect.
@@ -188,13 +202,34 @@ The list has no exceptions. A change of any other file runs the check. The check
 
 A push to `main` uses the same list. Each commit on `main` keeps its own run, so a later push does not cancel the check of an earlier commit. In a pull request, a new commit cancels the older run, and so does a new base branch.
 
-An edit of the title or the description of a pull request runs CI again, for the checks of these texts. It does not cancel a run in progress, but waits for it. Then it skips the job `rust` if the newest result of each system for the commit passed, the newest attempt of no run failed the Rust check, and no newer run was cancelled. In each case of doubt, and in a run that a person runs again, the changed files decide, as for any other run. That is also the case after two edits while a run is in progress, because the first one is cancelled while it waits. `scripts/earlier_rust.py` holds this rule. Until the second run ends its check of the title, the pull request can show the green `ci-ok` of the first run.
+An edit of the title or the description of a pull request runs CI again, for the checks of these texts. It does not cancel a run in progress, but waits for it. Then it skips the job `rust` if three things are true. The newest result of each system passed, with macOS among them if the pull request needs it. The newest attempt of no run failed the Rust check. No newer run was cancelled. In each case of doubt, the changed files decide if the job runs, and it then runs on Linux and on macOS. The same holds if a person runs the run of an edit again. That is also the case after two edits while a run is in progress, because the first one is cancelled while it waits. `scripts/earlier_rust.py` holds this rule. Until the second run ends its check of the title, the pull request can show the green `ci-ok` of the first run.
 
 In CI, the job `affected` makes the decision. For a pull request, CI checks out the test merge, which is the merge of the branch into its base branch. The job compares it with the commit of the base branch in that merge. So a commit that the base branch got later does not start the Rust job. `scripts/merged_base.py` names that commit. In case of doubt, or after a change of the base branch, the job has no such commit. It then compares with the base that the event of the pull request records, which can be older. The check `ci-ok` accepts a skipped `rust` job only if `affected` decided it. If `affected` fails, `ci-ok` fails.
 
 The job `rust` checks out the repository without the skipped files. A test that opens one of them passes on your machine, and it fails in CI because the file is missing. If the test is about a text, remove it, because a review covers the text. If it is about a script, write it in Python beside the script, as the page [Scripts and their tests](/contributing/scripts/) says. A test that only lists a directory under a skipped path can pass in CI, so a review must find it.
 
 Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` and the job `rust` in `.github/workflows/ci.yml`. A test makes sure that they are the same.
+
+### Pull requests that run on macOS
+
+The macOS runner does one job at a time, and most changes have the same result on Linux and on macOS. So the job `rust` of a pull request always runs on Linux, and it runs on macOS only for one of these reasons:
+
+- A changed Rust file under `crates/` holds a platform condition, such as `target_os`, `cfg(unix)` or `consts::OS`, or it held one before the change.
+- The change touches a build file. Under `crates/`, that is each `Cargo.toml`, each `build.rs` and each file in the folder `build/` of a crate. Each file in another place counts too. The exceptions are the skipped paths, `spikes/`, `.agents/`, `openspec/` and `renovate.json`.
+- The description asks for it.
+- The decision is not certain, for example if CI has no commit to compare with.
+
+To ask for macOS, write this line in the description of the pull request:
+
+```text
+Check on macOS: yes
+```
+
+A reason can follow on the same line. The words inside a sentence or inside a comment of one line do not count. Write the line before you open the pull request. If you add it later, the edit starts CI again, and the job then runs on both systems. But the green `ci-ok` of an earlier run stays valid until the new run starts its checks, so do not merge before that. If you run an older run again, it reads the older description. The line does not start the job for a change of only skipped paths.
+
+Ask for macOS if your change can differ there with no platform condition in the file. Examples are the pseudo-terminal, signals, sockets, file names, the order of a directory listing, and a shell or Lua file that a test runs. If nobody asks, such a difference first shows on `main`, because each push to `main` runs the job on both systems. A release needs a check that passed on both.
+
+`scripts/rust_systems.py` makes the decision, and the log of the job `affected` gives its reason.
 
 ## Rules for the main branch
 

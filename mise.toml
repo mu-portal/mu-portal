@@ -215,6 +215,10 @@ run = "uv run --script scripts/earlier_rust.py"
 description = "Name the commit of the base branch in a test merge. For the job affected of ci.yml"
 run = "uv run --script scripts/merged_base.py"
 
+[tasks."ci:rust-systems"]
+description = "Say if the job rust of a pull request needs macOS. For the job affected of ci.yml"
+run = "uv run --script scripts/rust_systems.py"
+
 [tasks."test:scripts"]
 description = "Run the tests of the scripts in scripts/"
 run = "pytest scripts"
@@ -229,6 +233,15 @@ run = [
   "cargo nextest run --workspace --locked",
   "cargo test --workspace --doc --locked",
 ]
+
+[tasks."test:slow-connect"]
+description = "Run the tests of mu-cli with a slow connect step, to find a test that races the server"
+# It builds the whole workspace, as the test task does, so no dependency is built a second time.
+run = "cargo nextest run --workspace --features mu-server/slow-connect --locked -E 'package(=mu-cli)'"
+
+[tasks."ci:free-disk"]
+description = "Remove the build output of the workspace, so that CI has the disk for another build"
+run = "cargo clean --workspace --locked"
 
 [tasks."test:games"]
 description = "Run the live tests against real games in containers. Needs a Docker engine"

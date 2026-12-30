@@ -22,9 +22,11 @@ type Run = list[Check]
 
 PASSED: Run = [
     ("affected", "success"),
-    ("rust (linux)", "success"),
-    ("rust (macos)", "success"),
+    ("rust (ubuntu-latest)", "success"),
+    ("rust (macos-latest)", "success"),
 ]
+# A run that did not need macOS.
+LINUX: Run = [("affected", "success"), ("rust (ubuntu-latest)", "success")]
 # A run that skipped the job `rust`.
 SKIPPED: Run = [("affected", "success"), (UNSTARTED, "skipped")]
 
@@ -70,10 +72,13 @@ ASKING: Run = [("affected", None)]
 
 
 def ask(
-    monkeypatch: pytest.MonkeyPatch, *runs: Run, app: str = "github-actions"
+    monkeypatch: pytest.MonkeyPatch,
+    *runs: Run,
+    app: str = "github-actions",
+    macos: bool = True,
 ) -> None:
     monkeypatch.setattr(earlier_rust, "gh", answers(*runs, ASKING, app=app).__getitem__)
-    check_passed(REPO, "c0", str(OWN_RUN))
+    check_passed(REPO, "c0", str(OWN_RUN), macos)
 
 
 @pytest.mark.parametrize(
@@ -86,7 +91,7 @@ def ask(
             id="an older run was cancelled",
         ),
         pytest.param(
-            [[("rust (linux)", "cancelled")], PASSED], id="an older job was cancelled"
+            [[("rust (ubuntu-latest)", "cancelled")], PASSED], id="an older job was cancelled"
         ),
         pytest.param([[], PASSED], id="an older run was cancelled while it waited"),
         pytest.param(
@@ -99,33 +104,47 @@ def test_a_passed_commit(monkeypatch: pytest.MonkeyPatch, runs: list[Run]) -> No
     ask(monkeypatch, *runs)
 
 
+def test_only_linux_ran_and_macos_is_not_needed(monkeypatch: pytest.MonkeyPatch) -> None:
+    ask(monkeypatch, LINUX, macos=False)
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled"])
+def test_a_bad_macos_job_counts_when_macos_is_not_needed(
+    monkeypatch: pytest.MonkeyPatch, result: str
+) -> None:
+    failed = [*LINUX, ("rust (macos-latest)", result)]
+    with pytest.raises(Refused, match="macos-latest"):
+        ask(monkeypatch, failed, LINUX, macos=False)
+
+
 @pytest.mark.parametrize(
     ("runs", "reason"),
     [
         pytest.param([], "started the job rust", id="no run"),
         pytest.param([SKIPPED], "started the job rust", id="no run started the job"),
+        pytest.param([LINUX], "needs macOS", id="macOS is needed and did not run"),
         pytest.param(
             [
                 [
                     ("affected", "success"),
-                    ("rust (linux)", "success"),
-                    ("rust (macos)", "failure"),
+                    ("rust (ubuntu-latest)", "success"),
+                    ("rust (macos-latest)", "failure"),
                 ]
             ],
-            "newest rust (macos)",
+            "newest rust (macos-latest)",
             id="one system failed",
         ),
         pytest.param(
-            [PASSED, [("rust (macos)", None)]], "newest rust (macos)", id="still runs"
+            [PASSED, [("rust (macos-latest)", None)]], "newest rust (macos-latest)", id="still runs"
         ),
         pytest.param(
-            [[("rust (linux)", "failure")], PASSED],
-            "rust (linux) of the commit c0 failed",
+            [[("rust (ubuntu-latest)", "failure")], PASSED],
+            "rust (ubuntu-latest) of the commit c0 failed",
             id="a failure in another run",
         ),
         pytest.param(
-            [[("rust (linux)", "timed_out")], PASSED],
-            "rust (linux) of the commit c0 failed",
+            [[("rust (ubuntu-latest)", "timed_out")], PASSED],
+            "rust (ubuntu-latest) of the commit c0 failed",
             id="a timeout in another run",
         ),
         pytest.param(
@@ -140,9 +159,9 @@ def test_a_passed_commit(monkeypatch: pytest.MonkeyPatch, runs: list[Run]) -> No
         ),
         pytest.param(
             [
-                [("rust (linux)", "success")],
+                [("rust (ubuntu-latest)", "success")],
                 [("affected", "cancelled")],
-                [("rust (macos)", "success")],
+                [("rust (macos-latest)", "success")],
             ],
             "newer check affected",
             id="a run was cancelled between two passes",
@@ -171,27 +190,34 @@ def test_an_incomplete_list(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
     listed[path]["total_count"] += 1
     monkeypatch.setattr(earlier_rust, "gh", listed.__getitem__)
     with pytest.raises(Refused, match="did not list each item"):
-        check_passed(REPO, "c0", str(OWN_RUN))
+        check_passed(REPO, "c0", str(OWN_RUN), True)
 
 
 PASS = answers(PASSED, ASKING)
-FAILURE = answers([("rust (linux)", "failure")], ASKING)
+ONLY_LINUX = answers(LINUX, ASKING)
+FAILURE = answers([("rust (ubuntu-latest)", "failure")], ASKING)
 EMPTY = {CHECKS: {}, RUNS: {}}
 
 
 @pytest.mark.parametrize(
-    ("listed", "status", "attempt", "output", "message"),
+    ("listed", "status", "attempt", "macos", "output", "message"),
     [
-        pytest.param(PASS, 0, "1", "passed=true", "already passed", id="a pass"),
-        pytest.param(FAILURE, 0, "1", "passed=false", "did not pass", id="a failure"),
+        pytest.param(PASS, 0, "1", "true", "passed=true", "already passed", id="a pass"),
+        pytest.param(FAILURE, 0, "1", "true", "passed=false", "did not pass", id="a failure"),
         pytest.param(
-            PASS, 1, "1", "passed=false", "did not answer", id="GitHub does not answer"
+            PASS, 1, "1", "true", "passed=false", "did not answer", id="GitHub does not answer"
         ),
         pytest.param(
-            EMPTY, 0, "1", "passed=false", "not readable", id="an answer with no field"
+            EMPTY, 0, "1", "true", "passed=false", "not readable", id="an answer with no field"
         ),
         pytest.param(
-            PASS, 0, "2", "passed=false", "runs this run again", id="a run again"
+            PASS, 0, "2", "true", "passed=false", "runs this run again", id="a run again"
+        ),
+        pytest.param(
+            ONLY_LINUX, 0, "1", "false", "passed=true", "already passed", id="no need of macOS"
+        ),
+        pytest.param(
+            ONLY_LINUX, 0, "1", "", "passed=false", "needs macOS", id="an empty answer about macOS"
         ),
     ],
 )
@@ -200,6 +226,7 @@ def test_the_output_of_the_script(
     listed: dict[str, dict],
     status: int,
     attempt: str,
+    macos: str,
     output: str,
     message: str,
 ) -> None:
@@ -226,6 +253,7 @@ def test_the_output_of_the_script(
             "GITHUB_RUN_ATTEMPT": attempt,
             "GITHUB_OUTPUT": str(written),
             "HEAD_COMMIT": "c0",
+            "MACOS": macos,
         },
         capture_output=True,
         text=True,
