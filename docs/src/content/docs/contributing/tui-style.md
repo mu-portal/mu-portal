@@ -73,6 +73,7 @@ An overlay is client chrome that the client draws over the solved layout. It is 
 
 - The alert bar, one row over the top row of the pane of the world, which is `main` in a layout with `main`.
 - A modal, one box with a frame and a title, such as the entry view.
+- The confirm box, which asks before a quit.
 - The overlay of arrange mode: a frame, a mark and touch points over each pane, and the last row of the screen.
 
 The client shows at most one modal at a time. It draws the modal last, over every pane, the alert bar and the statusline. A modal has its own key context. The entry view, the history search and the list of the drafts take their keys from `[keys.modal]`. While one of them is open, no key goes to the keymap of the panes. One key is different: the key that opens the history search moves the selection in it. A key that the modal context does not bind does nothing, except a typed character, which goes to the filter of the entry view or to the search text. A paste goes there too, and the mouse wheel moves the selection. Every other mouse event does nothing. Esc closes the modal before it removes the alert bar.
@@ -84,6 +85,8 @@ The client has four modals: the entry view, the completion menu, the history sea
 The history search also sits next to the editor, in the same place as the completion menu. It has no backdrop. It is as wide as the screen. Its search row is the last row inside the frame, and the best match is right above it. The count of the different texts in the history gives its height, up to 10 rows, so the box keeps its size while the player types.
 
 The list of the drafts follows the history search in its place, its size, its search row and its style parts. The name of the editor takes `modal-name`, the name of the world takes `modal-argument`, and the age takes `modal-description`. The question of a delete stands before the text of its row and has the style of that text.
+
+The confirm box asks before the client ends. It is not one of the modals, because it also asks on a small screen and during the loading of the journal, and a resize does not close it. It has its own key context, `[keys.confirm]`, and nothing else answers it. The client draws it last, in the middle of the screen, and it takes the style parts of a modal. A row for a text that the quit loses takes `notice-warning`. The last row names the keys, from the keymap. On a small screen and in the box of the loading, one short row asks the same.
 
 Arrange mode is not a modal, but it has its own key context too. While the mode is on, each key and each wheel step goes to the keymap of `[keys.arrange]`. No key reaches the editor.
 

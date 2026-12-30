@@ -38,12 +38,12 @@ A sub-model is a file in `crates/mu-model/src/state/` or in `crates/mu-tui/src/m
 | `Pictures` | Which pictures the client waits for, how many requests run at the same time, and the answers that the client still has to take | `mu-model` |
 | `Panes` of `panes.rs` | What each output pane shows: its window of lines, its scroll position and its selection | `mu-tui` |
 | `Editors` | The editor of each world and block, the input focus, the completion, and the send that the client holds after a catch-up dropped text | `mu-tui` |
-| `Keys` | The keymap of each key context, the key sequence that waits, the name of the key that runs, and the armed quit | `mu-tui` |
+| `Keys` | The keymap of each key context, the key sequence that waits, and the name of the key that runs | `mu-tui` |
 | `LateReplies` | Which keys are part of a late answer of the terminal, and whether one can still come | `mu-tui` |
 | `Album` | Which pictures the terminal holds, which URL shows which picture or which reason, when the client asks again, and which pictures the terminal refused | `mu-tui` |
 | `Edits` | Arrange mode, the drag of a border, and the press and the cell of the mouse | `mu-tui` |
 
-Some state is in no sub-model. `State` holds the catch-up and the last configuration, and `Model` holds the theme, the open modal and the size of the last frame.
+Some state is in no sub-model. `State` holds the catch-up and the last configuration, and `Model` holds the theme, the open modal, whether a quit waits for its answer, and the size of the last frame.
 
 `mu-model` links no crate of a terminal, and a test fails if one comes in through another crate. Another test fails if a field of a sub-model is not private.
 

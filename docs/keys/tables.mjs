@@ -12,7 +12,7 @@ const GUIDE = path.resolve(here, '../src/content/docs/guides/client.md');
 
 // The table of each key context in the file of the default keys, by its path.
 const PANES = 'keys';
-const CONTEXTS = [PANES, 'keys.modal', 'keys.completion', 'keys.arrange'];
+const CONTEXTS = [PANES, 'keys.modal', 'keys.completion', 'keys.arrange', 'keys.confirm'];
 
 const END = '<!-- end of default keys -->';
 const MARK = /^<!-- (?:default keys: (.+)|end of default keys) -->$/gm;

@@ -16,10 +16,12 @@ esc = "modal-close"
 tab = "modal-down"
 [keys.arrange]
 "ctrl+s" = "arrange-save"
+[keys.confirm]
+enter = "modal-run"
 `;
 
 const place = (context) => `Text before ${context}.\n\n<!-- default keys: ${context} -->\n<!-- end of default keys -->\n\nText after ${context}.\n`;
-const GUIDE = ['keys', 'keys.modal', 'keys.completion', 'keys.arrange'].map(place).join('\n');
+const GUIDE = ['keys', 'keys.modal', 'keys.completion', 'keys.arrange', 'keys.confirm'].map(place).join('\n');
 
 // A guide and a file of default keys in a folder of their own.
 async function files(t, { guide = GUIDE, keys = KEYS } = {}) {

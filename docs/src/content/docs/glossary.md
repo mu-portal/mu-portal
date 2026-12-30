@@ -266,6 +266,13 @@ A modal is a box that the client draws over its panes, such as the help, the lis
 - Not: a [pane](#pane). A modal is not part of the layout.
 - Do not say: "dialog", "popup".
 
+## confirm box
+
+The confirm box is the box that asks whether to leave the [client](#client). A key of the [entry](#entry) `client-quit` opens it, and it names the texts that the quit loses. The table `[keys.confirm]` binds the keys that answer. The guide [The client configuration](/guides/client/#leave-the-client) describes it.
+
+- Not: a [modal](#modal), whose keys come from another table. The confirm box closes an open modal.
+- Do not say: "dialog", "prompt" for the box.
+
 ## search view
 
 The search view is a [modal](#modal), as wide as the screen, that shows the lines of one world in the order of the [journal](#journal). A search text finds and marks lines in it, and a [quote](#quote) starts there. `search-open` opens it. The guide [The client configuration](/guides/client/#the-search-view) describes it.

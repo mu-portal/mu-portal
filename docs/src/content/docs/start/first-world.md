@@ -79,7 +79,7 @@ The sign `▎` in the [status column](/guides/client/#the-status-column) marks a
 
 ## Leave and come back
 
-Press Ctrl+C two times to leave the client. The server stays connected to the game, and it records each line that arrives.
+Press Ctrl+C and then Enter to leave the client. The server stays connected to the game, and it records each line that arrives.
 
 Start `mu` again. The screen shows the lines from before, and after them the lines that came while the client was closed.
 

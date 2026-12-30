@@ -19,7 +19,7 @@ Sleep 2500ms
 Ctrl+C
 Sleep 700ms
 Screenshot quit-hint.png
-Ctrl+C
+Enter
 Sleep 6s
 
 # The client attaches again and shows the lines that it missed. The recording ends here.

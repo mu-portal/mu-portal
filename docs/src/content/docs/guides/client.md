@@ -51,7 +51,7 @@ The client draws its layout on a screen of at least 40 columns and 8 rows. On a 
 
 When the screen gets smaller than 40 by 8, the client closes an open modal. Arrange mode and a drag of a border end with no save. When the screen is big enough again, a notice says that the screen was too small. A selection of text under way ends, and a key sequence that waits for its next key ends.
 
-While the screen is too small, only Ctrl+C, Ctrl+D, or another single key of the entry `client-quit`, acts. A key sequence bound to `client-quit` does not run there. Every other key, paste and mouse event does nothing. A paste is lost, so paste again after the screen is big enough. As on a big screen, a key of `client-quit` quits only on its second press within 2 seconds. The first press shows a short hint on the first row, for example `press ctrl+c again to quit`. If lines wait to be sent, the hint also counts them, for example `1 unsent; ctrl+c again quits`. A key still cancels a quit that waits for its second press, also one that `/client-quit` started. If `/client-quit` started the quit while lines wait, the first row shows a short warning until they are sent, for example `1 unsent; quit again drops them`. The editor keeps its text, and the output of your worlds keeps arriving. When the screen is big enough again, the client draws its layout with no modal open.
+While the screen is too small, the client takes only a quit and its answer. Ctrl+C, Ctrl+D, or another single key of the entry `client-quit`, asks on the first row, for example `leave? enter yes, esc no`. If the quit loses a text, the row says so first, for example `1 unsent; leave? enter yes, esc no`. The part [Leave the client](#leave-the-client) tells which keys answer. A key sequence bound to `client-quit` does not run there. Every other key, paste and mouse event does nothing. A paste is lost, so paste again after the screen is big enough. A question that is open stays open when the size of the screen changes. The editor keeps its text, and the output of your worlds keeps arriving. When the screen is big enough again, the client draws its layout with no modal open.
 
 ## The loading of the journal
 
@@ -61,7 +61,7 @@ If the journal takes longer than 100 milliseconds to load, the client shows a bo
 
 While the box shows, the client drops what you type and paste. If it dropped text, a warning says so when the loading ends. The first send from that editor does not go to the world, so you can read the line. Press the key again to send it.
 
-While the journal loads, only the keys of the entry `client-quit` act, also a key sequence. They quit on their second press within 2 seconds, and the box shows the hint, for example `press ctrl+c again to quit`. Every other key, paste and mouse event runs nothing. Typed text and a paste are lost, so type them again after the client draws its layout. When the loading starts and when it ends, the client cancels a quit that waits for its second press. It also ends a key sequence that waits for its next key.
+While the journal loads, the client takes only a quit and its answer. A key of the entry `client-quit`, also a key sequence, asks in the box, for example `leave? enter yes, esc no`. The part [Leave the client](#leave-the-client) tells which keys answer. Every other key, paste and mouse event runs nothing. Typed text and a paste are lost, so type them again after the client draws its layout. When the loading ends, a question that is open stays open. When the loading starts and when it ends, the client ends a key sequence that waits for its next key.
 
 If the client layers bind no key to `client-quit`, no key acts while the journal loads. If the server also does not answer, only a signal from another terminal ends the client.
 
@@ -118,6 +118,29 @@ A pull moves the draft. The editor gets the text, and the draft now belongs to t
 A delete needs two keys. After Ctrl+X, the row says `Enter deletes this:`. Press Enter to delete the draft. Any other key keeps it. A deleted draft does not come back. If another client changed the draft after the list opened, the draft stays, and the list shows its new text.
 
 A row with `in use` is a draft of another running client. You cannot pull it or delete it until that client ends.
+
+## Leave the client
+
+Press Ctrl+C or Ctrl+D to leave the client. The client does not end at once. It opens the confirm box, a box with the title `leave the client?` in the middle of the screen:
+
+- Enter or Space ends the client. The server and its worlds keep running.
+- Esc closes the box, and each editor keeps its text.
+- Every other key, a second Ctrl+C, a paste and the mouse do nothing. So a key that you hold down or press two times does not end the client.
+
+If the quit loses a text, the box says so above the row of the keys:
+
+| Row | What the quit loses |
+|---|---|
+| `2 lines not sent yet are dropped` | The lines that you sent and that the server does not have yet. A part of a send that did not go yet counts too |
+| `unsaved drafts are lost` | The text of an editor that the client could not save as a [draft](#the-drafts), or a text that you typed with no world |
+
+The rows change while the box is open. If the last line that waits goes to the server, its row goes away. With no such row, the quit loses nothing, because your drafts come back at the next start.
+
+When the box opens, an open modal closes, and it does not open again after Esc. Arrange mode stays on, but a quit does not save the layout.
+
+The command `/client-quit`, also from the list of commands, does not ask if the quit loses nothing. Then the client ends at once. If the quit loses a text, the command opens the same box.
+
+The part [The keys of the confirm box](#the-keys-of-the-confirm-box) tells how to change the keys that answer.
 
 ## A fault in the client
 
@@ -177,6 +200,7 @@ A layer holds only these fields:
 | `[keys.modal]` | The same kind of table, for the keys of a modal |
 | `[keys.completion]` | The same kind of table, for the keys of the completion menu |
 | `[keys.arrange]` | The same kind of table, for the keys of arrange mode |
+| `[keys.confirm]` | The same kind of table, for the keys that answer the confirm box |
 
 The guide [The layout of the client](/guides/layouts/) describes `layout` and `[world-layouts]`.
 
@@ -413,8 +437,6 @@ Each world keeps its own warning or error, and the client keeps one more for no 
 
 Press Esc to dismiss the notice in the alert bar. If that notice hid an older one, the older notice then shows, and a second Esc dismisses it. The text stays in the block of the notices, and the editor keeps its text. With no alert bar, Esc does nothing. If a modal is open, the first Esc closes the modal, and a second Esc dismisses the notice in the alert bar. The entry is `alert-dismiss`, so a layer can bind it to another key. In arrange mode, Esc keeps its meaning of that mode.
 
-The hint of a quit also shows in the alert bar. The first press of a key of `client-quit`, such as Ctrl+C or Ctrl+D, shows it, for example `press ctrl+c again to quit`. If lines wait to be sent, the hint counts them, for example `1 line not sent yet; press ctrl+c again to quit and drop them`. The hint is not a notice. It goes to no block, and it replaces no notice. It shows for 2 seconds, or until you press another key. Then the alert bar shows what it showed before. Esc on the hint ends the quit and removes only the hint.
-
 If the server starts again, the client puts each kept notice back in its block once. The alert bar and the statusline notice do not come back.
 
 ## Help and the list of commands
@@ -422,7 +444,7 @@ If the server starts again, the client puts each kept notice back in its block o
 The help and the list of commands are one view in two layouts. The view is a modal: a box that the client draws in the middle of the screen, over the panes. The panes keep their place under it, and the lines of the worlds still arrive.
 
 - Press F1, or run `/help-toggle`, to open the help. The help is for reading. It lists each entry of the client under its group, such as Editor, History or Layouts. The heading of a group is a rule with its name, and an empty row separates two groups. Each row shows the name and the argument of the entry, its keys, and what it does. Enter opens the page of the entry and runs nothing.
-- Press Ctrl+Shift+P, or run `/commands-toggle`, to open the list of commands. It lists each entry in one flat list, with no keys column. Enter runs the selected entry, as its command does. So `client-quit` from the list quits at once, with no second press.
+- Press Ctrl+Shift+P, or run `/commands-toggle`, to open the list of commands. It lists each entry in one flat list, with no keys column. Enter runs the selected entry, as its command does. So `client-quit` from the list asks only if the quit loses a text.
 
 The same key closes its layout, and the other key changes the layout. The view keeps its size while it is open, so a filter does not make it smaller. In arrange mode, F1 does nothing, and Ctrl+Shift+P picks as `p` does, unless `[keys.arrange]` binds it to `none`.
 
@@ -460,7 +482,7 @@ In the list of commands, Enter on an entry that takes an argument opens the argu
 | Home, End | Move the selection to the first or the last row |
 | F1 | Close the help, or change to the help |
 | Ctrl+Shift+P | Close the list of commands, or change to it |
-| Ctrl+C, Ctrl+D | Leave the client. The first press closes the view and shows a hint, and a second press within 2 seconds quits |
+| Ctrl+C, Ctrl+D | Close the view, and ask whether to [leave the client](#leave-the-client) |
 
 The table `[keys.modal]` changes these keys. A mouse click does nothing.
 
@@ -656,7 +678,7 @@ A quote goes as a paced send: the client sends several texts to one world, one a
 
 A world has one send of this kind at a time. A line that you type for that world during the send waits for its end, and the world tab row counts it, as in `[alpha/aria] (sending 2/5) (1 waiting)`. When the send ends, the lines that you typed go in the order of their typing. A line for another world goes at once, and a command runs at once. The texts of a quote do not go into the history of the world, and a text that starts with `/` does not run as a command.
 
-To stop a send, run `/editor-send-stop` in its world, or press Ctrl+G, then E, then S. The texts that did not go yet do not go, and the client gives a notice with the counts, such as `the send stopped: 2 of 5 sent`. The lines that you typed then go. With no send in that world, `/editor-send-stop` gives a warning. A quit during a send drops the texts that did not go yet, so the hint of the quit counts them with the lines that wait to be sent.
+To stop a send, run `/editor-send-stop` in its world, or press Ctrl+G, then E, then S. The texts that did not go yet do not go, and the client gives a notice with the counts, such as `the send stopped: 2 of 5 sent`. The lines that you typed then go. With no send in that world, `/editor-send-stop` gives a warning. A quit during a send drops the texts that did not go yet, so the confirm box counts them with the lines that wait to be sent.
 
 The send also stops if the server refuses a text, and if the connection to the server ends. The client then gives a warning with the same counts and the reason. If you leave the client during a send, the rest of the send does not go. The client does not send it at its next start.
 
@@ -997,6 +1019,26 @@ A key with modifiers and no binding runs the binding of the same key with no mod
 
 Three entries leave the mode: `arrange-save`, `arrange-cancel` and `client-quit`. `arrange-save-as` also ends the mode when you accept its name, but this check does not count it. After the layers merge, one key or one step of the mouse wheel must run one of them. If none does, no key ends the mode. So the client refuses each binding of `[keys.arrange]`, and arrange mode uses its default keys. A warning notice names `keys.arrange` and the three entries. The layer stays good, so `mu config show` lists its bindings with no notice, and the other tables of the layer apply. The client makes this test again for each new configuration that it gets. So when you correct the table, the warning does not come again, and your bindings apply.
 
+### The keys of the confirm box
+
+The confirm box asks before you [leave the client](#leave-the-client). While it is open, only the table `[keys.confirm]` applies. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does. It binds only two entries: `modal-run` ends the client, and `modal-close` closes the box.
+
+```toml
+# clients/global.toml
+[keys.confirm]
+"y" = "modal-run"
+"n" = "modal-close"
+"space" = "none"
+```
+
+The box names the first keys of each answer, so with this table it shows `enter or y leaves, esc stays`. The same keys answer on a small screen and during the loading of the journal.
+
+If you bind a key of `client-quit` to `modal-run`, that key also confirms. With `"ctrl+c" = "modal-run"`, two presses of Ctrl+C end the client, and so does a Ctrl+C that you hold down.
+
+A key with modifiers does not run the binding of the same key with no modifiers, so Shift+Enter does nothing. The table takes no key sequence and no step of the mouse wheel.
+
+After the layers merge, one key must run `modal-run`, and one key must run `modal-close`. If not, the client refuses each binding of `[keys.confirm]`, and the box uses its default keys. A warning notice names `keys.confirm` and the two entries. The layer stays good, as with `[keys.arrange]`.
+
 ### Default keys
 
 These are the keys of the client before any layer changes them. A row that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](#key-sequences) describes. Up on the first line of the editor and Down on its last line walk the history. Ctrl+P does what Up does, and Ctrl+N does what Down does. Each one moves the cursor one line, and on the first or the last line it walks the history. Alt+Right and Alt+Down switch to the next world, and Alt+Left and Alt+Up switch to the world before. Earlier versions of the client switched worlds with Ctrl+N and Ctrl+P. To get those keys back, bind them in `[keys]`:
@@ -1189,6 +1231,18 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 
 <!-- end of default keys -->
 
+The keys of the confirm box, which `[keys.confirm]` changes:
+
+<!-- default keys: keys.confirm -->
+
+| Key | Entry |
+|---|---|
+| `enter` | `modal-run` |
+| `space` | `modal-run` |
+| `esc` | `modal-close` |
+
+<!-- end of default keys -->
+
 ### Key names
 
 A key name is zero or more modifiers, then one key, joined with `+`. The modifiers are `ctrl`, `alt`, `shift` and `super`. Their order does not matter. Each modifier can occur once.
@@ -1230,7 +1284,7 @@ After the first key of a sequence, the client waits for the next key. The wait h
 leader: w Worlds  e Editor  p Blocks  l more  s more  h help-toggle  c commands-toggle
 ```
 
-A key that is not a next key ends the wait. The client then drops that key, so it does nothing else. Esc, Ctrl+C and Ctrl+D also end the wait and do nothing else. So to quit during a wait, press Ctrl+C two more times. A press of a mouse button, a step of the mouse wheel and a paste also end the wait. Then they act as they do with no wait. A move of the mouse and output from a world do not end the wait. A later key of a sequence can have a modifier held, such as Shift+F. If no sequence names it, it runs as the same key with no modifier.
+A key that is not a next key ends the wait. The client then drops that key, so it does nothing else. Esc, Ctrl+C and Ctrl+D also end the wait and do nothing else. So to quit during a wait, press Ctrl+C two times, and then Enter. A press of a mouse button, a step of the mouse wheel and a paste also end the wait. Then they act as they do with no wait. A move of the mouse and output from a world do not end the wait. A later key of a sequence can have a modifier held, such as Shift+F. If no sequence names it, it runs as the same key with no modifier.
 
 The help lists each sequence of an entry after its single keys, such as `alt+right, alt+down, ctrl+g w n`. The help shows the word `leader` as the key that runs `leader-start`.
 
@@ -1273,7 +1327,7 @@ These layers are bad:
 - A file that is not TOML. The notice names the file and the line.
 - An unknown field or table, such as `[server]`, or a value of the wrong type. The notice names the file and the field.
 - An `echo` value that is not `show`, `dim` or `hide`.
-- A layer with a bad binding. The notice names the file and the binding. These bindings are bad: a bad key name, an unknown entry, and a value that the part [A binding with an argument](#a-binding-with-an-argument) lists. A modal entry in `[keys]` is bad, and so is an entry other than a modal entry, `help-toggle`, `commands-toggle` and `client-quit` in `[keys.modal]`. An entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `client-quit` in `[keys.completion]` is bad. An arrange entry in `[keys]`, `[keys.modal]` or `[keys.completion]` is bad, and so is an entry other than an arrange entry, `editor-undo` and `client-quit` in `[keys.arrange]`. A table in `[keys]` other than `modal`, `completion` and `arrange`, such as `[keys.editor]`, is also bad. Two names of the same key in one layer are also bad, such as `ctrl+shift+z` and `shift+ctrl+z`. The part [Key sequences](#key-sequences) lists the bad key sequences.
+- A layer with a bad binding. The notice names the file and the binding. These bindings are bad: a bad key name, an unknown entry, and a value that the part [A binding with an argument](#a-binding-with-an-argument) lists. A modal entry in `[keys]` is bad, and so is an entry other than a modal entry, `help-toggle`, `commands-toggle` and `client-quit` in `[keys.modal]`. An entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `client-quit` in `[keys.completion]` is bad. An arrange entry in `[keys]`, `[keys.modal]` or `[keys.completion]` is bad, and so is an entry other than an arrange entry, `editor-undo` and `client-quit` in `[keys.arrange]`. An entry other than `modal-run` and `modal-close` in `[keys.confirm]` is bad, and so is a step of the mouse wheel there. A table in `[keys]` other than `modal`, `completion`, `arrange` and `confirm`, such as `[keys.editor]`, is also bad. Two names of the same key in one layer are also bad, such as `ctrl+shift+z` and `shift+ctrl+z`. The part [Key sequences](#key-sequences) lists the bad key sequences.
 - A file under `clients/` that is not one of the layer files, such as `clients/extra.toml` or `clients/os/windows.toml`.
 
 A layer that binds a key to an old name of an entry, such as `focus-next` or `quit`, is bad too. The notice of such a layer ends with `old form, step command-names: run mu migrate --apply`. A layer with the value `tab-next`, `tab-send` or `world-switch-1` to `world-switch-9` is bad in the same way, and its notice names the step `key-arguments`. Run `mu migrate --apply` once, and each step writes the new values into the layer. It keeps each key and each comment. The page [Command names](/decisions/command-names/) lists the old names with their new names.

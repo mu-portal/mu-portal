@@ -24,11 +24,11 @@
 
 ## 5. The pages
 
-- [ ] 5.1 Add `keys.confirm` to `docs/keys/tables.mjs` and its test, and build the key tables with `pnpm keys:build` in `docs/`. Make sure that the guide has a place for the new table. Verify with `mise run docs:check`. Covers: The table keys.confirm binds the keys of the confirm box
-- [ ] 5.2 Change the guide, the command reference, the glossary, the two start pages, the text of the start page, the page on the style of the client, the page on the architecture and the decision page on the architecture of the client. Make sure that no page names a second press. Verify with `mise run docs:check`. Verify by a read of `docs/src/content/docs/guides/client.md`: a person learns what a quit asks, which keys answer, what the box names, and how `[keys.confirm]` changes the keys. Verify by a read of `docs/src/content/docs/guides/commands.md`: the row of `client-quit` agrees with the registry. Verify by a read of `docs/src/content/docs/glossary.md`: the confirm box has an entry. Covers: none
-- [ ] 5.3 Change the tape as D10 says, and make the pictures with `mise run docs:pictures`. Commit only the files of the recording "Stay connected". Make sure that the still shows the box, and that its text for a screen reader says what it shows. Verify with `mise run docs:check`. Covers: none
-- [ ] 5.4 Add a change note of the kind Changed with `changie new`. Make sure that it says what a person who knows the two presses does now. Verify with `mise run lint:changes`. Covers: none
+- [x] 5.1 Add `keys.confirm` to `docs/keys/tables.mjs` and its test, and build the key tables with `pnpm keys:build` in `docs/`. Make sure that the guide has a place for the new table. Verify with `mise run docs:check`. Covers: The table keys.confirm binds the keys of the confirm box
+- [x] 5.2 Change the guide, the command reference, the glossary, the two start pages, the text of the start page, the page on the style of the client, the page on the architecture and the decision page on the architecture of the client. Make sure that no page names a second press. Verify with `mise run docs:check`. Verify by a read of `docs/src/content/docs/guides/client.md`: a person learns what a quit asks, which keys answer, what the box names, and how `[keys.confirm]` changes the keys. Verify by a read of `docs/src/content/docs/guides/commands.md`: the row of `client-quit` agrees with the registry. Verify by a read of `docs/src/content/docs/glossary.md`: the confirm box has an entry. Covers: none
+- [x] 5.3 Change the tape as D10 says, and make the pictures with `mise run docs:pictures`. Commit only the files of the recording "Stay connected". Make sure that the still shows the box, and that its text for a screen reader says what it shows. Verify with `mise run docs:check`. Covers: none
+- [x] 5.4 Add a change note of the kind Changed with `changie new`. Make sure that it says what a person who knows the two presses does now. Verify with `mise run lint:changes`. Covers: none
 
 ## 6. The whole change
 
-- [ ] 6.1 Run each check of the workspace. Make sure that no check fails. Verify with `mise run check`. Covers: none
+- [x] 6.1 Run each check of the workspace. Make sure that no check fails. Verify with `mise run check`. Covers: none
