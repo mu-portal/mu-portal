@@ -235,18 +235,21 @@ fn item_args<'a>(verb: &'a str, vault: &'a str, id: &'a str) -> [&'a str; 8] {
 /// masked. The error names `reference` itself, so a `…` takes its place in the line, and the cut
 /// keeps more of the cause.
 pub(crate) fn failure(reference: &SecretRef, output: &Output, secrets: &[&Secret]) -> SecretError {
-    let stderr = String::from_utf8_lossy(&output.stderr).replace(&reference.to_string(), "…");
+    let line = first_line(&output.stderr, secrets).replace(&reference.to_string(), "…");
     SecretError::Store {
         reference: reference.clone(),
-        cause: cause(stderr.as_bytes(), secrets)
-            .unwrap_or_else(|| format!("op ended with {}", output.status)),
+        cause: cut(&line).unwrap_or_else(|| format!("op ended with {}", output.status)),
     }
 }
 
-/// The first line of `stderr`, with each of `secrets` masked, cut to [`CAUSE_LIMIT`] characters.
-/// None if it is empty. The mask covers each secret as it is and as JSON writes it, because `op`
-/// can quote the template that it got.
+/// The first line of `stderr` as [`first_line`] gives it, cut as [`cut`] says.
 fn cause(stderr: &[u8], secrets: &[&Secret]) -> Option<String> {
+    cut(&first_line(stderr, secrets))
+}
+
+/// The first line of `stderr`, with each of `secrets` masked. The mask covers each secret as it is
+/// and as JSON writes it, because `op` can quote the template that it got.
+fn first_line(stderr: &[u8], secrets: &[&Secret]) -> String {
     let text = String::from_utf8_lossy(stderr);
     let mut line = text.lines().next().unwrap_or_default().trim().to_owned();
     for secret in secrets {
@@ -254,6 +257,11 @@ fn cause(stderr: &[u8], secrets: &[&Secret]) -> Option<String> {
         let escaped = Secret::new(quoted[1..quoted.len() - 1].to_owned());
         line = escaped.mask(&secret.mask(&line));
     }
+    line
+}
+
+/// The first [`CAUSE_LIMIT`] characters of `line`, or none if it is empty.
+fn cut(line: &str) -> Option<String> {
     let cut: String = line.chars().take(CAUSE_LIMIT).collect();
     (!cut.is_empty()).then_some(cut)
 }
@@ -405,6 +413,15 @@ pub(crate) mod tests {
         let reference: SecretRef = "op://MUSH/aria/password".parse().unwrap();
         let token = Secret::new("ops_tok3n".to_owned());
         let error = failure(&reference, &output("bad ops_tok3n"), &[&token]);
+        assert!(!error.to_string().contains("ops_tok3n"), "{error}");
+    }
+
+    #[test]
+    fn a_failure_masks_a_token_that_overlaps_the_reference() {
+        let reference: SecretRef = "op://MUSH/aria/password".parse().unwrap();
+        let token = Secret::new("ops_tok3nop".to_owned());
+        let stderr = output("bad ops_tok3nop://MUSH/aria/password");
+        let error = failure(&reference, &stderr, &[&token]);
         assert!(!error.to_string().contains("ops_tok3n"), "{error}");
     }
 
