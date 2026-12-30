@@ -81,7 +81,8 @@ class StandIns:
         self, script: str, env: dict[str, str] | None = None, directory: str = "."
     ) -> subprocess.CompletedProcess[str]:
         """Runs a script with the stand-ins first on `PATH`, and with no other variable than
-        `env`. The shell gets no `errexit`, because the settings of a user can take it away."""
+        `env`. The shell gets no `errexit`, because the settings of a user can take it away. A
+        script that hangs fails the test after a minute."""
         path = {"PATH": f"{self.path}/bin:/usr/bin:/bin", "CALLS": f"{self.path}/calls"}
         return subprocess.run(
             ["/bin/sh", "-c", script],
@@ -89,6 +90,7 @@ class StandIns:
             env=path | (env or {}),
             capture_output=True,
             text=True,
+            timeout=60,
         )
 
     def calls(self, name: str) -> list[list[str]]:

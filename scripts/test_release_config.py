@@ -103,7 +103,7 @@ class Secrets(NamedTuple):
     steps: list[tuple[str, str, Workflow]]
     environments: list[tuple[str, str, dict[str, str]]]
 
-    def of(self, wanted: Callable[[str], bool]) -> "Secrets":
+    def of(self, wanted: Callable[[str], bool]) -> Secrets:
         """The ones of the workflows whose name is `wanted`."""
         return Secrets(
             [found for found in self.steps if wanted(found[0])],
