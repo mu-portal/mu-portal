@@ -11,8 +11,8 @@ use mu_fake_server::{Listening, Script, ScriptedGame};
 use support::old_journal::write_old_lines;
 use support::process::{
     Answers, BOUND, Look, PtyClient, PtyOn, Reaper, Relay, SERVING, ServerBuilder, ServerProcess,
-    Session, TWO_WORLDS, greeting, lists_no_world, mu_on_pty, named, private_tempdir,
-    screen_after_reads, server_url,
+    Session, TWO_WORLDS, asks_to_leave, greeting, lists_no_world, mu_on_pty, named,
+    private_tempdir, screen_after_reads, server_url,
 };
 use support::{
     BARE, BASE_GAME, ConfigDir, game_file, layout_file, mode, mu_async, place_of, reload, rule,
@@ -35,14 +35,7 @@ async fn a_client_with_no_server_starts_one() {
         .wait_top("no worlds", |top| top.trim() == "no worlds")
         .await;
     assert_eq!(mode(&run), 0o700);
-    client.send(b"\x03\x03");
-    assert!(
-        client
-            .exit_within(BOUND)
-            .await
-            .expect("the client exits")
-            .success()
-    );
+    client.quit().await;
     // The server outlives the client that started it.
     lists_no_world(&socket).await;
     let log = std::fs::read_to_string(&log).unwrap();
@@ -294,8 +287,15 @@ async fn in_a_catch_up() -> (Session, Relay, PtyClient, (Listening, ConfigDir)) 
     (session, relay, client, held)
 }
 
-/// Sends Ctrl+C and waits for its hint, so the client read all input before it. Then ends the
-/// stall of `relay`, waits for the last line of the replay, and sends the line `marker`. If
+/// Waits until no question of a quit shows.
+async fn no_question(client: &PtyClient) {
+    client
+        .wait_rows("no question of a quit", |rows| !asks_to_leave(rows))
+        .await;
+}
+
+/// Sends Ctrl+C and waits for its question, so the client read all input before it. Then closes the
+/// question with Esc, ends the stall of `relay`, waits for the last line of the replay, and sends the line `marker`. If
 /// `dropped`, the catch-up drops text, so the client holds that line and it takes a second Enter.
 /// The result is the first text of the player that the server recorded.
 async fn first_text_after(
@@ -305,7 +305,9 @@ async fn first_text_after(
     dropped: bool,
 ) -> String {
     client.send(b"\x03");
-    wait_text(client, "press ctrl+c again to quit").await;
+    client.wait_question().await;
+    client.send(b"\x1b");
+    no_question(client).await;
     relay.end_stall();
     wait_text(client, "line-200").await;
     client.send(b"marker\r");
@@ -324,9 +326,7 @@ async fn first_text_after(
 #[tokio::test]
 async fn quit_during_a_catch_up() {
     let (_session, _relay, mut client, _held) = in_a_catch_up().await;
-    client.send(b"\x03\x03");
-    let status = client.exit_within(BOUND).await.expect("the client exits");
-    assert!(status.success(), "{status:?}");
+    client.quit().await;
 }
 
 #[tokio::test]
@@ -351,9 +351,7 @@ async fn ctrl_c_quits_client_only() {
     let server = ServerBuilder::new().fake_worlds(TWO_WORLDS).start().await;
     let mut client = PtyClient::start(server.socket(), server.dir().path());
     client.wait_greeting().await;
-    client.send(b"\x03\x03");
-    let status = client.exit_within(BOUND).await.expect("the client exits");
-    assert!(status.success(), "{status:?}");
+    client.quit().await;
     let worlds = server.client().list_worlds().await.unwrap();
     assert_eq!(worlds.len(), 2);
     assert!(
@@ -607,14 +605,7 @@ async fn run_to_exit(answers: Answers) -> (Vec<u8>, usize) {
     );
     client.wait_greeting().await;
     let started = client.output().len();
-    client.send(b"\x03\x03");
-    assert!(
-        client
-            .exit_within(BOUND)
-            .await
-            .expect("the client exits")
-            .success()
-    );
+    client.quit().await;
     client
         .wait_output("the exit from the alternate screen", b"\x1b[?1049l")
         .await;
@@ -852,8 +843,7 @@ async fn a_mode_at_the_start_and_at_exit(mode: &str) {
     // The greeting is in the first frame with a world, so the mode came before it.
     assert!(holds(&client.output(), on.as_bytes()));
     assert!(!holds(&client.output(), off.as_bytes()));
-    client.send(b"\x03\x03");
-    assert!(client.exit_within(BOUND).await.is_some());
+    client.quit().await;
     client.wait_output("the mode off", off.as_bytes()).await;
 }
 
@@ -973,8 +963,7 @@ async fn terminal_with_kitty_keyboard() {
     client.wait_greeting().await;
     assert!(holds(&client.output(), PUSH_FLAG));
     assert!(!holds(&client.output(), POP_FLAG));
-    client.send(b"\x03\x03");
-    assert!(client.exit_within(BOUND).await.is_some());
+    client.quit().await;
     client.wait_output("the pop of the flag", POP_FLAG).await;
 }
 
@@ -1020,8 +1009,7 @@ async fn late_kitty_keyboard_answer() {
     client
         .wait_rows("only z in the editor", |rows| editor_rows(rows, 1) == ["z"])
         .await;
-    client.send(b"\x03\x03");
-    assert!(client.exit_within(BOUND).await.is_some());
+    client.quit().await;
     client
         .wait_output("the exit from the alternate screen", b"\x1b[?1049l")
         .await;
@@ -1284,79 +1272,42 @@ async fn a_text_waits() -> (ServerProcess, Relay, PtyClient) {
 }
 
 #[tokio::test]
-async fn quit_twice_while_a_text_waits() {
+async fn a_quit_command_while_a_text_waits() {
     let (_server, _relay, mut client) = a_text_waits().await;
     client.send(b"/client-quit\r");
-    client
-        .wait_rows("the quit hint", |rows| {
-            rows.iter()
-                .any(|row| support::is_warning(row) && row.contains("1 line not sent yet"))
-        })
-        .await;
-    client.send(b"/client-quit\r");
-    let status = client.exit_within(BOUND).await.expect("the client exits");
-    assert!(status.success(), "{status:?}");
-}
-
-/// True if the last hint of `rows` holds `text`.
-fn last_hint_holds(rows: &[String], text: &str) -> bool {
-    rows.iter()
-        .rev()
-        .find(|row| support::is_warning(row))
-        .is_some_and(|row| row.contains(text))
-}
-
-/// Sends `/client-quit`, then `between`, waits until `settled` holds, clears the editor with
-/// Ctrl+U, and sends `/client-quit` again. Then waits for the hint `waiting` after the last Enter:
-/// a client that quit would show no new hint.
-async fn quit_cancelled_by(between: &[u8], settled: impl Fn(&[String]) -> bool, waiting: &str) {
-    let (_server, _relay, mut client) = a_text_waits().await;
-    client.send(b"/client-quit\r");
-    client
-        .wait_rows("the first quit hint", |rows| {
-            last_hint_holds(rows, "1 line not sent yet")
-        })
-        .await;
-    client.send(between);
-    client
-        .wait_rows("the text between the quits", settled)
-        .await;
-    client.send(b"\x15/client-quit\r");
-    client
-        .wait_rows("the quit hint after the last Enter", |rows| {
-            last_hint_holds(rows, waiting)
-        })
-        .await;
+    wait_text(&client, "1 line not sent yet is dropped").await;
+    client.send(b"\r");
+    client.ends_well().await;
 }
 
 #[tokio::test]
-async fn another_command_cancels_the_quit() {
-    quit_cancelled_by(
-        b"/fly\r",
-        |rows| last_hint_holds(rows, "unknown command"),
-        "1 line not sent yet",
-    )
-    .await;
+async fn a_held_ctrl_d_keeps_the_client() {
+    let (_session, mut client) = attached().await;
+    client.send(&b"\x04".repeat(30));
+    client.wait_question().await;
+    client.send(b"\x1b");
+    no_question(&client).await;
+    client.send(b"x");
+    editor_holds(&client, "x").await;
 }
 
 #[tokio::test]
-async fn a_game_text_cancels_the_quit() {
-    quit_cancelled_by(
-        b"hello\r",
-        |rows| editor_rows(rows, 1) == [""],
-        "2 lines not sent yet",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn a_good_command_cancels_the_quit() {
-    quit_cancelled_by(
-        b"/world-next\r",
-        |rows| rows[0].contains("[beta/bryn]"),
-        "1 line not sent yet",
-    )
-    .await;
+async fn a_command_with_no_world_in_focus() {
+    let server = ServerBuilder::new().start().await;
+    let mut client = PtyClient::start(server.socket(), server.dir().path());
+    client
+        .wait_top("no worlds", |top| top.trim() == "no worlds")
+        .await;
+    client.send(b"/help-toggle\r");
+    client.wait_rows("the help modal", shows_help).await;
+    client.send(b"world-connect");
+    client
+        .wait_rows("the entry world-connect in the help", |rows| {
+            shows_help(rows) && rows.iter().any(|row| row.contains("│ world-connect"))
+        })
+        .await;
+    client.send(b"\x1b");
+    help_closed(&client).await;
 }
 
 // The client layers of the server.
@@ -1669,8 +1620,7 @@ async fn the_started_server_finds_the_default_directory() {
     client
         .wait_top("no worlds", |top| top.trim() == "no worlds")
         .await;
-    client.send(b"\x03\x03");
-    client.exit_within(BOUND).await.expect("the client exits");
+    client.quit().await;
     // The server writes any warning before it serves, and the client waited until it served.
     let log = std::fs::read_to_string(&log).unwrap();
     assert!(log.lines().any(|line| line.starts_with(SERVING)), "{log}");
@@ -4906,20 +4856,9 @@ async fn ctrl_c_still_quits() {
     open_help(&mut client).await;
     client.send(b"\x03");
     help_closed(&client).await;
-    wait_for_the_hint(&client, "ctrl+c").await;
-    client.send(b"\x03");
-    let status = client.exit_within(BOUND).await.expect("the client exits");
-    assert!(status.success(), "{status:?}");
-}
-
-/// Waits for the hint of a quit by `key` in a row of the screen.
-async fn wait_for_the_hint(client: &PtyClient, key: &str) {
-    let hint = format!("press {key} again to quit");
-    client
-        .wait_rows(&format!("the hint {hint}"), |rows| {
-            rows.iter().any(|row| row.contains(&hint))
-        })
-        .await;
+    client.wait_question().await;
+    client.send(b"\r");
+    client.ends_well().await;
 }
 
 #[tokio::test]
@@ -4928,11 +4867,10 @@ async fn ctrl_d_quits_with_text_in_the_editor() {
     client.send(b"hi");
     editor_holds(&client, "hi").await;
     client.send(b"\x04");
-    wait_for_the_hint(&client, "ctrl+d").await;
+    client.wait_question().await;
     editor_holds(&client, "hi").await;
-    client.send(b"\x04");
-    let status = client.exit_within(BOUND).await.expect("the client exits");
-    assert!(status.success(), "{status:?}");
+    client.send(b"\r");
+    client.ends_well().await;
 }
 
 #[tokio::test]
@@ -5759,19 +5697,10 @@ async fn a_screen_one_column_too_narrow_hides_the_cursor() {
 
 #[tokio::test]
 async fn quit_works_on_a_small_screen() {
-    // The first Reset cancels an armed quit, and a small screen does not show that it came. So
-    // the client attaches first.
     let (_session, mut client) = attached().await;
     client.resize(30);
     wait_small(&client, 30).await;
-    client.send(b"\x03\x03");
-    assert!(
-        client
-            .exit_within(BOUND)
-            .await
-            .expect("the client exits")
-            .success()
-    );
+    client.quit().await;
 }
 
 const FRAME_BEGIN: &[u8] = b"\x1b[?2026h";

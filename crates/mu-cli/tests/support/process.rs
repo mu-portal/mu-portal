@@ -1449,6 +1449,33 @@ impl PtyClient {
             Err(_elapsed) => None,
         }
     }
+
+    /// Waits until the client asks whether the user wants to leave, in a box or in one row.
+    pub async fn wait_question(&self) {
+        self.wait_rows("the question of a quit", asks_to_leave)
+            .await;
+    }
+
+    /// Presses Ctrl+C, and Enter after the question of the quit shows. Then waits for the end of
+    /// the client with the status 0.
+    pub async fn quit(&mut self) {
+        self.send(b"\x03");
+        self.wait_question().await;
+        self.send(b"\r");
+        self.ends_well().await;
+    }
+
+    /// Waits for the end of the client with the status 0.
+    pub async fn ends_well(&mut self) {
+        let status = self.exit_within(BOUND).await.expect("the client exits");
+        assert!(status.success(), "{status:?}");
+    }
+}
+
+/// Whether `rows` show the question of a quit, in its box or in its short form.
+pub fn asks_to_leave(rows: &[String]) -> bool {
+    rows.iter()
+        .any(|row| row.contains("leave the client?") || row.contains("leave? enter yes, esc no"))
 }
 
 /// The exit status of `child`, after `reading` read the terminal of `child` to its end. So a
