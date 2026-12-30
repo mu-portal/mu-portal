@@ -466,8 +466,8 @@ async fn a_reload_during_a_wait_reads_the_reply_with_the_new_patterns() {
     assert_eq!(script_errors(&portal).len(), 1);
 }
 
-/// The streams of the lines of a reply, with a reload that gives `names` after its first line.
-async fn streams_of_a_reload_in_a_reply(names: Names) -> Vec<String> {
+/// The streams of the lines of a reply, with a reload that gives `new` after its first line.
+async fn streams_of_a_reload_in_a_reply(new: Names) -> Vec<String> {
     let game = ScriptedGame::new(
         Script::new()
             .wait_for("WHO\r\n")
@@ -479,7 +479,7 @@ async fn streams_of_a_reload_in_a_reply(names: Names) -> Vec<String> {
     let aria = world_name("alpha/aria");
     portal.refresh_player_names(&aria).await.unwrap();
     line(&portal, "first").await;
-    reload(&portal, names);
+    reload(&portal, new);
     portal.send(&aria, "look").await.unwrap();
     streams_of(&portal, &["first", "row Bob", "last", "after"]).await
 }
