@@ -266,8 +266,8 @@ pub struct Snapshot {
     pub listing: bool,
     /// The reason of the last list of the worlds, if it failed.
     pub list_failure: Option<String>,
-    /// Whether the core lost the server.
-    pub lost: bool,
+    /// The cause of the loss of the server, if the core lost it.
+    pub lost: Option<String>,
     /// The count of the texts that the server did not answer yet, of all the worlds. It holds the
     /// typed texts that wait for the end of a paced send, and the texts of a paced send that did
     /// not go yet.

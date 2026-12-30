@@ -372,8 +372,9 @@ pub(crate) struct Session {
     sends: Sends,
     /// The texts of sends that did not go, in the order of their return.
     returned: Vec<Returns>,
-    /// True from the end of the event stream until the stream goes on or starts again.
-    lost: bool,
+    /// The cause of the loss of the server, from the end of the event stream until the stream
+    /// goes on or starts again.
+    lost: Option<String>,
     /// True after the server said that it does not accept this client.
     refused: bool,
     /// The server instance and its count of the changes of the list of the worlds that the
@@ -700,7 +701,7 @@ impl Session {
     /// its name another id. `true` if the panes can hold lines of a journal, so the caller clears
     /// them.
     pub(crate) fn reset(&mut self) -> bool {
-        self.lost = false;
+        self.lost = None;
         for world in &mut self.worlds {
             world.reset();
             world.open = true;
@@ -710,31 +711,33 @@ impl Session {
 
     /// Notes that an event came, so the stream runs and a pane can hold a line of a journal.
     /// `true` if the client had lost the server.
-    pub(crate) const fn event_came(&mut self) -> bool {
+    pub(crate) fn event_came(&mut self) -> bool {
         self.journal = JournalLines::Possible;
-        std::mem::replace(&mut self.lost, false)
+        self.lost.take().is_some()
     }
 
     /// Notes that the stream goes on after a loss.
-    pub(crate) const fn resume(&mut self) {
-        self.lost = false;
+    pub(crate) fn resume(&mut self) {
+        self.lost = None;
     }
 
-    /// Notes that the stream ended. `true` for the first end since the stream ran, because one
-    /// loss gives one notice.
-    pub(crate) const fn lose(&mut self) -> bool {
-        !std::mem::replace(&mut self.lost, true)
+    /// Notes that the stream ended with `cause`. `true` for the first end since the stream ran,
+    /// because one loss gives one notice. The first cause stays.
+    pub(crate) fn lose(&mut self, cause: &str) -> bool {
+        let first = self.lost.is_none();
+        self.lost.get_or_insert_with(|| cause.to_owned());
+        first
     }
 
     /// Notes that the server does not accept this client. `true` for the first time.
-    pub(crate) const fn refuse(&mut self) -> bool {
-        self.lost = true;
+    pub(crate) fn refuse(&mut self, cause: &str) -> bool {
+        self.lost = Some(cause.to_owned());
         !std::mem::replace(&mut self.refused, true)
     }
 
-    /// Whether the client lost the server.
-    pub(crate) const fn lost(&self) -> bool {
-        self.lost
+    /// The cause of the loss of the server, if the client lost it.
+    pub(crate) fn lost(&self) -> Option<&str> {
+        self.lost.as_deref()
     }
 
     /// The sends of each world that the server did not answer yet.

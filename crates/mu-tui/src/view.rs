@@ -23,6 +23,7 @@ use crate::pane::{OutputPane, draw_text, style_of};
 use crate::search_view::SearchView;
 use crate::width::Profile;
 use crate::window::{Status, part_of};
+use crate::wrap::wrap;
 use mu_model::{LoadInfo, Snapshot};
 use tui_big_text::{BigText, PixelSize};
 use unicode_width::UnicodeWidthStr;
@@ -209,17 +210,37 @@ fn draw_too_small(model: &Model, frame: &mut Frame) {
 /// The columns and the rows of the box of a load, with its frame.
 const LOAD_BOX: (u16, u16) = (44, 5);
 
+/// The most rows of the last part of the box of a load. The notice of a lost server holds the
+/// whole cause.
+const LOAD_STATE_ROWS: usize = 3;
+
 /// The box of `load` in the middle of an empty screen: the bar, the count, and the
-/// short hint of an armed quit or else `disconnected`. The frame sets no cursor, so the cursor
-/// hides.
+/// short hint of an armed quit or else `disconnected` with its cause. The frame sets no cursor,
+/// so the cursor hides.
 fn draw_load(model: &Model, load: LoadInfo, frame: &mut Frame) {
     let (columns, rows) = LOAD_BOX;
+    let hint = model.quit_hint(HintForm::Row).or_else(|| {
+        let cause = model.seen.lost.as_deref()?;
+        Some(format!("disconnected: {}", cause.replace('\n', " ")))
+    });
+    let hint = hint.unwrap_or_default();
+    // The frame and the padding take 2 columns each.
+    let width = frame.area().width.min(columns).saturating_sub(4);
+    let mut wrapped = Vec::new();
+    wrap(&hint, width, &model.caps.profile, &mut wrapped);
+    wrapped.truncate(LOAD_STATE_ROWS);
+    let state_rows = u16::try_from(wrapped.len()).unwrap_or(1).max(1);
+    let rows = rows + state_rows - 1;
     let area = frame
         .area()
         .centered(Constraint::Length(columns), Constraint::Length(rows));
     let styles = (model.part(Part::ModalFrame), model.part(Part::ModalTitle));
     let inner = list_frame(frame, area, "loading the journal", (0, 0, 0), styles);
-    let [bar, count, state] = padded(inner).layout(&Layout::vertical([Constraint::Length(1); 3]));
+    let [bar, count, state] = padded(inner).layout(&Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(state_rows),
+    ]));
     // The gauge keeps one column for its label, which has no text. That column is the padding.
     let bar = Rect {
         x: bar.x.saturating_sub(1),
@@ -237,13 +258,12 @@ fn draw_load(model: &Model, load: LoadInfo, frame: &mut Frame) {
     let text = Paragraph::new(format!("{} of {} events", load.read, load.all))
         .style(model.part(Part::Modal));
     frame.render_widget(text, count);
-    let hint = model
-        .quit_hint(HintForm::Row)
-        .or_else(|| model.seen.lost.then(|| "disconnected".to_owned()));
-    if let Some(hint) = hint {
-        let text = Paragraph::new(hint).style(model.part(Part::NoticeWarning));
-        frame.render_widget(text, state);
-    }
+    let lines: Vec<Line> = wrapped
+        .iter()
+        .map(|row| Line::from(&hint[row.start..row.end]))
+        .collect();
+    let text = Paragraph::new(lines).style(model.part(Part::NoticeWarning));
+    frame.render_widget(text, state);
 }
 
 /// The part of `load` that the core read, from 0 to 1.
@@ -1292,7 +1312,7 @@ fn world_tab_row(model: &Model, pane: &Placed) -> Line<'static> {
         }
         spans
     };
-    if model.seen.lost {
+    if model.seen.lost.is_some() {
         spans.push(Span::styled("  disconnected", tab));
     }
     Line::from(spans)

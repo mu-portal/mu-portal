@@ -57,7 +57,7 @@ While the screen is too small, only Ctrl+C, Ctrl+D, or another single key of the
 
 The server keeps the lines of your worlds in a journal. When the client starts, it reads the journal from its oldest line to its newest one. It also reads the whole journal again when the server starts a new journal. During that time, the client draws no line. Then it draws its layout one time, with each pane at its bottom. All lines of the journal are in the panes, so you can scroll back to them.
 
-If the journal takes longer than 100 milliseconds to load, the client shows a box with the title `loading the journal`. The box has a progress bar and a count, for example `50 of 200 events`. If the connection to the server is lost, the box shows `disconnected`. The loading continues when the server is back.
+If the journal takes longer than 100 milliseconds to load, the client shows a box with the title `loading the journal`. The box has a progress bar and a count, for example `50 of 200 events`. If the connection to the server is lost, the box shows `disconnected` and the cause, for example `disconnected: the server closed the stream`. The loading continues when the server is back.
 
 While the box shows, the client drops what you type and paste. If it dropped text, a warning says so when the loading ends. The first send from that editor does not go to the world, so you can read the line. Press the key again to send it.
 

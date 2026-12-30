@@ -9343,6 +9343,26 @@ fn the_box_shows_disconnected() {
 }
 
 #[test]
+fn the_box_names_the_cause_of_a_lost_server() {
+    let mut app = two_worlds();
+    stream(&mut app, [reset_to(1, 6)]);
+    stream(&mut app, events(1..=2));
+    let error = mu_client::ClientError::NoAnswer {
+        limit: std::time::Duration::from_secs(15),
+    };
+    stream(
+        &mut app,
+        [ClientEvent::Lost(mu_client::LostCause::Failed(error))],
+    );
+    let rows = screen(&mut app);
+    // The cause is longer than one row of the box, so it takes the next one.
+    assert!(
+        holds(&rows, "│ disconnected: the server gave no answer") && holds(&rows, "│ in 15 s"),
+        "{rows:#?}"
+    );
+}
+
+#[test]
 fn the_hint_shows_in_place_of_disconnected() {
     let mut app = in_a_catch_up();
     stream(&mut app, [ClientEvent::Lost(mu_client::LostCause::Ended)]);

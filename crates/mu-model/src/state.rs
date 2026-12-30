@@ -143,7 +143,7 @@ impl State {
             worlds: Vec::new(),
             listing: false,
             list_failure: None,
-            lost: false,
+            lost: None,
             unsent: 0,
             focus: None,
             moves: Vec::new(),
@@ -384,7 +384,7 @@ impl State {
                 .collect(),
             listing: self.session.first_list(),
             list_failure: self.session.list_failure().map(str::to_owned),
-            lost: self.session.lost(),
+            lost: self.session.lost().map(str::to_owned),
             unsent: count(
                 self.session.sends().len() + self.paced.kept_of_all() + self.paced.left_of_all(),
             ),
@@ -875,7 +875,7 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Worlds => {
             a.worlds != b.worlds
                 || a.moves != b.moves
-                || (a.listing, a.lost, a.unsent) != (b.listing, b.lost, b.unsent)
+                || (a.listing, &a.lost, a.unsent) != (b.listing, &b.lost, b.unsent)
                 || a.list_failure != b.list_failure
         }
         StatePart::Focus => a.focus != b.focus,
