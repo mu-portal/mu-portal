@@ -902,6 +902,28 @@ fn a_failed_run_names_the_old_entry_beside_the_new_one() {
 }
 
 #[test]
+fn a_failed_run_names_the_old_entry_of_the_bad_binding() {
+    // The reason lists `help-toggle`, the new name of the good binding.
+    let error =
+        failed_layer("[keys]\nf1 = \"help\"\n\n[keys.modal]\n\"ctrl+a\" = \"focus-next\"\n");
+    assert!(
+        error.ends_with("(the file holds focus-next, whose new form is world-next)"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_failed_run_names_the_old_argument_of_the_bad_binding() {
+    let error = failed_layer(
+        "[keys]\n\"alt+1\" = \"world-switch-1\"\n\n[keys.modal]\n\"ctrl+b\" = \"world-switch-2\"\n",
+    );
+    assert!(
+        error.ends_with("(the file holds world-switch-2, whose new form is world-switch 2)"),
+        "{error}"
+    );
+}
+
+#[test]
 fn a_failed_run_names_an_entry_that_the_user_wrote_one_time() {
     let error = failed_layer("[keys]\n\"alt+n\" = \"focus-next\"\n\"alt+p\" = \"fly\"\n");
     assert!(error.ends_with("no entry is named fly"), "{error}");

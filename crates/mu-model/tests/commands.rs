@@ -149,6 +149,19 @@ fn a_word_after_the_name_of_a_world_does_not_show() {
 }
 
 #[test]
+fn a_switch_to_a_name_with_a_space_names_the_text() {
+    let rig = Rig::new();
+    rig.take();
+    assert_eq!(
+        (rig.send("/world-switch gamma gil"), rig.alert()),
+        (
+            Sent::Refused,
+            Some(notice(Level::Warning, "no world is named gamma gil"))
+        )
+    );
+}
+
+#[test]
 fn an_unknown_command_is_refused() {
     let rig = Rig::new();
     assert_eq!(
