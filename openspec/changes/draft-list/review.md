@@ -1,10 +1,10 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-30T12:44:51+00:00
-head: fd01a79bf89ef834abe66c7f601853a34a04eda7
-round: 8
-next_id: 44
+reviewed_at: 2026-12-30T13:04:39+00:00
+head: 349993cee7da11f83144d2ea7e5bdd80a58ab1c8
+round: 9
+next_id: 51
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,10 +19,13 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-35 | verify | blocker | in-change | the requirement 'An empty editor has no draft' is PARTIAL: Each scenario holds and has a test. The sentence `The next text of that editor SHALL be a new draft with a new id.` does not hold for one input: the target editor holds the saved `one`, a pull into it runs, the user closes the list, clears or sends `one` and types `x`, and the pull is refused. The next save writes `x` under the id of `one`. With a quit before the refusal, `one` also stays in the file beside `x`. Either the client ends the old draft in this case, or Not covered of design.md lists the input. See ver-1. | review > requirement — "An empty editor has no draft" | change the code or the test so that the requirement is met, or change the delta spec | new-evidence |  | unmet-requirement |
-| R-41 | verify | blocker | in-change | An editor that becomes empty and gets a new text while its pull runs keeps its old draft id if the pull is refused. The editor holds the saved draft `one`, the pull of a draft in use runs, the user closes the list, sends or clears `one`, and types `x`. follow_drafts skips an editor with a pending pull, and nothing records that it was empty. After the refusal the next save writes `x` under the id of `one`, not as a new draft with a new id. The same gap at a quit before the refusal is worse: save_last_drafts sees the text `x`, drops the id of `one` and sends no End, so the sent or cleared `one` stays in the file beside `x`. The fix for an empty text at the quit does not reach a text typed after the clear. | crates/mu-tui/src/drafts.rs:246 — "if state.draft.pending.is_none() && std::mem::take(&mut state.draft.touched) {" | Record in Pending that the editor became empty while the pull or the delete ran. When the answer is a refusal, end the old draft and clear the id before the next save. At the quit, send the End of the old draft of the target before the new text is saved: after a pull that worked, that End changes nothing. Add a test beside a_quit_during_the_pull_after_a_clear that types a text after the clear, with and without the quit. If the owner does not want this, state the input under Not covered of design.md. |  |  | unmet-requirement |
-| R-42 | verify | blocker | in-change | In the history search, a key that the modal context binds to an entry of another modal counts as not bound only if `[keys]` binds it to `history-search`. Each other such key still runs the entry, which does nothing. Input: `[keys.modal]` with `"x" = "draft-delete"`, Ctrl+R, then `x`. The key resolves to `draft-delete`, so `x` never reaches the search text. A key that is not bound types its character there. | crates/mu-tui/src/update.rs:636 — "keys.get(key)" | In `modal_entry`, give no binding when the entry that the key resolves to belongs to another modal, so a printable key types its character. Add a test with `x` bound to `draft-delete` in the history search. If only the key of `history-search` is meant, limit the sentence of the spec and D5 to that key instead. |  | severity? should-fix 0.76 | unmet-requirement |
-| R-43 | verify | blocker | in-change | the requirement 'The keys move the selection' is PARTIAL: Each of the 11 scenarios holds and has a test that fails without its behavior. The sentence `A key that it binds to an entry that acts only in another modal, such as `search-range` or `draft-delete`, SHALL count as not bound.` does not hold for one input: `[keys.modal]` with `"x" = "draft-delete"`, and the user presses Ctrl+R and then `x`. The key runs `draft-delete`, which does nothing, and `x` does not go to the search text, as it does for a key that is not bound. The code applies the sentence only to a key that `[keys]` binds to `history-search`. Either the code has to follow the sentence, or the sentence has to name only that key. See ver-1. | review > requirement — "The keys move the selection" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-44 | verify | blocker | in-change | In the help, a move up to the first entry of a group scrolls one line more than the fewest, so that the heading shows too. Input: the help on 80 by 24, then End, then Home. The first entry is row 1 of the list, so the fewest lines give the offset 1. `Modal::fit` gives 0, and the test home_shows_the_first_heading expects 0. The rule is deliberate and older than this change, but the requirement that this change writes again states no exception. | crates/mu-tui/src/modal.rs:435 — "self.offset = heading.unwrap_or(selected);" | Keep the code. Add the exception to the requirement in the delta spec: with two rows in view or more, a move up to the first entry of a group also shows the heading of that group. |  |  | unmet-requirement |
+| R-45 | verify | blocker | in-change | The entry view is 3 rows higher than the requirement states. Input: F1 on a screen of 200 by 150, where the help fits. The requirement gives the rows of the help layout, 1 filter row and 2 rows of frame. `full_size` also counts the 3 rows of the detail area. The requirement `The view keeps its size while the filter changes` of the spec entry-view asks for that area, so the two specs disagree and the code follows entry-view. The code is older than this change, but this change writes the sentence again. | crates/mu-tui/src/entry_view.rs:280 — "(width, rows.len() + 1 + DETAIL_ROWS)" | Keep the code. Name the detail area in the sentence of the delta spec: the lines of the entry view are its filter row, its full help layout and its detail area. |  |  | unmet-requirement |
+| R-48 | verify | blocker | in-change | the requirement 'The content of a modal gives its size' is PARTIAL: Each of the 4 scenarios holds and has a test, and the exception for the draft list holds. The sentence `The lines of the entry view SHALL be its filter row and its full help layout.` does not hold for one input: F1 on a screen of 200 by 150. The frame is 3 rows higher than those lines plus 2, because the code also counts the detail area. The spec entry-view asks for that area, so the spec text is the likely fault and not the code. See ver-2. | review > requirement — "The content of a modal gives its size" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-49 | verify | blocker | in-change | the requirement 'A modal scrolls its lines' is PARTIAL: Each of the 3 scenarios holds and has a test, and the draft list opens at its last row and takes the move entries. The sentence `A move SHALL scroll the fewest lines to show the selected row.` does not hold for one input: the help on 80 by 24, then End, then Home. The offset is 0 and not 1, because the code also shows the heading of the group. The rule is deliberate, so the spec text is the likely fault and not the code. See ver-1. | review > requirement — "A modal scrolls its lines" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-50 | verify | blocker | in-change | the requirement 'Enter pulls the draft into the editor' is PARTIAL: The code holds for the whole requirement, and each other scenario has a test that fails without its behavior. The scenario `A quit during the pull` says that the file holds `one`, `two` and `three`. Its only test checks that some text contains `three`, so a draft that joins `three` with another text passes too. The fix is one exact assertion, as ver-1 says. The code and the spec need no change. | review > requirement — "Enter pulls the draft into the editor" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-46 | verify | should-fix | in-change | The scenario `A quit during the pull` says that the file holds `one`, `two` and `three`. Its only test checks that some text contains `three`. If the text that came back were saved together with another text, such as `three` and `one` in one draft, the file would hold no draft `three`, and the test would still pass. The core gives back exactly `three`, so an exact check is possible. | crates/mu-tui/tests/draft_list.rs:1267 — "assert!(texts.iter().any(\|text\| text.contains("three")), "{texts:?}");" | In a_quit_during_the_pull, replace the three assertions on `texts` with `assert_eq!(rows.sorted(), ["one", "three", "two"]);`. |  |  | false-test |
+| R-47 | verify | should-fix | in-change | delta scenario 'No current world' has 1 matrix rows for 2 requirements | review > absent-row — "No current world" | add the row with its covering task or test |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -34,6 +37,13 @@ None.
 |---|---|---|---|---|
 | R-35 | blocker | accepted | The owner accepts this as a known limit: it needs an edit of the target editor during a refused pull, and it loses no text. The section Not covered of design.md names it. |  |
 | R-41 | blocker | accepted | The owner accepts this as a known limit: it needs an edit of the target editor during a refused pull, and it loses no text. The section Not covered of design.md names it. |  |
+| R-44 | blocker | deferred | The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. | https://github.com/mu-portal/mu-portal/issues/1104 |
+| R-45 | blocker | deferred | The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. | https://github.com/mu-portal/mu-portal/issues/1104 |
+| R-46 | should-fix | deferred | The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. | https://github.com/mu-portal/mu-portal/issues/1104 |
+| R-47 | should-fix | deferred | The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. | https://github.com/mu-portal/mu-portal/issues/1104 |
+| R-48 | blocker | deferred | The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. | https://github.com/mu-portal/mu-portal/issues/1104 |
+| R-49 | blocker | deferred | The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. | https://github.com/mu-portal/mu-portal/issues/1104 |
+| R-50 | blocker | deferred | The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. | https://github.com/mu-portal/mu-portal/issues/1104 |
 
 ## Rounds
 
@@ -47,158 +57,160 @@ None.
 | 6 | implementation | retry | f277a71352198c5cc1af514a6790ad616dcb0d87 | 102fa9d36f8debf14f627e3670c2b126973daab5feaf579f9f8028cb0702c439 | 7945bc075c7a | approve | 0 | 0 | 0 | 3 |  |
 | 7 | implementation | pass | fe3838770e991a49150c69b1ecb287ef002d713f | 1679b45a3e163097a4f27e4ed617533fbe1d8287441aea20ae7b6e11c57b8a41 | 532129925866 | changes-requested | 2 | 0 | 0 | 0 |  |
 | 8 | implementation | pass | fd01a79bf89ef834abe66c7f601853a34a04eda7 | 9b61ddea9a3ad69e3c46771aa47a1627cc5af8f0dfb61a599dc4a9f3cee24143 | 304186d9937b | changes-requested | 3 | 0 | 0 | 2 |  |
+| 9 | implementation | pass | 349993cee7da11f83144d2ea7e5bdd80a58ab1c8 | 2aa2ba7148416519eda2c944e259a4ca74611fc11b3577cfa0ad4eec99a98b2d | 03e3ed82984b | changes-requested | 7 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 6 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The core lists the drafts for a client | MET | crates/mu-drafts/src/lib.rs:258 — "ORDER BY changed_ms DESC, id DESC"; crates/mu-drafts/src/lib.rs:283 — "holder: self.locks.holder(holder.as_deref())?,"; crates/mu-model/src/state/drafts.rs:226 — "world: self.session.moved(draft.world),"; crates/mu-model/src/state/drafts.rs:221 — "&format!("the drafts did not load: {reason}"),"; crates/mu-model/tests/drafts.rs:602 — "("three", DraftHolder::ThisClient),"; crates/mu-model/tests/drafts.rs:630 — "assert_eq!(result.unwrap()[0].world, other_id(ARIA));"; crates/mu-model/tests/drafts.rs:644 — "assert_eq!(client.alert(), Some(notice(Level::Warning, &warning)));" |  | 8 |
-| The core pulls a draft for a client | MET | crates/mu-drafts/src/lib.rs:310 — ""UPDATE drafts SET holder = NULL WHERE id = ?1 AND holder = ?2","; crates/mu-drafts/src/lib.rs:321 — "SET world_id = ?2, editor = ?3, holder = ?4,"; crates/mu-drafts/src/lib.rs:395 — "changed_ms = MAX(drafts.changed_ms, excluded.changed_ms)"; crates/mu-model/src/drafts.rs:119 — "let result = match unsaved.or_else(\|\| failed.reason_of(leave?)) {"; crates/mu-model/tests/drafts.rs:683 — "(moved, id(ARIA), "editor", DraftHolder::ThisClient),"; crates/mu-model/tests/drafts.rs:690 — "assert_eq!(next.ask("editor").await, [Some("one".to_owned())]);"; crates/mu-model/tests/drafts.rs:726 — "assert_eq!(rows(dir.path()), before);"; crates/mu-model/tests/drafts.rs:795 — "assert_eq!(refused, Err(DraftRefusal::Failed(reason)));"; crates/mu-drafts/tests/store.rs:520 — "assert_eq!(taken_after_a_pull(dir.path(), store, ids, [50, 40]), ids[0]);" |  | 8 |
-| The core deletes a draft for a client | MET | crates/mu-drafts/src/lib.rs:361 — "return Err(TakeError::Changed);"; crates/mu-drafts/src/lib.rs:365 — ""DELETE FROM drafts WHERE id = ?1""; crates/mu-model/src/drafts.rs:136 — "failed.forget(id);"; crates/mu-model/tests/drafts.rs:839 — "assert_eq!(rows(dir.path()), [row(Some(kept), "two")]);"; crates/mu-model/tests/drafts.rs:725 — "assert_eq!(client.delete(held, "one").await, Err(DraftRefusal::InUse));"; crates/mu-model/tests/drafts.rs:743 — "assert_eq!(refused, Err(DraftRefusal::Changed));"; crates/mu-model/tests/drafts.rs:853 — "assert_eq!(rows(dir.path()), [row(other, "three")]);"; crates/mu-model/tests/drafts.rs:867 — "assert_eq!((client.core.unsaved_draft(), client.alert()), (None, None));" |  | 8 |
-| The core names a write that is left | MET | crates/mu-model/src/drafts.rs:212 — ".map_or(Ok(changed), \|last\| Err(last.reason.clone()))"; crates/mu-model/src/drafts.rs:187 — "DraftStep::End { id } => self.forget(*id),"; crates/mu-model/src/state/drafts.rs:264 — "self.drafts.unsaved = None;"; crates/mu-model/src/state/drafts.rs:278 — "self.drafts.unsaved = Some(reason);"; crates/mu-model/tests/drafts.rs:771 — "assert_eq!(client.core.unsaved_draft(), None);"; crates/mu-model/tests/drafts.rs:829 — "assert_eq!((client.core.unsaved_draft(), client.alert()), (None, None));"; crates/mu-model/tests/drafts.rs:851 — "assert_eq!((client.core.unsaved_draft(), client.alert()), (None, None));"; crates/mu-model/tests/drafts.rs:988 — "assert!(reason.contains("drafts.db"), "{reason}");" |  | 8 |
-| A modal draws over the panes and moves none | MET | crates/mu-tui/src/view.rs:167 — "draw_modal(model, frame);"; crates/mu-tui/src/view.rs:365 — "if let Some(list) = open.draft_list() {"; crates/mu-tui/src/view.rs:369 — "crate::modal::lay_backdrop(frame.buffer_mut(), backdrop);"; crates/mu-tui/src/view.rs:448 — "clear(frame.buffer_mut(), area);"; crates/mu-tui/src/update.rs:774 — "if model.arranges() \|\| model.modal.is_some() {"; crates/mu-tui/tests/draft_list.rs:869 — ".any(\|at\| !area.contains(at) && buffer[at].modifier.contains(Modifier::DIM));"; crates/mu-tui/tests/app.rs:5895 — "before_rects == after_rects && moved.is_empty() && !area.is_empty(),"; crates/mu-tui/tests/app.rs:7442 — ".any(\|at\| !area.contains(at) && buffer[at].modifier.contains(Modifier::DIM));"; crates/mu-tui/tests/history_search.rs:1499 — ".any(\|at\| !area.contains(at) && buffer[at].modifier.contains(Modifier::DIM));"; crates/mu-tui/tests/search_view.rs:1291 — ".any(\|at\| !area.contains(at) && buffer[at].modifier.contains(Modifier::DIM));"; crates/mu-cli/tests/client.rs:4873 — "rows.iter().any(\|row\| row.contains("You say, \\"later\\""))" |  | 8 |
-| The content of a modal gives its size | MET | crates/mu-tui/src/modal.rs:360 — "let width = wanted_width.min(screen.width.saturating_sub(2 * MARGIN_X));"; crates/mu-tui/src/modal.rs:378 — "Content::Drafts(list) => search_area(list.draft_count(), list.anchor(), screen),"; crates/mu-tui/src/modal.rs:463 — "columns.saturating_add(CHROME_X),"; crates/mu-tui/tests/app.rs:5908 — "left.abs_diff(right) <= 1 && above.abs_diff(below) <= 1,"; crates/mu-tui/tests/app.rs:5919 — "(buffer[(2, 1)].symbol(), buffer[(37, 10)].symbol()),"; crates/mu-tui/tests/app.rs:5935 — "corner.is_some_and(\|(x, y)\| x < 50 - 2 && y < 14 - 1),"; crates/mu-tui/tests/app.rs:7508 — "(8, Some("name".to_owned()), Some(vec!["Al".to_owned()]))" |  | 8 |
-| A modal scrolls its lines | MET | crates/mu-tui/src/modal.rs:437 — "self.offset = selected + 1 - rows;"; crates/mu-tui/src/modal.rs:450 — "Content::Drafts(list) => list.move_selection(step, rows),"; crates/mu-tui/src/draft_list.rs:484 — "self.selected = self.rows.len().checked_sub(1);"; crates/mu-tui/src/view.rs:444 — "Line::styled(format!("{}-{last}/{count}", offset + 1), border).right_aligned(),"; crates/mu-tui/tests/history_search.rs:1509 — "assert!(bottom.ends_with("─11-20/20╯"), "{bottom}");"; crates/mu-tui/tests/update.rs:3050 — "&& (offset(&model)..offset(&model) + rows).contains(&at)"; crates/mu-tui/tests/update.rs:3083 — "&& row.starts_with("editor-send-lines ")" |  | 8 |
-| The entry draft-list opens the list | MET | crates/mu-tui/src/update.rs:778 — "None => model.seen.focus.map_or(Scope::All, Scope::World),"; crates/mu-tui/src/update.rs:795 — "model.say(Level::Warning, NO_ROOM, false);"; crates/mu-tui/src/draft_list.rs:209 — "drafts.retain(\|draft\| Some(draft.id) != own);"; crates/mu-model/src/commands.rs:450 — "Some(ArgKind::WorldOrAll) => given.as_deref().is_some_and(\|text\| text != ALL_WORLDS),"; crates/mu-tui/tests/draft_list.rs:272 — "assert_eq!(title(&app), Some("Drafts: alpha/aria"));"; crates/mu-tui/tests/draft_list.rs:286 — "assert_eq!(list(&mut app), ["no draft"]);"; crates/mu-tui/tests/draft_list.rs:324 — "assert_eq!(text(&app, "editor"), "/draft-list gamma/gil");" |  | 8 |
-| Each row tells a draft from the others | MET | crates/mu-tui/src/draft_list.rs:416 — "let columns = widest(&world).min(quarter.max(width.saturating_sub(others)));"; crates/mu-tui/src/draft_list.rs:449 — "return "in use".to_owned();"; crates/mu-tui/src/text_row.rs:46 — "spans.push(Span::raw(ELLIPSIS));"; crates/mu-tui/tests/draft_list.rs:424 — "assert!(cells_of(&buffer, last, "new").iter().all(is_reversed));"; crates/mu-tui/tests/draft_list.rs:507 — "assert_eq!(list(&mut app), [format!("notes  {world}  now  one")]);" |  | 8 |
-| The list steps through the worlds | MET | crates/mu-tui/src/draft_list.rs:294 — "let mut scopes: Vec<Scope> = self.current.map(Scope::World).into_iter().collect();"; crates/mu-config/src/default-keys.toml:98 — ""ctrl+w" = "draft-next-world""; crates/mu-tui/src/update.rs:605 — ""draft-next-world" \| "draft-delete" => Some(ModalKind::Drafts),"; crates/mu-tui/tests/draft_list.rs:587 — ""Drafts: gamma/gil","; crates/mu-tui/tests/draft_list.rs:669 — "assert_eq!(draw(&mut app), before, "{c}");" |  | 8 |
-| The search row tells about other drafts and about a delete | MET | crates/mu-tui/src/draft_list.rs:382 — "return Some("any other key keeps the draft".to_owned());"; crates/mu-tui/src/draft_list.rs:385 — "(others > 0).then(\|\| format!("{others} more in other worlds"))"; crates/mu-tui/tests/draft_list.rs:612 — "assert!(row.ends_with("3 more in other worlds"), "{row}");"; crates/mu-tui/tests/draft_list.rs:625 — "assert!(!row.contains("more in other worlds"), "{row}");"; crates/mu-tui/tests/draft_list.rs:628 — "assert!(row.ends_with("1 more in other worlds"), "{row}");" |  | 8 |
-| Typed text narrows the drafts | MET | crates/mu-tui/src/draft_list.rs:476 — "self.rows = rank_words(&self.filter, &texts)"; crates/mu-tui/src/history_search.rs:181 — "self.rows = rank_words(&self.filter, &texts)"; crates/mu-tui/tests/draft_list.rs:702 — "assert_eq!(shown, ["", "notes  1000 d ago  two\\u{23ce}rain"]);"; crates/mu-tui/tests/draft_list.rs:721 — "["say    1000 d ago  one", "notes  1000 d ago  one"]"; crates/mu-tui/tests/draft_list.rs:732 — "assert_eq!(list(&mut app), ["no match"]);" |  | 8 |
-| Enter pulls the draft into the editor | MET | crates/mu-tui/src/drafts.rs:423 — ".pull_draft(id, world, target.block.clone(), leave);"; crates/mu-tui/src/drafts.rs:522 — "state.take_pulled(draft.id, &text, &before);"; crates/mu-tui/src/update.rs:833 — "return ["modal-close", "client-quit"].contains(&name);"; crates/mu-drafts/src/lib.rs:310 — ""UPDATE drafts SET holder = NULL WHERE id = ?1 AND holder = ?2","; crates/mu-tui/tests/draft_list.rs:966 — "assert_eq!(text(&app, "editor"), "two!");"; crates/mu-tui/tests/draft_list.rs:1190 — "assert_eq!(text(&app, "editor"), "two\\nthree");"; crates/mu-tui/tests/draft_list.rs:1234 — "assert_eq!(text(&app, "editor"), "two");"; crates/mu-cli/tests/drafts.rs:336 — "wait_text(&second, "another client uses this draft").await;" |  | 8 |
-| A draft of another editor of the client moves | MET | crates/mu-tui/src/drafts.rs:511 — "let live = state.draft_text();"; crates/mu-tui/src/drafts.rs:512 — "state.lose_draft();"; crates/mu-tui/tests/draft_list.rs:1377 — "assert_eq!(rows.texts(), [(id(ARIA), "editor", "two")]);"; crates/mu-tui/tests/draft_list.rs:1419 — "assert_eq!(text(&app, "editor"), large);"; crates/mu-tui/tests/draft_list.rs:1420 — "assert_eq!(text(&app, "notes"), "");" |  | 8 |
-| The client refuses a pull that cannot work | MET | crates/mu-tui/src/drafts.rs:406 — "self.say(Level::Warning, "a pull needs a current world", false);"; crates/mu-tui/src/drafts.rs:416 — "self.say(Level::Warning, &draft_too_large(&target.block), false);"; crates/mu-tui/src/drafts.rs:490 — "self.load_draft_list();"; crates/mu-model/src/state/drafts.rs:240 — "self.draft_refused("the draft did not move", refusal);"; crates/mu-tui/tests/draft_list.rs:1457 — "assert_eq!(list(&mut app), ["notes  in use  one"]);"; crates/mu-tui/tests/draft_list.rs:1505 — "assert_eq!(app.alert(), Some(warning));"; crates/mu-model/tests/drafts.rs:762 — "let warning = notice(Level::Warning, &format!("the draft did not move: {reason}"));" |  | 8 |
-| A delete asks first | MET | crates/mu-tui/src/draft_list.rs:258 — "self.state = State::Asks(draft.id);"; crates/mu-tui/src/draft_list.rs:267 — "State::Asks(id) => Some(Choice::Delete(id)),"; crates/mu-tui/src/update.rs:835 — "if !["modal-run", "modal-close", "draft-delete"].contains(&name) {"; crates/mu-tui/src/update.rs:1401 — "\|\| open.draft_list_mut().is_some_and(DraftList::leave)"; crates/mu-config/src/default-keys.toml:99 — ""ctrl+x" = "draft-delete""; crates/mu-tui/tests/draft_list.rs:1536 — "assert_eq!(list(&mut app), ["notes  1000 d ago  two"]);"; crates/mu-tui/tests/draft_list.rs:1552 — "assert!(list(&mut app)[0].contains("Enter deletes this: one"));"; crates/mu-tui/tests/draft_list.rs:1565 — "assert_eq!(text(&app, "editor"), "one");"; crates/mu-tui/tests/draft_list.rs:1576 — "assert!(!shown.concat().contains("Enter"), "{shown:?}");"; crates/mu-tui/tests/draft_list.rs:1638 — "assert_eq!(rows.sorted(), ["tone", "two"], "{name} and Enter");"; crates/mu-tui/tests/draft_list.rs:1653 — "assert_eq!(text(&app, "editor"), "two");"; crates/mu-tui/tests/draft_list.rs:1665 — "assert_eq!(list(&mut app), ["notes  in use  one"]);"; crates/mu-tui/tests/draft_list.rs:669 — "assert_eq!(draw(&mut app), before, "{c}");" |  | 8 |
-| A delete empties the other editor | MET | crates/mu-tui/src/drafts.rs:543 — "if state.draft_text() == shown {"; crates/mu-tui/src/drafts.rs:547 — "state.renew_draft();"; crates/mu-tui/src/drafts.rs:540 — "if result.is_err() {"; crates/mu-tui/src/drafts.rs:554 — "if self.draft_list().is_some_and(\|list\| list.waits()) {"; crates/mu-tui/src/update.rs:833 — "return ["modal-close", "client-quit"].contains(&name);"; crates/mu-model/src/state/drafts.rs:251 — "self.draft_refused("the draft is not deleted", refusal);"; crates/mu-tui/tests/draft_list.rs:1738 — "assert_eq!((text(&app, "editor"), rows.only()), (String::new(), None));"; crates/mu-tui/tests/draft_list.rs:1766 — "assert_eq!(text_in(&app, Some(id(BRYN)), "editor"), live, "{is_saved}");"; crates/mu-tui/tests/draft_list.rs:1768 — "assert_eq!(rows.only(), Some(live.as_str()), "{is_saved}");"; crates/mu-tui/tests/draft_list.rs:1793 — "assert_eq!(app.alert(), None);"; crates/mu-tui/tests/draft_list.rs:1807 — "assert_eq!(text_in(&app, Some(id(BRYN)), "editor"), "two");"; crates/mu-tui/tests/draft_list.rs:1810 — "Some("the draft is not deleted: the disk is full")"; crates/mu-tui/tests/draft_list.rs:1684 — "assert_eq!(list(&mut app), ["notes  1000 d ago  two"]);" |  | 8 |
-| The list follows the client | MET | crates/mu-tui/src/model.rs:382 — "\|\| modal.draft_list().is_some()"; crates/mu-tui/src/drafts.rs:381 — "self.modal = None;"; crates/mu-tui/src/draft_list.rs:370 — ""reading the drafts""; crates/mu-tui/src/modal.rs:378 — "Content::Drafts(list) => search_area(list.draft_count(), list.anchor(), screen),"; crates/mu-tui/src/update.rs:1081 — "if let Some(bound) = step.and_then(\|step\| keymap.wheel(step)) {"; crates/mu-tui/tests/draft_list.rs:747 — "assert_eq!((title(&app), app.focused()), (None, Some(BRYN)));"; crates/mu-tui/tests/draft_list.rs:770 — "Some("the drafts did not load: the disk is full")"; crates/mu-model/tests/drafts.rs:644 — "assert_eq!(client.alert(), Some(notice(Level::Warning, &warning)));"; crates/mu-tui/tests/draft_list.rs:792 — "(title(&app), text(&app, "editor")),"; crates/mu-tui/tests/draft_list.rs:804 — "assert_eq!(list(&mut app), ["reading the drafts"]);"; crates/mu-tui/tests/draft_list.rs:832 — "assert_eq!(text(&app, "editor"), "one");" |  | 8 |
-| A draft that does not load has its own warning | MET | crates/mu-model/src/state/drafts.rs:291 — "if !std::mem::replace(&mut self.drafts.read_failed, true) {"; crates/mu-model/src/drafts.rs:90 — ".map_err(\|error\| ReadError::Failed(error.to_string())),"; crates/mu-model/tests/drafts.rs:916 — "assert_eq!(alert().id, first.id);"; crates/mu-model/tests/drafts.rs:921 — "assert_eq!(alert().notice, full);"; crates/mu-model/tests/drafts.rs:815 — "assert_eq!(last.id, first.id);"; crates/mu-model/tests/drafts.rs:445 — "assert_eq!(last.id, warning.id);" |  | 8 |
-| A quit saves each draft | MET | crates/mu-tui/src/run.rs:271 — "core.unsaved_draft()"; crates/mu-tui/src/drafts.rs:287 — "self.core().flush_drafts();"; crates/mu-cli/tests/drafts.rs:121 — "assert_eq!(data.texts(), ["one"]);"; crates/mu-cli/tests/drafts.rs:254 — "assert_eq!(output.contains(NOT_SAVED), is_named, "{text:?}: {output:?}");"; crates/mu-cli/tests/drafts.rs:380 — "assert!(output.trim_end().ends_with(&warning), "{output:?}");"; crates/mu-tui/tests/drafts.rs:471 — "assert_eq!((rows.puts, rows.flushes), (1, 1));"; crates/mu-tui/tests/drafts.rs:504 — "assert_eq!(rows.quit(&mut app).await.as_deref(), Some(FULL));"; crates/mu-tui/tests/drafts.rs:528 — "assert_eq!(rows.quit(&mut app).await, None);"; crates/mu-tui/tests/drafts.rs:548 — "assert!(warning.contains("notes"), "{warning}");"; crates/mu-tui/tests/drafts.rs:565 — "assert_eq!(rows.quit(&mut app).await, None, "{with_another_id}");" |  | 8 |
-| An empty editor has no draft | PARTIAL | crates/mu-tui/src/drafts.rs:255 — "self.save_where(\|state\| state.draft.is_known() && state.draft_text().is_empty());"; crates/mu-tui/src/drafts.rs:246 — "if state.draft.pending.is_none() && std::mem::take(&mut state.draft.touched) {"; crates/mu-cli/tests/drafts.rs:150 — "assert_eq!(data.texts(), [""; 0]);"; crates/mu-tui/tests/drafts.rs:294 — "assert_eq!(rows.only(), None);"; crates/mu-tui/tests/drafts.rs:381 — "assert_ne!(rows.all[0].id, draft);"; crates/mu-tui/tests/drafts.rs:390 — "assert_eq!(rows.only(), None);" | Each scenario holds and has a test. The sentence `The next text of that editor SHALL be a new draft with a new id.` does not hold for one input: the target editor holds the saved `one`, a pull into it runs, the user closes the list, clears or sends `one` and types `x`, and the pull is refused. The next save writes `x` under the id of `one`. With a quit before the refusal, `one` also stays in the file beside `x`. Either the client ends the old draft in this case, or Not covered of design.md lists the input. See ver-1. | 8 |
-| The client works with no file of the drafts | MET | crates/mu-model/src/state/drafts.rs:304 — "let is_new = !std::mem::replace(&mut self.drafts.failed, true);"; crates/mu-model/src/state/drafts.rs:268 — "self.drafts.failed = false;"; crates/mu-model/tests/drafts.rs:446 — "assert_eq!(fs::read_to_string(&path).unwrap(), "not a database");"; crates/mu-model/tests/drafts.rs:461 — "assert_eq!(again.id, warning.id);"; crates/mu-model/tests/drafts.rs:962 — "assert_eq!(still, warning);"; crates/mu-model/tests/drafts.rs:972 — "assert!(client.alert().is_some());"; crates/mu-model/tests/drafts.rs:271 — "assert_eq!(rig.core.snapshot().alert, Some(first));"; crates/mu-drafts/tests/store.rs:166 — "let error = refused(dir.path());"; crates/mu-drafts/tests/store.rs:78 — "assert_eq!(fs::read(&path).unwrap(), before);" |  | 8 |
-| The keys move the selection | PARTIAL | crates/mu-tui/src/update.rs:605 — ""draft-next-world" \| "draft-delete" => Some(ModalKind::Drafts),"; crates/mu-tui/src/update.rs:631 — "return Some(EntryId::of("modal-up").into());"; crates/mu-tui/src/update.rs:636 — "keys.get(key)"; crates/mu-tui/src/history_search.rs:154 — "self.selected = step.target(self.selected, self.rows.len(), rows);"; crates/mu-tui/tests/history_search.rs:886 — "assert_eq!(selected(&app), Some("one"));" | Each of the 11 scenarios holds and has a test that fails without its behavior. The sentence `A key that it binds to an entry that acts only in another modal, such as `search-range` or `draft-delete`, SHALL count as not bound.` does not hold for one input: `[keys.modal]` with `"x" = "draft-delete"`, and the user presses Ctrl+R and then `x`. The key runs `draft-delete`, which does nothing, and `x` does not go to the search text, as it does for a key that is not bound. The code applies the sentence only to a key that `[keys]` binds to `history-search`. Either the code has to follow the sentence, or the sentence has to name only that key. See ver-1. | 8 |
+| The core lists the drafts for a client | MET | crates/mu-drafts/src/lib.rs:258 — "ORDER BY changed_ms DESC, id DESC"; crates/mu-model/src/state/drafts.rs:226 — "world: self.session.moved(draft.world),"; crates/mu-model/src/state/drafts.rs:221 — "&format!("the drafts did not load: {reason}"),"; crates/mu-model/tests/drafts.rs:602 — "("three", DraftHolder::ThisClient),"; crates/mu-model/tests/drafts.rs:630 — "assert_eq!(result.unwrap()[0].world, other_id(ARIA));"; crates/mu-model/tests/drafts.rs:644 — "assert_eq!(client.alert(), Some(notice(Level::Warning, &warning)));" |  | 9 |
+| The core pulls a draft for a client | MET | crates/mu-drafts/src/lib.rs:306 — "check_holder(&transaction, &self.path, &self.locks, id)?;"; crates/mu-drafts/src/lib.rs:322 — "changed_ms = MAX(?5, ("; crates/mu-drafts/src/lib.rs:395 — "changed_ms = MAX(drafts.changed_ms, excluded.changed_ms)"; crates/mu-model/src/drafts.rs:119 — "let result = match unsaved.or_else(\|\| failed.reason_of(leave?)) {"; crates/mu-model/tests/drafts.rs:683 — "(moved, id(ARIA), "editor", DraftHolder::ThisClient),"; crates/mu-model/tests/drafts.rs:690 — "assert_eq!(next.ask("editor").await, [Some("one".to_owned())]);"; crates/mu-model/tests/drafts.rs:718 — "assert_eq!(client.pull(held, own).await, Err(DraftRefusal::InUse));"; crates/mu-model/tests/drafts.rs:722 — "assert_eq!(client.pull(gone, own).await, Err(DraftRefusal::Gone));"; crates/mu-model/tests/drafts.rs:795 — "assert_eq!(refused, Err(DraftRefusal::Failed(reason)));"; crates/mu-drafts/tests/store.rs:520 — "assert_eq!(taken_after_a_pull(dir.path(), store, ids, [50, 40]), ids[0]);"; crates/mu-drafts/tests/store.rs:570 — "assert_eq!(store.list().unwrap(), before);" |  | 9 |
+| The core deletes a draft for a client | MET | crates/mu-drafts/src/lib.rs:361 — "return Err(TakeError::Changed);"; crates/mu-drafts/src/lib.rs:484 — "DraftHolder::Another => Err(TakeError::InUse),"; crates/mu-model/src/drafts.rs:136 — "failed.forget(id);"; crates/mu-model/tests/drafts.rs:839 — "assert_eq!(rows(dir.path()), [row(Some(kept), "two")]);"; crates/mu-model/tests/drafts.rs:725 — "assert_eq!(client.delete(held, "one").await, Err(DraftRefusal::InUse));"; crates/mu-model/tests/drafts.rs:743 — "assert_eq!(refused, Err(DraftRefusal::Changed));"; crates/mu-model/tests/drafts.rs:853 — "assert_eq!(rows(dir.path()), [row(other, "three")]);"; crates/mu-model/tests/drafts.rs:867 — "assert_eq!((client.core.unsaved_draft(), client.alert()), (None, None));" |  | 9 |
+| The core names a write that is left | MET | crates/mu-model/src/state/drafts.rs:75 — "self.unsaved.clone().or(other)"; crates/mu-model/src/state/drafts.rs:264 — "self.drafts.unsaved = None;"; crates/mu-model/src/drafts.rs:212 — ".map_or(Ok(changed), \|last\| Err(last.reason.clone()))"; crates/mu-model/src/drafts.rs:187 — "DraftStep::End { id } => self.forget(*id),"; crates/mu-model/tests/drafts.rs:771 — "assert_eq!(client.core.unsaved_draft(), None);"; crates/mu-model/tests/drafts.rs:829 — "assert_eq!((client.core.unsaved_draft(), client.alert()), (None, None));"; crates/mu-model/tests/drafts.rs:851 — "assert_eq!((client.core.unsaved_draft(), client.alert()), (None, None));"; crates/mu-model/tests/drafts.rs:917 — "assert_eq!(rig.core.unsaved_draft(), None);"; crates/mu-model/tests/drafts.rs:988 — "assert!(reason.contains("drafts.db"), "{reason}");" |  | 9 |
+| A modal draws over the panes and moves none | MET | crates/mu-tui/src/view.rs:167 — "draw_modal(model, frame);"; crates/mu-tui/src/view.rs:366 — "draw_draft_list(frame, list, (area, offset), profile, &styles, list_styles);"; crates/mu-tui/src/view.rs:369 — "crate::modal::lay_backdrop(frame.buffer_mut(), backdrop);"; crates/mu-tui/tests/draft_list.rs:869 — ".any(\|at\| !area.contains(at) && buffer[at].modifier.contains(Modifier::DIM));"; crates/mu-tui/tests/app.rs:5895 — "before_rects == after_rects && moved.is_empty() && !area.is_empty(),"; crates/mu-cli/tests/client.rs:4873 — "rows.iter().any(\|row\| row.contains("You say, \\"later\\""))" |  | 9 |
+| The content of a modal gives its size | PARTIAL | crates/mu-tui/src/entry_view.rs:280 — "(width, rows.len() + 1 + DETAIL_ROWS)"; crates/mu-tui/src/modal.rs:378 — "Content::Drafts(list) => search_area(list.draft_count(), list.anchor(), screen),"; crates/mu-tui/tests/app.rs:5908 — "left.abs_diff(right) <= 1 && above.abs_diff(below) <= 1,"; crates/mu-tui/tests/app.rs:7508 — "(8, Some("name".to_owned()), Some(vec!["Al".to_owned()]))" | Each of the 4 scenarios holds and has a test, and the exception for the draft list holds. The sentence `The lines of the entry view SHALL be its filter row and its full help layout.` does not hold for one input: F1 on a screen of 200 by 150. The frame is 3 rows higher than those lines plus 2, because the code also counts the detail area. The spec entry-view asks for that area, so the spec text is the likely fault and not the code. See ver-2. | 9 |
+| A modal scrolls its lines | PARTIAL | crates/mu-tui/src/modal.rs:435 — "self.offset = heading.unwrap_or(selected);"; crates/mu-tui/src/modal.rs:450 — "Content::Drafts(list) => list.move_selection(step, rows),"; crates/mu-tui/src/draft_list.rs:484 — "self.selected = self.rows.len().checked_sub(1);"; crates/mu-tui/tests/history_search.rs:1518 — "assert!(bottom.ends_with("─11-20/20╯"), "{bottom}");"; crates/mu-tui/tests/update.rs:3808 — "offset(&model) == 0 && selected(&model).starts_with("editor-send ")," | Each of the 3 scenarios holds and has a test, and the draft list opens at its last row and takes the move entries. The sentence `A move SHALL scroll the fewest lines to show the selected row.` does not hold for one input: the help on 80 by 24, then End, then Home. The offset is 0 and not 1, because the code also shows the heading of the group. The rule is deliberate, so the spec text is the likely fault and not the code. See ver-1. | 9 |
+| The entry draft-list opens the list | MET | crates/mu-tui/src/update.rs:778 — "None => model.seen.focus.map_or(Scope::All, Scope::World),"; crates/mu-tui/src/drafts.rs:379 — "list.set_drafts(drafts, own);"; crates/mu-tui/tests/draft_list.rs:272 — "assert_eq!(title(&app), Some("Drafts: alpha/aria"));"; crates/mu-tui/tests/draft_list.rs:324 — "assert_eq!(text(&app, "editor"), "/draft-list gamma/gil");"; crates/mu-tui/tests/draft_list.rs:398 — "assert!(alert.contains("no room"), "{alert}");" |  | 9 |
+| Each row tells a draft from the others | MET | crates/mu-tui/src/draft_list.rs:416 — "let columns = widest(&world).min(quarter.max(width.saturating_sub(others)));"; crates/mu-tui/src/draft_list.rs:451 — "match self.now_ms.saturating_sub(draft.changed_ms) / 1_000 {"; crates/mu-tui/tests/draft_list.rs:507 — "assert_eq!(list(&mut app), [format!("notes  {world}  now  one")]);"; crates/mu-tui/tests/draft_list.rs:424 — "assert!(cells_of(&buffer, last, "new").iter().all(is_reversed));"; crates/mu-tui/tests/draft_list.rs:497 — "assert_eq!(list(&mut app), ["notes  in use  one"]);" |  | 9 |
+| The list steps through the worlds | MET | crates/mu-tui/src/draft_list.rs:302 — "self.scope = scopes[now.map_or(0, \|at\| (at + 1) % scopes.len())];"; crates/mu-config/src/default-keys.toml:98 — ""ctrl+w" = "draft-next-world""; crates/mu-tui/tests/draft_list.rs:587 — ""Drafts: gamma/gil","; crates/mu-tui/tests/draft_list.rs:656 — "assert_eq!(texts, [false, true, true], "{shown:?}");"; crates/mu-tui/tests/draft_list.rs:669 — "assert_eq!(draw(&mut app), before, "{c}");" |  | 9 |
+| The search row tells about other drafts and about a delete | MET | crates/mu-tui/src/draft_list.rs:382 — "return Some("any other key keeps the draft".to_owned());"; crates/mu-tui/src/draft_list.rs:385 — "(others > 0).then(\|\| format!("{others} more in other worlds"))"; crates/mu-tui/tests/draft_list.rs:612 — "assert!(row.ends_with("3 more in other worlds"), "{row}");"; crates/mu-tui/tests/draft_list.rs:625 — "assert!(!row.contains("more in other worlds"), "{row}");"; crates/mu-tui/tests/draft_list.rs:628 — "assert!(row.ends_with("1 more in other worlds"), "{row}");" |  | 9 |
+| Typed text narrows the drafts | MET | crates/mu-tui/src/draft_list.rs:476 — "self.rows = rank_words(&self.filter, &texts)"; crates/mu-tui/tests/draft_list.rs:702 — "assert_eq!(shown, ["", "notes  1000 d ago  two\\u{23ce}rain"]);"; crates/mu-tui/tests/draft_list.rs:721 — "["say    1000 d ago  one", "notes  1000 d ago  one"]"; crates/mu-tui/tests/draft_list.rs:732 — "assert_eq!(list(&mut app), ["no match"]);" |  | 9 |
+| Enter pulls the draft into the editor | PARTIAL | crates/mu-tui/src/drafts.rs:522 — "state.take_pulled(draft.id, &text, &before);"; crates/mu-tui/src/drafts.rs:283 — "state.renew_draft();"; crates/mu-tui/src/update.rs:833 — "return ["modal-close", "client-quit"].contains(&name);"; crates/mu-tui/tests/draft_list.rs:1267 — "assert!(texts.iter().any(\|text\| text.contains("three")), "{texts:?}");"; crates/mu-tui/tests/draft_list.rs:1190 — "assert_eq!(text(&app, "editor"), "two\\nthree");"; crates/mu-cli/tests/drafts.rs:336 — "wait_text(&second, "another client uses this draft").await;" | The code holds for the whole requirement, and each other scenario has a test that fails without its behavior. The scenario `A quit during the pull` says that the file holds `one`, `two` and `three`. Its only test checks that some text contains `three`, so a draft that joins `three` with another text passes too. The fix is one exact assertion, as ver-1 says. The code and the spec need no change. | 9 |
+| A draft of another editor of the client moves | MET | crates/mu-tui/src/drafts.rs:512 — "state.lose_draft();"; crates/mu-tui/src/drafts.rs:511 — "let live = state.draft_text();"; crates/mu-tui/tests/draft_list.rs:1377 — "assert_eq!(rows.texts(), [(id(ARIA), "editor", "two")]);"; crates/mu-tui/tests/draft_list.rs:1395 — "assert_eq!(rows.only(), Some("two"));"; crates/mu-tui/tests/draft_list.rs:1419 — "assert_eq!(text(&app, "editor"), large);"; crates/mu-tui/tests/draft_list.rs:1437 — "(text(&app, "editor"), text(&app, "notes"))," |  | 9 |
+| The client refuses a pull that cannot work | MET | crates/mu-tui/src/drafts.rs:416 — "self.say(Level::Warning, &draft_too_large(&target.block), false);"; crates/mu-tui/src/drafts.rs:406 — "self.say(Level::Warning, "a pull needs a current world", false);"; crates/mu-model/src/drafts.rs:119 — "let result = match unsaved.or_else(\|\| failed.reason_of(leave?)) {"; crates/mu-tui/tests/draft_list.rs:1457 — "assert_eq!(list(&mut app), ["notes  in use  one"]);"; crates/mu-tui/tests/draft_list.rs:1467 — "assert_eq!(app.alert().as_deref(), Some("this draft is gone"));"; crates/mu-tui/tests/draft_list.rs:1479 — "assert_eq!(text(&app, "editor"), "one");"; crates/mu-model/tests/drafts.rs:763 — "assert_eq!(client.alert(), Some(warning));"; crates/mu-tui/tests/draft_list.rs:1505 — "assert_eq!(app.alert(), Some(warning));"; crates/mu-tui/tests/draft_list.rs:380 — "assert_eq!(app.alert().as_deref(), Some("a pull needs a current world"));" |  | 9 |
+| A delete asks first | MET | crates/mu-tui/src/draft_list.rs:267 — "State::Asks(id) => Some(Choice::Delete(id)),"; crates/mu-tui/src/draft_list.rs:255 — "if draft.holder == DraftHolder::Another {"; crates/mu-tui/src/update.rs:835 — "if !["modal-run", "modal-close", "draft-delete"].contains(&name) {"; crates/mu-tui/src/update.rs:1401 — "\|\| open.draft_list_mut().is_some_and(DraftList::leave)"; crates/mu-config/src/default-keys.toml:99 — ""ctrl+x" = "draft-delete""; crates/mu-tui/tests/draft_list.rs:1536 — "assert_eq!(list(&mut app), ["notes  1000 d ago  two"]);"; crates/mu-tui/tests/draft_list.rs:1552 — "assert!(list(&mut app)[0].contains("Enter deletes this: one"));"; crates/mu-tui/tests/draft_list.rs:1565 — "assert_eq!(text(&app, "editor"), "one");"; crates/mu-tui/tests/draft_list.rs:1576 — "assert!(!shown.concat().contains("Enter"), "{shown:?}");"; crates/mu-tui/tests/draft_list.rs:1638 — "assert_eq!(rows.sorted(), ["tone", "two"], "{name} and Enter");"; crates/mu-tui/tests/draft_list.rs:1653 — "assert_eq!(text(&app, "editor"), "two");"; crates/mu-tui/tests/draft_list.rs:1665 — "assert_eq!(list(&mut app), ["notes  in use  one"]);"; crates/mu-tui/tests/draft_list.rs:669 — "assert_eq!(draw(&mut app), before, "{c}");" |  | 9 |
+| A delete empties the other editor | MET | crates/mu-tui/src/drafts.rs:543 — "if state.draft_text() == shown {"; crates/mu-tui/src/drafts.rs:547 — "state.renew_draft();"; crates/mu-tui/src/drafts.rs:555 — "self.load_draft_list();"; crates/mu-tui/src/update.rs:833 — "return ["modal-close", "client-quit"].contains(&name);"; crates/mu-model/src/state/drafts.rs:251 — "self.draft_refused("the draft is not deleted", refusal);"; crates/mu-tui/tests/draft_list.rs:1738 — "assert_eq!((text(&app, "editor"), rows.only()), (String::new(), None));"; crates/mu-tui/tests/draft_list.rs:1766 — "assert_eq!(text_in(&app, Some(id(BRYN)), "editor"), live, "{is_saved}");"; crates/mu-tui/tests/draft_list.rs:1768 — "assert_eq!(rows.only(), Some(live.as_str()), "{is_saved}");"; crates/mu-tui/tests/draft_list.rs:1793 — "assert_eq!(app.alert(), None);"; crates/mu-tui/tests/draft_list.rs:1807 — "assert_eq!(text_in(&app, Some(id(BRYN)), "editor"), "two");"; crates/mu-tui/tests/draft_list.rs:1810 — "Some("the draft is not deleted: the disk is full")"; crates/mu-tui/tests/draft_list.rs:1684 — "assert_eq!(list(&mut app), ["notes  1000 d ago  two"]);" |  | 9 |
+| The list follows the client | MET | crates/mu-tui/src/model.rs:382 — "\|\| modal.draft_list().is_some()"; crates/mu-tui/src/drafts.rs:381 — "self.modal = None;"; crates/mu-tui/src/draft_list.rs:370 — ""reading the drafts""; crates/mu-tui/src/modal.rs:378 — "Content::Drafts(list) => search_area(list.draft_count(), list.anchor(), screen),"; crates/mu-model/src/state/drafts.rs:221 — "&format!("the drafts did not load: {reason}"),"; crates/mu-tui/tests/draft_list.rs:747 — "assert_eq!((title(&app), app.focused()), (None, Some(BRYN)));"; crates/mu-tui/tests/draft_list.rs:770 — "Some("the drafts did not load: the disk is full")"; crates/mu-model/tests/drafts.rs:644 — "assert_eq!(client.alert(), Some(notice(Level::Warning, &warning)));"; crates/mu-tui/tests/draft_list.rs:793 — "(None, "three".to_owned())"; crates/mu-tui/tests/draft_list.rs:804 — "assert_eq!(list(&mut app), ["reading the drafts"]);"; crates/mu-tui/tests/draft_list.rs:832 — "assert_eq!(text(&app, "editor"), "one");" |  | 9 |
+| A draft that does not load has its own warning | MET | crates/mu-model/src/state/drafts.rs:291 — "if !std::mem::replace(&mut self.drafts.read_failed, true) {"; crates/mu-model/src/state/drafts.rs:207 — "self.drafts.read_failed = false;"; crates/mu-model/src/drafts.rs:90 — ".map_err(\|error\| ReadError::Failed(error.to_string())),"; crates/mu-model/tests/drafts.rs:815 — "assert_eq!(last.id, first.id);"; crates/mu-model/tests/drafts.rs:916 — "assert_eq!(alert().id, first.id);"; crates/mu-model/tests/drafts.rs:921 — "assert_eq!(alert().notice, full);"; crates/mu-model/tests/drafts.rs:445 — "assert_eq!(last.id, warning.id);" |  | 9 |
+| A quit saves each draft | MET | crates/mu-tui/src/run.rs:270 — "let _ = tokio::time::timeout(LAST_SAVE_WAIT, ended).await;"; crates/mu-tui/src/run.rs:273 — ".or_else(\|\| model.too_large_draft())"; crates/mu-tui/src/drafts.rs:286 — "self.save_where(\|_\| true);"; crates/mu-cli/src/client.rs:150 — "crate::warn("client", &warning);"; crates/mu-tui/tests/drafts.rs:504 — "assert_eq!(rows.quit(&mut app).await.as_deref(), Some(FULL));"; crates/mu-tui/tests/drafts.rs:528 — "assert_eq!(rows.quit(&mut app).await, None);"; crates/mu-tui/tests/drafts.rs:548 — "assert!(warning.contains("notes"), "{warning}");"; crates/mu-tui/tests/drafts.rs:565 — "assert_eq!(rows.quit(&mut app).await, None, "{with_another_id}");"; crates/mu-tui/tests/drafts.rs:592 — "assert_eq!(start.elapsed(), Duration::from_secs(2));"; crates/mu-cli/tests/drafts.rs:254 — "assert_eq!(output.contains(NOT_SAVED), is_named, "{text:?}: {output:?}");"; crates/mu-cli/tests/drafts.rs:277 — "assert_eq!(output.contains(&line), is_named, "{text:?}: {output:?}");"; crates/mu-cli/tests/drafts.rs:380 — "assert!(output.trim_end().ends_with(&warning), "{output:?}");" |  | 9 |
+| An empty editor has no draft | MET | crates/mu-tui/src/drafts.rs:255 — "self.save_where(\|state\| state.draft.is_known() && state.draft_text().is_empty());"; crates/mu-tui/src/drafts.rs:107 — "None => !text.is_empty() \|\| self.known_id().is_some(),"; crates/mu-model/src/state/drafts.rs:173 — "self.draft_write(DraftStep::End { id });"; crates/mu-tui/tests/drafts.rs:375 — "assert_eq!((rows.only(), app.take_draft_waits()), (None, Vec::new()));"; crates/mu-tui/tests/drafts.rs:381 — "assert_ne!(rows.all[0].id, draft);"; crates/mu-tui/tests/drafts.rs:390 — "assert_eq!(rows.only(), None);"; crates/mu-tui/tests/drafts.rs:294 — "assert_eq!(rows.only(), None);"; crates/mu-tui/tests/draft_list.rs:1028 — "assert_eq!((text(&app, "editor").as_str(), rows.only()), ("", None));"; crates/mu-tui/tests/draft_list.rs:1297 — "assert_eq!(rows.sorted(), left);"; crates/mu-cli/tests/drafts.rs:150 — "assert_eq!(data.texts(), [""; 0]);" |  | 9 |
+| The client works with no file of the drafts | MET | crates/mu-model/src/state/drafts.rs:304 — "let is_new = !std::mem::replace(&mut self.drafts.failed, true);"; crates/mu-model/src/state/drafts.rs:268 — "self.drafts.failed = false;"; crates/mu-model/src/state/drafts.rs:158 — "self.warn_not_saved(NO_FILE);"; crates/mu-model/tests/drafts.rs:445 — "assert_eq!(last.id, warning.id);"; crates/mu-model/tests/drafts.rs:446 — "assert_eq!(fs::read_to_string(&path).unwrap(), "not a database");"; crates/mu-model/tests/drafts.rs:461 — "assert_eq!(again.id, warning.id);"; crates/mu-model/tests/drafts.rs:962 — "assert_eq!(still, warning);"; crates/mu-model/tests/drafts.rs:271 — "assert_eq!(rig.core.snapshot().alert, Some(first));"; crates/mu-drafts/tests/store.rs:79 — "assert!(error.to_string().contains(DRAFTS_FILE), "{error}");"; crates/mu-cli/tests/drafts.rs:222 — "assert_eq!(fs::read_to_string(data.file()).unwrap(), "not a database");" |  | 9 |
+| The keys move the selection | MET | crates/mu-tui/src/history_search.rs:154 — "self.selected = step.target(self.selected, self.rows.len(), rows);"; crates/mu-tui/src/modal.rs:77 — "let end = count.checked_sub(1)?;"; crates/mu-tui/src/registry.rs:683 — "Action::ModalScroll(ModalMove::Lines(-1)),"; crates/mu-tui/src/update.rs:1412 — "open.move_selection(step, rows);"; crates/mu-tui/src/update.rs:630 — "if open.search().is_some() && idle && opens("history-search") {"; crates/mu-tui/tests/history_search.rs:848 — "assert_eq!(selected(&app), Some("two"));"; crates/mu-tui/tests/history_search.rs:861 — "assert_eq!(selected(&app), Some("one"));"; crates/mu-tui/tests/history_search.rs:874 — "assert_eq!(selected(&app), Some("one"));"; crates/mu-tui/tests/history_search.rs:907 — "assert_eq!((listed(&app).len(), place), (0, None));"; crates/mu-tui/tests/history_search.rs:917 — "assert_eq!(selected(&app), Some("one"));"; crates/mu-tui/tests/history_search.rs:926 — "assert_eq!(filter(&app), "~");"; crates/mu-tui/tests/history_search.rs:944 — "assert_eq!(selected(&app), Some("two"));"; crates/mu-tui/tests/history_search.rs:968 — "assert_eq!(selected(&app), Some("two"));"; crates/mu-tui/tests/history_search.rs:979 — "assert_eq!(selected(&app), Some("one"));"; crates/mu-tui/tests/history_search.rs:1399 — "assert!(bottom.ends_with(&format!("─{range}╯")), "{bottom}");" |  | 9 |
+| The key that opens the search moves up in it | MET | crates/mu-tui/src/update.rs:605 — ""draft-next-world" \| "draft-delete" => Some(ModalKind::Drafts),"; crates/mu-tui/src/update.rs:618 — "if keys.silences(key) {"; crates/mu-tui/src/update.rs:624 — "printable(key).is_none() && runs.is_some_and(\|bound\| bound.entry == EntryId::of(entry))"; crates/mu-tui/src/update.rs:631 — "return Some(EntryId::of("modal-up").into());"; crates/mu-tui/src/update.rs:819 — "if let Some(list) = model.modal.as_mut().and_then(Modal::draft_list_mut)"; crates/mu-tui/tests/history_search.rs:886 — "assert_eq!(selected(&app), Some("one"));"; crates/mu-tui/tests/history_search.rs:935 — "assert_eq!(filter(&app), "o");" |  | 9 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| Drafts of two clients | crates/mu-model/tests/drafts.rs: a_list_holds_the_save_just_before_it | covered | pass | 8 |
-| A world that got another id | crates/mu-model/tests/drafts.rs: a_list_names_a_moved_world_by_its_new_id | covered | pass | 8 |
-| A list that fails | crates/mu-model/tests/drafts.rs: a_list_of_a_file_that_does_not_open | covered | pass | 8 |
-| A pull from another world | crates/mu-model/tests/drafts.rs: a_pull_from_another_world | covered | pass | 8 |
-| The next start after a pull | crates/mu-model/tests/drafts.rs: a_pull_from_another_world | covered | pass | 8 |
-| A draft that another client holds | crates/mu-model/tests/drafts.rs: a_pull_of_a_draft_that_is_in_use_or_gone | covered | pass | 8 |
-| A draft that is gone | crates/mu-model/tests/drafts.rs: a_pull_of_a_draft_that_is_in_use_or_gone | covered | pass | 8 |
-| A text that is not saved | crates/mu-model/tests/drafts.rs: a_pull_does_not_leave_an_older_text | covered | pass | 8 |
-| A save after the pull | crates/mu-drafts/tests/store.rs: a_pulled_draft_is_the_newest_after_a_clock_that_went_back | covered | pass | 8 |
-| A free draft | crates/mu-model/tests/drafts.rs: a_delete_takes_one_draft | covered | pass | 8 |
-| A draft in use | crates/mu-model/tests/drafts.rs: a_pull_of_a_draft_that_is_in_use_or_gone | covered | pass | 8 |
-| A free draft that changed | crates/mu-model/tests/drafts.rs: a_delete_of_a_draft_that_another_client_changed | covered | pass | 8 |
-| A failed save of the deleted draft | crates/mu-model/tests/drafts.rs: a_delete_drops_the_failed_save_of_its_draft | covered | pass | 8 |
-| A failed save and a later one | crates/mu-model/tests/drafts.rs: a_pull_waits_for_the_save_of_the_text_that_it_leaves | covered | pass | 8 |
-| A file that does not open | crates/mu-model/tests/drafts.rs: a_client_whose_file_does_not_open_names_only_a_text_that_is_left | covered | pass | 8 |
-| A pull that repairs a save | crates/mu-model/tests/drafts.rs: a_pull_of_another_draft_repairs_a_save | covered | pass | 8 |
-| A delete that drops a save | crates/mu-model/tests/drafts.rs: a_delete_drops_the_failed_save_of_its_draft | covered | pass | 8 |
-| The panes keep their place | crates/mu-tui/tests/app.rs: the_panes_keep_their_place | covered | pass | 8 |
-| Events still show under the modal | crates/mu-cli/tests/client.rs: events_still_show_under_the_modal | covered | pass | 8 |
-| The completion menu has no backdrop | crates/mu-tui/tests/app.rs: the_completion_menu_has_no_backdrop | covered | pass | 8 |
-| The history search has no backdrop | crates/mu-tui/tests/history_search.rs: the_search_has_no_backdrop | covered | pass | 8 |
-| The search view has no backdrop | crates/mu-tui/tests/search_view.rs: the_view_has_no_backdrop | covered | pass | 8 |
-| The draft list has no backdrop | crates/mu-tui/tests/draft_list.rs: the_list_has_no_backdrop | covered | pass | 8 |
-| A modal in the center | crates/mu-tui/tests/app.rs: a_modal_in_the_center | covered | pass | 8 |
-| A screen too small for the help | crates/mu-tui/tests/app.rs: a_screen_too_small_for_the_help | covered | pass | 8 |
-| The size follows a resize | crates/mu-tui/tests/app.rs: the_size_follows_a_resize | covered | pass | 8 |
-| A menu narrower than its title | crates/mu-tui/tests/app.rs: the_menu_shows_its_whole_title | covered | pass | 8 |
-| Page down in the help | crates/mu-tui/tests/update.rs: page_down_in_the_help | covered | pass | 8 |
-| Down moves one line | crates/mu-tui/tests/update.rs: down_moves_one_line | covered | pass | 8 |
-| The history search opens at its last line | crates/mu-tui/tests/history_search.rs: the_search_opens_at_its_last_line | covered | pass | 8 |
-| The current world | crates/mu-tui/tests/draft_list.rs: the_current_world | covered | pass | 8 |
-| The typed command is no draft | crates/mu-tui/tests/draft_list.rs: a_typed_command_is_no_draft | covered | pass | 8 |
-| A named world | crates/mu-tui/tests/draft_list.rs: a_named_world | covered | pass | 8 |
-| All worlds | crates/mu-tui/tests/draft_list.rs: all_worlds | covered | pass | 8 |
-| An unknown name | crates/mu-tui/tests/draft_list.rs: an_unknown_name | covered | pass | 8 |
-| The list of commands opens the list | crates/mu-tui/tests/draft_list.rs: the_list_of_commands_opens_the_list | covered | pass | 8 |
-| A key with an argument | crates/mu-tui/tests/draft_list.rs: a_key_with_an_argument | covered | pass | 8 |
-| No current world | crates/mu-tui/tests/draft_list.rs: no_current_world | covered | pass | 8 |
-| No room | crates/mu-tui/tests/draft_list.rs: no_room | covered | pass | 8 |
-| The order and the age | crates/mu-tui/tests/draft_list.rs: the_order_and_the_age | covered | pass | 8 |
-| The steps of the age | crates/mu-tui/tests/draft_list.rs: the_steps_of_the_age | covered | pass | 8 |
-| A draft in use | crates/mu-tui/tests/draft_list.rs: a_draft_in_use | covered | pass | 8 |
-| A world that the server does not list | crates/mu-tui/tests/draft_list.rs: a_world_that_the_server_does_not_list | covered | pass | 8 |
-| No draft | crates/mu-tui/tests/draft_list.rs: no_draft | covered | pass | 8 |
-| One round | crates/mu-tui/tests/draft_list.rs: one_round_of_the_worlds | covered | pass | 8 |
-| The search text stays | crates/mu-tui/tests/draft_list.rs: the_search_text_stays | covered | pass | 8 |
-| Ctrl+W in the history search | crates/mu-tui/tests/draft_list.rs: the_entries_of_the_list_do_nothing_in_the_history_search | covered | pass | 8 |
-| The count of the other worlds | crates/mu-tui/tests/draft_list.rs: the_count_of_the_other_worlds | covered | pass | 8 |
-| A delete that waits | crates/mu-tui/tests/draft_list.rs: a_delete_that_waits_takes_the_place_of_the_count | covered | pass | 8 |
-| A word in a later line | crates/mu-tui/tests/draft_list.rs: a_word_in_a_later_line | covered | pass | 8 |
-| Two equal texts | crates/mu-tui/tests/draft_list.rs: two_equal_texts | covered | pass | 8 |
-| No match | crates/mu-tui/tests/draft_list.rs: no_match | covered | pass | 8 |
-| An empty editor | crates/mu-tui/tests/draft_list.rs: an_empty_editor | covered | pass | 8 |
-| An editor with a text | crates/mu-tui/tests/draft_list.rs: a_pull_keeps_the_old_text | covered | pass | 8 |
-| The old text comes back | crates/mu-tui/tests/draft_list.rs: a_pull_keeps_the_old_text | covered | pass | 8 |
-| An editor that shows an entry of the history | crates/mu-tui/tests/draft_list.rs: an_editor_that_shows_an_entry_of_the_history | covered | pass | 8 |
-| A text that comes during the pull | crates/mu-tui/tests/draft_list.rs: a_text_that_comes_during_the_pull | covered | pass | 8 |
-| A held Enter | crates/mu-tui/tests/draft_list.rs: a_held_enter | covered | pass | 8 |
-| A quit during the pull | crates/mu-tui/tests/draft_list.rs: a_quit_during_the_pull | covered | pass | 8 |
-| Two clients | crates/mu-cli/tests/drafts.rs: two_clients_pull_one_draft | covered | pass | 8 |
-| An editor of another world | crates/mu-tui/tests/draft_list.rs: an_editor_of_another_world | covered | pass | 8 |
-| An editor that the layout does not show | crates/mu-tui/tests/draft_list.rs: an_editor_that_the_layout_does_not_show | covered | pass | 8 |
-| A text over the limit | crates/mu-tui/tests/draft_list.rs: a_text_over_the_limit_moves | covered | pass | 8 |
-| The other editor shows an entry of the history | crates/mu-tui/tests/draft_list.rs: the_other_editor_shows_an_entry_of_the_history | covered | pass | 8 |
-| A draft in use | crates/mu-tui/tests/draft_list.rs: a_pull_of_a_draft_in_use | covered | pass | 8 |
-| A draft that is gone | crates/mu-tui/tests/draft_list.rs: a_pull_of_a_draft_that_is_gone | covered | pass | 8 |
-| A text that is not saved | crates/mu-tui/tests/draft_list.rs: a_pull_with_a_text_that_is_not_saved | covered | pass | 8 |
-| A text over the limit in the target | crates/mu-tui/tests/draft_list.rs: a_pull_into_a_text_over_the_limit | covered | pass | 8 |
-| No current world | crates/mu-tui/tests/draft_list.rs: no_current_world | covered | pass | 8 |
-| A delete | crates/mu-tui/tests/draft_list.rs: a_delete | covered | pass | 8 |
-| A held key | crates/mu-tui/tests/draft_list.rs: a_held_key | covered | pass | 8 |
-| Esc keeps the draft | crates/mu-tui/tests/draft_list.rs: esc_keeps_the_draft | covered | pass | 8 |
-| Another key keeps the draft | crates/mu-tui/tests/draft_list.rs: another_key_keeps_the_draft | covered | pass | 8 |
-| A character and a paste keep the draft | crates/mu-tui/tests/draft_list.rs: a_character_and_a_paste_keep_the_draft | covered | pass | 8 |
-| A draft in use | crates/mu-tui/tests/draft_list.rs: a_delete_of_a_draft_in_use | covered | pass | 8 |
-| A draft of another editor | crates/mu-tui/tests/draft_list.rs: a_delete_of_a_draft_of_another_editor | covered | pass | 8 |
-| A text that came back | crates/mu-tui/tests/draft_list.rs: a_text_that_came_back | covered | pass | 8 |
-| A text that came back and was saved | crates/mu-tui/tests/draft_list.rs: a_text_that_came_back | covered | pass | 8 |
-| A second Enter before the answer | crates/mu-tui/tests/draft_list.rs: a_second_enter_before_the_answer | covered | pass | 8 |
-| A delete that fails | crates/mu-tui/tests/draft_list.rs: a_delete_that_fails | covered | pass | 8 |
-| The current world leaves | crates/mu-tui/tests/draft_list.rs: the_current_world_leaves | covered | pass | 8 |
-| A list that does not load | crates/mu-tui/tests/draft_list.rs: a_list_that_does_not_load | covered | pass | 8 |
-| Esc closes the list | crates/mu-tui/tests/draft_list.rs: esc_closes_the_list | covered | pass | 8 |
-| Before the drafts load | crates/mu-tui/tests/draft_list.rs: before_the_drafts_load | covered | pass | 8 |
-| A save after a failed read | crates/mu-model/tests/drafts.rs: a_failed_read_has_its_own_warning_until_a_read_works | covered | pass | 8 |
-| A failed save after a failed read | crates/mu-model/tests/drafts.rs: a_failed_read_has_its_own_warning_until_a_read_works | covered | pass | 8 |
-| Two editors | crates/mu-model/tests/drafts.rs: an_open_file_whose_reads_fail | covered | pass | 8 |
-| A file that does not open | crates/mu-model/tests/drafts.rs: a_file_that_does_not_open | covered | pass | 8 |
-| A quit at once | crates/mu-cli/tests/drafts.rs: a_quit_at_once_after_a_key | covered | pass | 8 |
-| A write that failed before | crates/mu-tui/tests/drafts.rs: a_quit_runs_a_failed_save_again | covered | pass | 8 |
-| A save that does not end | crates/mu-cli/tests/drafts.rs: a_quit_while_the_file_takes_no_write | covered | pass | 8 |
-| A failure that the person knows of | crates/mu-tui/tests/drafts.rs: a_quit_repeats_a_warning | covered | pass | 8 |
-| Nothing to save | crates/mu-cli/tests/drafts.rs: a_quit_with_a_file_that_is_no_database | covered | pass | 8 |
-| A failed read and a save that works | crates/mu-tui/tests/drafts.rs: a_quit_after_a_failed_read | covered | pass | 8 |
-| A text over the limit at the quit | crates/mu-tui/tests/drafts.rs: a_quit_with_a_text_over_the_limit | covered | pass | 8 |
-| A text over the limit that is gone | crates/mu-tui/tests/drafts.rs: a_quit_after_a_text_over_the_limit_that_is_gone | covered | pass | 8 |
-| A send | crates/mu-cli/tests/drafts.rs: a_sent_draft_does_not_come_back | covered | pass | 8 |
-| A send of an entry of the history | crates/mu-tui/tests/drafts.rs: a_send_of_an_entry_ends_the_draft | covered | pass | 8 |
-| A refused text | crates/mu-tui/tests/drafts.rs: a_send_ends_the_draft_at_once | covered | pass | 8 |
-| A clear | crates/mu-tui/tests/drafts.rs: a_clear_ends_the_draft_at_once | covered | pass | 8 |
-| A file that is no file of the drafts | crates/mu-model/tests/drafts.rs: a_file_that_does_not_open | covered | pass | 8 |
-| A file of a later format | crates/mu-drafts/tests/store.rs: a_file_of_a_later_format | covered | pass | 8 |
-| A write that fails | crates/mu-model/tests/drafts.rs: a_failed_save_and_a_failed_end_run_again | covered | pass | 8 |
-| One draft fails while another one is saved | crates/mu-model/tests/drafts.rs: one_draft_fails_while_another_one_is_saved | covered | pass | 8 |
-| Ctrl+R again | crates/mu-tui/tests/history_search.rs: ctrl_r_again_moves_up | covered | pass | 8 |
-| Another key moves the selection | crates/mu-tui/tests/history_search.rs: another_key_moves_the_selection | covered | pass | 8 |
-| A move with no match | crates/mu-tui/tests/history_search.rs: a_move_with_no_match | covered | pass | 8 |
-| A page and the ends of the list | crates/mu-tui/tests/history_search.rs: a_page_and_the_ends_of_the_list | covered | pass | 8 |
-| The key of the search and a plain letter | crates/mu-tui/tests/history_search.rs: the_key_of_the_search_wins_over_a_plain_letter | covered | pass | 8 |
-| A printable key types its character | crates/mu-tui/tests/history_search.rs: a_printable_key_types_its_character | covered | pass | 8 |
-| The table of the modal keys wins | crates/mu-tui/tests/history_search.rs: the_modal_table_wins_over_the_key_of_the_search | covered | pass | 8 |
-| Up and Down | crates/mu-tui/tests/history_search.rs: up_and_down | covered | pass | 8 |
-| A move stops at each end | crates/mu-tui/tests/history_search.rs: a_move_stops_at_each_end | covered | pass | 8 |
-| A key of the search view under the key of the search | crates/mu-tui/tests/history_search.rs: a_key_of_the_search_view_under_the_key_of_the_search | covered | pass | 8 |
-| A key of the draft list under the key of the search | crates/mu-tui/tests/history_search.rs: a_key_of_the_draft_list_under_the_key_of_the_search | covered | pass | 8 |
+| Drafts of two clients | crates/mu-model/tests/drafts.rs: a_list_holds_the_save_just_before_it | covered | pass | 9 |
+| A world that got another id | crates/mu-model/tests/drafts.rs: a_list_names_a_moved_world_by_its_new_id | covered | pass | 9 |
+| A list that fails | crates/mu-model/tests/drafts.rs: a_list_of_a_file_that_does_not_open | covered | pass | 9 |
+| A pull from another world | crates/mu-model/tests/drafts.rs: a_pull_from_another_world | covered | pass | 9 |
+| The next start after a pull | crates/mu-model/tests/drafts.rs: a_pull_from_another_world | covered | pass | 9 |
+| A draft that another client holds | crates/mu-model/tests/drafts.rs: a_pull_of_a_draft_that_is_in_use_or_gone | covered | pass | 9 |
+| A draft that is gone | crates/mu-model/tests/drafts.rs: a_pull_of_a_draft_that_is_in_use_or_gone | covered | pass | 9 |
+| A text that is not saved | crates/mu-model/tests/drafts.rs: a_pull_does_not_leave_an_older_text | covered | pass | 9 |
+| A save after the pull | crates/mu-drafts/tests/store.rs: a_pulled_draft_is_the_newest_after_a_clock_that_went_back | covered | pass | 9 |
+| A free draft | crates/mu-model/tests/drafts.rs: a_delete_takes_one_draft | covered | pass | 9 |
+| A draft in use | crates/mu-model/tests/drafts.rs: a_pull_of_a_draft_that_is_in_use_or_gone | covered | pass | 9 |
+| A free draft that changed | crates/mu-model/tests/drafts.rs: a_delete_of_a_draft_that_another_client_changed | covered | pass | 9 |
+| A failed save of the deleted draft | crates/mu-model/tests/drafts.rs: a_delete_drops_the_failed_save_of_its_draft | covered | pass | 9 |
+| A failed save and a later one | crates/mu-model/tests/drafts.rs: a_pull_waits_for_the_save_of_the_text_that_it_leaves | covered | pass | 9 |
+| A file that does not open | crates/mu-model/tests/drafts.rs: a_client_whose_file_does_not_open_names_only_a_text_that_is_left | covered | pass | 9 |
+| A pull that repairs a save | crates/mu-model/tests/drafts.rs: a_pull_of_another_draft_repairs_a_save | covered | pass | 9 |
+| A delete that drops a save | crates/mu-model/tests/drafts.rs: a_delete_drops_the_failed_save_of_its_draft | covered | pass | 9 |
+| The panes keep their place | crates/mu-tui/tests/app.rs: the_panes_keep_their_place | covered | pass | 9 |
+| Events still show under the modal | crates/mu-cli/tests/client.rs: events_still_show_under_the_modal | covered | pass | 9 |
+| The completion menu has no backdrop | crates/mu-tui/tests/app.rs: the_completion_menu_has_no_backdrop | covered | pass | 9 |
+| The history search has no backdrop | crates/mu-tui/tests/history_search.rs: the_search_has_no_backdrop | covered | pass | 9 |
+| The search view has no backdrop | crates/mu-tui/tests/search_view.rs: the_view_has_no_backdrop | covered | pass | 9 |
+| The draft list has no backdrop | crates/mu-tui/tests/draft_list.rs: the_list_has_no_backdrop | covered | pass | 9 |
+| A modal in the center | crates/mu-tui/tests/app.rs: a_modal_in_the_center | covered | pass | 9 |
+| A screen too small for the help | crates/mu-tui/tests/app.rs: a_screen_too_small_for_the_help | covered | pass | 9 |
+| The size follows a resize | crates/mu-tui/tests/app.rs: the_size_follows_a_resize | covered | pass | 9 |
+| A menu narrower than its title | crates/mu-tui/tests/app.rs: the_menu_shows_its_whole_title | covered | pass | 9 |
+| Page down in the help | crates/mu-tui/tests/update.rs: page_down_in_the_help | covered | pass | 9 |
+| Down moves one line | crates/mu-tui/tests/update.rs: down_moves_one_line | covered | pass | 9 |
+| The history search opens at its last line | crates/mu-tui/tests/history_search.rs: the_search_opens_at_its_last_line | covered | pass | 9 |
+| The current world | crates/mu-tui/tests/draft_list.rs: the_current_world | covered | pass | 9 |
+| The typed command is no draft | crates/mu-tui/tests/draft_list.rs: a_typed_command_is_no_draft | covered | pass | 9 |
+| A named world | crates/mu-tui/tests/draft_list.rs: a_named_world | covered | pass | 9 |
+| All worlds | crates/mu-tui/tests/draft_list.rs: all_worlds | covered | pass | 9 |
+| An unknown name | crates/mu-tui/tests/draft_list.rs: an_unknown_name | covered | pass | 9 |
+| The list of commands opens the list | crates/mu-tui/tests/draft_list.rs: the_list_of_commands_opens_the_list | covered | pass | 9 |
+| A key with an argument | crates/mu-tui/tests/draft_list.rs: a_key_with_an_argument | covered | pass | 9 |
+| No current world | crates/mu-tui/tests/draft_list.rs: no_current_world | covered | pass | 9 |
+| No room | crates/mu-tui/tests/draft_list.rs: no_room | covered | pass | 9 |
+| The order and the age | crates/mu-tui/tests/draft_list.rs: the_order_and_the_age | covered | pass | 9 |
+| The steps of the age | crates/mu-tui/tests/draft_list.rs: the_steps_of_the_age | covered | pass | 9 |
+| A draft in use | crates/mu-tui/tests/draft_list.rs: a_draft_in_use | covered | pass | 9 |
+| A world that the server does not list | crates/mu-tui/tests/draft_list.rs: a_world_that_the_server_does_not_list | covered | pass | 9 |
+| No draft | crates/mu-tui/tests/draft_list.rs: no_draft | covered | pass | 9 |
+| One round | crates/mu-tui/tests/draft_list.rs: one_round_of_the_worlds | covered | pass | 9 |
+| The search text stays | crates/mu-tui/tests/draft_list.rs: the_search_text_stays | covered | pass | 9 |
+| Ctrl+W in the history search | crates/mu-tui/tests/draft_list.rs: the_entries_of_the_list_do_nothing_in_the_history_search | covered | pass | 9 |
+| The count of the other worlds | crates/mu-tui/tests/draft_list.rs: the_count_of_the_other_worlds | covered | pass | 9 |
+| A delete that waits | crates/mu-tui/tests/draft_list.rs: a_delete_that_waits_takes_the_place_of_the_count | covered | pass | 9 |
+| A word in a later line | crates/mu-tui/tests/draft_list.rs: a_word_in_a_later_line | covered | pass | 9 |
+| Two equal texts | crates/mu-tui/tests/draft_list.rs: two_equal_texts | covered | pass | 9 |
+| No match | crates/mu-tui/tests/draft_list.rs: no_match | covered | pass | 9 |
+| An empty editor | crates/mu-tui/tests/draft_list.rs: an_empty_editor | covered | pass | 9 |
+| An editor with a text | crates/mu-tui/tests/draft_list.rs: a_pull_keeps_the_old_text | covered | pass | 9 |
+| The old text comes back | crates/mu-tui/tests/draft_list.rs: a_pull_keeps_the_old_text | covered | pass | 9 |
+| An editor that shows an entry of the history | crates/mu-tui/tests/draft_list.rs: an_editor_that_shows_an_entry_of_the_history | covered | pass | 9 |
+| A text that comes during the pull | crates/mu-tui/tests/draft_list.rs: a_text_that_comes_during_the_pull | covered | pass | 9 |
+| A held Enter | crates/mu-tui/tests/draft_list.rs: a_held_enter | covered | pass | 9 |
+| A quit during the pull | crates/mu-tui/tests/draft_list.rs: a_quit_during_the_pull | partial | pass | 9 |
+| Two clients | crates/mu-cli/tests/drafts.rs: two_clients_pull_one_draft | covered | pass | 9 |
+| An editor of another world | crates/mu-tui/tests/draft_list.rs: an_editor_of_another_world | covered | pass | 9 |
+| An editor that the layout does not show | crates/mu-tui/tests/draft_list.rs: an_editor_that_the_layout_does_not_show | covered | pass | 9 |
+| A text over the limit | crates/mu-tui/tests/draft_list.rs: a_text_over_the_limit_moves | covered | pass | 9 |
+| The other editor shows an entry of the history | crates/mu-tui/tests/draft_list.rs: the_other_editor_shows_an_entry_of_the_history | covered | pass | 9 |
+| A draft in use | crates/mu-tui/tests/draft_list.rs: a_pull_of_a_draft_in_use | covered | pass | 9 |
+| A draft that is gone | crates/mu-tui/tests/draft_list.rs: a_pull_of_a_draft_that_is_gone | covered | pass | 9 |
+| A text that is not saved | crates/mu-tui/tests/draft_list.rs: a_pull_with_a_text_that_is_not_saved | covered | pass | 9 |
+| A text over the limit in the target | crates/mu-tui/tests/draft_list.rs: a_pull_into_a_text_over_the_limit | covered | pass | 9 |
+| A delete | crates/mu-tui/tests/draft_list.rs: a_delete | covered | pass | 9 |
+| A held key | crates/mu-tui/tests/draft_list.rs: a_held_key | covered | pass | 9 |
+| Esc keeps the draft | crates/mu-tui/tests/draft_list.rs: esc_keeps_the_draft | covered | pass | 9 |
+| Another key keeps the draft | crates/mu-tui/tests/draft_list.rs: another_key_keeps_the_draft | covered | pass | 9 |
+| A character and a paste keep the draft | crates/mu-tui/tests/draft_list.rs: a_character_and_a_paste_keep_the_draft | covered | pass | 9 |
+| A draft in use | crates/mu-tui/tests/draft_list.rs: a_delete_of_a_draft_in_use | covered | pass | 9 |
+| A draft of another editor | crates/mu-tui/tests/draft_list.rs: a_delete_of_a_draft_of_another_editor | covered | pass | 9 |
+| A text that came back | crates/mu-tui/tests/draft_list.rs: a_text_that_came_back | covered | pass | 9 |
+| A text that came back and was saved | crates/mu-tui/tests/draft_list.rs: a_text_that_came_back | covered | pass | 9 |
+| A second Enter before the answer | crates/mu-tui/tests/draft_list.rs: a_second_enter_before_the_answer | covered | pass | 9 |
+| A delete that fails | crates/mu-tui/tests/draft_list.rs: a_delete_that_fails | covered | pass | 9 |
+| The current world leaves | crates/mu-tui/tests/draft_list.rs: the_current_world_leaves | covered | pass | 9 |
+| A list that does not load | crates/mu-tui/tests/draft_list.rs: a_list_that_does_not_load | covered | pass | 9 |
+| Esc closes the list | crates/mu-tui/tests/draft_list.rs: esc_closes_the_list | covered | pass | 9 |
+| Before the drafts load | crates/mu-tui/tests/draft_list.rs: before_the_drafts_load | covered | pass | 9 |
+| A save after a failed read | crates/mu-model/tests/drafts.rs: a_failed_read_has_its_own_warning_until_a_read_works | covered | pass | 9 |
+| A failed save after a failed read | crates/mu-model/tests/drafts.rs: a_failed_read_has_its_own_warning_until_a_read_works | covered | pass | 9 |
+| Two editors | crates/mu-model/tests/drafts.rs: an_open_file_whose_reads_fail | covered | pass | 9 |
+| A file that does not open | crates/mu-model/tests/drafts.rs: a_file_that_does_not_open | covered | pass | 9 |
+| A quit at once | crates/mu-cli/tests/drafts.rs: a_quit_at_once_after_a_key | covered | pass | 9 |
+| A write that failed before | crates/mu-tui/tests/drafts.rs: a_quit_runs_a_failed_save_again | covered | pass | 9 |
+| A save that does not end | crates/mu-cli/tests/drafts.rs: a_quit_while_the_file_takes_no_write | covered | pass | 9 |
+| A failure that the person knows of | crates/mu-tui/tests/drafts.rs: a_quit_repeats_a_warning | covered | pass | 9 |
+| Nothing to save | crates/mu-cli/tests/drafts.rs: a_quit_with_a_file_that_is_no_database | covered | pass | 9 |
+| A failed read and a save that works | crates/mu-tui/tests/drafts.rs: a_quit_after_a_failed_read | covered | pass | 9 |
+| A text over the limit at the quit | crates/mu-tui/tests/drafts.rs: a_quit_with_a_text_over_the_limit | covered | pass | 9 |
+| A text over the limit that is gone | crates/mu-tui/tests/drafts.rs: a_quit_after_a_text_over_the_limit_that_is_gone | covered | pass | 9 |
+| A send | crates/mu-cli/tests/drafts.rs: a_sent_draft_does_not_come_back | covered | pass | 9 |
+| A send of an entry of the history | crates/mu-tui/tests/drafts.rs: a_send_of_an_entry_ends_the_draft | covered | pass | 9 |
+| A refused text | crates/mu-tui/tests/drafts.rs: a_send_ends_the_draft_at_once | covered | pass | 9 |
+| A clear | crates/mu-tui/tests/drafts.rs: a_clear_ends_the_draft_at_once | covered | pass | 9 |
+| A file that is no file of the drafts | crates/mu-model/tests/drafts.rs: a_file_that_does_not_open | covered | pass | 9 |
+| A file of a later format | crates/mu-drafts/tests/store.rs: a_file_of_a_later_format | covered | pass | 9 |
+| A write that fails | crates/mu-model/tests/drafts.rs: a_failed_save_and_a_failed_end_run_again | covered | pass | 9 |
+| One draft fails while another one is saved | crates/mu-model/tests/drafts.rs: one_draft_fails_while_another_one_is_saved | covered | pass | 9 |
+| Ctrl+R again | crates/mu-tui/tests/history_search.rs: ctrl_r_again_moves_up | covered | pass | 9 |
+| Another key moves the selection | crates/mu-tui/tests/history_search.rs: another_key_moves_the_selection | covered | pass | 9 |
+| A move with no match | crates/mu-tui/tests/history_search.rs: a_move_with_no_match | covered | pass | 9 |
+| A page and the ends of the list | crates/mu-tui/tests/history_search.rs: a_page_and_the_ends_of_the_list | covered | pass | 9 |
+| The key of the search and a plain letter | crates/mu-tui/tests/history_search.rs: the_key_of_the_search_wins_over_a_plain_letter | covered | pass | 9 |
+| A printable key types its character | crates/mu-tui/tests/history_search.rs: a_printable_key_types_its_character | covered | pass | 9 |
+| The table of the modal keys wins | crates/mu-tui/tests/history_search.rs: the_modal_table_wins_over_the_key_of_the_search | covered | pass | 9 |
+| Up and Down | crates/mu-tui/tests/history_search.rs: up_and_down | covered | pass | 9 |
+| A move stops at each end | crates/mu-tui/tests/history_search.rs: a_move_stops_at_each_end | covered | pass | 9 |
+| A key of the search view under the key of the search | crates/mu-tui/tests/history_search.rs: a_key_of_the_search_view_under_the_key_of_the_search | covered | pass | 9 |
+| A key of the draft list under the key of the search | crates/mu-tui/tests/history_search.rs: a_key_of_the_draft_list_under_the_key_of_the_search | covered | pass | 9 |
+| A letter of an entry of another modal | crates/mu-tui/tests/history_search.rs: a_letter_of_an_entry_of_another_modal_does_nothing | covered | pass | 9 |
 
 ### Not run
 
@@ -206,133 +218,134 @@ None.
 
 ## Verification runs
 
-- exit 0: `mise run check` (round 8)
-- exit 0: `cargo nextest run -p mu-drafts -p mu-model -p mu-tui --test store --test drafts --test texts --test draft_list --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --test history_search --test app --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-drafts --test store --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test commands --test texts --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=the_interface_of_mu_model_holds_owned_values)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --test search_view --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test keymap --test draft_list --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked` (round 8)
-- exit 0: `mise run docs:check` (round 8)
-- exit 0: `mise run lint:changes` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_at_once_after_a_key)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_while_the_file_takes_no_write)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_with_a_file_that_is_no_database)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_sent_draft_does_not_come_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=two_clients_pull_one_draft)'` (round 8)
-- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_file_of_a_later_format)'` (round 8)
-- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_pulled_draft_is_the_newest_after_a_clock_that_went_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_client_whose_file_does_not_open_names_only_a_text_that_is_left)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_delete_drops_the_failed_save_of_its_draft)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_delete_of_a_draft_whose_save_cannot_work)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_delete_takes_one_draft)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_failed_read_has_its_own_warning_until_a_read_works)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_failed_save_and_a_failed_end_run_again)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_file_that_does_not_open)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_list_holds_the_save_just_before_it)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_list_names_a_moved_world_by_its_new_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_list_of_a_file_that_does_not_open)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_pull_from_another_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_pull_of_a_draft_that_is_in_use_or_gone)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_pull_of_another_draft_repairs_a_save)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_pull_waits_for_the_save_of_the_text_that_it_leaves)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=one_draft_fails_while_another_one_is_saved)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=only_a_write_that_works_lets_a_failed_one_warn_again)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_delete)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_delete_of_a_draft_in_use)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_delete_of_a_draft_of_another_editor)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_delete_that_fails)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_draft_in_use)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_held_enter)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_held_key)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_key_with_an_argument)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_list_that_does_not_load)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_named_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_pull_into_a_text_over_the_limit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_pull_keeps_the_old_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_pull_of_a_draft_in_use)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_pull_of_a_draft_that_is_gone)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_pull_with_a_text_that_is_not_saved)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_quit_during_the_pull)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_second_enter_before_the_answer)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_text_over_the_limit_moves)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_text_that_came_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_text_that_comes_during_the_pull)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_typed_command_is_no_draft)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_word_in_a_later_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_world_that_the_server_does_not_list)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=all_worlds)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=an_editor_of_another_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=an_editor_that_shows_an_entry_of_the_history)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=an_editor_that_the_layout_does_not_show)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=an_empty_editor)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=an_unknown_name)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=another_key_keeps_the_draft)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=before_the_drafts_load)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=esc_closes_the_list)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=esc_keeps_the_draft)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=no_current_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=no_draft)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=no_match)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=no_other_key_deletes)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=no_room)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=one_round_of_the_worlds)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_count_of_the_other_worlds)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_current_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_current_world_leaves)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_entries_of_the_list_do_nothing_in_the_history_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_list_of_commands_opens_the_list)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_order_and_the_age)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_other_editor_shows_an_entry_of_the_history)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_search_text_stays)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_steps_of_the_age)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=two_equal_texts)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_clear_ends_the_draft_at_once)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_after_a_failed_read)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_after_a_text_over_the_limit_that_is_gone)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_repeats_a_warning)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_whose_second_try_works_gives_no_warning)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_with_a_text_over_the_limit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_send_ends_the_draft_at_once)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_send_of_an_entry_ends_the_draft)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_pull_does_not_leave_an_older_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=an_open_file_whose_reads_fail)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_core_with_no_file)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_quit_during_the_pull_after_a_clear)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_character_and_a_paste_keep_the_draft)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_with_no_data_directory)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=events_still_show_under_the_modal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_modal_in_the_center)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_too_small_for_the_help)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_completion_menu_has_no_backdrop)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_menu_shows_its_whole_title)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_panes_keep_their_place)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_size_follows_a_resize)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_list_has_no_backdrop)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_key_of_the_draft_list_under_the_key_of_the_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_key_of_the_search_view_under_the_key_of_the_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_move_stops_at_each_end)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_move_with_no_match)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_page_and_the_ends_of_the_list)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_printable_key_types_its_character)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=another_key_moves_the_selection)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_r_again_moves_up)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_key_of_the_search_wins_over_a_plain_letter)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_modal_table_wins_over_the_key_of_the_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_search_has_no_backdrop)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_search_opens_at_its_last_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=up_and_down)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_view_has_no_backdrop)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=down_moves_one_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=page_down_in_the_help)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_delete_of_a_draft_that_another_client_changed)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_runs_a_failed_save_again)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_delete_that_waits_takes_the_place_of_the_count)'` (round 8)
+- exit 0: `mise run check` (round 9)
+- exit 0: `cargo nextest run -p mu-drafts -p mu-model -p mu-tui --test store --test drafts --test texts --test draft_list --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --test history_search --test app --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-drafts --test store --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test commands --test texts --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=the_interface_of_mu_model_holds_owned_values)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --test search_view --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test keymap --test draft_list --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked` (round 9)
+- exit 0: `mise run docs:check` (round 9)
+- exit 0: `mise run lint:changes` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_at_once_after_a_key)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_while_the_file_takes_no_write)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_with_a_file_that_is_no_database)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_sent_draft_does_not_come_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=two_clients_pull_one_draft)'` (round 9)
+- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_file_of_a_later_format)'` (round 9)
+- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_pulled_draft_is_the_newest_after_a_clock_that_went_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_client_whose_file_does_not_open_names_only_a_text_that_is_left)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_delete_drops_the_failed_save_of_its_draft)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_delete_of_a_draft_whose_save_cannot_work)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_delete_takes_one_draft)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_failed_read_has_its_own_warning_until_a_read_works)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_failed_save_and_a_failed_end_run_again)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_file_that_does_not_open)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_list_holds_the_save_just_before_it)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_list_names_a_moved_world_by_its_new_id)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_list_of_a_file_that_does_not_open)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_pull_from_another_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_pull_of_a_draft_that_is_in_use_or_gone)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_pull_of_another_draft_repairs_a_save)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_pull_waits_for_the_save_of_the_text_that_it_leaves)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=one_draft_fails_while_another_one_is_saved)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=only_a_write_that_works_lets_a_failed_one_warn_again)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_delete)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_delete_of_a_draft_in_use)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_delete_of_a_draft_of_another_editor)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_delete_that_fails)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_draft_in_use)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_held_enter)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_held_key)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_key_with_an_argument)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_list_that_does_not_load)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_named_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_pull_into_a_text_over_the_limit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_pull_keeps_the_old_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_pull_of_a_draft_in_use)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_pull_of_a_draft_that_is_gone)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_pull_with_a_text_that_is_not_saved)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_quit_during_the_pull)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_second_enter_before_the_answer)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_text_over_the_limit_moves)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_text_that_came_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_text_that_comes_during_the_pull)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_typed_command_is_no_draft)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_word_in_a_later_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_world_that_the_server_does_not_list)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=all_worlds)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=an_editor_of_another_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=an_editor_that_shows_an_entry_of_the_history)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=an_editor_that_the_layout_does_not_show)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=an_empty_editor)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=an_unknown_name)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=another_key_keeps_the_draft)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=before_the_drafts_load)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=esc_closes_the_list)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=esc_keeps_the_draft)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=no_current_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=no_draft)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=no_match)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=no_other_key_deletes)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=no_room)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=one_round_of_the_worlds)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_count_of_the_other_worlds)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_current_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_current_world_leaves)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_entries_of_the_list_do_nothing_in_the_history_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_list_of_commands_opens_the_list)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_order_and_the_age)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_other_editor_shows_an_entry_of_the_history)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_search_text_stays)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_steps_of_the_age)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=two_equal_texts)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_clear_ends_the_draft_at_once)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_after_a_failed_read)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_after_a_text_over_the_limit_that_is_gone)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_repeats_a_warning)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_whose_second_try_works_gives_no_warning)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_with_a_text_over_the_limit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_send_ends_the_draft_at_once)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_send_of_an_entry_ends_the_draft)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_pull_does_not_leave_an_older_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=an_open_file_whose_reads_fail)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_core_with_no_file)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_quit_during_the_pull_after_a_clear)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_character_and_a_paste_keep_the_draft)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_with_no_data_directory)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=events_still_show_under_the_modal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_modal_in_the_center)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_too_small_for_the_help)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_completion_menu_has_no_backdrop)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_menu_shows_its_whole_title)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_panes_keep_their_place)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_size_follows_a_resize)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=the_list_has_no_backdrop)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_key_of_the_draft_list_under_the_key_of_the_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_key_of_the_search_view_under_the_key_of_the_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_move_stops_at_each_end)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_move_with_no_match)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_page_and_the_ends_of_the_list)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_printable_key_types_its_character)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=another_key_moves_the_selection)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=ctrl_r_again_moves_up)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_key_of_the_search_wins_over_a_plain_letter)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_modal_table_wins_over_the_key_of_the_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_search_has_no_backdrop)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=the_search_opens_at_its_last_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=up_and_down)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_view_has_no_backdrop)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=down_moves_one_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=page_down_in_the_help)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_delete_of_a_draft_that_another_client_changed)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_runs_a_failed_save_again)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test draft_list --locked -E 'test(=a_delete_that_waits_takes_the_place_of_the_count)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test history_search --locked -E 'test(=a_letter_of_an_entry_of_another_modal_does_nothing)'` (round 9)
 
 ## Dropped
 
@@ -340,27 +353,27 @@ None.
 
 ## Lens notes
 
-- verify: The spec says that the list holds each save that the client asked for before, and the comment of Core::list_drafts says each save that worked. A list does not run a failed save again, so it shows the older text of that draft. I read this as the first input of Not covered in design.md, a text that was never saved, so it lowers no grade.
-- verify: I6 names crates/mu-model/src/drafts.rs as its place. That file handles the texts and logs nothing. The counter itself is made in crates/mu-model/src/telemetry.rs from a bool that crates/mu-model/src/drive.rs gives. The invariant holds in all three files.
-- verify: The test each_step_of_the_file_counts sets its subscriber for the thread of the test only, so it does not see an event that the thread of the file would log. That thread logs nothing today.
-- verify: unlisted-edge: a draft of the target editor whose time is the largest 64-bit integer. The pulled draft then gets the same time and not a later one. No client clock writes such a time.
-- verify: Each task is done, and each read check of tasks 4.2 and 4.3 holds in the pages at head.
-- verify: This session has no tool that loads the skill rust-best-practices, which a rule of the repository names for a review of Rust code. The review used the instructions of this agent alone.
-- verify: No test opens the draft list with more drafts than its 10 rows, so its range on the frame and its scroll have no test of their own. No scenario asks for one. The list shares Modal::fit, search_area and draw_list_at_editor with the history search, whose tests cover them.
-- verify: While a pull or a delete runs, the draft list does not take the move entries. The spec draft-list states this rule, so it is no break of the requirement about the scroll.
-- verify: R-39 and R-40 are gone at head: the spec has its own requirement for the note of the search row, the code follows it, and a_delete_that_waits_takes_the_place_of_the_count proves it.
-- verify: unlisted-edge: with a list of beta/bryn open and a saved draft in the target editor of alpha/aria, the note of the search row does not count that draft. I read the count as the drafts of the list, which excludes the draft of the target editor by the first requirement, so no grade is lower. One clause in the spec would settle it.
-- verify: a_pull_with_a_text_that_is_not_saved (crates/mu-tui/tests/draft_list.rs:1482) checks only the end of the warning, which the earlier warning of the failed save shares. The core test at crates/mu-model/tests/drafts.rs:762 asserts the exact warning of the pull, so the scenario is proved.
-- verify: D7 records that Enter starts no pull while a new editor still waits for its draft: the list loads again and the person presses Enter again. The spec does not state this exception.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not read them.
-- verify: unlisted-edge: a sideways step of the wheel (ScrollLeft or ScrollRight) while a row asks does not end the question. The spec client-overlay says that every mouse event but wheel-up and wheel-down does nothing in a modal, so this is no defect.
-- verify: If the other editor holds a text over the limit, or one whose save failed before the list was read, a delete of its older row keeps that text in the editor. This agrees with D8 and with the first item of Not covered.
-- verify: The doc comment of asking_list in crates/mu-tui/tests/draft_list.rs line 837 says that a row asks, but the helper only opens the list. The test the_look_of_a_question presses Ctrl+X itself, so no result is wrong.
-- verify: The tests of the three requirements run the client, the core and the fake file in one thread, so none of them relies on a wait for another component.
-- verify: a_quit_while_the_file_takes_no_write expects the reason `the last save did not end`. The busy time of the file is 5 seconds, so a stall of over 4 seconds between the key and the quit gives the reason of SQLite in its place. No wait of the test is wrong, so this is no finding.
-- verify: The defect ver-1 needs an edit of the target editor in the short time that a pull runs, and a pull that is refused. With no quit, only the id of the draft is wrong and no text is lost.
-- verify: The behavior of ver-1 follows from a read of `modal_entry`, `Keymap::get` and `dispatch_key`. No recorded run shows it.
-- verify: The guide `guides/client.md` line 948 says that such a binding does nothing in the history search, and that the key of `history-search` still moves the selection. That fits the narrow reading of the sentence. The proposal and D5 state the wide one.
+- verify: The five read checks of tasks 4.2 and 4.3 hold: guides/client.md, guides/commands.md, glossary.md, decisions/command-names.md and contributing/stored-data.md each make their statement.
+- verify: A list does not run a failed save again. So a text whose save failed is not in the answer, also when the file takes writes again. The first item of Not covered in design.md covers a text that the file did not take, so no grade is lower for it.
+- verify: unlisted-edge: a pull into an editor that has another draft with the largest time that the column can hold gives both drafts that same time. The clock of a client does not reach that value, so only another program can write such a row.
+- verify: This batch read the tests in crates/mu-drafts/tests/store.rs and crates/mu-model/tests/drafts.rs, and the changed parts of crates/mu-model/tests/commands.rs and texts.rs. It did not read the tests of mu-tui and mu-cli, which prove the requirements of the other batches.
+- verify: The rows R-42 and R-43 of prior.json are about the history search. This batch did not check them, because the round is a pass and another batch grades that requirement.
+- verify: Both findings are about code that this change did not touch. They count because the delta spec writes the two sentences again. A change of the two sentences in the delta spec is enough, with no change of the code.
+- verify: The test page_down_in_the_help in crates/mu-tui/tests/update.rs passes with no range on the frame, because it only checks that the last part of the row does not start with `1-`. This change does not touch the test, and other tests cover the range.
+- verify: No test opens a draft list with more than 10 drafts, so its range and its scroll rest on the code that it shares with the history search. No scenario asks for this test.
+- verify: A wide character that the left edge of the entry view cuts shows as a space outside the frame. A terminal cannot show half a character, so this is no defect of the first requirement.
+- verify: unlisted-edge: the count of the other worlds leaves out the draft of the editor with the input focus. With `one` in the editor of alpha/aria and the list open on beta/bryn, the search row shows no count for `one`. The list itself leaves that draft out too, as its first requirement says.
+- verify: unlisted-edge: on a screen with few rows, a list of many drafts can cover the alert bar, so a warning about a refused pull shows only after the list closes. The requirement `A modal draws over the panes and moves none` states that a modal covers the alert bar.
+- verify: This batch read no read check of tasks.md, because batch 1 reads them. No task is open.
+- verify: A judgment call in `A delete empties the other editor`: an editor whose newer text was never saved before the list was read, for example a text over the limit over a saved `two`, keeps that text when the person deletes `two`. The sentence of the requirement keeps a text only if it changed after the list was read. D8 compares with the text that the list showed, and `Not covered` says that a text that was never saved is still in its editor, so this lowers no grade.
+- verify: This batch read the read checks of tasks.md in no document: batch 1 does that.
+- verify: unlisted-edge: the person sends or clears the text of the target editor while its pull runs, and the pull then works. The old text stays in the file as a free draft. The test a_quit_during_the_pull_after_a_clear expects that, and the requirement `Enter pulls the draft into the editor` keeps the text that the editor held at Enter. The part `Not covered` of the design names only a pull that is refused.
+- verify: unlisted-edge: the end of a saved draft fails, because the file takes no write, and the person quits with each editor empty. The quit then writes the line that the drafts are not saved. The cleared text is still in the file, so this agrees with the sentence of the requirement and with D4.
+- verify: I6 names crates/mu-model/src/drafts.rs as the place that enforces it. That file handles the texts and writes no event. The counter itself is in crates/mu-model/src/telemetry.rs, and it takes only a bool. The invariant holds, and its test exists.
+- verify: a_quit_while_the_file_takes_no_write relies on the busy time of 5 seconds. If the test stops for some seconds between the key and the quit, the save fails before the wait of the quit ends, and the line has another reason. No normal order of events gives this.
+- verify: The rows R-42 and R-43 are about the history search, which is not in this batch. This batch did not check them.
+- verify: unlisted-edge: `[keys]` binds `alt+h` to `history-search`, and `[keys.modal]` binds the plain `h` to `none`. Alt+H then takes `none` from `h` (Keymap::silences), so it does not move the selection up. The spec says that a key bound to `none` does not move it, and does not say whether the fallback to the plain key counts. The code of this check is older than the change.
+- verify: R-42 and R-43 are gone at head: the spec now says that a key of an entry of another modal does nothing in the history search and that its letter does not go into the search text. The code does that, and a_letter_of_an_entry_of_another_modal_does_nothing asserts it.
 
 ## Ledger
 
@@ -407,8 +420,15 @@ None.
 | R-39 | 7 | 8 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/draft_list.rs",382] | resolved | resolved in round 8 from fixed 19612d5d69f3ec6c429e079362081532a806592a | 7 |  | severity? should-fix 0.77 | While a row asks, the search row does not say how many drafts the other worlds have. The requirement asks for the count in each state of a list of one world. Input: the list shows alpha/aria, beta/bryn has one draft, and the user presses Ctrl+X. The search row then shows `any other key keeps the draft` and no `1 more in other worlds`. D6 of the design wants this text, so the spec and the design disagree, and the code follows the design. |
 | R-40 | 7 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The list steps through the worlds"] | resolved | resolved in round 8 from fixed 19612d5d69f3ec6c429e079362081532a806592a | 7 |  |  | the requirement 'The list steps through the worlds' is PARTIAL: The order of the worlds, the search text, the default key and the other modals hold, and each scenario has a test. The sentence `While the list shows one world and other worlds have drafts, the search row SHALL say how many.` does not hold for one input: the list shows alpha/aria, beta/bryn has a draft, and the user presses Ctrl+X. The search row then shows `any other key keeps the draft` and no count. D6 of the design wants that, so the likely fix is one exception in the spec. See ver-1. |
 | R-41 | 8 | 8 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/drafts.rs",246] | accepted | ticket: none; reason: The owner accepts this as a known limit: it needs an edit of the target editor during a refused pull, and it loses no text. The section Not covered of design.md names it. |  | operator override |  | An editor that becomes empty and gets a new text while its pull runs keeps its old draft id if the pull is refused. The editor holds the saved draft `one`, the pull of a draft in use runs, the user closes the list, sends or clears `one`, and types `x`. follow_drafts skips an editor with a pending pull, and nothing records that it was empty. After the refusal the next save writes `x` under the id of `one`, not as a new draft with a new id. The same gap at a quit before the refusal is worse: save_last_drafts sees the text `x`, drops the id of `one` and sends no End, so the sent or cleared `one` stays in the file beside `x`. The fix for an empty text at the quit does not reach a text typed after the clear. |
-| R-42 | 8 | 8 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/update.rs",636] | fixed | fb6a075133f4c284683839761de3b4dcd4900b36 | 8 |  | severity? should-fix 0.76 | In the history search, a key that the modal context binds to an entry of another modal counts as not bound only if `[keys]` binds it to `history-search`. Each other such key still runs the entry, which does nothing. Input: `[keys.modal]` with `"x" = "draft-delete"`, Ctrl+R, then `x`. The key resolves to `draft-delete`, so `x` never reaches the search text. A key that is not bound types its character there. |
-| R-43 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The keys move the selection"] | fixed | fb6a075133f4c284683839761de3b4dcd4900b36 | 8 |  |  | the requirement 'The keys move the selection' is PARTIAL: Each of the 11 scenarios holds and has a test that fails without its behavior. The sentence `A key that it binds to an entry that acts only in another modal, such as `search-range` or `draft-delete`, SHALL count as not bound.` does not hold for one input: `[keys.modal]` with `"x" = "draft-delete"`, and the user presses Ctrl+R and then `x`. The key runs `draft-delete`, which does nothing, and `x` does not go to the search text, as it does for a key that is not bound. The code applies the sentence only to a key that `[keys]` binds to `history-search`. Either the code has to follow the sentence, or the sentence has to name only that key. See ver-1. |
+| R-42 | 8 | 9 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/update.rs",636] | resolved | resolved in round 9 from fixed fb6a075133f4c284683839761de3b4dcd4900b36 | 8 |  | severity? should-fix 0.76 | In the history search, a key that the modal context binds to an entry of another modal counts as not bound only if `[keys]` binds it to `history-search`. Each other such key still runs the entry, which does nothing. Input: `[keys.modal]` with `"x" = "draft-delete"`, Ctrl+R, then `x`. The key resolves to `draft-delete`, so `x` never reaches the search text. A key that is not bound types its character there. |
+| R-43 | 8 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The keys move the selection"] | resolved | resolved in round 9 from fixed fb6a075133f4c284683839761de3b4dcd4900b36 | 8 |  |  | the requirement 'The keys move the selection' is PARTIAL: Each of the 11 scenarios holds and has a test that fails without its behavior. The sentence `A key that it binds to an entry that acts only in another modal, such as `search-range` or `draft-delete`, SHALL count as not bound.` does not hold for one input: `[keys.modal]` with `"x" = "draft-delete"`, and the user presses Ctrl+R and then `x`. The key runs `draft-delete`, which does nothing, and `x` does not go to the search text, as it does for a key that is not bound. The code applies the sentence only to a key that `[keys]` binds to `history-search`. Either the code has to follow the sentence, or the sentence has to name only that key. See ver-1. |
+| R-44 | 9 | 9 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/modal.rs",435] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/1104; reason: The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. |  | operator override |  | In the help, a move up to the first entry of a group scrolls one line more than the fewest, so that the heading shows too. Input: the help on 80 by 24, then End, then Home. The first entry is row 1 of the list, so the fewest lines give the offset 1. `Modal::fit` gives 0, and the test home_shows_the_first_heading expects 0. The rule is deliberate and older than this change, but the requirement that this change writes again states no exception. |
+| R-45 | 9 | 9 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/entry_view.rs",280] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/1104; reason: The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. |  | operator override |  | The entry view is 3 rows higher than the requirement states. Input: F1 on a screen of 200 by 150, where the help fits. The requirement gives the rows of the help layout, 1 filter row and 2 rows of frame. `full_size` also counts the 3 rows of the detail area. The requirement `The view keeps its size while the filter changes` of the spec entry-view asks for that area, so the two specs disagree and the code follows entry-view. The code is older than this change, but this change writes the sentence again. |
+| R-46 | 9 | 9 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/draft_list.rs",1267] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/1104; reason: The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. |  |  |  | The scenario `A quit during the pull` says that the file holds `one`, `two` and `three`. Its only test checks that some text contains `three`. If the text that came back were saved together with another text, such as `three` and `one` in one draft, the file would hold no draft `three`, and the test would still pass. The core gives back exactly `three`, so an exact check is possible. |
+| R-47 | 9 | 9 | should-fix | in-change | unmet-requirement | ["artifact",["review","absent-row"],"No current world"] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/1104; reason: The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. |  |  |  | delta scenario 'No current world' has 1 matrix rows for 2 requirements |
+| R-48 | 9 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The content of a modal gives its size"] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/1104; reason: The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. |  | operator override |  | the requirement 'The content of a modal gives its size' is PARTIAL: Each of the 4 scenarios holds and has a test, and the exception for the draft list holds. The sentence `The lines of the entry view SHALL be its filter row and its full help layout.` does not hold for one input: F1 on a screen of 200 by 150. The frame is 3 rows higher than those lines plus 2, because the code also counts the detail area. The spec entry-view asks for that area, so the spec text is the likely fault and not the code. See ver-2. |
+| R-49 | 9 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A modal scrolls its lines"] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/1104; reason: The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. |  | operator override |  | the requirement 'A modal scrolls its lines' is PARTIAL: Each of the 3 scenarios holds and has a test, and the draft list opens at its last row and takes the move entries. The sentence `A move SHALL scroll the fewest lines to show the selected row.` does not hold for one input: the help on 80 by 24, then End, then Home. The offset is 0 and not 1, because the code also shows the heading of the group. The rule is deliberate, so the spec text is the likely fault and not the code. See ver-1. |
+| R-50 | 9 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Enter pulls the draft into the editor"] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/1104; reason: The owner decided before this round that points which lose no text go into one follow-up issue. Two are older sentences of client-overlay, one is a test that can be stricter, and the exact check passes on this code. |  | operator override |  | the requirement 'Enter pulls the draft into the editor' is PARTIAL: The code holds for the whole requirement, and each other scenario has a test that fails without its behavior. The scenario `A quit during the pull` says that the file holds `one`, `two` and `three`. Its only test checks that some text contains `three`, so a draft that joins `three` with another text passes too. The fix is one exact assertion, as ver-1 says. The code and the spec need no change. |
 
 ## Reviewed files
 
@@ -418,7 +438,7 @@ None.
 | .changes/unreleased/Fixed-20261229-204744.799.yaml | 4ea011586b908ce3110a23dfb8dd3e80fec8e4bc | sha256:457b0a2fe4fa9d4f2527fe5c936531d9b5b3258358c85782df760a528c1f8278 |
 | crates/mu-cli/tests/drafts.rs | dcc072f3058c928cf41682d54a395e8dccf7871c | sha256:b8a3d50eb38a046db92fff104a9afbc731638f77d1a50fc53164d615663accbe |
 | crates/mu-config/src/default-keys.toml | 5f376c25e1f18f5542b38a12efc8eecba289fe07 | sha256:92e22906929ea33fc2a37e8f8b839b8250bb6fb1d57b49e5240ad84487864ffb |
-| crates/mu-config/src/entries.rs | 4adf9c0eac61ca9bd6ecb89052b79dd126f14f7d | sha256:7a8b13a3bbb135ca36c3326d8aaa461ec00d553ee784293ce6bdf4e0d1cf2bdc |
+| crates/mu-config/src/entries.rs | 841427993a71bd6e11425fb54b7cfdb30ae122be | sha256:7a8b13a3bbb135ca36c3326d8aaa461ec00d553ee784293ce6bdf4e0d1cf2bdc |
 | crates/mu-config/src/theme.rs | 8000d286dbf7f6d39ff3f0c39cc69ebd16110c0c | sha256:7336bc222f96f6a12cf29b68bdcfc7f00cef97c6daf7b5ae5882081cbc707ad3 |
 | crates/mu-drafts/src/lib.rs | 093d0e998c6bcc36663cc490a6073c4711946a91 | sha256:78a1855c0f41cc026e0cf96812ef4b4a799dbb2d638f67be9cd98b7d22b926a0 |
 | crates/mu-drafts/tests/store.rs | 821af9ec7dd167351275cf8b403dcc40bf39278b | sha256:eb235106a69f144659f9ff8ebad66689222a73771a3c02f69020327616d9e0c4 |
@@ -428,7 +448,7 @@ None.
 | crates/mu-model/src/edge.rs | e9282d1718a29df7fcd30a3c40a6813f0c1f076b | sha256:d00ed6bace7a703471300db8c9a480b12ddae3e1931f1fbb04546769c746f5d0 |
 | crates/mu-model/src/input.rs | cdf77b4d414d1f3b402cf9a200cca83289fe5ccb | sha256:f5e0c6651092d9b5e9b3f6c290f4fc120327fd1b7a16271ab1ff8f60d34f8c5b |
 | crates/mu-model/src/key.rs | 3f4644e8640471fde4b5638875a5be1483e5291e | sha256:aaaccaf98fd07fb999ffb8b2cc6266fc8074b67c087f0880da5b3fd3cbe99b14 |
-| crates/mu-model/src/lib.rs | 577b45a589e49c0cbe1ce53edad6afff1a3d249d | sha256:91090b8e8f949a19d95296c2ec0e99db0d90a984903e029c3d7eb30a13bca648 |
+| crates/mu-model/src/lib.rs | 290f32a6332c4fbc5c390caacafe62d973e5e93e | sha256:ea56d8357eb779bb981511d58908f3294eee85c848c60faf26c68f832067e242 |
 | crates/mu-model/src/state/drafts.rs | 7d502cf5418658eed4e8f252c18e3e857b87b2b2 | sha256:3cb88826fae04463f750314fb59424abb48e648b9b0d603fc837d2569e01d8ba |
 | crates/mu-model/src/texts.rs | cf7c23b1fe19bc77c4e95d38721b406e92477cf0 | sha256:11840a575755798b45b01bb2dbfa9428d815dbfc1c9b1092fed13c87a33d126f |
 | crates/mu-model/tests/commands.rs | db4b859c17a3f88766e640856a226f8363d09161 | sha256:baa0814ba272840d354f4a214bb6763cd067460381ea62194a0db592c330ef3a |
@@ -450,7 +470,7 @@ None.
 | crates/mu-tui/src/view.rs | 9a69e1238729a41ad74d6814a3dedc9ab1eccd00 | sha256:9eefe04c8fb93e04934c0d775df5d52f440a518e6419d2a7c08d1ecf6bb413fc |
 | crates/mu-tui/tests/draft_list.rs | 62f830f52e03f3e87bcf9a6feeeef0bc3b97d5d2 | sha256:22d4efb2c0fa6c90b983ca3a376a2eed87a061f645b8358722a55c32d4ab61c8 |
 | crates/mu-tui/tests/drafts.rs | 6b0b165bdce31764e2445e83a5889dce4cf606fd | sha256:48fc4903d7bab90d3e9f0d947032b09f3dd57db25101f9d0526d7747c5f1ecda |
-| crates/mu-tui/tests/history_search.rs | bb9ebd985b1711dc4f5fddd2d6841e13bb21b712 | sha256:edcb4c8c8275809b717a5fd70795e50191abdb54a0c40443f6836fb83d360e1a |
+| crates/mu-tui/tests/history_search.rs | 2d95b23ca92ede17fd4064467da0f4eb37313dbd | sha256:d1f28c0e34704039526703b0004d8701583aa1495780e83f8e8c391282d9c4a8 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | 85fd3a1d3621416dcdfe28d43d2aa5c09909d15f | sha256:6cf9f5c52e316075f817bc84db50ba14facd25fa0498b1f36b4b8fc40f8683d8 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | 90eb04372c666477ccbd271f67934cae512d21cb | sha256:006f4c6ac48ddaed18f75b5bae532b2150f20271658335460e877fccd3d8b7f0 |
 | crates/mu-tui/tests/snapshots/draft_list__the_look_of_a_question.snap | e90c40c30c90bca31b2d2cd5d513fb4323bed959 | sha256:fcf70da1609bc9360506fa017ca1417189de78838bf636efed43538c6628e51b |
@@ -468,15 +488,15 @@ None.
 | docs/src/content/docs/guides/commands.md | e3d41a93e3c9d5fdb73b5994f3fa1a5ac3da5691 | sha256:5a8f9edb29b02d71df4c62bf652ed221b9624960ab49aafad50cf762547878d7 |
 | openspec/changes/draft-list/.openspec.yaml | 3b514ee775e7a232564a9e7d3c6ce24b84911e6a |  |
 | openspec/changes/draft-list/clarify.md | 60c2f49cc5744c7544db26fa59f25c907f0921c6 |  |
-| openspec/changes/draft-list/design.md | 216b7e727471e0a9214ec8ffc0ed37843f5d4e89 |  |
+| openspec/changes/draft-list/design.md | ce223e3013145ed0a840ad8f3c1a6c6ba7353e80 |  |
 | openspec/changes/draft-list/explore.md | 9ff09bd07a0f04a39aa9ee987d56eed2568ae9df |  |
-| openspec/changes/draft-list/proposal.md | fde2ed6f29e12a722409ba623a8889096da6b430 |  |
+| openspec/changes/draft-list/proposal.md | 5bc7dcb172981cb791498b7050da86ee220c9d72 |  |
 | openspec/changes/draft-list/specs/client-model/spec.md | 10799728331fca451e9b6f3fa9d43de81c082385 |  |
 | openspec/changes/draft-list/specs/client-overlay/spec.md | 308e068c2d8460b04280b044c61b9fc18c5c90f3 |  |
 | openspec/changes/draft-list/specs/draft-list/spec.md | e91bd32bb72df65812187d94fd613d266299034e |  |
 | openspec/changes/draft-list/specs/editor-drafts/spec.md | 3957063d0051576f29e9142e5fb80af7edb3f099 |  |
-| openspec/changes/draft-list/specs/history-search/spec.md | 93ba004a937836ecd68b3a0688e36ed6dd4ccd4c |  |
-| openspec/changes/draft-list/tasks.md | sha256:bca8790d394a73cef8059d3307585e23d63b9b9843c20d2f25b1a07a04039e64 |  |
+| openspec/changes/draft-list/specs/history-search/spec.md | e663c3a8bca3d6472701d9d2de6b817855de96bd |  |
+| openspec/changes/draft-list/tasks.md | sha256:c712550af1a8179f25a6b9d4550305c58c6a348a4238fa848fc2a38c4e5f8e9b |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-30)
