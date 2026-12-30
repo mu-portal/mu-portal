@@ -11,7 +11,7 @@ use jiff::tz::TimeZone;
 use mu_client::{ClientEvent, ConfigFollow, NamedWorld, PresenceState, WorldId};
 use mu_config::Echo;
 use mu_config::layout::{BlockKind, BlockName, Group, Layout};
-use mu_config::pattern::RuleError;
+use mu_config::pattern::{RuleError, Watch};
 use mu_config::stream::StreamName;
 use mu_proto::{GetClientConfigResponse, LineStyles};
 
@@ -311,7 +311,8 @@ impl State {
         }
     }
 
-    /// Lays the styles of the rules over the lines of this step.
+    /// Lays the styles of the rules over the lines of this step. The time of the matches adds up
+    /// until [`Self::take_out`].
     fn style_new_lines(&mut self) {
         let Self {
             session,
@@ -322,7 +323,7 @@ impl State {
         let lines = outbox
             .lines_mut()
             .filter_map(|(pane, line)| Some((panes.game(pane, line.number)?, line)));
-        let failed = line_styles::lay(session, lines);
+        let failed = line_styles::lay(&mut Watch, line_styles::Of::NewLines, session, lines);
         self.rules_failed(failed);
     }
 
@@ -556,6 +557,7 @@ impl State {
 
     /// Takes out the effects, and the next change.
     pub(crate) fn take_out(&mut self) -> Taken {
+        line_styles::start_passes(&mut self.session);
         Taken {
             effects: self.outbox.take_effects(),
             change: self.outbox.take_change(),
@@ -579,7 +581,7 @@ impl State {
     }
 
     /// A page of the pane `id`, as [`Panes::page`] gives it, with the styles of the rules. Also
-    /// says whether a rule went off, which made a change at the time `now`.
+    /// says whether a rule went off. Then the panes and the notices changed at the time `now`.
     pub(crate) fn page(
         &mut self,
         now: i64,
@@ -591,7 +593,7 @@ impl State {
         let Self { session, panes, .. } = self;
         let lines = page.lines.iter_mut();
         let lines = lines.filter_map(|line| Some((panes.game(id, line.number)?, line)));
-        let failed = line_styles::lay(session, lines);
+        let failed = line_styles::lay(&mut Watch, line_styles::Of::Page, session, lines);
         let has_failed = !failed.is_empty();
         if has_failed {
             self.call(now, |state| state.rules_failed(failed));

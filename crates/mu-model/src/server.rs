@@ -379,7 +379,7 @@ impl State {
     }
 
     /// Adds the rows of the event `event` of the world `id`, and then its pictures, to each pane of
-    /// `keys` and to its tabs that show one of `streams`.
+    /// `keys` and to the tabs of the event in it, as `tab_panes` gives them.
     fn push_rows(
         &mut self,
         id: WorldId,

@@ -641,7 +641,7 @@ fn run_match_names(world: &ResolvedWorld, field: impl Fn(&Found) -> String) -> E
 }
 
 /// Runs `mu world match --styles`: one finder of the styles for the whole of stdin. Each line is a
-/// pass of its own, so only the time of one line turns a rule off.
+/// pass of its own, so the times of two lines do not add up.
 fn run_match_styles(world: &ResolvedWorld) -> ExitCode {
     let lines = match stdin_lines() {
         Ok(lines) => lines,

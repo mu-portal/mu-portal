@@ -3,8 +3,8 @@
 
 use std::ops::Range;
 
-use mu_config::line_style::{LineStyle, Span, StyleFinder, StyleRule, StyleRules};
-use mu_config::pattern::{RuleError, compile};
+use mu_config::line_style::{LineStyle, Pass, Span, StyleFinder, StyleRule, StyleRules};
+use mu_config::pattern::{Guard, MATCH_KIB_MAX, MATCH_KIB_MIN, RuleError, compile};
 use mu_config::theme::Style;
 use mu_proto::LineStyles;
 
@@ -39,15 +39,22 @@ impl Default for WorldStyles {
 impl WorldStyles {
     /// Takes `listed`, the rules of a list of the worlds. None if they are the rules of the last
     /// list. Otherwise each rule is on, and the result holds one text for each rule that does not
-    /// read, which is off.
+    /// read or repeats a name, which is off. A `match_kib` out of its range counts as the nearest
+    /// value in it.
     pub(crate) fn learn(&mut self, listed: LineStyles) -> Option<Vec<String>> {
         if self.listed == listed {
             return None;
         }
         let mut unread = Vec::new();
-        let mut rules = Vec::new();
+        let mut rules: Vec<StyleRule> = Vec::new();
         for rule in &listed.rules {
-            match read(rule) {
+            // The finder turns a rule off by its name.
+            let read = if rules.iter().any(|earlier| earlier.name == rule.name) {
+                Err("an earlier rule has the same name".to_owned())
+            } else {
+                read(rule)
+            };
+            match read {
                 Ok(rule) => rules.push(rule),
                 Err(reason) => unread.push(format!(
                     "style rule {}: {reason}, so the style rule is off {UNTIL}",
@@ -57,7 +64,9 @@ impl WorldStyles {
         }
         let rules = StyleRules {
             rules,
-            match_kib: listed.match_kib,
+            match_kib: listed
+                .match_kib
+                .clamp(MATCH_KIB_MIN.into(), MATCH_KIB_MAX.into()),
         };
         self.finder = StyleFinder::new(rules, UNTIL);
         self.listed = listed;
@@ -91,14 +100,32 @@ fn read(rule: &mu_proto::StyleRule) -> Result<StyleRule, String> {
     })
 }
 
-/// Lays the styles of the rules over `lines`, each a line of the game of the world beside it. The
-/// lines are one pass of the finder of each world. Gives the errors of each world with an error.
+/// The pass of the finders that the lines of one call of [`lay`] count in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Of {
+    /// The pass of the new lines, which goes on until [`start_passes`].
+    NewLines,
+    /// A pass of its own.
+    Page,
+}
+
+/// Starts the pass of the next new lines of each world.
+pub(crate) fn start_passes(session: &mut Session) {
+    for world in session.worlds_mut() {
+        world.styles_mut().finder.start_pass();
+    }
+}
+
+/// Lays the styles of the rules over `lines`, each a line of the game of the world beside it, with
+/// `matches` as the guard of each match. Gives the errors of each world with an error.
 pub(crate) fn lay<'a>(
+    matches: &mut impl Guard,
+    of: Of,
     session: &mut Session,
     lines: impl IntoIterator<Item = (WorldId, &'a mut Line)>,
 ) -> Vec<(WorldId, Vec<RuleError>)> {
-    // The index of each world with rules in the session.
-    let mut worlds: Vec<usize> = Vec::new();
+    // The index of each world with rules in the session, and the pass that a page interrupts.
+    let mut worlds: Vec<(usize, Option<Pass>)> = Vec::new();
     let mut found: Vec<(usize, &mut Line, Vec<Span>)> = Vec::new();
     for (world, line) in lines {
         let Some(index) = session.find(session.moved(world)) else {
@@ -108,14 +135,14 @@ pub(crate) fn lay<'a>(
         if !styles.has_rules() {
             continue;
         }
-        if !worlds.contains(&index) {
-            worlds.push(index);
-            styles.finder.start_pass();
+        if !worlds.iter().any(|(known, _)| *known == index) {
+            let before = (of == Of::Page).then(|| styles.finder.start_pass());
+            worlds.push((index, before));
         }
         // Each pane that shows a line of an event has a copy of it.
         let spans = match found.last() {
             Some((last, copy, spans)) if *last == index && copy.text == line.text => spans.clone(),
-            _ => styles.finder.line(&line.text),
+            _ => styles.finder.line_with(matches, &line.text),
         };
         found.push((index, line, spans));
     }
@@ -126,9 +153,14 @@ pub(crate) fn lay<'a>(
             line.runs = runs;
         }
     }
-    let errors = worlds.into_iter().map(|index| {
+    let errors = worlds.into_iter().map(|(index, before)| {
         let world = session.at_mut(index);
-        (world.id(), world.styles_mut().finder.take_errors())
+        let id = world.id();
+        let finder = &mut world.styles_mut().finder;
+        if let Some(before) = before {
+            finder.resume(before);
+        }
+        (id, finder.take_errors())
     });
     errors.filter(|(_, errors)| !errors.is_empty()).collect()
 }
@@ -203,7 +235,8 @@ fn pieces(cuts: &[usize], runs: &[StyleRun]) -> Vec<Piece> {
         .collect()
 }
 
-/// Sets each field of `look` that is not set to the one of `later`.
+/// Sets each field of `look` that is not set to the one of `later`. The fields are those that a line
+/// rule can set.
 fn fill(look: &mut Style, later: &Style) {
     look.fg = look.fg.or(later.fg);
     look.bg = look.bg.or(later.bg);

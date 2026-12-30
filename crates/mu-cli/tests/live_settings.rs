@@ -392,7 +392,12 @@ async fn list_worlds_gives_the_style_rules() {
         .arg(dir.path())
         .start()
         .await;
-    assert_eq!(style_names(&server).await, ["quiet", "me"]);
+    let rules = line_styles(&server).await.rules;
+    let rules: Vec<_> = rules
+        .iter()
+        .map(|rule| (rule.name.as_str(), rule.stop, rule.style.is_empty()))
+        .collect();
+    assert_eq!(rules, [("quiet", true, true), ("me", false, false)]);
 }
 
 #[tokio::test]

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use fancy_regex::Regex;
+use mu_config::pattern::{MATCH_KIB_MAX, MATCH_KIB_MIN};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
@@ -204,11 +205,11 @@ pub struct MatchKib(u16);
 
 impl MatchKib {
     /// The lowest value.
-    pub const MIN: u16 = 8;
+    pub const MIN: u16 = MATCH_KIB_MIN;
     /// The highest value.
-    pub const MAX: u16 = 32;
+    pub const MAX: u16 = MATCH_KIB_MAX;
     /// The value of a world whose layers set none: 8 KiB, the lowest value on purpose.
-    pub const DEFAULT: Self = Self(8);
+    pub const DEFAULT: Self = Self(MATCH_KIB_MIN);
 
     /// A count of `kib` KiB.
     ///

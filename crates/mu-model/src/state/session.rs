@@ -556,6 +556,11 @@ impl Session {
         self.worlds[index].open = false;
     }
 
+    /// Each world, in their order, to change.
+    pub(crate) fn worlds_mut(&mut self) -> impl Iterator<Item = &mut World> {
+        self.worlds.iter_mut()
+    }
+
     /// Each world, in their order.
     pub(crate) fn worlds(&self) -> impl Iterator<Item = &World> {
         self.worlds.iter()

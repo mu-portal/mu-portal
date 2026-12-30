@@ -9,14 +9,24 @@ use std::fmt;
 use std::panic::{self, UnwindSafe};
 use std::time::{Duration, Instant};
 
+/// The error of the engine that a [`Guard`] passes on.
+pub use fancy_regex::Error as EngineError;
 use fancy_regex::{Regex, RegexBuilder};
 
 /// The most backtracks of one match before it stops: the default of `fancy-regex`.
 const BACKTRACK_LIMIT: usize = 1_000_000;
 
-/// The time of one match above which its rule or its name pattern goes off until the world connects
-/// again, and the time of one call of a script above which the script goes off. The time stops no
-/// match and no call: it is measured after each one ends.
+/// The most instructions of one compiled pattern. The compiler of `fancy-regex` writes out each call
+/// of a group, so a short pattern whose group calls itself can take seconds and all the memory.
+const PROGRAM_LIMIT: usize = 100_000;
+
+/// The lowest count of KiB of a line that a pattern sees.
+pub const MATCH_KIB_MIN: u16 = 8;
+/// The highest count of KiB of a line that a pattern sees.
+pub const MATCH_KIB_MAX: u16 = 32;
+
+/// The time above which a pattern on one line, or one call of a script, is too slow. The time stops
+/// no match and no call: it is measured after each one ends.
 pub const SLOW_CALL: Duration = Duration::from_millis(250);
 
 /// The regex of `text` with the limits of a pattern.
@@ -40,26 +50,26 @@ pub fn compile_folded(text: &str) -> Result<Regex, fancy_regex::Error> {
 fn build(text: &str, folded: bool) -> Result<Regex, fancy_regex::Error> {
     RegexBuilder::new(text)
         .backtrack_limit(BACKTRACK_LIMIT)
+        .max_prog_size(PROGRAM_LIMIT)
         .case_insensitive(folded)
         .build()
 }
 
-/// The kind of an error of a rule or of a name pattern on one line. Each error turns a name pattern
-/// off until the world connects again.
+/// The kind of an error of a rule or of a name pattern on one line. The owner of the pattern decides
+/// whether the error turns the pattern off, and for how long.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ErrorKind {
     /// A name from the captures is not a stream name.
     BadName,
     /// A line has no place for a stream of the rule, because it has [`STREAMS_MAX`](crate::stream::STREAMS_MAX) streams.
     TooManyStreams,
-    /// A match passed the backtrack limit. A rule stays on.
+    /// A match passed the backtrack limit.
     SlowMatch,
-    /// A match took more than 250 ms, so the rule or the pattern is off until the world connects again.
+    /// The matches took too long.
     SlowRule,
-    /// The engine failed for a reason other than the backtrack limit, such as a stack overflow. A
-    /// rule stays on.
+    /// The engine failed for a reason other than the backtrack limit, such as a stack overflow.
     EngineError,
-    /// The engine panicked, so the rule or the pattern is off until the world connects again.
+    /// The engine panicked.
     Panicked,
     /// A hidden list of players ended by a limit, with no last line.
     ListCut,
@@ -119,8 +129,8 @@ pub struct Timed<T> {
 /// Runs each match of a pattern. [`Watch`] is the guard outside the tests. The tests give their
 /// own guard, which reads `subject` to choose what each match gives.
 ///
-/// `f` is `UnwindSafe`: it reads only a `fancy_regex::Regex`, which is `RefUnwindSafe`, and the
-/// text. So a regex whose match panicked is still sound for its next match.
+/// `f` is `UnwindSafe`. A regex is `RefUnwindSafe`, so a regex whose match panicked is still sound
+/// for its next match.
 pub trait Guard {
     /// The outcome and the time of `f`, a match of `subject`.
     fn run<T>(
@@ -198,8 +208,8 @@ const NO_PANIC_TEXT: &str = "a panic with no text";
 pub struct MatchGuard {
     /// What the texts of the errors call a subject, such as `rule`.
     noun: &'static str,
-    /// How long the texts of the errors say that a subject stays off, such as
-    /// [`UNTIL_CONNECT`].
+    /// How long the texts of the errors say that a subject stays off, such as `until the world
+    /// connects again`.
     until: &'static str,
     off: BTreeSet<String>,
     reported: BTreeSet<(String, ErrorKind)>,
@@ -268,18 +278,23 @@ impl MatchGuard {
 
     /// The result of one match of `subject`, by the policy that each error turns the subject off
     /// until [`Self::reset`]. A match with an error gives no result, also when it only took too
-    /// long. The text of an error holds no text of the line.
+    /// long. Here `timed` can hold all matches of the subject on one line. The text of an error
+    /// holds no text of the line.
     pub fn judge_strictly<T>(
         &mut self,
         errors: &mut Vec<RuleError>,
         subject: &str,
         timed: Timed<T>,
     ) -> Option<T> {
+        let is_bad = !matches!(timed.ran, Ran::Done(_)) || timed.took > SLOW_CALL;
         let mut failed = Vec::new();
         let value = self.judge(&mut failed, subject, timed);
-        let Some(mut error) = failed.into_iter().next() else {
+        if !is_bad {
             return value;
-        };
+        }
+        self.turn_off(subject);
+        // None for a kind that the guard reported before.
+        let mut error = failed.into_iter().next()?;
         let (noun, until) = (self.noun, self.until);
         match error.kind {
             // The text of a panic can quote the line.
@@ -288,13 +303,16 @@ impl MatchGuard {
                     format!("{noun} {subject}: the match panicked, so the {noun} is off {until}");
             }
             ErrorKind::SlowMatch | ErrorKind::EngineError => {
-                self.turn_off(subject);
                 error.text = format!("{}, and the {noun} is off {until}", error.text);
             }
-            ErrorKind::SlowRule
-            | ErrorKind::BadName
-            | ErrorKind::TooManyStreams
-            | ErrorKind::ListCut => {}
+            ErrorKind::SlowRule => {
+                error.text = format!(
+                    "{noun} {subject}: it took more than {} ms on one line, so the {noun} is off \
+                     {until}",
+                    SLOW_CALL.as_millis()
+                );
+            }
+            ErrorKind::BadName | ErrorKind::TooManyStreams | ErrorKind::ListCut => {}
         }
         errors.push(error);
         None
@@ -374,6 +392,29 @@ mod tests {
                 "panicked"
             ]
         );
+    }
+
+    #[test]
+    fn a_group_that_calls_itself_has_a_limit() {
+        assert!(compile(r"(a|b\g<1>c\g<1>)").is_err());
+        assert!(compile(&("(a)".to_owned() + &r"(?=\1)b".repeat(3000))).is_ok());
+    }
+
+    /// A guard that reported an error of a subject turns that subject off again.
+    #[test]
+    fn a_second_error_of_one_kind_is_strict_too() {
+        let mut guard = MatchGuard::new("rule", "for now");
+        let mut errors = Vec::new();
+        let failed = Timed::<()> {
+            ran: Ran::Failed(fancy_regex::Error::RuntimeError(
+                fancy_regex::RuntimeError::StackOverflow,
+            )),
+            took: Duration::ZERO,
+        };
+        guard.report(&mut errors, "me", ErrorKind::EngineError, String::new());
+        assert_eq!(guard.judge_strictly(&mut errors, "me", failed), None);
+        assert!(guard.is_off("me"));
+        assert_eq!(errors.len(), 1);
     }
 
     #[test]

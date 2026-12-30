@@ -56,8 +56,8 @@ pub struct StyleError {
     pub reason: String,
 }
 
-/// The style of a line rule.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The style of a line rule, which sets one field or more.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineStyle {
     look: Style,
     reset: Option<bool>,
@@ -74,7 +74,11 @@ impl LineStyle {
         pattern: &Regex,
         fields: impl IntoIterator<Item = (&'a str, ThemeValue)>,
     ) -> Result<Self, StyleError> {
-        let mut style = Self::default();
+        let mut style = Self {
+            look: Style::default(),
+            reset: None,
+            on: On::Match,
+        };
         let mut is_set = false;
         for (field, value) in fields {
             style
@@ -127,7 +131,8 @@ impl LineStyle {
         &self.look
     }
 
-    /// Whether the style of the game goes first. None leaves it to a later rule.
+    /// Whether the text first loses the style that the game gave it. None leaves the choice to a
+    /// later rule.
     #[must_use]
     pub const fn reset(&self) -> Option<bool> {
         self.reset
@@ -270,6 +275,10 @@ pub struct StyleFinder {
     until: &'static str,
 }
 
+/// The time that the matches of each rule took in one pass of a [`StyleFinder`].
+#[derive(Debug)]
+pub struct Pass(Vec<Duration>);
+
 /// What the text of an error calls a rule.
 const NOUN: &str = "style rule";
 
@@ -292,10 +301,16 @@ impl StyleFinder {
         &self.rules
     }
 
-    /// Starts a pass, such as one page of lines. A rule whose matches take more than
-    /// [`PASS_BUDGET`] in one pass goes off after its line.
-    pub fn start_pass(&mut self) {
-        self.spent.fill(Duration::ZERO);
+    /// Starts a pass, such as one page of lines, and gives the pass before it. A rule whose matches
+    /// take more than [`PASS_BUDGET`] in one pass goes off after its line.
+    pub fn start_pass(&mut self) -> Pass {
+        let fresh = vec![Duration::ZERO; self.spent.len()];
+        Pass(std::mem::replace(&mut self.spent, fresh))
+    }
+
+    /// Goes on with `pass`, which [`Self::start_pass`] of this finder gave.
+    pub fn resume(&mut self, pass: Pass) {
+        self.spent = pass.0;
     }
 
     /// The styled texts of the line `plain`, which has no color codes: in the order of the check,
@@ -304,7 +319,8 @@ impl StyleFinder {
         self.line_with(&mut Watch, plain)
     }
 
-    fn line_with(&mut self, matches: &mut impl Guard, plain: &str) -> Vec<Span> {
+    /// [`Self::line`] with `matches`, the guard that runs each match.
+    pub fn line_with(&mut self, matches: &mut impl Guard, plain: &str) -> Vec<Span> {
         let text = cut(plain, self.rules.match_bytes());
         let mut spans = Vec::new();
         for (index, rule) in self.rules.rules.iter().enumerate() {

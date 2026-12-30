@@ -1,9 +1,18 @@
 //! The join of the styles of the rules with the styles of the game.
 
+use std::panic::UnwindSafe;
+use std::time::Duration;
+
+use jiff::tz::TimeZone;
+use mu_config::pattern::{EngineError, Ran, Timed};
 use mu_config::theme::Color;
+use mu_proto::World as ProtoWorld;
 use proptest::prelude::*;
 
 use super::*;
+use crate::edge::LineKind;
+use crate::input::Input;
+use crate::state::State;
 
 const RED: Color = Color::Named(1);
 const GREEN: Color = Color::Named(2);
@@ -165,6 +174,101 @@ fn span() -> impl Strategy<Value = (Range<usize>, LineStyle)> {
     ]);
     (0..24usize, 1..12usize, looks)
         .prop_map(|(start, length, look)| (start..(start + length).min(24), style(look)))
+}
+
+/// A guard whose matches take 200 ms each.
+struct Slow;
+
+impl Guard for Slow {
+    fn run<T>(
+        &mut self,
+        _subject: &str,
+        f: impl FnOnce() -> Result<T, EngineError> + UnwindSafe,
+    ) -> Timed<T> {
+        Timed {
+            ran: f().map_or_else(Ran::Failed, Ran::Done),
+            took: Duration::from_millis(200),
+        }
+    }
+}
+
+/// A state with one world, whose rule `me` makes each `Aria` bold.
+fn state() -> State {
+    let mut state = State::new(String::new(), TimeZone::UTC, None, Some(Vec::new()), 0);
+    let rule = mu_proto::StyleRule {
+        name: "me".to_owned(),
+        pattern: "Aria".to_owned(),
+        style: [("bold".to_owned(), "true".to_owned())]
+            .into_iter()
+            .collect(),
+        ..Default::default()
+    };
+    let world = ProtoWorld {
+        name: "alpha/aria".to_owned(),
+        id: "01JG3ZK0A1B2C3D4E5F6G7H800".to_owned(),
+        line_styles: LineStyles {
+            match_kib: 8,
+            rules: vec![rule],
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    state.step(Input::Listed(Ok(vec![world])), 0);
+    state
+}
+
+/// Lays the styles over `count` lines in one call for each line, as each step with a new line does,
+/// or in one call for a page. Gives the count of the errors.
+fn lines(state: &mut State, of: Of, count: usize) -> usize {
+    let world = state.session.worlds().next().unwrap().id();
+    // Two neighbors with one text count as copies of one line.
+    let mut lines: Vec<Line> = (0..count)
+        .map(|n| Line {
+            number: 0,
+            owner: None,
+            kind: LineKind::Game,
+            text: format!("Aria {n}"),
+            runs: Vec::new(),
+            left_out: false,
+            divider: None,
+        })
+        .collect();
+    let calls = match of {
+        Of::NewLines => 1,
+        Of::Page => count,
+    };
+    let calls = lines.chunks_mut(calls);
+    calls
+        .map(|lines| {
+            let lines = lines.iter_mut().map(|line| (world, line));
+            lay(&mut Slow, of, &mut state.session, lines).len()
+        })
+        .sum()
+}
+
+#[test]
+fn the_time_of_new_lines_adds_up_over_the_steps() {
+    let mut state = state();
+    assert_eq!(lines(&mut state, Of::NewLines, 5), 0);
+    assert_eq!(lines(&mut state, Of::NewLines, 1), 1);
+}
+
+#[test]
+fn a_take_ends_the_time_of_the_new_lines() {
+    let mut state = state();
+    for _ in 0..2 {
+        assert_eq!(lines(&mut state, Of::NewLines, 5), 0);
+        let _ = state.take_out();
+    }
+}
+
+#[test]
+fn a_page_has_a_time_of_its_own() {
+    let mut state = state();
+    assert_eq!(lines(&mut state, Of::NewLines, 5), 0);
+    assert_eq!(lines(&mut state, Of::Page, 2), 0);
+    assert_eq!(lines(&mut state, Of::NewLines, 1), 1);
 }
 
 proptest! {
