@@ -1,10 +1,10 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-29T23:07:55+00:00
-head: 85736e5db4e58860c9625c2ec6f9241328fc5d01
-round: 3
-next_id: 24
+reviewed_at: 2026-12-30T00:03:36+00:00
+head: f0afe3748cdb8b3667d6b07fba5a77d287e16711
+round: 4
+next_id: 25
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,16 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-14 | verify | blocker | in-change | The test of the wake still passes when `lines` does not wake the driver. The info notice `ready` of the test ends after 5 seconds, so `port.ends()` in the driver gives a Tick, and the loop then gives out the change that waits. The clock of the test is not paused and nextest ends a test only after 60 seconds. | crates/mu-model/tests/line_styles.rs:294 — "while !names_pane(&[changes.recv().await.expect("a change")], pane) {}" | Run the test with `start_paused = true`, and assert that the tokio clock did not move between the call `lines` and the change that names the pane. Check that the test fails without the `notify_one` of `lines`. |  |  | false-test |
-| R-15 | verify | blocker | in-change | I5 names `pattern.rs` as the place that enforces it, but that file only keeps the set of the rules that are off. `Watch::run` does not read the set. The check that keeps an off rule from a match is in `StyleFinder::line_with` of `line_style.rs`. | design.md > Invariants — "I5: A rule that is off runs no match until the style rules change. Enforced: `crates/mu-config/src/pattern.rs`." | Name `crates/mu-config/src/line_style.rs` in the `Enforced:` part of I5. The behavior and its test `a_failed_rule_runs_no_more` hold. |  |  | wrong-behaviour |
-| R-16 | verify | blocker | in-change | The test a_style_changes_no_stream still passes when the skip of a style-only rule in route_with is removed. RuleState::apply then runs the pattern, gives no stream name, and the empty list becomes main, which is the same output. Without the skip, a style pattern that backtracks too much gives a rule error, which the session stores as an event, against I4. No test notices that. | crates/mu-cli/tests/world_config.rs:4443 — "fn a_style_changes_no_stream() {" | Make the test fail without the skip: also run `mu world match` with no flag on a style-only rule with `pattern = '^(a\|aa)+\\1b'` and a line of 40 `a`, and assert the stream main and an empty stderr. A unit test of route_with with a guard that counts zero matches does the same. |  | severity? should-fix 0.72 | false-test |
-| R-18 | verify | blocker | in-change | a verification run failed and matches no matrix row: exit 100 | review > unmatched-failure — "mise run check" | map the run to a scenario or fix it |  |  | unmet-requirement |
-| R-19 | verify | blocker | in-change | the requirement 'A line has a kind and no part of the theme' is PARTIAL: By a read, the code holds and each scenario has a test with the right assertion. But the tests of the scenarios `A notice`, `A line with a color of the game` and `A pane of all worlds` are in crates/mu-model/tests/lines.rs, and the only recorded run that includes that file is `mise run check`, which failed with the exit code 100 and names no test. So no recorded run shows that they pass. A passing `cargo nextest run -p mu-model --test lines --locked`, or a passing `mise run check`, closes this. | review > requirement — "A line has a kind and no part of the theme" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-20 | verify | blocker | in-change | the requirement 'A pattern that fails turns its style off in the client' is PARTIAL: The code holds by a read. The scenario `A pattern that fails in a page` says that the listener gets a change with no other input. Its only test through the listener, a_page_with_a_failed_pattern_wakes_the_driver, also passes with the wake of `Core::lines` removed, because the end of the info notice `ready` gives the driver a Tick after 5 seconds (ver-2). a_page_with_a_failed_pattern_warns reads the change from the port itself, so it does not prove the wake. | review > requirement — "A pattern that fails turns its style off in the client" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-21 | verify | blocker | in-change | the requirement 'Each part of the chrome has a style' is PARTIAL: The code holds, and the test of each scenario asserts its THEN. But no passing verification run includes the tests of four scenarios: the_tab_in_focus, the_rules_and_the_statusline, a_title_row and a_game_line_keeps_its_colors. Only `mise run check` runs them, and that run ended with exit 100 and names no failed test. A passing run of these four tests at head, or of `mise run check`, removes this reason. No change to the code or the spec is needed for it. | review > requirement — "Each part of the chrome has a style" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-22 | verify | blocker | in-change | the requirement 'A rule is a match part and actions' is PARTIAL: The code holds. No passing run proves the scenarios: a_rule_with_a_stream_loads, a_rule_with_an_unknown_field, an_action_with_no_pattern and a_field_id_in_a_rule are in no filtered run, and the one run that selects them, `mise run check`, failed with the exit code 100. Repair the failed test and give a passing run of the whole suite, or add a passing run of these tests. | review > requirement — "A rule is a match part and actions" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-23 | verify | blocker | in-change | the requirement 'The styles of the rules follow the order of the check' is PARTIAL: The code holds, and the tests of the stop and of the cut prove their scenarios. The only test of the scenario `A style changes no stream` passes with the skip of a style-only rule removed, as ver-1 says. | review > requirement — "The styles of the rules follow the order of the check" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-17 | verify | should-fix | in-change | The guide lists `match` as a value of `on`, but the parser takes only `line` or the name of a group of the pattern. So a person who writes `on = "match"` from the guide gets an error at the load. | docs/src/content/docs/guides/configuration.md:358 — "- `match`: each match of the pattern in the line. This is the default." | Remove the item `match` from the list of values in the guide, and say that a style with no `on` applies to each match. |  |  | wrong-behaviour |
 
 ## Repeats
 
@@ -47,32 +37,33 @@ None.
 | 1 | plan | pass | 5ded1f77f08297c95e91bbbdd197dcd5d57b99cb | 088136ba360c3c4915286e65048f28623c60c97ef850a2cc3f5a71ca9fbf1f46 | 89dbfb494b46 | approve-with-notes | 13 | 0 | 0 | 0 |  |
 | 2 | plan | check | 1006fac64cfe8dc1b2ea679b700b06f8fc431502 | 919bb517b182b8d19b5670bc052678e98baa967fa5c8a5291981a21dc25b9dd9 | 6d48d2ae4d31 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 85736e5db4e58860c9625c2ec6f9241328fc5d01 | d335be1e28a88949af8b975299478c9ea513c6b7a4e88f913c8c6847223cb323 | 6d48d2ae4d31 | changes-requested | 10 | 0 | 0 | 13 |  |
+| 4 | implementation | retry | f0afe3748cdb8b3667d6b07fba5a77d287e16711 | e4e060907dd21aec838d3ebeef0a8a299846383f03e67e16a5dfc2fa941f1de8 | 6d48d2ae4d31 | approve | 0 | 0 | 0 | 9 |  |
 
 ## Judge
 
-judge: 8 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| A line has a kind and no part of the theme | PARTIAL | crates/mu-model/src/state.rs:325 — "let failed = line_styles::lay(session, lines);"; crates/mu-model/tests/line_styles.rs:118 — "assert_eq!((changed, runs(&rig, "Hi Aria")), (Some(want.clone()), want));"; crates/mu-model/tests/lines.rs:175 — "(LineKind::Notice(Level::Warning), "unknown command /nosuch")"; crates/mu-model/tests/lines.rs:192 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));"; crates/mu-model/tests/lines.rs:284 — "(Some(ARIA), "hi")" | By a read, the code holds and each scenario has a test with the right assertion. But the tests of the scenarios `A notice`, `A line with a color of the game` and `A pane of all worlds` are in crates/mu-model/tests/lines.rs, and the only recorded run that includes that file is `mise run check`, which failed with the exit code 100 and names no test. So no recorded run shows that they pass. A passing `cargo nextest run -p mu-model --test lines --locked`, or a passing `mise run check`, closes this. | 3 |
+| A line has a kind and no part of the theme | MET | crates/mu-model/src/state/lines.rs:292 — "Some(Line {"; crates/mu-model/src/state/lines.rs:500 — "let owner = pane.key.owner.is_shared().then_some(label);"; crates/mu-model/src/state.rs:325 — "let failed = line_styles::lay(session, lines);"; crates/mu-model/src/state.rs:594 — "let failed = line_styles::lay(session, lines);"; crates/mu-model/tests/lines.rs:175 — "(LineKind::Notice(Level::Warning), "unknown command /nosuch")"; crates/mu-model/tests/lines.rs:192 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));"; crates/mu-model/tests/lines.rs:284 — "(Some(ARIA), "hi")"; crates/mu-model/tests/line_styles.rs:120 — "assert_eq!((changed, runs(&rig, "Hi Aria")), (Some(want.clone()), want));" |  | 4 |
 | A style of a rule changes only the fields that it names | MET | crates/mu-model/src/state/line_styles.rs:227 — "fg: look.fg.unwrap_or(game.fg),"; crates/mu-model/src/state/line_styles.rs:220 — "let game = if self.reset == Some(true) {"; crates/mu-model/src/state/line_styles/tests.rs:48 — "assert_eq!(join(&game, &[(0..4, me)]), [run(0, 4, want)]);"; crates/mu-model/src/state/line_styles/tests.rs:60 — "[run(0, 4, colors(GREEN, Color::Default))]"; crates/mu-model/src/state/line_styles/tests.rs:74 — "[run(0, 4, colors(YELLOW, Color::Default))]"; crates/mu-model/src/state/line_styles/tests.rs:90 — "[run(0, 2, bold(RED)), run(2, 4, bold(BLUE))]" |  | 3 |
 | The earlier rule wins each field | MET | crates/mu-model/src/state/line_styles.rs:208 — "look.fg = look.fg.or(later.fg);"; crates/mu-model/src/state/line_styles.rs:167 — "piece.reset = piece.reset.or(style.reset());"; crates/mu-model/src/state/line_styles/tests.rs:102 — "assert_eq!(join(&[], &[(0..4, mine), (0..4, all)]), [run(0, 4, red)]);"; crates/mu-model/src/state/line_styles/tests.rs:111 — "[run(0, 3, colors(CYAN, BLUE)), run(3, 7, colors(RED, BLUE))]"; crates/mu-model/src/state/line_styles/tests.rs:122 — "[run(0, 4, colors(RED, Color::Default))]" |  | 3 |
 | Only a line of the game gets the style of a rule | MET | crates/mu-model/src/server.rs:403 — "&& event.source.as_known() == Some(Source::SOURCE_GAME))"; crates/mu-model/src/state.rs:593 — "let lines = lines.filter_map(\|line\| Some((panes.game(id, line.number)?, line)));"; crates/mu-model/tests/line_styles.rs:137 — "[(Some(ARIA), vec![bold(0, 4)]), (Some(BRYN), Vec::new())]"; crates/mu-model/tests/line_styles.rs:162 — "assert_eq!(got, [plain("Aria"), plain("> Aria"), plain("Aria")]);"; crates/mu-model/tests/line_styles.rs:177 — "assert_eq!(got, [Vec::new(), Vec::new()]);" |  | 3 |
 | A change of the style rules changes the lines that a pane holds | MET | crates/mu-model/src/state.rs:363 — "self.restyle(world);"; crates/mu-model/src/state/lines.rs:451 — "pane.styles += 1;"; crates/mu-tui/src/window.rs:417 — "if self.styles != styles {"; crates/mu-model/tests/line_styles.rs:187 — "assert!(names_pane(&rig.changed(), rig.main(ARIA)));"; crates/mu-model/tests/line_styles.rs:213 — "assert_eq!(runs(&rig, "Aria"), [color(0, 4, 1)]);"; crates/mu-model/tests/line_styles.rs:204 — "(before.0 + 1, vec![bold(9000, 9004)])"; crates/mu-model/tests/line_styles.rs:224 — "assert_eq!((before, runs(&rig, "ab")), (vec![bold(0, 2)], Vec::new()));"; crates/mu-model/tests/line_styles.rs:233 — "assert!(!names_pane(&rig.changed(), rig.main(ARIA)));"; crates/mu-cli/tests/client.rs:4413 — "wait_cells(&client, "Aria", \|look\| look.fg == vt100::Color::Idx(5)).await;" |  | 3 |
-| A pattern that fails turns its style off in the client | PARTIAL | crates/mu-config/src/pattern.rs:291 — "self.turn_off(subject);"; crates/mu-config/src/line_style.rs:323 — "if *spent > PASS_BUDGET && !self.guard.is_off(&rule.name) {"; crates/mu-model/src/core.rs:91 — "self.shared.wake.notify_one();"; crates/mu-model/tests/line_styles.rs:249 — "assert_eq!(warnings.len(), 1, "{warnings:?}");"; crates/mu-model/tests/line_styles.rs:294 — "while !names_pane(&[changes.recv().await.expect("a change")], pane) {}"; crates/mu-config/src/line_style.rs:515 — "assert_eq!(pass(&mut finder, &mut guard, 2), [false, false]);"; crates/mu-config/src/line_style.rs:564 — "assert_eq!(guard.calls, 6);" | The code holds by a read. The scenario `A pattern that fails in a page` says that the listener gets a change with no other input. Its only test through the listener, a_page_with_a_failed_pattern_wakes_the_driver, also passes with the wake of `Core::lines` removed, because the end of the info notice `ready` gives the driver a Tick after 5 seconds (ver-2). a_page_with_a_failed_pattern_warns reads the change from the port itself, so it does not prove the wake. | 3 |
+| A pattern that fails turns its style off in the client | MET | crates/mu-config/src/line_style.rs:322 — ".judge_strictly(&mut self.errors, &rule.name, timed);"; crates/mu-config/src/line_style.rs:323 — "if *spent > PASS_BUDGET && !self.guard.is_off(&rule.name) {"; crates/mu-config/src/line_style.rs:354 — "(!self.guard.is_off(&rule.name)).then_some((&span.bytes, style))"; crates/mu-model/src/state.rs:351 — "let text = format!("{name}: {text}");"; crates/mu-model/src/core.rs:90 — "if has_failed {"; crates/mu-model/tests/line_styles.rs:251 — "assert_eq!(warnings.len(), 1, "{warnings:?}");"; crates/mu-model/tests/line_styles.rs:268 — "assert_eq!(warnings(&rig).len(), 1);"; crates/mu-model/tests/line_styles.rs:300 — "assert_eq!(start.elapsed(), Duration::ZERO);"; crates/mu-config/src/line_style.rs:515 — "assert_eq!(pass(&mut finder, &mut guard, 2), [false, false]);"; crates/mu-config/src/line_style.rs:564 — "assert_eq!(guard.calls, 6);"; crates/mu-config/src/line_style.rs:578 — "assert_eq!(pass(&mut finder, &mut guard, 5), [true; 5]);"; crates/mu-config/src/line_style.rs:543 — "assert_eq!(guard.calls, 1);" |  | 4 |
 | A failed rule stays off until the style rules change | MET | crates/mu-model/src/state/line_styles.rs:44 — "if self.listed == listed {"; crates/mu-model/src/state/line_styles.rs:62 — "self.finder = StyleFinder::new(rules, UNTIL);"; crates/mu-model/tests/line_styles.rs:305 — "assert_eq!((runs(&rig, "aab"), warnings(&rig).len()), (Vec::new(), 1));"; crates/mu-model/tests/line_styles.rs:315 — "assert_eq!(runs(&rig, "aab"), [bold(0, 3)]);" |  | 3 |
 | A rule that the client cannot read is off | MET | crates/mu-model/src/state/line_styles.rs:52 — "Err(reason) => unread.push(format!("; crates/mu-model/src/state.rs:365 — "self.warn_of_rule(world, &text);"; crates/mu-model/tests/line_styles.rs:326 — "assert_eq!(runs(&rig, "Aria"), [bold(0, 4)]);"; crates/mu-model/tests/line_styles.rs:332 — "assert!(two.contains("two") && two.contains("blink"), "{two}");" |  | 3 |
 | A panic in a match does not end the client | MET | crates/mu-tui/src/screen.rs:133 — "if in_match() {"; crates/mu-config/src/pattern.rs:179 — "IN_MATCH.set(self.0);"; crates/mu-tui/tests/screen.rs:251 — "(ran.load(Ordering::Relaxed), restore.panicked()),"; crates/mu-tui/tests/screen.rs:273 — "(true, Some(Panic::Task))" |  | 3 |
-| Each part of the chrome has a style | PARTIAL | crates/mu-model/src/state/line_styles.rs:227 — "fg: look.fg.unwrap_or(game.fg),"; crates/mu-tui/src/window.rs:148 — "LineKind::Game \| LineKind::Echo(Sender::Player) => (line.text, spans_of(&line.runs)),"; crates/mu-tui/src/pane.rs:1019 — "let style = link_at(offset).map_or(own, \|_\| over(link_style, own));"; crates/mu-cli/tests/client.rs:4402 — ".all(\|look\| look.fg == rgb(229, 192, 123) && look.bold)"; crates/mu-cli/tests/client.rs:4252 — ".all(\|look\| look.fg == rgb(168, 157, 141) && !look.bold),"; crates/mu-cli/tests/client.rs:4295 — "rule.iter().all(\|(_, look)\| look.fg == rgb(92, 99, 112))"; crates/mu-cli/tests/client.rs:4319 — "looks.iter().all(\|look\| look.fg == rgb(168, 157, 141)),"; crates/mu-cli/tests/client.rs:4364 — "&& red.iter().all(\|look\| look.fg == vt100::Color::Idx(1))" | The code holds, and the test of each scenario asserts its THEN. But no passing verification run includes the tests of four scenarios: the_tab_in_focus, the_rules_and_the_statusline, a_title_row and a_game_line_keeps_its_colors. Only `mise run check` runs them, and that run ended with exit 100 and names no failed test. A passing run of these four tests at head, or of `mise run check`, removes this reason. No change to the code or the spec is needed for it. | 3 |
+| Each part of the chrome has a style | MET | crates/mu-tui/src/geometry.rs:301 — "(format!("[{label}]"), Part::TabFocus)"; crates/mu-tui/src/view.rs:60 — "let style = model.part(Part::Rule);"; crates/mu-tui/src/view.rs:1273 — "let line = Paragraph::new(Line::from(spans)).style(model.part(Part::Statusline));"; crates/mu-tui/src/view.rs:1098 — "Part::TitleFront"; crates/mu-tui/src/window.rs:148 — "LineKind::Game \| LineKind::Echo(Sender::Player) => (line.text, spans_of(&line.runs)),"; crates/mu-model/src/state/line_styles.rs:125 — "if let Some(runs) = joined(&line.runs, styles) {"; crates/mu-cli/tests/client.rs:4245 — "look.fg == ACCENT && look.bold"; crates/mu-cli/tests/client.rs:4295 — "rule.iter().all(\|(_, look)\| look.fg == rgb(92, 99, 112))"; crates/mu-cli/tests/client.rs:4316 — "wait_cells(&client, "[main]", \|look\| look.fg == ACCENT && look.bold).await;"; crates/mu-cli/tests/client.rs:4364 — "&& red.iter().all(\|look\| look.fg == vt100::Color::Idx(1))"; crates/mu-cli/tests/client.rs:4402 — ".all(\|look\| look.fg == rgb(229, 192, 123) && look.bold)" |  | 4 |
 | ListWorlds gives the style rules of a world | MET | crates/mu-core/src/rules.rs:362 — "let Some(last) = compiled.iter().rposition(\|rule\| rule.style.is_some()) else {"; crates/mu-core/src/rules.rs:368 — ".filter(\|rule\| rule.stop \|\| rule.style.is_some())"; crates/mu-server/src/service.rs:1360 — "line_styles: Some(convert::line_styles(&line_styles)).into(),"; crates/mu-model/src/server.rs:530 — "self.learn_styles(id, styles.unwrap_or_default());"; crates/mu-cli/tests/live_settings.rs:395 — "assert_eq!(style_names(&server).await, ["quiet", "me"]);"; crates/mu-cli/tests/live_settings.rs:407 — "assert_eq!(style_names(&server).await, [""; 0]);" |  | 3 |
 | A change of the style rules counts in the watch | MET | crates/mu-core/src/session.rs:347 — "line_styles: self.rules.styles(self.match_kib),"; crates/mu-core/src/session.rs:839 — "let changed = *published != settings;"; crates/mu-core/src/session.rs:846 — "self.parts.router.changed();"; crates/mu-cli/tests/live_settings.rs:417 — "(1, Some("\\"blue\\""))"; crates/mu-cli/tests/live_settings.rs:440 — "assert_eq!(style_names(&server).await, ["me"]);"; crates/mu-cli/tests/live_settings.rs:448 — "assert_eq!((rise, styles.match_kib), (1, 16));"; crates/mu-cli/tests/live_settings.rs:458 — "assert_eq!(rise, 0);" |  | 3 |
-| A rule is a match part and actions | PARTIAL | crates/mu-core/src/rules.rs:41 — "const ACTIONS: &[&str] = &["stream", "stop", "style"];"; crates/mu-core/src/rules.rs:207 — "return Err(field_error(name, key, "is not a field of a rule"));"; crates/mu-cli/tests/world_config.rs:2200 — "fails_naming(&config.list(), &["games/alpha.toml", "chan", "colour"]);"; crates/mu-cli/tests/world_config.rs:1745 — "fails_naming(&config.list(), &["games/alpha.toml", "rules.chan.id"]);" | The code holds. No passing run proves the scenarios: a_rule_with_a_stream_loads, a_rule_with_an_unknown_field, an_action_with_no_pattern and a_field_id_in_a_rule are in no filtered run, and the one run that selects them, `mise run check`, failed with the exit code 100. Repair the failed test and give a passing run of the whole suite, or add a passing run of these tests. | 3 |
+| A rule is a match part and actions | MET | crates/mu-core/src/rules.rs:41 — "const ACTIONS: &[&str] = &["stream", "stop", "style"];"; crates/mu-core/src/rules.rs:196 — "if !has_action(table) {"; crates/mu-core/src/rules.rs:206 — "if let Some(key) = table.keys().find(\|key\| !FIELDS.contains(&key.as_str())) {"; crates/mu-core/src/rules.rs:211 — ".ok_or_else(\|\| field_error(name, "pattern", "a rule with an action must have it"))?;"; crates/mu-cli/tests/world_config.rs:2194 — "assert_eq!(names(&text, "rules"), ["chan"]);"; crates/mu-cli/tests/world_config.rs:2200 — "fails_naming(&config.list(), &["games/alpha.toml", "chan", "colour"]);"; crates/mu-cli/tests/world_config.rs:2220 — "fails_naming(&config.list(), &["games/alpha.toml", "chan", "pattern"]);"; crates/mu-cli/tests/world_config.rs:1745 — "fails_naming(&config.list(), &["games/alpha.toml", "rules.chan.id"]);"; crates/mu-cli/tests/world_config.rs:2433 — ""main\\tBob pages: hi\\n"" |  | 4 |
 | The action style is a table of fields | MET | crates/mu-config/src/line_style.rs:113 — "_ if FIELDS.contains(&field) => self.look.set_look(field, value)?,"; crates/mu-core/src/rules.rs:176 — ".ok_or_else(\|\| field_error(name, "style", "must be a table"))?;"; crates/mu-cli/tests/world_config.rs:4377 — "&["games/alpha.toml", "rules.chan.style.colour"],"; crates/mu-cli/tests/world_config.rs:4395 — "refuses_style("{ bg = 256 }", "rules.me.style.bg");"; crates/mu-cli/tests/world_config.rs:4415 — "refuses_style("{ on = \\"line\\" }", "rules.me.style");" |  | 3 |
 | A rule with style takes no until | MET | crates/mu-core/src/rules.rs:172 — "return Err(field_error(name, "style", "does not go with until"));"; crates/mu-cli/tests/world_config.rs:4438 — "&["games/alpha.toml", "rules.who.style", "until"]," |  | 3 |
 | The field on chooses the text of a style | MET | crates/mu-config/src/line_style.rs:105 — "if !pattern.capture_names().flatten().any(\|name\| name == text) {"; crates/mu-config/src/line_style.rs:381 — "found.push(0..len);"; crates/mu-config/src/line_style.rs:411 — "found.retain(\|bytes\| !bytes.is_empty());"; crates/mu-cli/tests/world_config.rs:4517 — "["me 0-4 bold, me 14-18 bold"]"; crates/mu-cli/tests/world_config.rs:4539 — "["x 0-2 bold", ""]"; crates/mu-cli/tests/world_config.rs:4562 — "["x 4-7 bold"]" |  | 3 |
-| The styles of the rules follow the order of the check | PARTIAL | crates/mu-config/src/line_style.rs:339 — "if rule.stop {"; crates/mu-core/src/rules.rs:368 — ".filter(\|rule\| rule.stop \|\| rule.style.is_some())"; crates/mu-core/src/rules.rs:444 — "if rule.only_styles() \|\| self.matches.is_off(&rule.name) {"; crates/mu-cli/tests/world_config.rs:4591 — "assert_eq!(first_fields(&text), ["", "me 0-4 bold"]);"; crates/mu-cli/tests/world_config.rs:4613 — "["end 8191-8192 bold"]" | The code holds, and the tests of the stop and of the cut prove their scenarios. The only test of the scenario `A style changes no stream` passes with the skip of a style-only rule removed, as ver-1 says. | 3 |
+| The styles of the rules follow the order of the check | MET | crates/mu-config/src/line_style.rs:308 — "let text = cut(plain, self.rules.match_bytes());"; crates/mu-config/src/line_style.rs:339 — "if rule.stop {"; crates/mu-core/src/rules.rs:368 — ".filter(\|rule\| rule.stop \|\| rule.style.is_some())"; crates/mu-core/src/rules.rs:444 — "if rule.only_styles() \|\| self.matches.is_off(&rule.name) {"; crates/mu-cli/tests/world_config.rs:4604 — "assert_eq!(first_fields(&text), ["", "me 0-4 bold"]);"; crates/mu-cli/tests/world_config.rs:4611 — "assert_eq!(styles(&rules, &["Aria"]), ["a 0-4 bold"]);"; crates/mu-cli/tests/world_config.rs:4618 — "assert_eq!(styles(&rules, &["WHO Aria", "Aria"]), ["", "me 0-4 bold"]);"; crates/mu-cli/tests/world_config.rs:4447 — ""main\\tAria waves.\\n""; crates/mu-cli/tests/world_config.rs:4460 — "(format!("main\\t{line}\\n"), String::new())"; crates/mu-cli/tests/world_config.rs:4626 — "["end 8191-8192 bold"]" |  | 4 |
 | `mu world match --styles` shows the styles of each line | MET | crates/mu-cli/src/world.rs:662 — "let _ = writeln!(text, "{}\\t{line}", styles_field(&finder, &plain, &spans));"; crates/mu-cli/src/world.rs:76 — "#[arg(long, conflicts_with_all = ["names", "pages"])]"; crates/mu-cli/tests/world_config.rs:4458 — ""b 3-7 bold, a 0-2 fg=red\\tHi Aria\\n\\tBob\\n""; crates/mu-cli/tests/world_config.rs:4469 — "assert_eq!(error.lines().count(), 1, "{error}");"; crates/mu-cli/tests/world_config.rs:4484 — "error.contains("--styles") && error.contains(flag)," |  | 3 |
 | The form of a printed style | MET | crates/mu-cli/src/world.rs:670 — "let place = \|byte: usize\| plain[..byte].chars().count();"; crates/mu-config/src/line_style.rs:204 — "ThemeValue::Bool(false) => write!(f, "{field}=false")?,"; crates/mu-cli/tests/world_config.rs:4495 — "["me 3-7 reset fg=#e5c07b bg=17 bold underline=false"]"; crates/mu-cli/tests/world_config.rs:4506 — "["me 2-6 bold"]" |  | 3 |
 
@@ -80,10 +71,6 @@ judge: 8 questions, 0.000 USD
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A notice | crates/mu-model/tests/lines.rs: a_notice_has_its_kind | covered | pass | 3 |
-| A line with a color of the game | crates/mu-model/tests/lines.rs: a_game_color_is_a_run | covered | pass | 3 |
-| A pane of all worlds | crates/mu-model/tests/lines.rs: a_line_names_its_owner | covered | pass | 3 |
-| A line with a color of a rule | crates/mu-model/tests/line_styles.rs: a_rule_colors_a_new_line_and_a_page | covered | pass | 3 |
 | The background of the game stays | crates/mu-model/src/state/line_styles/tests.rs: the_background_of_the_game_stays | covered | pass | 3 |
 | One part goes | crates/mu-model/src/state/line_styles/tests.rs: one_part_of_the_game_goes | covered | pass | 3 |
 | A reset | crates/mu-model/src/state/line_styles/tests.rs: a_reset_clears_the_style_of_the_game | covered | pass | 3 |
@@ -100,33 +87,17 @@ judge: 8 questions, 0.000 USD
 | A rule goes off | crates/mu-model/tests/line_styles.rs: a_rule_that_goes_off_names_the_pane | covered | pass | 3 |
 | The same rules | crates/mu-model/tests/line_styles.rs: the_same_rules_change_nothing | covered | pass | 3 |
 | A line on the screen | crates/mu-cli/tests/client.rs: a_reload_colors_a_shown_line | covered | pass | 3 |
-| A pattern that backtracks too much | crates/mu-model/tests/line_styles.rs: a_failed_pattern_warns_one_time | covered | pass | 3 |
-| A pattern that fails in a page | crates/mu-model/tests/line_styles.rs: a_page_with_a_failed_pattern_warns | partial | pass | 3 |
-| A slow match | crates/mu-config/src/line_style.rs: a_slow_match | covered | pass | 3 |
-| A page that takes too long | crates/mu-config/src/line_style.rs: a_page_that_takes_too_long | covered | pass | 3 |
-| A page at the limit | crates/mu-config/src/line_style.rs: a_page_at_the_limit | covered | pass | 3 |
-| A panic of the engine | crates/mu-config/src/line_style.rs: a_panic_of_the_engine | covered | pass | 3 |
 | A connect keeps the rule off | crates/mu-model/tests/line_styles.rs: a_connect_keeps_a_failed_rule_off | covered | pass | 3 |
 | Another rule turns it on | crates/mu-model/tests/line_styles.rs: another_rule_turns_a_failed_rule_on | covered | pass | 3 |
 | Two bad rules and a good one | crates/mu-model/tests/line_styles.rs: a_rule_that_the_client_cannot_read | covered | pass | 3 |
 | A panic in a match | crates/mu-tui/tests/screen.rs: a_panic_in_a_match_runs_no_hook | covered | pass | 3 |
 | A panic after a match | crates/mu-tui/tests/screen.rs: a_panic_after_a_match_runs_the_hook | covered | pass | 3 |
-| The tab in focus | crates/mu-cli/tests/client.rs: the_tab_in_focus | covered | pass | 3 |
-| The rules and the statusline | crates/mu-cli/tests/client.rs: the_rules_and_the_statusline | covered | pass | 3 |
-| A title row | crates/mu-cli/tests/client.rs: a_title_row | covered | pass | 3 |
-| A game line keeps its colors | crates/mu-cli/tests/client.rs: a_game_line_keeps_its_colors | covered | pass | 3 |
-| A line rule colors a name | crates/mu-cli/tests/client.rs: a_line_rule_colors_a_name | covered | pass | 3 |
 | A style and the stop before it | crates/mu-cli/tests/live_settings.rs: list_worlds_gives_the_style_rules | covered | pass | 3 |
 | A world with no style | crates/mu-cli/tests/live_settings.rs: list_worlds_of_a_world_with_no_style | covered | pass | 3 |
 | A new color | crates/mu-cli/tests/live_settings.rs: a_new_style_counts_in_the_watch | covered | pass | 3 |
 | A world with no session | crates/mu-cli/tests/live_settings.rs: a_new_style_of_a_world_with_no_session | covered | pass | 3 |
 | Another cut | crates/mu-cli/tests/live_settings.rs: a_new_match_kib_of_a_style | covered | pass | 3 |
 | Another stream | crates/mu-cli/tests/live_settings.rs: a_new_stream_does_not_count | covered | pass | 3 |
-| A rule with a stream loads | crates/mu-cli/tests/world_config.rs: a_rule_with_a_stream_loads | covered | pass | 3 |
-| An unknown field | crates/mu-cli/tests/world_config.rs: a_rule_with_an_unknown_field | covered | pass | 3 |
-| A rule with no action | crates/mu-cli/tests/world_config.rs: a_rule_with_no_action | covered | pass | 3 |
-| An action with no pattern | crates/mu-cli/tests/world_config.rs: an_action_with_no_pattern | covered | pass | 3 |
-| A field id in a rule | crates/mu-cli/tests/world_config.rs: a_field_id_in_a_rule | covered | pass | 3 |
 | A style of each field loads | crates/mu-cli/tests/world_config.rs: a_style_of_each_field_loads | covered | pass | 3 |
 | An unknown field of a style | crates/mu-cli/tests/world_config.rs: an_unknown_field_of_a_style | covered | pass | 3 |
 | A bad color | crates/mu-cli/tests/world_config.rs: a_bad_color_of_a_style | covered | pass | 3 |
@@ -142,16 +113,36 @@ judge: 8 questions, 0.000 USD
 | A group that did not take part | crates/mu-cli/tests/world_config.rs: a_style_on_a_group_with_no_part | covered | pass | 3 |
 | A match with no text | crates/mu-cli/tests/world_config.rs: a_style_on_an_empty_match | covered | pass | 3 |
 | A group that the pattern does not have | crates/mu-cli/tests/world_config.rs: a_style_on_an_unknown_group | covered | pass | 3 |
-| A stop before a style | crates/mu-cli/tests/world_config.rs: a_stop_before_a_style | covered | pass | 3 |
-| A stop of the rule itself | crates/mu-cli/tests/world_config.rs: a_stop_with_a_style | covered | pass | 3 |
-| A stop on the lines of a capture | crates/mu-cli/tests/world_config.rs: a_stop_of_a_capture_and_a_style | covered | pass | 3 |
-| A style changes no stream | crates/mu-cli/tests/world_config.rs: a_style_changes_no_stream | covered | pass | 3 |
-| A word after the cut | crates/mu-cli/tests/world_config.rs: a_style_after_the_cut | covered | pass | 3 |
 | Two rules on a line | crates/mu-cli/tests/world_config.rs: styles_of_two_rules | covered | pass | 3 |
 | A pattern that backtracks too much | crates/mu-cli/tests/world_config.rs: styles_of_a_slow_pattern | covered | pass | 3 |
 | Two flags | crates/mu-cli/tests/world_config.rs: styles_and_names_conflict | covered | pass | 3 |
 | Each kind of field | crates/mu-cli/tests/world_config.rs: each_kind_of_field_of_a_style | covered | pass | 3 |
 | Characters and color codes | crates/mu-cli/tests/world_config.rs: styles_count_characters | covered | pass | 3 |
+| A notice | crates/mu-model/tests/lines.rs: a_notice_has_its_kind | covered | pass | 4 |
+| A line with a color of the game | crates/mu-model/tests/lines.rs: a_game_color_is_a_run | covered | pass | 4 |
+| A pane of all worlds | crates/mu-model/tests/lines.rs: a_line_names_its_owner | covered | pass | 4 |
+| A line with a color of a rule | crates/mu-model/tests/line_styles.rs: a_rule_colors_a_new_line_and_a_page | covered | pass | 4 |
+| A pattern that backtracks too much | crates/mu-model/tests/line_styles.rs: a_failed_pattern_warns_one_time | covered | pass | 4 |
+| A pattern that fails in a page | crates/mu-model/tests/line_styles.rs: a_page_with_a_failed_pattern_wakes_the_driver | covered | pass | 4 |
+| A slow match | crates/mu-config/src/line_style.rs: a_slow_match | covered | pass | 4 |
+| A page that takes too long | crates/mu-config/src/line_style.rs: a_page_that_takes_too_long | covered | pass | 4 |
+| A page at the limit | crates/mu-config/src/line_style.rs: a_page_at_the_limit | covered | pass | 4 |
+| A panic of the engine | crates/mu-config/src/line_style.rs: a_panic_of_the_engine | covered | pass | 4 |
+| The tab in focus | crates/mu-cli/tests/client.rs: the_tab_in_focus | covered | pass | 4 |
+| The rules and the statusline | crates/mu-cli/tests/client.rs: the_rules_and_the_statusline | covered | pass | 4 |
+| A title row | crates/mu-cli/tests/client.rs: a_title_row | covered | pass | 4 |
+| A game line keeps its colors | crates/mu-cli/tests/client.rs: a_game_line_keeps_its_colors | covered | pass | 4 |
+| A line rule colors a name | crates/mu-cli/tests/client.rs: a_line_rule_colors_a_name | covered | pass | 4 |
+| A rule with a stream loads | crates/mu-cli/tests/world_config.rs: a_rule_with_a_stream_loads | covered | pass | 4 |
+| An unknown field | crates/mu-cli/tests/world_config.rs: a_rule_with_an_unknown_field | covered | pass | 4 |
+| A rule with no action | crates/mu-cli/tests/world_config.rs: a_rule_with_no_action | covered | pass | 4 |
+| An action with no pattern | crates/mu-cli/tests/world_config.rs: an_action_with_no_pattern | covered | pass | 4 |
+| A field id in a rule | crates/mu-cli/tests/world_config.rs: a_field_id_in_a_rule | covered | pass | 4 |
+| A stop before a style | crates/mu-cli/tests/world_config.rs: a_stop_before_a_style | covered | pass | 4 |
+| A stop of the rule itself | crates/mu-cli/tests/world_config.rs: a_stop_with_a_style | covered | pass | 4 |
+| A stop on the lines of a capture | crates/mu-cli/tests/world_config.rs: a_stop_of_a_capture_and_a_style | covered | pass | 4 |
+| A style changes no stream | crates/mu-cli/tests/world_config.rs: a_style_changes_no_stream | covered | pass | 4 |
+| A word after the cut | crates/mu-cli/tests/world_config.rs: a_style_after_the_cut | covered | pass | 4 |
 
 ### Not run
 
@@ -159,99 +150,99 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-config -p mu-core --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test workspace_boundary --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-config --test theme --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/style|index_past|no_boolean/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_a_capture)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked -E 'test(/line_style/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_changes_no_stream)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/style|match/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/a_style_on/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/a_stop|after_the_cut/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(/list_worlds/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(/a_new_style|a_new_match_kib|a_new_stream/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/line_styles/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(=new_styles_reload_the_window)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test screen --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(/a_line_rule_colors|a_reload_colors/)'` (round 3)
-- exit 0: `mise run lint:changes` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_rule_colors_a_name_in_five_worlds)'` (round 3)
-- exit 100: `mise run check` (round 3)
-- exit 0: `mise run docs:check` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_notice_has_its_kind)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_game_color_is_a_run)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_line_names_its_owner)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_rule_colors_a_new_line_and_a_page)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)the_background_of_the_game_stays$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)one_part_of_the_game_goes$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_reset_clears_the_style_of_the_game$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_match_over_two_styles_of_the_game$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)two_rules_on_one_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_name_in_a_styled_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_reset_of_a_later_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_pane_of_two_worlds_uses_the_rules_of_each)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=only_a_line_of_the_game_gets_a_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_search_shows_no_style_of_a_rule)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_new_rule_styles_an_old_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_rule_that_goes_leaves_the_game_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=another_cut_styles_an_old_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_rule_that_goes_off_names_the_pane)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=the_same_rules_change_nothing)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reload_colors_a_shown_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_failed_pattern_warns_one_time)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_page_with_a_failed_pattern_warns)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(/(^|::)a_slow_match$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(/(^|::)a_page_that_takes_too_long$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(/(^|::)a_page_at_the_limit$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(/(^|::)a_panic_of_the_engine$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_connect_keeps_a_failed_rule_off)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=another_rule_turns_a_failed_rule_on)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_rule_that_the_client_cannot_read)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=a_panic_in_a_match_runs_no_hook)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=a_panic_after_a_match_runs_the_hook)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_tab_in_focus)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_rules_and_the_statusline)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_title_row)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_game_line_keeps_its_colors)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_line_rule_colors_a_name)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=list_worlds_gives_the_style_rules)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=list_worlds_of_a_world_with_no_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=a_new_style_counts_in_the_watch)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=a_new_style_of_a_world_with_no_session)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=a_new_match_kib_of_a_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=a_new_stream_does_not_count)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_a_stream_loads)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_an_unknown_field)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_no_action)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_action_with_no_pattern)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_field_id_in_a_rule)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_of_each_field_loads)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_unknown_field_of_a_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_bad_color_of_a_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_index_past_the_last_color)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_attribute_that_is_no_boolean)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_that_sets_nothing)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_that_is_no_table)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_a_capture)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_each_match)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_the_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_a_line_with_no_match_text)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_a_group)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_a_group_with_no_part)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_an_empty_match)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_an_unknown_group)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_stop_before_a_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_stop_with_a_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_stop_of_a_capture_and_a_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_changes_no_stream)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_after_the_cut)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=styles_of_two_rules)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=styles_of_a_slow_pattern)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=styles_and_names_conflict)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=each_kind_of_field_of_a_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=styles_count_characters)'` (round 3)
+- exit 0: `cargo nextest run -p mu-config -p mu-core --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test workspace_boundary --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-config --test theme --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/style|index_past|no_boolean/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_a_capture)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked -E 'test(/line_style/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/a_style_changes_no_stream|a_slow_style_gives/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/style|match/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/a_style_on/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/a_stop|after_the_cut/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(/list_worlds/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(/a_new_style|a_new_match_kib|a_new_stream/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/line_styles/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked -E 'test(=new_styles_reload_the_window)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test screen --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(/a_line_rule_colors|a_reload_colors/)'` (round 4)
+- exit 0: `mise run lint:changes` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_rule_colors_a_name_in_five_worlds)'` (round 4)
+- exit 0: `mise run check` (round 4)
+- exit 0: `mise run docs:check` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_notice_has_its_kind)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_game_color_is_a_run)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_line_names_its_owner)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_rule_colors_a_new_line_and_a_page)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)the_background_of_the_game_stays$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)one_part_of_the_game_goes$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_reset_clears_the_style_of_the_game$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_match_over_two_styles_of_the_game$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)two_rules_on_one_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_name_in_a_styled_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_reset_of_a_later_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_pane_of_two_worlds_uses_the_rules_of_each)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=only_a_line_of_the_game_gets_a_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_search_shows_no_style_of_a_rule)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_new_rule_styles_an_old_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_rule_that_goes_leaves_the_game_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=another_cut_styles_an_old_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_rule_that_goes_off_names_the_pane)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=the_same_rules_change_nothing)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reload_colors_a_shown_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_failed_pattern_warns_one_time)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_page_with_a_failed_pattern_warns)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(/(^|::)a_slow_match$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(/(^|::)a_page_that_takes_too_long$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(/(^|::)a_page_at_the_limit$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(/(^|::)a_panic_of_the_engine$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_connect_keeps_a_failed_rule_off)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=another_rule_turns_a_failed_rule_on)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_rule_that_the_client_cannot_read)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=a_panic_in_a_match_runs_no_hook)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=a_panic_after_a_match_runs_the_hook)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_tab_in_focus)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_rules_and_the_statusline)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_title_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_game_line_keeps_its_colors)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_line_rule_colors_a_name)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=list_worlds_gives_the_style_rules)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=list_worlds_of_a_world_with_no_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=a_new_style_counts_in_the_watch)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=a_new_style_of_a_world_with_no_session)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=a_new_match_kib_of_a_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=a_new_stream_does_not_count)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_a_stream_loads)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_an_unknown_field)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_no_action)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_action_with_no_pattern)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_field_id_in_a_rule)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_of_each_field_loads)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_unknown_field_of_a_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_bad_color_of_a_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_index_past_the_last_color)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_attribute_that_is_no_boolean)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_that_sets_nothing)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_that_is_no_table)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_each_match)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_the_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_a_line_with_no_match_text)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_a_group)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_a_group_with_no_part)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_an_empty_match)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_on_an_unknown_group)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_stop_before_a_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_stop_with_a_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_stop_of_a_capture_and_a_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_changes_no_stream)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_style_after_the_cut)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=styles_of_two_rules)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=styles_of_a_slow_pattern)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=styles_and_names_conflict)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=each_kind_of_field_of_a_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=styles_count_characters)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --test line_styles --locked -E 'test(=a_page_with_a_failed_pattern_wakes_the_driver)'` (round 4)
 
 ## Dropped
 
@@ -259,19 +250,16 @@ None.
 
 ## Lens notes
 
-- verify: The run `mise run check` failed with the exit code 100, which cargo nextest gives for a failed test. The record names no test and no output is in the handoff directory, so the cause is unknown. Task 7.3 is marked done and says that each check passes. The controller must name the failed test before the archive.
-- verify: `## Not covered` of design.md says that the guide tells that a group with the name `line` cannot be chosen. The guide does not say so.
-- verify: No test checks that a rule which goes off in the middle of a page also loses the spans of the earlier lines of that page. `StyleFinder::styles` does it by a read.
-- verify: The run `mise run check` of verification-runs.txt ended with exit 100, and the handoff holds no output of it. So the failed step or test is unknown, and task 7.3 is ticked although its command failed in the recorded run.
-- verify: Logs of the session at /private/tmp/claude-501/s/241841049290/scratchpad (check.log, check1.log, check2.log, load1.log, load2.log, load3.log) each show 7217 tests passed. check.log shows a pass of each of the four tests that the grade names. The logs name no commit, so they do not count as a verification run at head. Together with the failed run they point to a failure that comes and goes.
-- verify: This batch judged the decisions on the path of its requirement only: D1, D5, D6, D7 and D8 in mu-model and mu-tui, and the finder of D3. It found no drift there. It did not check D2, D4, D9 and D10.
-- verify: verification-runs.txt records exit 100 for `mise run check` and names no failing test, so this batch cannot say what failed. The two live_settings runs that cover this batch exit 0. Task 7.3 says that each check passes, so the controller must find the failing test before the archive.
-- verify: A world with no style rule gives `match_kib` 0, not the value of the world. The comment in portal.proto says so. This batch reads the requirement as the `match_kib` that goes with the given rules, so the grade stays MET. A stricter reading of `for each world` would need a clearer sentence in the spec.
-- verify: The count of `Another cut` also rises through `NameSettings.match_kib`, which `Published` held before this change. So only the second value of the assertion, `styles.match_kib`, proves the new code.
-- verify: No test of this batch reads the field `stop` of a listed rule, or lists a world that has a rule with `stop` and no rule with `style`. The code handles both, and no scenario names them.
-- verify: The run `mise run check` ended with the exit code 100, the code of nextest for a failed test. The handoff names no test and holds no log, so this batch could not find the failed test. Task 7.3 is ticked and says that each check passes.
-- verify: By a read of the code and the tests, nothing in the five tests of `A rule is a match part and actions` looks broken. The grade is PARTIAL only because no passing run holds them.
-- verify: This batch read D3, D4 and D10 as far as its requirements need them. The other decisions belong to the requirements of the other batches.
+- verify: R-14 and R-20 are gone. The clock of the wake test is paused, and it asserts that no virtual time passes. Without the wake in Core::lines, the next step of the driver is the Tick at 5 s, because the fake server gives the driver no input. So the assertion at line 300 then fails.
+- verify: R-15 is gone: I5 now names crates/mu-config/src/line_style.rs, which holds the check in StyleFinder::line_with, and its test a_failed_rule_runs_no_more exists.
+- verify: R-17 is gone: the guide lists only line and the name of a named group as values of on.
+- verify: R-19 is gone: the three tests of crates/mu-model/tests/lines.rs each have a run with exit 0, and mise run check has exit 0.
+- verify: Each read check of tasks.md (1.4, 3.4, 6.4 and 6.5) holds at head, and apply.json lists no open task.
+- verify: Batch 1 did not read R-16, R-21, R-22 and R-23: they belong to requirements of the batches 2 and 3.
+- verify: The reason of R-21 is gone: verification-runs.txt has a run with exit 0 for each of the_tab_in_focus, the_rules_and_the_statusline, a_title_row, a_game_line_keeps_its_colors and a_line_rule_colors_a_name, and mise run check also ended with exit 0.
+- verify: R-16 and R-23 are gone: a_slow_style_gives_no_error_for_the_streams fails when the skip of a rule with only a style is removed, because the pattern then passes the backtrack limit and stderr is not empty.
+- verify: R-22 is gone: a passing run names each of the five scenario tests, and mise run check passes.
+- verify: I4 of design.md names only a_style_changes_no_stream as its test. The part about the stored event rests on a_slow_style_gives_no_error_for_the_streams, which I4 could name too.
 
 ## Ledger
 
@@ -290,16 +278,16 @@ None.
 | R-11 | 1 | 3 | suggestion | in-change |  | ["artifact",["specs/client-model/spec.md","Requirement: A style of a rule changes only the fields that it names"],"`false` SHALL turn an attribute off, and `default` SHALL give the color of the terminal"] | resolved | resolved in round 3 from fixed 1006fac64cfe8dc1b2ea679b700b06f8fc431502 | 1 |  | severity? should-fix 0.71 | On a URL, a rule with `fg = "default"` or `underline = false` has no effect on the screen. The core gives plain runs, and the terminal client then reads the default color as no color and lays the theme part `link` under it. |
 | R-12 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D4: `World` carries the style rules"],"The style has `reset`, `on` and a map from a field to its value as TOML text"] | resolved | resolved in round 3 from fixed 1006fac64cfe8dc1b2ea679b700b06f8fc431502 | 1 |  |  | A style goes to a map of TOML texts at the server and back through the parser in the client, and only fixed examples test that trip. The domain holds each color form, three states of each attribute, `reset` and any group name in `on`. |
 | R-13 | 1 | 3 | suggestion | in-change |  | ["artifact",["specs/line-rules/spec.md","Requirement: The field on chooses the text of a style"],"A match or a group with no text SHALL get no style."] | resolved | resolved in round 3 from fixed 1006fac64cfe8dc1b2ea679b700b06f8fc431502 | 1 |  | severity? should-fix 0.64 | Two edges of `on = "line"` have no stated result: a pattern that matches with no text, such as `^`, on a line with text, and `^$` on an empty line. One sentence gives the whole line a style if the pattern matches, and another gives a match with no text none. |
-| R-14 | 3 | 3 | blocker | in-change | false-test | ["path","crates/mu-model/tests/line_styles.rs",294] | fixed | a49be7629fb3a76d84d7fbf20901aaf95edc7ef2 | 3 |  |  | The test of the wake still passes when `lines` does not wake the driver. The info notice `ready` of the test ends after 5 seconds, so `port.ends()` in the driver gives a Tick, and the loop then gives out the change that waits. The clock of the test is not paused and nextest ends a test only after 60 seconds. |
-| R-15 | 3 | 3 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"I5: A rule that is off runs no match until the style rules change. Enforced: `crates/mu-config/src/pattern.rs`."] | fixed | 61a66d7e1a9b4bcd3c7c4ec748f7e2843be5174b | 3 |  |  | I5 names `pattern.rs` as the place that enforces it, but that file only keeps the set of the rules that are off. `Watch::run` does not read the set. The check that keeps an off rule from a match is in `StyleFinder::line_with` of `line_style.rs`. |
-| R-16 | 3 | 3 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/world_config.rs",4443] | fixed | a49be7629fb3a76d84d7fbf20901aaf95edc7ef2 | 3 |  | severity? should-fix 0.72 | The test a_style_changes_no_stream still passes when the skip of a style-only rule in route_with is removed. RuleState::apply then runs the pattern, gives no stream name, and the empty list becomes main, which is the same output. Without the skip, a style pattern that backtracks too much gives a rule error, which the session stores as an event, against I4. No test notices that. |
-| R-17 | 3 | 3 | should-fix | in-change | wrong-behaviour | ["path","docs/src/content/docs/guides/configuration.md",358] | fixed | 8c4f2d73c0387bf864b61a167d99cce2bd1678dc | 3 |  |  | The guide lists `match` as a value of `on`, but the parser takes only `line` or the name of a group of the pattern. So a person who writes `on = "match"` from the guide gets an error at the load. |
+| R-14 | 3 | 4 | blocker | in-change | false-test | ["path","crates/mu-model/tests/line_styles.rs",294] | resolved | resolved in round 4 from fixed a49be7629fb3a76d84d7fbf20901aaf95edc7ef2 | 3 |  |  | The test of the wake still passes when `lines` does not wake the driver. The info notice `ready` of the test ends after 5 seconds, so `port.ends()` in the driver gives a Tick, and the loop then gives out the change that waits. The clock of the test is not paused and nextest ends a test only after 60 seconds. |
+| R-15 | 3 | 4 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"I5: A rule that is off runs no match until the style rules change. Enforced: `crates/mu-config/src/pattern.rs`."] | resolved | resolved in round 4 from fixed 61a66d7e1a9b4bcd3c7c4ec748f7e2843be5174b | 3 |  |  | I5 names `pattern.rs` as the place that enforces it, but that file only keeps the set of the rules that are off. `Watch::run` does not read the set. The check that keeps an off rule from a match is in `StyleFinder::line_with` of `line_style.rs`. |
+| R-16 | 3 | 4 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/world_config.rs",4443] | resolved | resolved in round 4 from fixed a49be7629fb3a76d84d7fbf20901aaf95edc7ef2 | 3 |  | severity? should-fix 0.72 | The test a_style_changes_no_stream still passes when the skip of a style-only rule in route_with is removed. RuleState::apply then runs the pattern, gives no stream name, and the empty list becomes main, which is the same output. Without the skip, a style pattern that backtracks too much gives a rule error, which the session stores as an event, against I4. No test notices that. |
+| R-17 | 3 | 4 | should-fix | in-change | wrong-behaviour | ["path","docs/src/content/docs/guides/configuration.md",358] | resolved | resolved in round 4 from fixed 8c4f2d73c0387bf864b61a167d99cce2bd1678dc | 3 |  |  | The guide lists `match` as a value of `on`, but the parser takes only `line` or the name of a group of the pattern. So a person who writes `on = "match"` from the guide gets an error at the load. |
 | R-18 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"mise run check"] | accepted | ticket: none; reason: Sean accepted this on 2026-12-29 with the cause unknown. One run of mise run check failed at 85736e5d and its output was not saved, so the test has no name. The full suite passed 13 times at that commit after it, and one time at 61a66d7e. |  | operator override |  | a verification run failed and matches no matrix row: exit 100 |
-| R-19 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A line has a kind and no part of the theme"] | fixed | 61a66d7e1a9b4bcd3c7c4ec748f7e2843be5174b | 3 |  |  | the requirement 'A line has a kind and no part of the theme' is PARTIAL: By a read, the code holds and each scenario has a test with the right assertion. But the tests of the scenarios `A notice`, `A line with a color of the game` and `A pane of all worlds` are in crates/mu-model/tests/lines.rs, and the only recorded run that includes that file is `mise run check`, which failed with the exit code 100 and names no test. So no recorded run shows that they pass. A passing `cargo nextest run -p mu-model --test lines --locked`, or a passing `mise run check`, closes this. |
-| R-20 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A pattern that fails turns its style off in the client"] | fixed | a49be7629fb3a76d84d7fbf20901aaf95edc7ef2 | 3 |  |  | the requirement 'A pattern that fails turns its style off in the client' is PARTIAL: The code holds by a read. The scenario `A pattern that fails in a page` says that the listener gets a change with no other input. Its only test through the listener, a_page_with_a_failed_pattern_wakes_the_driver, also passes with the wake of `Core::lines` removed, because the end of the info notice `ready` gives the driver a Tick after 5 seconds (ver-2). a_page_with_a_failed_pattern_warns reads the change from the port itself, so it does not prove the wake. |
-| R-21 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Each part of the chrome has a style"] | fixed | 61a66d7e1a9b4bcd3c7c4ec748f7e2843be5174b | 3 |  |  | the requirement 'Each part of the chrome has a style' is PARTIAL: The code holds, and the test of each scenario asserts its THEN. But no passing verification run includes the tests of four scenarios: the_tab_in_focus, the_rules_and_the_statusline, a_title_row and a_game_line_keeps_its_colors. Only `mise run check` runs them, and that run ended with exit 100 and names no failed test. A passing run of these four tests at head, or of `mise run check`, removes this reason. No change to the code or the spec is needed for it. |
-| R-22 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A rule is a match part and actions"] | fixed | 61a66d7e1a9b4bcd3c7c4ec748f7e2843be5174b | 3 |  |  | the requirement 'A rule is a match part and actions' is PARTIAL: The code holds. No passing run proves the scenarios: a_rule_with_a_stream_loads, a_rule_with_an_unknown_field, an_action_with_no_pattern and a_field_id_in_a_rule are in no filtered run, and the one run that selects them, `mise run check`, failed with the exit code 100. Repair the failed test and give a passing run of the whole suite, or add a passing run of these tests. |
-| R-23 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The styles of the rules follow the order of the check"] | fixed | a49be7629fb3a76d84d7fbf20901aaf95edc7ef2 | 3 |  |  | the requirement 'The styles of the rules follow the order of the check' is PARTIAL: The code holds, and the tests of the stop and of the cut prove their scenarios. The only test of the scenario `A style changes no stream` passes with the skip of a style-only rule removed, as ver-1 says. |
+| R-19 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A line has a kind and no part of the theme"] | resolved | resolved in round 4 from fixed 61a66d7e1a9b4bcd3c7c4ec748f7e2843be5174b | 3 |  |  | the requirement 'A line has a kind and no part of the theme' is PARTIAL: By a read, the code holds and each scenario has a test with the right assertion. But the tests of the scenarios `A notice`, `A line with a color of the game` and `A pane of all worlds` are in crates/mu-model/tests/lines.rs, and the only recorded run that includes that file is `mise run check`, which failed with the exit code 100 and names no test. So no recorded run shows that they pass. A passing `cargo nextest run -p mu-model --test lines --locked`, or a passing `mise run check`, closes this. |
+| R-20 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A pattern that fails turns its style off in the client"] | resolved | resolved in round 4 from fixed a49be7629fb3a76d84d7fbf20901aaf95edc7ef2 | 3 |  |  | the requirement 'A pattern that fails turns its style off in the client' is PARTIAL: The code holds by a read. The scenario `A pattern that fails in a page` says that the listener gets a change with no other input. Its only test through the listener, a_page_with_a_failed_pattern_wakes_the_driver, also passes with the wake of `Core::lines` removed, because the end of the info notice `ready` gives the driver a Tick after 5 seconds (ver-2). a_page_with_a_failed_pattern_warns reads the change from the port itself, so it does not prove the wake. |
+| R-21 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Each part of the chrome has a style"] | resolved | resolved in round 4 from fixed 61a66d7e1a9b4bcd3c7c4ec748f7e2843be5174b | 3 |  |  | the requirement 'Each part of the chrome has a style' is PARTIAL: The code holds, and the test of each scenario asserts its THEN. But no passing verification run includes the tests of four scenarios: the_tab_in_focus, the_rules_and_the_statusline, a_title_row and a_game_line_keeps_its_colors. Only `mise run check` runs them, and that run ended with exit 100 and names no failed test. A passing run of these four tests at head, or of `mise run check`, removes this reason. No change to the code or the spec is needed for it. |
+| R-22 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A rule is a match part and actions"] | resolved | resolved in round 4 from fixed 61a66d7e1a9b4bcd3c7c4ec748f7e2843be5174b | 3 |  |  | the requirement 'A rule is a match part and actions' is PARTIAL: The code holds. No passing run proves the scenarios: a_rule_with_a_stream_loads, a_rule_with_an_unknown_field, an_action_with_no_pattern and a_field_id_in_a_rule are in no filtered run, and the one run that selects them, `mise run check`, failed with the exit code 100. Repair the failed test and give a passing run of the whole suite, or add a passing run of these tests. |
+| R-23 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The styles of the rules follow the order of the check"] | resolved | resolved in round 4 from fixed a49be7629fb3a76d84d7fbf20901aaf95edc7ef2 | 3 |  |  | the requirement 'The styles of the rules follow the order of the check' is PARTIAL: The code holds, and the tests of the stop and of the cut prove their scenarios. The only test of the scenario `A style changes no stream` passes with the skip of a style-only rule removed, as ver-1 says. |
 
 ## Reviewed files
 
@@ -312,7 +300,7 @@ None.
 | crates/mu-cli/tests/live_settings.rs | f19854696320d72e352d79f03663c97ecd47c938 | sha256:e3e647609c7665b91d7d2bb72409c61c4d74b3da157a684ac9291d8f629949a9 |
 | crates/mu-cli/tests/source_rules.rs | 959669667f5ca9626e01107762583396ad20d180 | sha256:e26cac8cfc16da6fe02a86786b478cca5060e0e1b3137adc1fc12aee5fc7fb21 |
 | crates/mu-cli/tests/workspace_boundary.rs | 4194a1350e33c47135f49aaed42aa610385913fd | sha256:efe76030a2d824faa42f23037753279ca4afb80da6e040815cfa0513e5d26a07 |
-| crates/mu-cli/tests/world_config.rs | 392f4f86f47efa756759073a979ac6a1a1a87b14 | sha256:eba3da5182ebb2fcc7d56118f5170ad5a242360f9e2676f705d05c750eabdb31 |
+| crates/mu-cli/tests/world_config.rs | 4a408e1b43eff95660ee52eb116ed17a377ac943 | sha256:75606bc6c5c768e5026fde8a929aff9e1cb58c32a221f0bd71c3bacf21248773 |
 | crates/mu-config/Cargo.toml | c5b4b32260f08442475dbd7db4a322301e11cd8c | sha256:c594c735f99df3555454523fae6b0dba7844d7804b5436a22aa2b53ce77cf5c0 |
 | crates/mu-config/src/lib.rs | 24c3b1b97e026c673ffc7602584520fa0348388c | sha256:8a931c684f257488d91777d917d53172db3c4e651e5e027a5ebd9b5e23e99877 |
 | crates/mu-config/src/line_style.rs | 2dcc96363561e2b81db9fa749d18188cdbc523a5 | sha256:93c4d45527bef7ea6e2a4893501014105f7760f86b3e4c06879a10439ff805c9 |
@@ -333,7 +321,7 @@ None.
 | crates/mu-model/src/state/lines/tests.rs | 5727df240cb58252af0efc3d1edf78bb115071cf | sha256:ac532a7245ff5634640d39cb2f4a9a31d2a6da73a091cbf34382d08f6290bebd |
 | crates/mu-model/src/state/renames.rs | 38c1926beee172f2162e9e3fdd4107d805473b56 | sha256:fe714f6f7c8eee56778f74627855d5f8740a39649a64014e3963db5cd9af3a58 |
 | crates/mu-model/src/state/session.rs | 0f2ec6bef454131dc06fe8c36493a6aab03e4215 | sha256:3ae06a0999c66f1572a11e16bf49bb91164ad9ed198e215b94306f310099a8df |
-| crates/mu-model/tests/line_styles.rs | 290fa232d580a6c15b8515d4ca3f73ecb3ebba9b | sha256:8a6facc05b1419181f738299eb98b45e6c876eae255740358dd241a3a061562b |
+| crates/mu-model/tests/line_styles.rs | 2fef9bbfdd17bf0dbc04b7a6b9e963dfec6fa88e | sha256:ce74ac2aed38fc1a6645855331ea4752d62524c41c75f8d7a3b8639bc678cb96 |
 | crates/mu-model/tests/support/mod.rs | 910d8043a4420c4e5aa609c8dd129f0681f8f161 | sha256:155a45439b177891464eedd0dea69d4936df5e45ce146930351c9585c128c304 |
 | crates/mu-proto/proto/mu/v1/portal.proto | e2c4cc8924bafd82b25e87d8a7098dc46e655dc0 | sha256:f3991cbfbce210ac156d12f327cd626f418c97eb6cb8279d381501cf0ce4fc27 |
 | crates/mu-server/src/convert.rs | ddfe00a99e6c3a4ae12896d2e3f1bae936898173 | sha256:700066c5cb5f68e645dac9f411a6c343538a5a51e7a679009259ed5a0efc5306 |
@@ -348,7 +336,7 @@ None.
 | docs/src/content/docs/decisions/client-layers.md | 9383410a567a3b230058c6c9cbba91ecf8c26146 | sha256:4ebc6d3b98d30d6a325f4f9af21809ea39d3c38019484ccfac814f9678caa4da |
 | docs/src/content/docs/glossary.md | 3f52995a150a072edd1f08a3f7b0582fd708b1c7 | sha256:e71dd5c5d6042f31a8ccdb0b4f3a48882d11f9bc54afa20cab97c74c12406887 |
 | docs/src/content/docs/guides/client.md | 43e2f7bb56db316b632d98bc7d2e8b9c976bcb0a | sha256:c66bfefe7db6c4e22d1cd268c7e4a5148fc931b10ab724dde5af4d6ed49f8795 |
-| docs/src/content/docs/guides/configuration.md | ab57453fd8c9d31c5a1e898faffa7854271fc72c | sha256:51d83f9332ca2e828ffc6d85357602df66c294705b06103b6e0007e73bc9b0b6 |
+| docs/src/content/docs/guides/configuration.md | d30aed710c96a6bc3bd685ccff4d1624f8bc5d0e | sha256:c7c50a2a74e54fc1fc26d3c2056b1263fc233244f866f0155ceb18f264d9c9b4 |
 | docs/src/content/docs/index.mdx | 6db05f3782069e07e585888cde271c902b0d326e | sha256:de8cfcc09be450e36d9c1f262e084f2270df160c465ca9a52e972a560454cf76 |
 | docs/src/content/docs/other-clients/atlantis.md | 6880ba87e77b2c384ea730dd0ed0ffd44f57c3bc | sha256:f81589abee5a0799702ab37453a2203e55ef4611603487256faddc91195b1406 |
 | docs/src/content/docs/other-clients/index.md | 7d702f711573c4401a3c2bf3c465e30b0deed348 | sha256:0af77d05ef3d968976f8c7acd4c0d9f98324e617ddf626be9f5c2e045ff09a16 |
@@ -356,14 +344,14 @@ None.
 | docs/src/content/docs/other-clients/tinyfugue.md | 3a72fa9a9fda2abf606b7d574fd117eaee8a8b92 | sha256:d1f88dceedd2ce04c213f421c7e96142fdf08690e506faf7c5498a2524bcc587 |
 | openspec/changes/line-rule-style/.openspec.yaml | 32133ccb661bb669edcffc82c192b655cbb592bf |  |
 | openspec/changes/line-rule-style/clarify.md | c3828e2cc57e7e029acc58512bbbd7dafec03399 |  |
-| openspec/changes/line-rule-style/design.md | 64ee416f4d48f9163d0e092876b992581f239987 |  |
+| openspec/changes/line-rule-style/design.md | 5bfb1fc0253b2e1346baaac1eca9a7ff3390c264 |  |
 | openspec/changes/line-rule-style/explore.md | 893c3dc5c307f99cd9005befd6d806b6485b4c42 |  |
 | openspec/changes/line-rule-style/proposal.md | 156bd741acb7416c8d83143eedd7f298a2350390 |  |
 | openspec/changes/line-rule-style/specs/client-model/spec.md | a6b47f3fa1734d0c2baa9756a6cc3e43972301c3 |  |
 | openspec/changes/line-rule-style/specs/client-theme/spec.md | d8158970e755648c0e43818cf5af64f3c44d5c65 |  |
 | openspec/changes/line-rule-style/specs/config-store/spec.md | 53a7f6e8159ed0c509256ad77aab14dd6528506b |  |
 | openspec/changes/line-rule-style/specs/line-rules/spec.md | 12f7551c2a28743bedc7d5b5c681eb1cb011e64a |  |
-| openspec/changes/line-rule-style/tasks.md | sha256:7a13cf23771b8447915567966646632ff2329ad07cb6e4f9544a00abfc31f5f0 |  |
+| openspec/changes/line-rule-style/tasks.md | sha256:f06743aad687cd2be51c14e800535515df7ad16236beea2f443e519881345c51 |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-29)
