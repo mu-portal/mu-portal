@@ -104,7 +104,7 @@ The parts that the history search has already move, and both use them:
 
 The count for the height is the count of the drafts of the scope, so the search text does not change the height.
 
-While a row asks, it shows `Enter deletes this: ` before its text, and the search row shows `any other key keeps the draft`.
+While a row asks, it shows `Enter deletes this: ` before its text, and the search row shows `any other key keeps the draft` in place of the count of the other worlds.
 
 ### D7: How the client pulls
 
@@ -154,6 +154,7 @@ The counter `mu.client.drafts` counts each step of the file, so it counts the th
 | The entry draft-list opens the list | D5, D6 |
 | Each row tells a draft from the others | D1, D6 |
 | The list steps through the worlds | D5, D6 |
+| The search row tells about other drafts and about a delete | D6, D8 |
 | Typed text narrows the drafts | D6 |
 | Enter pulls the draft into the editor | D1, D2, D7 |
 | A draft of another editor of the client moves | D7 |

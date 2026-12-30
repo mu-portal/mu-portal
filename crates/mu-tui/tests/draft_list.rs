@@ -615,6 +615,20 @@ fn the_count_of_the_other_worlds() {
 }
 
 #[test]
+fn a_delete_that_waits_takes_the_place_of_the_count() {
+    let mut rows = one_and_two();
+    let mut app = client(&mut rows);
+    open(&mut app, &mut rows, None);
+    ctrl(&mut app, 'x');
+    let row = search_row(&mut app);
+    assert!(row.ends_with("any other key keeps the draft"), "{row}");
+    assert!(!row.contains("more in other worlds"), "{row}");
+    key(&mut app, KeyCode::Escape);
+    let row = search_row(&mut app);
+    assert!(row.ends_with("1 more in other worlds"), "{row}");
+}
+
+#[test]
 fn the_note_does_not_cover_a_long_search_text() {
     let mut rows = one_and_two();
     let mut app = client(&mut rows);

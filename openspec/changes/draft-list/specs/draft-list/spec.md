@@ -83,18 +83,12 @@ Each row SHALL show the name of the editor, the age of the draft and the start o
 - **THEN** the list shows the one row `no draft`
 
 ### Requirement: The list steps through the worlds
-WHEN the user runs `draft-next-world` in the list, the list SHALL show the next world. The order SHALL be the current world, all worlds, each other world of the client that has a draft, in the order of the worlds, then each unknown world that has one, and the current world again. While the list shows one world and other worlds have drafts, the search row SHALL say how many. By default, the modal context SHALL bind Ctrl+W to `draft-next-world`. In another modal, the entry SHALL do nothing.
+WHEN the user runs `draft-next-world` in the list, the list SHALL show the next world. The order SHALL be the current world, all worlds, each other world of the client that has a draft, in the order of the worlds, then each unknown world that has one, and the current world again. By default, the modal context SHALL bind Ctrl+W to `draft-next-world`. In another modal, the entry SHALL do nothing.
 
 #### Scenario: One round
 - **GIVEN** the worlds `alpha/aria`, `beta/bryn` and `gamma/gil`, drafts in `gamma/gil` and in an unknown world, and `alpha/aria` is the current world
 - **WHEN** the user opens the list and presses Ctrl+W four times
 - **THEN** the titles are `Drafts: alpha/aria`, `Drafts: all worlds`, `Drafts: gamma/gil`, `Drafts: unknown world` with the short id, and `Drafts: alpha/aria`
-
-#### Scenario: The count of the other worlds
-- **GIVEN** one draft in the current world and three in other worlds
-- **WHEN** the user opens the list
-- **THEN** the search row shows `3 more in other worlds`
-- **AND** after Ctrl+W the search row does not show it
 
 #### Scenario: The search text stays
 - **GIVEN** the list is open with the search text `rain`
@@ -105,6 +99,21 @@ WHEN the user runs `draft-next-world` in the list, the list SHALL show the next 
 - **GIVEN** the history search is open, and its last row is selected
 - **WHEN** the user presses Ctrl+W
 - **THEN** the history search does not change
+
+### Requirement: The search row tells about other drafts and about a delete
+The search row SHALL show at most one note, at its right end. WHILE a delete waits for the second key, the note SHALL say that any other key keeps the draft. At any other time, IF the list shows one world and other worlds have drafts, THEN the note SHALL say how many drafts the other worlds have.
+
+#### Scenario: The count of the other worlds
+- **GIVEN** one draft in the current world and three in other worlds
+- **WHEN** the user opens the list
+- **THEN** the search row shows `3 more in other worlds`
+- **AND** after Ctrl+W the search row does not show it
+
+#### Scenario: A delete that waits
+- **GIVEN** the list shows one world, and another world has one draft
+- **WHEN** the user presses Ctrl+X
+- **THEN** the search row shows `any other key keeps the draft` and no count
+- **AND** after Esc it shows `1 more in other worlds`
 
 ### Requirement: Typed text narrows the drafts
 The last row inside the frame SHALL be the search row, as in the history search. The list SHALL show only the drafts whose text matches the search text. It SHALL match and rank the whole texts by the rules of the history search, with the best match in the last row. Two drafts with the same text SHALL have a row each. The search text SHALL start empty. With no match, the list SHALL show the one row `no match`.
