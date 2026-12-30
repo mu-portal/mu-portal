@@ -791,7 +791,13 @@ A pass changes only the scripts. The scripts come from the files as they are at 
 
 A change of a TOML file starts no pass. A save of any file under `scripts/` starts one, also a temporary file of an editor. A pass that finds no changed script does nothing. A script that does not load records its error once: a pass does not load the same text again, but `mu config reload` does. If a file under `scripts/` is bad, for example a script name that is not valid, a pass writes the error to the server log once.
 
-The system can miss a change on a network disk or in a container mount. It does not see a change behind a symbolic link under `scripts/`. If you work there, run `mu config reload` after a save. If the watcher cannot start, for example because the configuration directory does not exist, the server writes one warning and serves on. `mu config reload` then still applies a changed script. To turn the watcher off, start the server with `--script-watch off`, as [The server process](/guides/server/) tells.
+The system can miss a change on a network disk or in a container mount. It does not see a change behind a symbolic link under `scripts/`. If you work there, run `mu config reload` after a save. If the watcher cannot start, for example because the configuration directory does not exist, the server writes one warning and serves on. `mu config reload` then still applies a changed script.
+
+The watcher does not start if another user can write the configuration directory or its `scripts/`. This is the case if the group or others have write access, or if the directory belongs to another user who is not root. The warning names the directory. To repair the access, run `chmod -R go-w` on the configuration directory. If it belongs to another user, change its owner with `chown` first. Then restart the server.
+
+The server makes this check one time, at its start. It does not check the directories and files under `scripts/`. So keep the write access to all of them for yourself.
+
+To turn the watcher off, start the server with `--script-watch off`, as [The server process](/guides/server/) tells.
 
 ### The commands of the built-in types
 
