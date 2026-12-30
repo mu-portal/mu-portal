@@ -35,7 +35,7 @@ If nothing is done: only a reader of the pull request finds such a fault, and th
 | C1 | does the project use zizmor | yes, in the task lint:actions and as its own pull request | operator | no | yes | yes |
 | C2 | what happens to the findings of the workflows of the project | three checkouts store no credential; two findings get an ignore comment and a reason in the workflow | operator | no | no | yes |
 | C3 | what happens to the findings of release.yml | the settings file ignores three audits for the whole file, because line numbers move each time dist writes it | agent | no | no | no |
-| C4 | which findings fail the task | each one, of any severity, as zizmor does by default | agent | no | no | no |
+| C4 | which findings fail the task | each one, of any severity, as zizmor does by default | agent | no | yes | yes |
 
 ## Triggers
 
