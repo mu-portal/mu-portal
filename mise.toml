@@ -226,6 +226,10 @@ run = "uv run --script scripts/rust_systems.py"
 description = "Run the tests of the scripts in scripts/"
 run = "pytest scripts"
 
+[tasks."test:config"]
+description = "Compare the files that configure CI, the hooks and the tools"
+run = "pytest scripts/test_config.py scripts/test_release_config.py"
+
 [tasks."test:audit"]
 description = "Run the tests of the tracking audit skill"
 run = "python -m unittest discover -s .agents/skills/tracking-audit"

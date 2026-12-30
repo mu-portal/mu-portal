@@ -57,9 +57,22 @@ steps {
         check = "mise run test:audit"
     }
     ["scripts"] {
-        // One of the tests runs a task of mise.toml.
-        glob = List("scripts/**", "mise.toml")
+        // The tests run tasks of mise.toml, and these tasks read the other files.
+        glob = List(
+            "scripts/**",
+            "packaging/**",
+            "mise.toml",
+            "dist-workspace.toml",
+            ".changie.yaml",
+            "pytest.toml",
+            ".github/rulesets/main.json"
+        )
         check = "mise run test:scripts"
+    }
+    // Only the tests that start no program, so a commit of a workflow does not wait for the others.
+    ["config"] {
+        glob = List(".github/workflows/*.{yml,yaml}", "hk.pkl", "Cargo.lock")
+        check = "mise run test:config"
     }
 }
 
