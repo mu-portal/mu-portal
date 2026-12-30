@@ -4,7 +4,7 @@
 
 use mu_config::layout::{
     Block, BlockKind, BlockName, Change, Layout, LineRef, REWRITTEN, Step, TableChange,
-    group_value, leftover_notice, list_text,
+    group_value, leftover_notice, list_text, lost_notice,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_value};
@@ -214,6 +214,9 @@ impl State {
                 });
                 if changed.rewritten {
                     self.notice(Level::Info, REWRITTEN);
+                }
+                if let Some(notice) = lost_notice(&changed.lost) {
+                    self.notice(Level::Info, &notice);
                 }
                 if let (Some(leftover), Some(name)) = (changed.leftover, new_name) {
                     self.notice(Level::Info, &leftover_notice(&name, leftover));

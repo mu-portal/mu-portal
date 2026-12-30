@@ -4,8 +4,8 @@
 
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockKind, BlockName, Border, Change, Changed, LINES_MAX, Layout,
-    LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step, TableChange, leftover_notice,
-    new_block_name,
+    LayoutError, LostSize, Place, Placed, REWRITTEN, Side, Solved, Step, TableChange,
+    leftover_notice, lost_notice, new_block_name,
 };
 use mu_config::stream::Patterns;
 use mu_config::{KeyContext, LayoutName, PICK_PREFIX, PICK_SLOTS};
@@ -353,14 +353,29 @@ pub(crate) fn neighbor<'a>(
         .map(|(_, other)| other)
 }
 
-/// The change of `layout` that places `pick` with `place`.
-fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<Change> {
+/// The change of `layout` that places `pick` with `place`, and the size of the block of the
+/// screen that the new line cannot keep. A move keeps the `max` of the block. It keeps the size
+/// of its part only if the new line splits in the direction of the old one.
+fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<(Change, Option<LostSize>)> {
+    let old = match pick {
+        Pick::New(..) => None,
+        Pick::Shown(block) => Some(layout.steps().iter().find(|step| &step.name == block)?),
+    };
     let kind = match pick {
         Pick::New(kind, _) => *kind,
-        Pick::Shown(block) => layout.steps().iter().find(|step| &step.name == block)?.kind,
+        Pick::Shown(_) => old?.kind,
     };
-    let step = Step::new(kind, pick.block().clone(), place);
-    Some(Change::Place(step))
+    let mut step = Step::new(kind, pick.block().clone(), place);
+    let mut lost = None;
+    if let Some(old) = old {
+        step.max = old.max;
+        if old.place.dir() == step.place.dir() {
+            step.size = old.size;
+        } else {
+            lost = old.size.map(|size| (old.name.clone(), size));
+        }
+    }
+    Some((Change::Place(step), lost))
 }
 
 /// Each step that changes the layout gives the layout that goes on the screen, and each one but
@@ -535,11 +550,34 @@ impl Arrange {
     /// Applies `change` to `layout`. A good change also ends the pick and the list of
     /// `arrange-add`.
     fn change(&mut self, layout: &Layout, change: Change) -> Option<Layout> {
-        let shown = self.take(layout, layout.apply(change))?;
+        self.finish(layout, layout.apply(change))
+    }
+
+    /// Takes a change of the pick, and ends the pick after a good one.
+    fn finish(&mut self, layout: &Layout, changed: Result<Changed, LayoutError>) -> Option<Layout> {
+        let shown = self.take(layout, changed)?;
         self.picked = None;
         self.second = None;
         self.adding = false;
         Some(shown)
+    }
+
+    /// Applies the change of [`place_change`], as [`Self::change`] does, and names the size
+    /// of the moved block that the change lost.
+    fn moved(
+        &mut self,
+        layout: &Layout,
+        (change, own): (Change, Option<LostSize>),
+    ) -> Option<Layout> {
+        let changed = layout.apply(change).map(|mut changed| {
+            if let Some(own) = own
+                && !changed.lost.contains(&own)
+            {
+                changed.lost.push(own);
+            }
+            changed
+        });
+        self.finish(layout, changed)
     }
 
     /// Takes the result of a change to `layout`. After a good change, `layout` goes on the undo
@@ -552,7 +590,7 @@ impl Arrange {
                     self.keep(layout.clone());
                 }
                 self.rewritten |= changed.rewritten;
-                self.message = None;
+                self.message = lost_notice(&changed.lost);
                 Some(changed.layout)
             }
             Err(error) => {
@@ -633,12 +671,16 @@ impl Arrange {
     }
 
     /// Applies the change that places the pick. A new block stays picked.
-    fn place_pick(&mut self, layout: &Layout, change: Change) -> Option<Layout> {
+    fn place_pick(
+        &mut self,
+        layout: &Layout,
+        change: (Change, Option<LostSize>),
+    ) -> Option<Layout> {
         let new = match &self.picked {
             Some(Pick::New(_, block)) => Some(block.clone()),
             _ => None,
         };
-        let shown = self.change(layout, change)?;
+        let shown = self.moved(layout, change)?;
         self.picked = new.map(Pick::Shown);
         Some(shown)
     }
@@ -684,7 +726,17 @@ impl Arrange {
             return None;
         };
         let Some(border) = borders.iter().find(|border| border.owner == *block) else {
-            self.message = Some(format!("{block} takes no size"));
+            // A block whose line takes a size can own no rule, when the lines of its neighbors
+            // carry the sizes beside it. `/block-size` sets its size all the same.
+            let takes = layout
+                .steps()
+                .iter()
+                .any(|step| step.name == *block && step.takes_size());
+            self.message = Some(if takes {
+                format!("no rule beside {block} sets its size: use /block-size")
+            } else {
+                format!("{block} takes no size")
+            });
             return None;
         };
         let cells = border.owner_end.saturating_sub(border.owner_start);
@@ -756,7 +808,7 @@ impl Arrange {
     fn drop(&mut self, layout: &Layout, place: Place) -> Option<Layout> {
         let (from, _, _) = self.drag.take()?;
         let change = place_change(layout, &Pick::Shown(from), place)?;
-        self.change(layout, change)
+        self.moved(layout, change)
     }
 
     /// Ends the drag with no change.

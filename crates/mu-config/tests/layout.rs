@@ -1040,6 +1040,53 @@ fn a_hide_of_an_anchor_writes_the_plan_again() {
     );
 }
 
+const NARROW_SCRATCH: [&str; 3] = [
+    "output",
+    "editor below main",
+    "editor as scratch right of editor, 37%, max 3",
+];
+
+fn lost(block: &str, percent: u8) -> Vec<(BlockName, PartSize)> {
+    vec![(name_of(block), PartSize::Percent(percent))]
+}
+
+#[test]
+fn a_hide_names_the_size_of_another_block_that_it_drops() {
+    let [main, editor, scratch] = NARROW_SCRATCH;
+    let changed = layout(&[
+        main,
+        editor,
+        scratch,
+        "output as log above scratch",
+        "editor as c right of scratch",
+    ])
+    .hide(&name_of("log"))
+    .expect("good");
+    assert_eq!(changed.lost, lost("scratch", 37));
+}
+
+#[test]
+fn a_hide_that_leaves_a_block_with_no_size_drops_the_size() {
+    let [main, editor, scratch] = NARROW_SCRATCH;
+    let changed = layout(&[main, editor, scratch, "tabs above scratch"])
+        .hide(&name_of("scratch"))
+        .expect("good");
+    assert_eq!(changed.lost, lost("scratch", 37));
+    assert_eq!(
+        changed.layout.lines(),
+        ["output", "editor below main", "tabs right of editor"]
+    );
+}
+
+#[test]
+fn a_move_keeps_no_record_of_a_size_that_moves_with_its_block() {
+    let [main, editor, scratch] = NARROW_SCRATCH;
+    let changed = layout(&[main, editor, scratch, "tabs above scratch"])
+        .place(step_of("editor as scratch left of editor, 37%, max 3"))
+        .expect("good");
+    assert_eq!(changed.lost, []);
+}
+
 #[test]
 fn a_border_gives_a_whole_percent() {
     let changed = layout(sidebar_lines())

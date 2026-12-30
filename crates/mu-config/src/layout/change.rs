@@ -2,7 +2,7 @@
 
 use super::step::{BlockName, Dir, PERCENT_MAX, PERCENT_MIN, PartSize, Place, Size, Step};
 use super::table::{self, OutputTable, TableChange};
-use super::tree::{self, Node};
+use super::tree::{self, LostSize, Node};
 use super::{BlockKind, Layout, LayoutError, write};
 use crate::names::listed;
 use crate::stream::Patterns;
@@ -140,8 +140,20 @@ pub struct Changed {
     pub layout: Layout,
     /// Whether mu wrote the whole plan again, because no edit of one line gave the screen.
     pub rewritten: bool,
+    /// Each size of another part of the screen that the change could not keep.
+    pub lost: Vec<LostSize>,
     /// What a rename did with a leftover table of the new name.
     pub leftover: Option<Leftover>,
+}
+
+/// The notice of the sizes that a change could not keep, if it lost one.
+#[must_use]
+pub fn lost_notice(lost: &[LostSize]) -> Option<String> {
+    let sizes: Vec<String> = lost
+        .iter()
+        .map(|(block, size)| format!("the size {size} of {block}"))
+        .collect();
+    (!sizes.is_empty()).then(|| format!("{} went away", listed(&sizes)))
 }
 
 /// The range of the percent that keeps a block and the rest of its split at the smallest size
@@ -175,6 +187,7 @@ impl Layout {
         let edited = |layout: Self| Changed {
             layout,
             rewritten: false,
+            lost: Vec::new(),
             leftover: None,
         };
         match change {
@@ -289,6 +302,7 @@ impl Layout {
             return Ok(Changed {
                 layout: self.clone(),
                 rewritten: false,
+                lost: Vec::new(),
                 leftover: None,
             });
         }
@@ -331,6 +345,7 @@ impl Layout {
         Ok(Changed {
             layout: Self::from_parts(steps, self.quiet.clone(), outputs)?,
             rewritten: false,
+            lost: Vec::new(),
             leftover,
         })
     }
@@ -345,6 +360,7 @@ impl Layout {
                 return Ok(Changed {
                     layout,
                     rewritten: false,
+                    lost: Vec::new(),
                     leftover: None,
                 });
             }
@@ -359,6 +375,7 @@ impl Layout {
         Ok(Changed {
             layout,
             rewritten: true,
+            lost: Vec::new(),
             leftover: None,
         })
     }
@@ -375,10 +392,14 @@ impl Layout {
             return Ok(Changed {
                 layout: self.with_steps(steps)?,
                 rewritten: false,
+                lost: Vec::new(),
                 leftover: None,
             });
         };
-        let mut wanted = tree::without(self.tree.clone(), &step.name);
+        let mut lost = Vec::new();
+        let mut wanted = tree::without(self.tree.clone(), &step.name, &mut lost);
+        // A size that the step gives its block again moves with the block.
+        lost.retain(|(owner, size)| owner != &step.name || step.size != Some(*size));
         tree::apply(&mut wanted, &step, index + 1)?;
         let Some(wanted) = wanted else {
             return Err(LayoutError::whole(
@@ -391,7 +412,8 @@ impl Layout {
         let mut at_end = self.steps.clone();
         at_end.remove(index);
         at_end.push(step);
-        self.settle(&wanted, vec![in_place, at_end])
+        let changed = self.settle(&wanted, vec![in_place, at_end])?;
+        Ok(Changed { lost, ..changed })
     }
 
     /// Takes the block `block` off the screen.
@@ -414,7 +436,8 @@ impl Layout {
                 ),
             ));
         }
-        let Some(wanted) = tree::without(self.tree.clone(), block) else {
+        let mut lost = Vec::new();
+        let Some(wanted) = tree::without(self.tree.clone(), block, &mut lost) else {
             return Err(LayoutError::whole(
                 block.as_str(),
                 "the layout has no other block",
@@ -422,7 +445,8 @@ impl Layout {
         };
         let mut steps = self.steps.clone();
         steps.remove(index);
-        self.settle(&wanted, vec![steps])
+        let changed = self.settle(&wanted, vec![steps])?;
+        Ok(Changed { lost, ..changed })
     }
 
     /// The error of a size for the block of the first line. It names the blocks that a line places
@@ -469,6 +493,7 @@ impl Layout {
         Ok(Changed {
             layout: self.with_steps(steps)?,
             rewritten: false,
+            lost: Vec::new(),
             leftover: None,
         })
     }
@@ -490,6 +515,7 @@ impl Layout {
         Ok(Changed {
             layout: self.with_steps(steps)?,
             rewritten: false,
+            lost: Vec::new(),
             leftover: None,
         })
     }
