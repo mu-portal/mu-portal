@@ -1,6 +1,7 @@
 //! The task of one world: its transport, framer, hooks and handlers.
 
 use mu_config::ansi::{has_visible_text, plain};
+use mu_config::line_style::StyleRules;
 use mu_config::stream::Streams;
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -334,6 +335,7 @@ pub(crate) struct Published {
     pub(crate) names: Arc<NameSettings>,
     pub(crate) images: ImagesMode,
     pub(crate) quote: Quote,
+    pub(crate) line_styles: StyleRules,
 }
 
 impl Settings {
@@ -344,6 +346,7 @@ impl Settings {
             names: Arc::clone(&self.names),
             images: self.images,
             quote: self.world.quote.clone(),
+            line_styles: self.rules.styles(self.match_kib),
         }
     }
 

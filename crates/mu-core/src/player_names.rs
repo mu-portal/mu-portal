@@ -11,7 +11,7 @@ use mu_config::ansi::plain;
 use mu_config::{NameList, PlayerName};
 
 use crate::event::{Event, EventKind, Source};
-use crate::rules::{ErrorKind, Guard, MatchGuard, RuleError, UNTIL_CONNECT, Watch, cut};
+use crate::rules::{Guard, MatchGuard, RuleError, UNTIL_CONNECT, Watch, cut};
 use crate::who::ListReader;
 use crate::world::{MatchKib, Names};
 use crate::world_name::WorldName;
@@ -171,31 +171,7 @@ pub(crate) fn guarded_captures<'t>(
         return None;
     }
     let timed = matches.run(subject, || pattern.captures(text));
-    let mut failed = Vec::new();
-    let captures = guard.judge(&mut failed, subject, timed).flatten();
-    let Some(mut error) = failed.into_iter().next() else {
-        return captures;
-    };
-    match error.kind {
-        // The text of a panic can quote the line.
-        ErrorKind::Panicked => {
-            error.text = format!(
-                "pattern {subject}: the match panicked, so the pattern is off until the world connects again"
-            );
-        }
-        ErrorKind::SlowMatch | ErrorKind::EngineError => {
-            guard.turn_off(subject);
-            error
-                .text
-                .push_str(", and the pattern is off until the world connects again");
-        }
-        ErrorKind::SlowRule
-        | ErrorKind::BadName
-        | ErrorKind::TooManyStreams
-        | ErrorKind::ListCut => {}
-    }
-    errors.push(error);
-    None
+    guard.judge_strictly(errors, subject, timed).flatten()
 }
 
 /// Finds the names of players in a stream of events. It holds the guard of the patterns of each
@@ -310,12 +286,13 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use fancy_regex::RuntimeError;
+    use mu_config::pattern::{Ran, Timed};
     use mu_config::stream::Streams;
     use ulid::Ulid;
 
     use super::*;
     use crate::event::Seq;
-    use crate::rules::{Ran, SLOW_CALL, Timed};
+    use crate::rules::{ErrorKind, SLOW_CALL};
     use crate::world::WhoFields;
 
     const NOW: SystemTime = SystemTime::UNIX_EPOCH;

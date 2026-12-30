@@ -9,7 +9,7 @@ use crate::edge::{CLIENT_OWNER, NewDay};
 const KIND: LineKind = LineKind::Game;
 
 fn push(store: &mut LineStore, text: &str) -> u64 {
-    store.push(None, KIND, &text.into(), None)
+    store.push(None, KIND, &text.into(), None, None)
 }
 
 fn texts(store: &LineStore) -> Vec<String> {
@@ -133,7 +133,7 @@ fn kept_styles(store: &LineStore) -> usize {
 fn more_than_65536_styles() {
     let mut store = LineStore::new(CAPACITY);
     for n in 0..=65_536 {
-        store.push(None, KIND, &line_of(n..n + 1), None);
+        store.push(None, KIND, &line_of(n..n + 1), None, None);
     }
     let ends = [0, 65_534, 65_535, 65_536].map(|number| styles_of(&store, number));
     let want = [0, 65_534, 65_535, 65_536].map(|n| vec![style(n)]);
@@ -144,7 +144,7 @@ fn more_than_65536_styles() {
 fn more_than_65536_styles_in_one_chunk() {
     let mut store = LineStore::new(CAPACITY);
     for n in 0..CHUNK_LINES {
-        store.push(None, KIND, &line_of(n * 17..(n + 1) * 17), None);
+        store.push(None, KIND, &line_of(n * 17..(n + 1) * 17), None, None);
     }
     assert!(store.chunks.len() == 1 && kept_styles(&store) > 65_536);
     let last = CHUNK_LINES - 1;
@@ -163,11 +163,11 @@ fn the_first_line_of_a_chunk_has_its_styles() {
     // Each read comes before the next line, which could add the style that the line needs.
     let mut colors = Vec::new();
     for _ in 0..=CHUNK_LINES {
-        let number = store.push(None, KIND, &red, None);
+        let number = store.push(None, KIND, &red, None, None);
         colors.extend(styles_of(&store, number));
     }
     store.clear();
-    let number = store.push(None, KIND, &red, None);
+    let number = store.push(None, KIND, &red, None, None);
     colors.extend(styles_of(&store, number));
     assert_eq!(colors, vec![colored(Color::Named(1)); CHUNK_LINES + 2]);
 }
@@ -176,7 +176,7 @@ fn the_first_line_of_a_chunk_has_its_styles() {
 fn the_styles_of_a_line_stay_after_a_freed_chunk() {
     let mut store = LineStore::new(CHUNK_LINES);
     for n in 0..=2 * CHUNK_LINES {
-        store.push(None, KIND, &line_of(n..n + 1), None);
+        store.push(None, KIND, &line_of(n..n + 1), None, None);
     }
     let bounds = [CHUNK_LINES + 1, 2 * CHUNK_LINES];
     assert_eq!(
@@ -194,8 +194,9 @@ fn runs_of(text: &str, runs: Vec<StyleRun>) -> Vec<StyleRun> {
         runs,
         ..StyledText::default()
     };
+    let line = NewLine::new(KIND, &text);
     Panes::new()
-        .push(CLIENT_MAIN, &Owner::Client, CLIENT_OWNER, KIND, &text, None)
+        .push(CLIENT_MAIN, &Owner::Client, CLIENT_OWNER, &line)
         .unwrap()
         .runs
 }
@@ -230,9 +231,9 @@ fn a_boundary_goes_with_its_line() {
         })
     };
     let mut store = LineStore::new(2);
-    store.push(None, KIND, &"0".into(), None);
-    store.push(None, KIND, &"1".into(), divider(1));
-    store.push(None, KIND, &"2".into(), divider(2));
+    store.push(None, KIND, &"0".into(), None, None);
+    store.push(None, KIND, &"1".into(), divider(1), None);
+    store.push(None, KIND, &"2".into(), divider(2), None);
     push(&mut store, "3");
     let oldest = store.line(store.first).expect("the oldest line");
     assert_eq!((oldest.number, oldest.divider), (2, divider(2)));
