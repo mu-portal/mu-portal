@@ -494,7 +494,7 @@ A reload SHALL NOT change or remove a fake world. IF a new configured world has 
 - **AND** a second `mu config reload` exits with status 1 and names `alpha/aria` again
 
 ### Requirement: A reload applies changed scripts to the open session
-WHEN a reload finds that the scripts of a world changed, the server SHALL load the scripts of that world into a new Lua state. IF each script loads, THEN the session SHALL use the new state from its next line on, and the connection SHALL stay open. The journal of that world SHALL then hold one echo event with the source system and the text `scripts changed, applied`. A reload that changes no script of a world SHALL keep the Lua state of that world.
+WHEN a reload finds that the scripts, the type chain or the login name of a world with a script changed, the server SHALL load the scripts of that world into a new Lua state. IF each script loads, THEN the session SHALL use the new state from its next line on, and the connection SHALL stay open. The journal of that world SHALL then hold one echo event with the source system and the text `scripts changed, applied`. A reload that changes none of the three SHALL keep the Lua state of that world.
 
 #### Scenario: A changed script with no reconnect
 - **GIVEN** `alpha/aria` is connected to a fake game, and `scripts/global/a.lua` adds `!` to each line of input
@@ -529,9 +529,10 @@ WHEN a reload finds that the scripts of a world changed, the server SHALL load t
 - **THEN** the game gets the line `hi?`
 
 #### Scenario: A reload that swaps the scripts records a system line
-- **GIVEN** `alpha/aria` is connected to a fake game, and `scripts/global/a.lua` adds `!` to each line of input
-- **WHEN** the user changes the script to add `?` and runs `mu config reload`
-- **THEN** the journal of `alpha/aria` holds one echo event with the source system and the text `scripts changed, applied`
+- **GIVEN** a server with `--script-watch off` serves the world `alpha/aria`, which is connected to a fake game, and `scripts/global/a.lua` adds `!` to each line of input
+- **WHEN** the user changes `scripts/global/a.lua` to add `?` in place of `!`, runs `mu config reload`, and sends `hi`
+- **THEN** the game gets the line `hi?`
+- **AND** the journal of `alpha/aria` holds exactly one echo event with the source system and the text `scripts changed, applied`
 
 #### Scenario: A reload with no change of a script records no system line
 - **GIVEN** `alpha/aria` is connected to a fake game, and `scripts/global/a.lua` adds `!` to each line of input
