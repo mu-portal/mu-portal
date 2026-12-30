@@ -3893,6 +3893,7 @@ dependencies = [
  "reqwest-ssrf-guard",
  "rusqlite",
  "rusqlite_migration",
+ "rustix",
  "rustls",
  "secrecy",
  "security-framework",

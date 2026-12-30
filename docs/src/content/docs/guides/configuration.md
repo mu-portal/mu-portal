@@ -416,7 +416,7 @@ A stream name has 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`, a
 
 Only the client writes the streams `notices` and `sent`. So a fixed name of a rule cannot be `notices` or `sent`, and such a rule is an error.
 
-If a template gives a name that is not valid, such as `chan-role.play`, the rule does not add that name. The other names of the rule and the streams of the other rules stay. The names `notices` and `sent` from a template are also bad. The server records one script error that names the rule and the name. It records no other such error for that rule until the world connects again.
+If a template gives a name that is not valid, such as `chan-role.play`, the rule does not add that name. The other names of the rule and the streams of the other rules stay. The names `notices` and `sent` from a template are also bad. The server records one script error that names the rule and the name. The error shows at most the first 64 bytes of the name, and `…` for the rest. The server records no other such error for that rule until the world connects again.
 
 ### Captures of several lines
 

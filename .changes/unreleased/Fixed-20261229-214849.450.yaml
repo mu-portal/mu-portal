@@ -1,0 +1,3 @@
+kind: Fixed
+body: The note about a failed Lua script names the line of the script also when the error holds no position, as with `error("text", 0)`.
+time: 2026-12-29T21:48:49.450981-05:00

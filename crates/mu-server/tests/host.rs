@@ -4,27 +4,27 @@
 mod support;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
 use mu_core::world::DirSnapshot;
-use mu_core::{Command, EnvSecretStore, Event, EventKind, Handler, Journal, MemoryJournal, Seq};
+use mu_core::{
+    Command, EnvSecretStore, Event, EventKind, Handler, Journal, MemoryJournal, Seq, Subscription,
+};
 use mu_proto as proto;
 use mu_proto::__buffa::oneof::get_secret_store_request::Scope as StoreScope;
 use mu_proto::__buffa::oneof::new_login::Password as LoginPassword;
 use mu_server::listener::lock;
 use mu_server::secrets::keychain::{Keychain, MemoryKeychain, NewItem};
 use mu_server::secrets::{OnePasswordSettings, SecretRouter, StoreKind};
-use mu_server::{Control, HostBuilder, Identity, UnixSocket};
+use mu_server::{Control, Ending, HostBuilder, Identity, UnixSocket};
 use tempfile::TempDir;
 use tokio::io::AsyncReadExt as _;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Semaphore, oneshot};
-use tokio::task::JoinHandle;
+use tokio::sync::{Semaphore, watch};
 
-use support::backup_of;
+use support::{Serving, backup_of};
 
 /// How long a test waits for a step of the server.
 const BOUND: Duration = Duration::from_secs(15);
@@ -69,74 +69,10 @@ fn builder(dir: &Path) -> HostBuilder {
     HostBuilder::new(Some(dir), DirSnapshot::take(dir).unwrap())
 }
 
-/// A host that serves, until the test drops it.
-struct Serving {
-    _dir: TempDir,
-    socket: PathBuf,
-    stop: Option<oneshot::Sender<()>>,
-    task: Option<JoinHandle<mu_server::Ending>>,
-}
-
-impl Serving {
-    /// Opens the host of `builder` and serves it on a socket in a private directory.
-    fn start(builder: HostBuilder) -> Self {
-        let host = builder.open().unwrap();
-        let dir = tempfile::Builder::new()
-            .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-            .tempdir()
-            .unwrap();
-        let socket = dir.path().join("s.sock");
-        let identity = Identity {
-            version: "test".to_owned(),
-            binary_size: 0,
-            binary_modified_ns: 0,
-        };
-        let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
-        let (stop, stopped) = oneshot::channel::<()>();
-        let served = UnixSocket::bind(&socket).unwrap();
-        let task = tokio::spawn(async move {
-            host.serve(served, control, async move {
-                let _ = stopped.await;
-            })
-            .await
-            .unwrap()
-        });
-        Self {
-            _dir: dir,
-            socket,
-            stop: Some(stop),
-            task: Some(task),
-        }
-    }
-
-    /// A client of one service of the host, which `client` makes.
-    fn client<C>(&self, client: impl FnOnce(SharedHttp2Connection, ClientConfig) -> C) -> C {
-        let authority = axum::http::Uri::from_static("http://localhost");
-        let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
-        client(connection, ClientConfig::new(authority))
-    }
-
-    /// The field `id` of the world `world` in `ListWorlds`.
-    async fn id_of(&self, world: &str) -> String {
-        support::id_of(&self.client(proto::ViewServiceClient::new), world).await
-    }
-}
-
-impl Drop for Serving {
-    fn drop(&mut self) {
-        if let Some(stop) = self.stop.take() {
-            let _ = stop.send(());
-        }
-        if let Some(task) = self.task.take() {
-            task.abort();
-        }
-    }
-}
-
 /// A handler that keeps the sequence number of each `Connected` event that it gets, and writes
 /// its name to a shared log for each one.
 struct Counter {
-    seen: Mutex<Vec<Seq>>,
+    seen: watch::Sender<Vec<Seq>>,
     name: &'static str,
     log: Arc<Mutex<Vec<&'static str>>>,
 }
@@ -144,36 +80,50 @@ struct Counter {
 impl Counter {
     fn new(name: &'static str, log: &Arc<Mutex<Vec<&'static str>>>) -> Self {
         Self {
-            seen: Mutex::new(Vec::new()),
+            seen: watch::Sender::new(Vec::new()),
             name,
             log: Arc::clone(log),
         }
     }
 
-    fn seen(&self) -> Vec<Seq> {
-        self.seen.lock().unwrap().clone()
+    /// The numbers that the handler has, after it got its first `Connected` event.
+    async fn seen(&self) -> Vec<Seq> {
+        let mut seen = self.seen.subscribe();
+        tokio::time::timeout(BOUND, seen.wait_for(|seen| !seen.is_empty()))
+            .await
+            .unwrap_or_else(|_| panic!("the handler {} counts the connect", self.name))
+            .unwrap()
+            .clone()
     }
 }
 
 impl Handler for Counter {
     fn on_event(&self, event: &Event) -> Vec<Command> {
         if event.kind == EventKind::Connected {
-            self.seen.lock().unwrap().push(event.seq);
+            // The log first: a test reads it when the count of the last handler comes.
             self.log.lock().unwrap().push(self.name);
+            self.seen.send_modify(|seen| seen.push(event.seq));
         }
         Vec::new()
     }
 }
 
-/// Waits until `done` is true.
-async fn eventually(what: &str, mut done: impl FnMut() -> bool) {
+/// Waits for the first `Connected` event of `journal`.
+async fn connected(journal: &Arc<MemoryJournal>) {
+    let journal: Arc<dyn Journal> = journal.clone();
+    let mut events = Subscription::open(&journal, Seq(1)).unwrap();
     tokio::time::timeout(BOUND, async {
-        while !done() {
-            tokio::task::yield_now().await;
-        }
+        while events
+            .next()
+            .await
+            .expect("the journal is open")
+            .unwrap()
+            .kind
+            != EventKind::Connected
+        {}
     })
     .await
-    .unwrap_or_else(|_| panic!("{what}"));
+    .expect("the given journal holds the connect");
 }
 
 /// The sequence numbers of the `Connected` events in `journal`.
@@ -193,12 +143,11 @@ async fn the_host_records_in_the_given_journal() {
     let (listener, port) = game().await;
     let dir = config(port, "autoconnect = true\n");
     let journal = Arc::new(MemoryJournal::new(64).unwrap());
-    let _serving = Serving::start(builder(dir.path()).journal(journal.clone()));
+    let serving = Serving::start(builder(dir.path()).journal(journal.clone()));
     let _game = accepted(&listener).await;
-    eventually("the given journal holds the connect", || {
-        connects_in(&journal).len() == 1
-    })
-    .await;
+    connected(&journal).await;
+    assert_eq!(connects_in(&journal).len(), 1);
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -209,23 +158,21 @@ async fn the_host_runs_each_given_handler() {
     let log = Arc::new(Mutex::new(Vec::new()));
     let first = Arc::new(Counter::new("first", &log));
     let second = Arc::new(Counter::new("second", &log));
-    let _serving = Serving::start(
+    let serving = Serving::start(
         builder(dir.path())
             .journal(journal.clone())
             .handler(first.clone())
             .handler(second.clone()),
     );
     let _game = accepted(&listener).await;
-    eventually("each handler counts the connect", || {
-        !first.seen().is_empty() && !second.seen().is_empty()
-    })
-    .await;
+    let seen = (first.seen().await, second.seen().await);
     let connects = connects_in(&journal);
     let order = log.lock().unwrap().clone();
     assert_eq!(
-        (first.seen(), second.seen(), order),
-        (connects.clone(), connects, vec!["first", "second"])
+        (seen, order),
+        ((connects.clone(), connects), vec!["first", "second"])
     );
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -239,7 +186,7 @@ async fn the_host_reads_the_given_secret_store() {
         (name == "MU_HOST_TEST_PW").then(|| "given-store-pw".into())
     });
     let router = mu_server::secrets::SecretRouter::env_only().with_env(secrets);
-    let _serving = Serving::start(builder(dir.path()).secrets(Arc::new(router)));
+    let serving = Serving::start(builder(dir.path()).secrets(Arc::new(router)));
     let mut game = accepted(&listener).await;
     // The login comes after a quiet second, so the game reads until it sees the password.
     let mut read = Vec::new();
@@ -253,6 +200,7 @@ async fn the_host_reads_the_given_secret_store() {
     })
     .await
     .expect("the login line holds the password of the given store");
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -271,6 +219,7 @@ async fn the_recipe_of_the_start_is_the_recipe_of_a_reload() {
         .await
         .unwrap();
     let _game = accepted(&listener).await;
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -296,6 +245,7 @@ async fn the_recipe_of_the_start_is_the_recipe_of_an_add() {
         .await
         .unwrap();
     let _game = accepted(&listener).await;
+    serving.stop().await;
 }
 
 #[test]
@@ -386,6 +336,7 @@ async fn hello_carries_the_journal_id() {
         error.expect("the stream fails past the end").code,
         connectrpc::ErrorCode::OutOfRange
     );
+    serving.stop().await;
 }
 
 /// A host over `dir` with the Keychain `keychain` in memory as the store of the passwords.
@@ -467,6 +418,7 @@ async fn an_add_stores_its_password_and_a_remove_deletes_it() {
         .await
         .unwrap();
     assert_eq!(keychain.names("mu").unwrap(), Vec::<String>::new());
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -493,6 +445,7 @@ async fn keep_an_item_of_the_user() {
         .await
         .unwrap();
     assert_eq!(keychain.get("games", "aria").unwrap().expose(), "s3cret-pw");
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -508,6 +461,7 @@ async fn a_refused_add_stores_nothing() {
     assert_eq!(error.code, connectrpc::ErrorCode::InvalidArgument);
     assert_eq!(keychain.names("mu").unwrap(), Vec::<String>::new());
     assert!(!dir.path().join("characters/beta/bryn.toml").exists());
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -527,6 +481,7 @@ async fn a_server_secret_name_with_a_slash_is_refused() {
     assert_eq!(error.code, connectrpc::ErrorCode::InvalidArgument);
     assert_eq!(keychain.names("mu-server").unwrap(), Vec::<String>::new());
     assert_eq!(keychain.names("mu").unwrap(), Vec::<String>::new());
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -545,6 +500,7 @@ async fn an_empty_server_secret_through_the_api() {
     let message = error.message.unwrap_or_default();
     assert!(message.contains("the password is empty"), "{message}");
     assert_eq!(keychain.names("mu-server").unwrap(), Vec::<String>::new());
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -563,6 +519,7 @@ async fn a_server_with_no_store_names_the_reason() {
     assert_eq!(store.store, None);
     let reason = store.reason.unwrap_or_default();
     assert!(reason.contains("[secrets].store"), "{reason}");
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -599,6 +556,7 @@ async fn a_check_of_a_secret_holds_no_value() {
         .unwrap_err();
     assert_eq!(bad.code, connectrpc::ErrorCode::InvalidArgument);
     assert!(!bad.message.unwrap_or_default().contains("hunter2"));
+    serving.stop().await;
 }
 
 /// A builder over `dir` with an empty journal file in `journal_dir`, which waits for a restore.
@@ -643,6 +601,7 @@ async fn a_restore_ends_the_streams() {
     .expect("the stream ends");
     let (hello, _) = hello_from(&serving, 1).await;
     assert_eq!((hello.journal_id, hello.last_seq), (id, 3));
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -696,6 +655,7 @@ async fn a_held_server_skips_an_autoconnect_reload() {
         .await
         .unwrap();
     let _game = accepted(&listener).await;
+    serving.stop().await;
 }
 
 #[tokio::test]
@@ -763,6 +723,7 @@ async fn an_id_that_the_journal_cannot_store_keeps_the_worlds() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, connectrpc::ErrorCode::FailedPrecondition);
+    serving.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -770,15 +731,13 @@ async fn a_restart_while_the_server_waits_has_no_record() {
     let (_listener, port) = game().await;
     let dir = config(port, "autoconnect = true\n");
     let journal_dir = tempfile::tempdir().unwrap();
-    let mut serving = Serving::start(waiting(dir.path(), journal_dir.path()));
+    let serving = Serving::start(waiting(dir.path(), journal_dir.path()));
     serving
         .client(proto::ServerServiceClient::new)
         .restart_server(proto::RestartServerRequest::default())
         .await
         .unwrap();
-    let task = serving.task.take().unwrap();
-    let ending = tokio::time::timeout(BOUND, task).await.unwrap().unwrap();
-    assert_eq!(ending, mu_server::Ending::Restart(Vec::new()));
+    assert_eq!(serving.ended().await, Ending::Restart(Vec::new()));
 }
 
 /// A store whose read ends when the test gives a permit to `go`.
@@ -814,7 +773,7 @@ async fn a_restart_during_the_password_read_of_the_start_records_the_world_up() 
         started: Arc::clone(&started),
         go: Arc::clone(&go),
     });
-    let mut serving = Serving::start(builder(dir.path()).secrets(Arc::new(router)));
+    let serving = Serving::start(builder(dir.path()).secrets(Arc::new(router)));
     let read = tokio::time::timeout(BOUND, started.acquire()).await;
     read.expect("the server reads the password")
         .unwrap()
@@ -826,11 +785,9 @@ async fn a_restart_during_the_password_read_of_the_start_records_the_world_up() 
         .unwrap();
     // The stop waits for the read.
     go.add_permits(1);
-    let task = serving.task.take().unwrap();
-    let ending = tokio::time::timeout(BOUND, task).await.unwrap().unwrap();
     assert_eq!(
-        ending,
-        mu_server::Ending::Restart(vec![("alpha/aria".parse().unwrap(), true)])
+        serving.ended().await,
+        Ending::Restart(vec![("alpha/aria".parse().unwrap(), true)])
     );
 }
 
@@ -904,4 +861,5 @@ async fn a_rename_during_the_wait_is_failed_precondition() {
         .unwrap_err();
     assert_eq!(error.code, connectrpc::ErrorCode::FailedPrecondition);
     assert!(dir.path().join("characters/alpha/aria.toml").exists());
+    serving.stop().await;
 }

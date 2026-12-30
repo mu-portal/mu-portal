@@ -342,7 +342,12 @@ fn server_file_in_another_case() {
 fn unreadable_top_file_makes_no_world(name: &str) {
     use std::os::unix::fs::PermissionsExt as _;
     let config = Config::base().file(name, "");
-    fs::set_permissions(config.path().join(name), fs::Permissions::from_mode(0o000)).unwrap();
+    let path = config.path().join(name);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(
+        fs::File::open(&path).is_err(),
+        "the mode 000 does not keep this user out: run the tests as a user that is not root"
+    );
     has_line(&succeeds(&config.list()), "alpha/aria");
 }
 
@@ -2218,6 +2223,26 @@ fn a_name_with_a_dot() {
         match_lines(&config("\"chan.public\""), &["hi"]),
         "chat\thi\n"
     );
+}
+
+#[test]
+fn a_list_of_rules_inside_a_rule() {
+    for (header, path) in [
+        ("[rules.chan.public]", "rules.chan.public"),
+        ("[[rules.chan.public]]", "rules.chan.public"),
+        (
+            "[[rules.chan.public]]\n[rules.chan.public.a]",
+            "rules.chan.public.a",
+        ),
+        // The action is in the second table.
+        (
+            "[[rules.chan.public]]\nnote = 1\n[[rules.chan.public]]",
+            "rules.chan.public",
+        ),
+    ] {
+        let config = with_rules(&format!("{header}\npattern = \"hi\"\nstream = \"chat\"\n"));
+        fails_naming(&config.list(), &["global.toml", path, "rule inside a rule"]);
+    }
 }
 
 #[test]
