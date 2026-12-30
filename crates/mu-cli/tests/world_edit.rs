@@ -753,7 +753,7 @@ async fn an_open_socket_directory_is_refused() {
     let output = world(&server, &["remove", "alpha/aria"]).await;
     fs::set_permissions(&socket_dir, fs::Permissions::from_mode(0o700)).unwrap();
     exits_naming(&output, 1, &[socket_dir.to_str().unwrap(), "755"]);
-    assert_eq!(stdout(&output), "characters/alpha/bryn.toml\n");
+    assert_eq!(stdout(&output), "");
     assert!(exists(dir.path(), "characters/alpha/aria.toml"));
 }
 
