@@ -1978,6 +1978,35 @@ fn files_that_are_not_lua_files() {
     );
 }
 
+/// Runs `mu world list` for the base files and a link to nothing at `path`.
+fn list_with_a_link_to_nothing(path: &str) -> Output {
+    let config = Config::base();
+    let link = config.path().join(path);
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(config.path().join("none"), &link).unwrap();
+    config.list()
+}
+
+#[test]
+fn a_link_to_nothing_with_no_lua_name_is_ignored() {
+    for path in [
+        "scripts/global",
+        "scripts/games",
+        "scripts/games/alpha",
+        "scripts/global/.#a.lua",
+    ] {
+        let output = list_with_a_link_to_nothing(path);
+        assert_eq!(stderr(&output), "", "{path}");
+        assert_eq!(succeeds(&output), "alpha/aria\n", "{path}");
+    }
+}
+
+#[test]
+fn a_link_to_nothing_with_a_lua_name_is_an_error() {
+    let path = "scripts/global/b.lua";
+    fails_naming(&list_with_a_link_to_nothing(path), &[path]);
+}
+
 #[test]
 fn the_edges_of_an_id() {
     for name in ["10-a_b".to_owned(), "a".repeat(64)] {

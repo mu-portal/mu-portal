@@ -312,6 +312,27 @@ mod tests {
     }
 
     #[test]
+    fn a_table_that_the_server_sends_keeps_its_values() {
+        let reply = proto::GetClientConfigResponse {
+            seen: proto::SeenRules {
+                idle_minutes: 30,
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        };
+        let text = render(&reply);
+        for line in [
+            "seen.idle-minutes = 30 # default\n",
+            "seen.terminal-focus = false # default\n",
+            "time-dividers.date = true # default\n",
+            "time-dividers.reconnect = true # default\n",
+        ] {
+            assert!(text.contains(line), "{line}: {text}");
+        }
+    }
+
+    #[test]
     fn world_layouts_print_before_the_keys_header() {
         let reply = proto::GetClientConfigResponse {
             world_layouts: vec![
