@@ -117,7 +117,7 @@ impl BlockKind {
 
     /// The word of the kind in a sentence.
     #[must_use]
-    pub fn name(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         self.row().word
     }
 
@@ -127,15 +127,15 @@ impl BlockKind {
         self.row().default_name
     }
 
-    /// The kind with the word `name`.
+    /// The kind with the word `word`.
     #[must_use]
-    pub fn named(name: &str) -> Option<Self> {
-        by_name(BLOCKS, |row| row.word, name).map(|row| row.kind)
+    pub fn from_word(word: &str) -> Option<Self> {
+        by_name(BLOCKS, |row| row.word, word).map(|row| row.kind)
     }
 }
 
 impl fmt::Display for BlockKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
+        f.write_str(self.word())
     }
 }

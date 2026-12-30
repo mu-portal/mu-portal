@@ -461,7 +461,7 @@ impl Arrange {
         match &self.picked {
             Some(Pick::Shown(block)) => Some(block.clone()),
             Some(Pick::New(kind, _)) => {
-                self.message = Some(format!("place the {} first", kind.name()));
+                self.message = Some(format!("place the {} first", kind.word()));
                 None
             }
             None => {
