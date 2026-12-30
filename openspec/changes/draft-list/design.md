@@ -32,9 +32,11 @@ See `proposal.md` for the reason and `explore.md` for the choices of the owner. 
 | `pull(id, world, editor, leave, now_ms) -> Result<Draft, TakeError>` | Checks the holder of `id`. Sets the holder of `leave` to null. Gives `id` the world, the editor, the own holder and a new time |
 | `remove(id) -> Result<(), TakeError>` | Checks the holder of `id`, and deletes the row |
 
+One function on the lock files, `Locks::holder`, tells `Nobody`, `ThisClient` or `Another` from the holder of a row. `take` uses it too, in place of its own check.
+
 `TakeError` is `InUse`, `Gone` or `Failed(DraftsError)`. `leave` is the id of the draft that the editor held, or none for an empty editor. If this client does not hold `leave`, the pull fails and changes nothing.
 
-The new time is `now_ms`, or one more than the newest time of that world and editor if that is later. So the next start gives the pulled draft, also after a clock that went back.
+The new time is `now_ms`, or one more than the newest time of that world and editor if that is later. `put` never lowers the time of a row that exists. So the next start gives the pulled draft, also after a later save and after a clock that went back.
 
 Alternative: `pull` also writes the old text. The save of the old text goes through the same queue just before, so its row is there. One path writes a text.
 
@@ -54,7 +56,7 @@ Alternative: `pull` also writes the old text. The save of the old text goes thro
 
 The core maps the world of each listed draft with `Session::moved`, so a draft of an old id names the world of now.
 
-Before a pull, the thread runs each failed write again. If the write of `id` or of `leave` still fails, the pull fails with that reason. After a pull or a delete that works, the thread drops each failed write of the pulled or the deleted draft. A pull and a delete that fail do not run again. `pull_draft` refuses at once if the text of the target editor is over the limit, because the core knows these editors.
+Before a pull, the thread runs each failed write again. If the write of `id` or of `leave` still fails, the pull fails with that reason. After a pull or a delete that works, the thread drops each failed write of the pulled or the deleted draft. A pull and a delete that fail do not run again. Their answers also say whether a write changed the file and whether a failed one is left, as the answer to a write does. The core applies D3 and D4 to each of these answers.
 
 The core gives the warnings: `another client uses this draft`, `this draft is gone`, `the draft did not move: <reason>`, `the draft is not deleted: <reason>` and `the drafts did not load: <reason>`. With no file, `list_drafts` answers with a failure.
 
@@ -68,13 +70,15 @@ A failed step says whether the file is open. This gives three cases:
 
 ### D4: The core says which text is not saved
 
-`Core::unsaved_draft() -> Option<String>` gives the reason of the last write answer if it was a failure. Otherwise it gives the warning of one editor whose text is over the limit, the first one by its world and name. `save_last` in `run` saves, flushes, waits, and then returns this value or the text for a save that did not end. It no longer compares the ids of the alerts.
+`Core::unsaved_draft() -> Option<String>` gives the reason of the last answer that left a failed write, and none after an answer that left none. A text over the limit is not in it. The client holds the live texts, so it looks for one that is over `DRAFT_MAX` itself. The set of the core has only the places that got a warning, and a place stays there after a rename. The text of the warning is a public function of the core, `draft_too_large(editor)`, so it has one copy.
 
-An answer to a write is a failure exactly if a failed write is left, because each write runs all of them. For a file that did not open, the thread keeps the ids of the drafts that a save named, and an end removes its id. The answer is a failure if an id is left. So a quit with nothing to save gives no line.
+`save_last` in `run` saves, flushes and waits. Then it returns the text for a save that did not end, or `unsaved_draft()`, or the warning for the first editor with a text over the limit. It no longer compares the ids of the alerts.
+
+An answer to a write is a failure exactly if a failed write is left, because each write runs all of them. `Writer::failed` holds these writes also for a file that did not open: a save replaces the entry of its draft, and an end only removes it. So a quit with nothing to save gives no line.
 
 ### D5: The argument of draft-list
 
-`ArgKind` gets `WorldOrAll`: the name of a world, or `*`. The core checks a name as it checks `World`, so a bad name keeps the text of the editor. `*` and no argument pass. The values for the completion are the names of the worlds and then `*`. The client checks the name again when the entry runs, because a key can name a world that left.
+`ArgKind` gets `WorldOrAll`: the name of a world, or `*`. The core checks a name as it checks `World`, so a bad name keeps the text of the editor. `*` and no argument pass. The values for the completion are the names of the worlds and then `*`. A key can name a world that left, so the client asks the core for the world of the name when the entry runs. The new call `Core::world_named(name)` gives its id, or gives the warning of `unknown_world` in `crates/mu-model/src/texts.rs`. The client has no text of its own for it.
 
 The entries are `draft-list`, `draft-next-world` and `draft-delete` in the group `Editor`, with the noun `draft`. The last two exist only in the modal context, and `default-keys.toml` binds Ctrl+W and Ctrl+X to them.
 
@@ -82,13 +86,17 @@ The entries that act only in one modal are a constant for the search view today.
 
 ### D6: The list is a fifth content of the modal
 
-`DraftList` in `crates/mu-tui/src/draft_list.rs` holds the drafts of the last answer, the scope, the search text, the rows, the selection, the anchor and one state: `Loading`, `Ready`, `Asks(DraftId)` or `Waits`. It has no access to the core, so a unit of it is a plain value.
+`DraftList` in `crates/mu-tui/src/draft_list.rs` holds the drafts of the last answer, the scope, the search text, the rows, the selection, the anchor and one state: `Loading`, `Ready`, `Asks(DraftId)` or `Waits`. It has no access to the core, so a test makes one from plain values.
+
+Before each `list_drafts`, the model saves each editor that needs it. So the end of the draft of a typed `/draft-list` and the last text of each other editor are in the queue before the list.
 
 The scope is `World(WorldId)` or `All`. `draft-next-world` finds the next scope in a list that it makes from the present worlds and the drafts.
 
 The model gives it the names of the worlds and the time at each frame, so the ages and a new name of a world are right while it is open. The age has whole minutes, hours or days, rounded down. The columns of the editor and of the world take at most a quarter of the row each.
 
 The parts that the history search has already move, and both use them:
+
+- One function, `open_at_editor`, opens a modal next to the editor and says whether it had room. The history search, the search view and the list call it. Only the list warns if there is no room.
 
 - `cut` and the spans of a text with `⏎` and `…` go into `crates/mu-tui/src/text_row.rs`.
 - `draw_history` becomes `draw_list_at_editor`, which takes the title, the rows, the empty text, the search text and an optional note at the right end of the search row.
@@ -104,11 +112,15 @@ At Enter, the model saves each editor that needs it, sends `pull_draft` with the
 
 When the pull worked, the model does this:
 
-1. If another editor of this client holds the id, it takes the live text of that editor and empties the editor. Otherwise it takes the text of the reply.
+1. If another editor of this client holds the id, it takes the draft text of that editor and empties the editor. The draft text is the live text, or the text before the walk if the editor shows an entry of the history with no edit. Otherwise it takes the text of the reply.
 2. It puts the text in the target. If the text of the target changed since Enter, that text goes below, with `put_below`.
 3. It ends the walk through the history of the world of each editor that it changed, with the new call `Core::end_walk`. Otherwise Down puts the old text over the pulled one.
 4. It gives the target the id, and no last save, so the next save writes the row with the present text, world and name.
-5. The emptied editor has no id and keeps its last save. So the next check saves an empty text, which clears the flag of a text over the limit and changes no row.
+5. The emptied editor has no id and keeps its last save. So the next check saves an empty text, which changes no row.
+
+Before the pull, the model checks that the text of the target is not over `DRAFT_MAX`. If it is, the model gives the warning of `draft_too_large` and sends no pull.
+
+From Enter to the reply, the model saves neither the target nor the editor that holds the pulled draft. A save under the old id fails after the pull, because the row is free then. At a quit in this time, a text of one of them that changed since Enter is saved as a new draft.
 
 It closes the list if it is still open. Esc during the pull closes the list, and the pull still ends as above.
 
@@ -116,9 +128,11 @@ If the pull failed, the model asks for the list again. The list stays open and s
 
 ### D8: How the client deletes
 
-`draft-delete` on a free draft or on a draft of this client sets the state `Asks`. On a draft in use, it gives the warning and asks nothing. Each action of the modal goes through one function that ends `Asks` first, except `modal-run`, `draft-delete` and `modal-close`.
+`draft-delete` on a free draft or on a draft of this client sets the state `Asks`. On a draft in use, it gives the warning and asks nothing. `DraftList` itself holds the rule: each of its functions that changes the selection, the scope or the search text ends `Asks` first. So a character, a paste and the wheel end it too. Only `modal-run` in the state `Asks` gives the id to delete.
 
-When the delete worked, the model looks for an editor with that id. If its draft text is the text of its last save, it empties the editor and ends the walk of its world. If not, it keeps the text and takes the id away, so the next save makes a new draft. Then it asks for the list again. The selection stays on the same row number, or on the last row.
+While a delete runs, the state is `Waits`, as in a pull. The list then takes only `modal-close` and the quit, so a held Enter gives one step.
+
+When the delete worked, the model looks for an editor with that id. If its draft text is the text that the list showed for that id, it empties the editor and ends the walk of its world. If not, it keeps the text, and takes away the id and the last save, so the next save makes a new draft. The last save is no measure here, because a text that came back is saved while the list is open. Then it asks for the list again. The selection stays on the same row number, or on the last row.
 
 ### D9: No new span and no new metric
 
@@ -152,10 +166,11 @@ The counter `mu.client.drafts` counts each step of the file, so it counts the th
 | The core lists the drafts for a client | D1, D2 |
 | The core pulls a draft for a client | D1, D2 |
 | The core deletes a draft for a client | D1, D2 |
-| The core names a text that is not saved | D4 |
+| The core names a write that is left | D4 |
 
 ## Reuse
 
+- The check of a holder moves from `newest_free` into `Locks`, and has one copy.
 - The functions of the store follow `take` in `crates/mu-drafts/src/lib.rs`: one exclusive transaction, the lock files, and each column by its name.
 - The steps and the replies follow `crates/mu-model/src/drafts.rs` and `crates/mu-model/src/state/drafts.rs`.
 - The list `crates/mu-tui/src/draft_list.rs` (new) follows `crates/mu-tui/src/history_search.rs`, and ranks with `rank_words` of `crates/mu-model/src/rank.rs`.
@@ -172,7 +187,8 @@ The counter `mu.client.drafts` counts each step of the file, so it counts the th
 - I3: After a pull, the text that the target editor held is a draft in the file or is in the editor. Enforced: `crates/mu-tui/src/drafts.rs`. Test: `a_pull_keeps_the_old_text` in `crates/mu-tui/tests/draft_list.rs`.
 - I4: A pull that fails changes no row and no editor. Enforced: `crates/mu-drafts/src/lib.rs`. Test: `a_pull_that_fails_changes_nothing` in `crates/mu-drafts/tests/store.rs`.
 - I5: Only `modal-run` deletes a draft. Enforced: `crates/mu-tui/src/update.rs`. Test: `no_other_key_deletes` in `crates/mu-tui/tests/draft_list.rs`.
-- I6: No metric and no log line holds the text of a draft. Enforced: `crates/mu-model/src/drafts.rs`. Test: none: the review reads the counter and the warnings.
+- I6: No metric and no log line holds the text of a draft. Enforced: `crates/mu-model/src/drafts.rs`. Test: `each_step_of_the_file_counts` in `crates/mu-model/tests/drafts.rs`.
+- I7: No order of saves, pulls, deletes and ends of two clients loses or changes a text, except the text that a delete or an end names. Enforced: `crates/mu-drafts/src/lib.rs`. Test: `no_step_loses_another_text` in `crates/mu-drafts/tests/store.rs`.
 
 ## Not covered
 

@@ -14,6 +14,11 @@ WHEN the user runs `draft-list`, the client SHALL open a modal next to the edito
 - **WHEN** the user types `/draft-list` and presses Enter
 - **THEN** a modal with the title `Drafts: alpha/aria` shows a row with `one` and no row with `two`
 
+#### Scenario: The typed command is no draft
+- **GIVEN** a file with no draft, and the user typed `/draft-list` and waited for 2 seconds
+- **WHEN** the user presses Enter
+- **THEN** the list shows the one row `no draft`
+
 #### Scenario: A named world
 - **GIVEN** the same drafts
 - **WHEN** the user types `/draft-list beta/bryn` and presses Enter
@@ -148,6 +153,16 @@ WHEN the user runs `modal-run` on a draft, the client SHALL put its text in the 
 - **WHEN** the server refuses the text `three`, so that it comes back into the editor, and then the pull ends
 - **THEN** the editor holds the two lines `two` and `three`
 
+#### Scenario: A held Enter
+- **GIVEN** the free drafts `one` and `two`, and `two` is selected
+- **WHEN** the user presses Enter, Ctrl+X, Up and Enter before the file answers
+- **THEN** the editor holds `two` after the answer, and the file still holds `one`
+
+#### Scenario: A quit during the pull
+- **GIVEN** the pull of `two` into an editor that held `one` runs
+- **WHEN** the server refuses the text `three`, so that it comes back into the editor, and the user quits before the pull ends
+- **THEN** the file holds `one`, `two` and `three`, and stderr holds no line about the drafts
+
 #### Scenario: Two clients
 - **GIVEN** two running clients on one machine, and a free draft `one`, which both lists show
 - **WHEN** the user pulls `one` in the first client, and then in the second one
@@ -171,6 +186,11 @@ The list SHALL show the drafts of the other editors of this client, also of an e
 - **WHEN** the user pulls the draft of `notes` into `editor`
 - **THEN** `editor` holds the text of 1,048,577 bytes, and `notes` is empty
 
+#### Scenario: The other editor shows an entry of the history
+- **GIVEN** the user typed `two` in `notes` and pressed Up, so `notes` shows `old`
+- **WHEN** the user pulls `two` into `editor`
+- **THEN** `editor` holds `two`, and `notes` is empty
+
 ### Requirement: The client refuses a pull that cannot work
 IF the draft is in use or gone, or the text of the editor is not saved, THEN the client SHALL change no editor and SHALL show a warning with the reason. The list SHALL stay open and load the drafts again. With no current world, a pull SHALL do nothing but show a warning.
 
@@ -188,6 +208,11 @@ IF the draft is in use or gone, or the text of the editor is not saved, THEN the
 - **GIVEN** the editor holds `one`, and the file takes no write
 - **WHEN** the user pulls `two`
 - **THEN** the editor holds `one`, and a warning gives the reason
+
+#### Scenario: A text over the limit in the target
+- **GIVEN** the editor holds a text of 1,048,577 bytes
+- **WHEN** the user pulls `two`
+- **THEN** the editor holds its text, `two` is still in the list, and a warning names the editor
 
 #### Scenario: No current world
 - **GIVEN** a server with no world, and the list shows `one`
@@ -217,13 +242,18 @@ WHEN the user runs `draft-delete` in the list, the selected row SHALL ask whethe
 - **WHEN** the user presses Up
 - **THEN** the row of `one` is selected, no row asks, and the file holds both drafts
 
+#### Scenario: A character and a paste keep the draft
+- **GIVEN** the drafts `one` and `two`, and the row of `two` asks
+- **WHEN** the user types `t`, or pastes `t`, and then presses Enter
+- **THEN** the client pulls `two` into the editor, and the file holds both drafts
+
 #### Scenario: A draft in use
 - **GIVEN** another running client holds the selected draft
 - **WHEN** the user presses Ctrl+X
 - **THEN** no row asks, and a warning says that another client uses the draft
 
 ### Requirement: A delete empties the other editor
-WHEN the user deletes a draft that another editor of this client holds, the client SHALL empty that editor. IF the text of that editor changed after the list was read, THEN the editor SHALL keep its text, and that text SHALL be a new draft. IF the delete does not work, THEN the client SHALL change no editor, SHALL show a warning with the reason, and SHALL load the list again.
+WHEN the user deletes a draft that another editor of this client holds, the client SHALL empty that editor. IF the text of that editor changed after the list was read, THEN the editor SHALL keep its text, and that text SHALL be a new draft. IF the delete does not work, THEN the client SHALL change no editor, SHALL show a warning with the reason, and SHALL load the list again. WHILE the delete runs, the list SHALL take only `modal-close` and the quit.
 
 #### Scenario: A draft of another editor
 - **GIVEN** the editor of `beta/bryn` holds `two`, and `alpha/aria` is the current world
@@ -234,6 +264,16 @@ WHEN the user deletes a draft that another editor of this client holds, the clie
 - **GIVEN** the list shows the draft `two` of the editor of `beta/bryn`, and then a refused text changed that editor to `three`
 - **WHEN** the user deletes `two`
 - **THEN** the editor of `beta/bryn` holds `three`, and the file holds `three` and not `two`
+
+#### Scenario: A text that came back and was saved
+- **GIVEN** the list shows the draft `two` of the editor of `beta/bryn`, a refused text changed that editor to `three`, and the client saved it
+- **WHEN** the user deletes `two`
+- **THEN** the editor of `beta/bryn` holds `three`, and the file holds `three`
+
+#### Scenario: A second Enter before the answer
+- **GIVEN** the drafts `one` and `two`, and the row of `two` asks
+- **WHEN** the user presses Enter two times before the file answers
+- **THEN** the file holds only `one`, and the editor does not change
 
 #### Scenario: A delete that fails
 - **GIVEN** the editor of `beta/bryn` holds `two`, and the file takes no write

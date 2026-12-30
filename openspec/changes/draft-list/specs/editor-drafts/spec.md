@@ -66,6 +66,11 @@ WHEN the client quits, it SHALL save each changed text of an editor of a world b
 - **WHEN** the user quits
 - **THEN** a line on stderr says that the draft of `notes` is not saved
 
+#### Scenario: A text over the limit that is gone
+- **GIVEN** the editor `notes` held a text of 1,048,577 bytes, and the user renamed it to `log`
+- **WHEN** the user deletes the text and quits
+- **THEN** stderr holds no line about the drafts
+
 ### Requirement: An empty editor has no draft
 WHEN an editor of a world becomes empty, the client SHALL remove its draft with no wait, unless a pull moved that draft to another editor. The next text of that editor SHALL be a new draft with a new id.
 

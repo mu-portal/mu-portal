@@ -50,10 +50,10 @@ WHEN a client asks to pull a draft into an editor, the core SHALL give the draft
 - **WHEN** the client pulls `one` into that editor
 - **THEN** the answer is a failure with the reason, and `one` stays as it was
 
-#### Scenario: A text over the limit
-- **GIVEN** the editor holds a text of 1,048,577 bytes, which the core did not save
-- **WHEN** the client pulls `one` into that editor
-- **THEN** the answer is a failure that names the editor, and `one` stays as it was
+#### Scenario: A save after the pull
+- **GIVEN** the client pulled `one` into an editor that held `two`, and the clock then went back by an hour
+- **WHEN** the client saves `one` again and ends, and another client asks for the draft of that editor
+- **THEN** it gets `one`
 
 ### Requirement: The core deletes a draft for a client
 WHEN a client asks to delete a draft, the core SHALL remove it from the file and answer. A draft that another running client holds SHALL stay, and the answer SHALL say that it is in use. A failed save of a deleted draft SHALL NOT run again.
@@ -73,8 +73,8 @@ WHEN a client asks to delete a draft, the core SHALL remove it from the file and
 - **WHEN** the client deletes that draft, and then saves another draft
 - **THEN** the file holds only the other draft
 
-### Requirement: The core names a text that is not saved
-The core SHALL tell a client whether a text that it gave is not saved, and why. A failed write that was not repaired SHALL count, and so SHALL a text over the limit. A failed read SHALL NOT count.
+### Requirement: The core names a write that is left
+The core SHALL tell a client whether a failed write is left, and why it failed. A write is left until it works, a newer write of its draft works, or its draft goes. A failed read SHALL NOT count, and neither SHALL a text over the limit, which the core did not write.
 
 #### Scenario: A failed save and a later one
 - **GIVEN** the save of `one` failed
@@ -85,3 +85,13 @@ The core SHALL tell a client whether a text that it gave is not saved, and why. 
 - **GIVEN** a file of the drafts that does not open
 - **WHEN** the client asks before any save, then saves `one` and asks, and then saves an empty text for that draft and asks
 - **THEN** the answers are none, the reason, and none
+
+#### Scenario: A pull that repairs a save
+- **GIVEN** the save of `one` failed, the client showed the warning, and the file takes writes again
+- **WHEN** the client pulls another draft, and the pull works
+- **THEN** the core names no write that is left, and the warning is gone
+
+#### Scenario: A delete that drops a save
+- **GIVEN** the only failed write is a save of the draft `one`, and the file takes writes again
+- **WHEN** the client deletes `one`
+- **THEN** the core names no write that is left
