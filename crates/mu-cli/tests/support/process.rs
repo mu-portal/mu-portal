@@ -1277,31 +1277,26 @@ impl PtyClient {
     /// Waits until `check` holds for the bytes that the client wrote. A failure prints the
     /// screen.
     async fn wait_bytes(&self, what: &str, check: impl Fn(&[u8]) -> bool) {
-        let mut receiver = self.output.subscribe();
+        self.wait_on(what, &self.output, |all| check(all)).await;
+    }
+
+    /// Waits until the value of `channel` passes `check`. A failure prints the screen.
+    async fn wait_on<T>(&self, what: &str, channel: &watch::Sender<T>, check: impl Fn(&T) -> bool) {
+        let mut receiver = channel.subscribe();
         let note = ScreenNote {
             what,
             screen: &self.screen,
         };
         wait_until(BOUND, note, async {
-            receiver.wait_for(|all| check(all)).await.is_ok()
+            receiver.wait_for(check).await.is_ok()
         })
         .await;
     }
 
     /// Waits until the screen passes `check`. A failure prints the screen.
     pub async fn wait_screen(&self, what: &str, check: impl Fn(&vt100::Screen) -> bool) {
-        let mut receiver = self.screen.subscribe();
-        let note = ScreenNote {
-            what,
-            screen: &self.screen,
-        };
-        wait_until(BOUND, note, async {
-            receiver
-                .wait_for(|parser| check(parser.screen()))
-                .await
-                .is_ok()
-        })
-        .await;
+        self.wait_on(what, &self.screen, |parser| check(parser.screen()))
+            .await;
     }
 
     /// The text of the screen now.
