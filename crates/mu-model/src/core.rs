@@ -242,9 +242,10 @@ impl Core {
         reason = "the interface of the core takes owned values"
     )]
     pub fn end_walk(&self, world: WorldId, known: Vec<String>) {
-        let mut state = self.shared.state();
-        let world = state.session.moved(world);
-        state.end_walk(world, &known);
+        self.act(|state| {
+            let world = state.session.moved(world);
+            state.end_walk(world, &known);
+        });
     }
 
     /// The id of the world with the name `name`, for an entry of the client whose argument is a

@@ -2,7 +2,7 @@
 
 mod support;
 
-use mu_model::{Level, ReturnedFor, Sent};
+use mu_model::{Changed, Level, ReturnedFor, Sent, StatePart};
 use support::{ARIA, BRYN, Rig, block, id};
 
 fn pair(world: &str, text: &str) -> (String, String) {
@@ -158,6 +158,20 @@ fn an_ended_walk_keeps_a_draft_that_the_client_does_not_know() {
     older();
     rig.core.end_walk(id(ARIA), vec!["another".to_owned()]);
     assert_eq!(older().as_deref(), Some("draft"));
+}
+
+#[test]
+fn the_end_of_a_walk_names_the_history_only_with_a_new_entry() {
+    let rig = Rig::new();
+    rig.send("one");
+    let history = Changed::Parts(vec![StatePart::History]);
+    for (known, changes) in [("draft", vec![]), ("another", vec![history])] {
+        let shown = rig.core.older(id(ARIA), "draft".to_owned());
+        assert_eq!(shown.as_deref(), Some("one"));
+        rig.changed();
+        rig.core.end_walk(id(ARIA), vec![known.to_owned()]);
+        assert_eq!(rig.changed(), changes, "{known}");
+    }
 }
 
 #[test]

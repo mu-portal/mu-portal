@@ -8,7 +8,7 @@ use mu_client::{NO_WORLD_ID, NamedWorld, WorldId};
 use mu_config::layout::BlockName;
 
 use crate::edge::{
-    FoundLine, Held, Level, Owner, QuoteEnds, QuotePlan, Returned, SendMode, WorldStatus,
+    FoundLine, Held, Level, Owner, QuoteEnds, QuotePlan, Returned, SendMode, StatePart, WorldStatus,
 };
 use crate::history::History;
 use crate::input::Effect;
@@ -452,8 +452,9 @@ impl State {
         if let Some(history) = self.history_mut(world)
             && let Some(draft) = history.end_walk()
             && !known.contains(&draft)
+            && history.push(&draft)
         {
-            history.push(&draft);
+            self.outbox.mark(StatePart::History);
         }
     }
 

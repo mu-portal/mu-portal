@@ -1071,6 +1071,40 @@ fn a_pull_and_a_delete_keep_the_text_of_a_walk_in_another_editor() {
     }
 }
 
+#[test]
+fn an_open_history_search_shows_the_text_that_a_pull_or_a_delete_adds() {
+    let starts: [fn(&mut Client, &mut Rows); 2] = [
+        |app, rows| open(app, rows, Some(BRYN)),
+        |app, rows| {
+            next_editor(app);
+            open(app, rows, None);
+            select(app, "xold");
+            ctrl(app, 'x');
+        },
+    ];
+    for start in starts {
+        let mut rows = Rows::with(&[(BRYN, "notes", "two")]);
+        let mut app = client_with(&mut rows, TWO_EDITORS);
+        let sent = send(&mut app, "old");
+        update(&mut app, Msg::Reply(taken(&sent)));
+        // The search opens with the text of the editor, which is `xold` in the pull.
+        type_text(&mut app, "one xold");
+        key(&mut app, KeyCode::Up);
+        type_text(&mut app, "x");
+        start(&mut app, &mut rows);
+        key(&mut app, KeyCode::Enter);
+        key(&mut app, KeyCode::Escape);
+        ctrl(&mut app, 'r');
+        assert_eq!(title(&app), Some("History"));
+        let has_one = |shown: &[String]| shown.iter().any(|row| row.contains("one"));
+        let before = list(&mut app);
+        assert!(!has_one(&before), "{before:?}");
+        rows.run(&mut app);
+        let after = list(&mut app);
+        assert!(has_one(&after), "{after:?}");
+    }
+}
+
 /// A client with the list open on the draft `two` of `notes`. The layout then shows `notes`, and
 /// the file did not give its draft yet.
 fn with_a_new_editor(rows: &mut Rows, before: fn(&mut Client)) -> Client {
