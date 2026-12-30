@@ -210,7 +210,7 @@ async fn a_journal_file_that_is_no_journal() {
 async fn a_held_journal_of_an_older_format() {
     let (dir, path) = format_1();
     let before = fs::read(&path).unwrap();
-    let _lock = mu_core::lock::lock_file(&beside(&path, ".lock")).unwrap();
+    let _lock = mu_config::lock::lock_file(&beside(&path, ".lock")).unwrap();
     let output = migrate(
         dir.path(),
         &["--apply", "--journal-file", path.to_str().unwrap()],

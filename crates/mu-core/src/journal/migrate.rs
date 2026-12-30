@@ -24,8 +24,8 @@ use super::file::{
     remove, remove_new, sql_seq, sync_dir,
 };
 use crate::event::{Event, Seq};
-use crate::lock::FileLock;
 use crate::world_name::WorldName;
+use mu_config::lock::FileLock;
 
 /// The schema of the format 1.
 const FORMAT_1: &str = "
@@ -642,7 +642,7 @@ mod tests {
     use crate::journal::contract::new_event;
     use crate::journal::file::{Content, compare, content_of, genesis_v1, time_ns};
     use crate::journal::{FileJournal, Journal, LineKinds, StoredEvent};
-    use crate::lock::lock_file;
+    use mu_config::lock::lock_file;
 
     /// What [`format_1`] wrote.
     struct Old {

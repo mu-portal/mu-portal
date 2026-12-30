@@ -67,6 +67,9 @@ pub enum Msg {
     /// The wait of an [`Effect::Wait`] for [`Timer::Loading`] ended, so the loop draws a
     /// frame: the box of a load that still runs, or else the layout.
     Loading,
+    /// The wait of an [`Effect::Wait`] for [`Timer::Drafts`] ended, so the client saves the text of
+    /// each editor that changed.
+    Drafts,
     /// The first read of the clock, in milliseconds, before the first frame. No wait ended, so
     /// a wait of a tick that is pending stays pending.
     Clock(i64),
@@ -238,6 +241,8 @@ pub enum Timer {
     Ghost(u64),
     /// The next frame of the box of a load. The wait gives back a [`Msg::Loading`].
     Loading,
+    /// The pause before a save of the drafts. The wait gives back a [`Msg::Drafts`].
+    Drafts,
 }
 
 /// The wait between two ticks of the clock.
@@ -255,13 +260,15 @@ pub fn update_at(model: &mut Model, now_ms: i64, msg: Msg) -> Vec<Effect> {
 /// Changes `model` for `msg` and returns the effects for the loop to perform, in order. If
 /// the screen changes with the clock and no tick of the clock waits, an effect is the wait of the
 /// next tick. Each message also takes the answers for pictures that wait in the core, because the
-/// change that names them can be lost. If the journal loads and no frame of its box waits, the last
-/// effect is that wait.
+/// change that names them can be lost. For the same reason it takes the answers for drafts. If an
+/// editor of a world needs a save, its draft came and no pause runs, an effect is the pause before
+/// the save. If the journal loads and no frame of its box waits, the last effect is that wait.
 pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     let mut effects = step(model, msg);
     follow_search(model);
     model.end_search();
     effects.extend(model.take_pictures());
+    effects.extend(model.follow_drafts());
     if model.tick == TickWait::Idle && model.needs_tick() {
         model.tick = TickWait::Waiting;
         effects.push(Effect::Wait {
@@ -309,6 +316,11 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
         }
         Msg::Loading => {
             model.loading = TickWait::Idle;
+            Vec::new()
+        }
+        Msg::Drafts => {
+            model.saving = TickWait::Idle;
+            model.save_drafts();
             Vec::new()
         }
         Msg::Core(change) => {
@@ -1396,7 +1408,7 @@ fn search_run(model: &mut Model, place: Option<usize>) -> Vec<Effect> {
         return Vec::new();
     };
     model.modal = None;
-    model.pose().set_text(&text);
+    model.pose().set_entry(&text);
     edited(model)
 }
 
@@ -1549,7 +1561,9 @@ fn history_prev(model: &mut Model) {
     let Some(text) = world.and_then(|world| model.core().older(world, draft)) else {
         return;
     };
-    model.pose().set_text_at_start(&text);
+    let editor = model.pose();
+    editor.set_entry(&text);
+    editor.move_to_start();
 }
 
 /// Down: the next entry of the history of the current world, or after the newest entry the
@@ -1564,7 +1578,7 @@ fn history_next(model: &mut Model) {
     let Some(text) = world.and_then(|world| model.core().newer(world)) else {
         return;
     };
-    model.pose().set_text(&text);
+    model.pose().set_entry(&text);
 }
 
 /// Runs `change` on the state of `pane`.

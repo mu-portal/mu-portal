@@ -10,7 +10,6 @@ pub mod framer;
 mod hold;
 pub mod import;
 pub mod journal;
-pub mod lock;
 pub mod lua;
 pub mod player_names;
 pub mod portal;

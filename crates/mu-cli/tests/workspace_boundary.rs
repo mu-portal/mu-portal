@@ -23,13 +23,17 @@ const ALLOWED_EDGES: &[(&str, &[&str])] = &[
     ("mu-config", &[]),
     ("mu-identity", &["mu-config"]),
     ("mu-remote", &["mu-client", "mu-config", "mu-identity"]),
+    ("mu-drafts", &["mu-client", "mu-config", "mu-identity"]),
     ("mu-fake-server", &["mu-core"]),
     (
         "mu-server",
         &["mu-config", "mu-core", "mu-identity", "mu-proto"],
     ),
     ("mu-client", &["mu-proto"]),
-    ("mu-model", &["mu-client", "mu-config", "mu-proto"]),
+    (
+        "mu-model",
+        &["mu-client", "mu-config", "mu-drafts", "mu-proto"],
+    ),
     ("mu-tui", &["mu-config", "mu-model"]),
     (
         "mu-cli",
@@ -114,6 +118,8 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
         &[
             "proptest",
             "serde",
+            "tempfile",
+            "thiserror",
             "toml",
             "unicode-segmentation",
             "vte",
@@ -157,6 +163,17 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "thiserror",
             "tokio",
             "tracing",
+        ],
+    ),
+    (
+        "mu-drafts",
+        &[
+            "proptest",
+            "rusqlite",
+            "rusqlite_migration",
+            "tempfile",
+            "thiserror",
+            "ulid",
         ],
     ),
     (
@@ -234,6 +251,8 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "jiff",
             "linkify",
             "proptest",
+            "rusqlite",
+            "tempfile",
             "tokio",
             "tracing",
             "tracing-subscriber",

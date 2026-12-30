@@ -1024,6 +1024,9 @@ pub struct PtyClient {
     exit: Option<tokio::sync::oneshot::Receiver<portable_pty::ExitStatus>>,
     // The pseudo-terminal must stay open while the client runs.
     master: Box<dyn portable_pty::MasterPty + Send>,
+    pid: rustix::process::Pid,
+    /// The data directory of the client, unless its test names another one.
+    _data: TempDir,
 }
 
 impl PtyClient {
@@ -1106,7 +1109,10 @@ impl PtyClient {
         command.args(["client", "--server", url]);
         command.args(args);
         command.cwd(cwd);
-        let changes = super::test_env().into_iter().chain(
+        // No two clients share a file of the drafts, unless `env` names one directory for both.
+        let data = private_tempdir();
+        let own_data = ("XDG_DATA_HOME".into(), Some(data.path().into()));
+        let changes = super::test_env().into_iter().chain([own_data]).chain(
             env.iter()
                 .map(|(name, value)| ((*name).into(), value.map(OsStr::to_owned))),
         );
@@ -1122,6 +1128,8 @@ impl PtyClient {
         let child = pair.slave.spawn_command(command).unwrap();
         drop(pair.slave);
         let killer = child.clone_killer();
+        let pid = child.process_id().and_then(|id| i32::try_from(id).ok());
+        let pid = pid.and_then(rustix::process::Pid::from_raw).unwrap();
         let screen = Arc::new(
             watch::channel(vt100::Parser::new(
                 std::num::NonZeroU16::new(24).unwrap(),
@@ -1160,6 +1168,8 @@ impl PtyClient {
             killer,
             exit: Some(exit_after(child, reading)),
             master: pair.master,
+            pid,
+            _data: data,
         }
     }
 
@@ -1339,6 +1349,11 @@ impl PtyClient {
                 pixel_height: 0,
             })
             .unwrap();
+    }
+
+    /// Sends the signal SIGKILL to the client.
+    pub fn kill(&self) {
+        rustix::process::kill_process(self.pid, rustix::process::Signal::KILL).unwrap();
     }
 
     /// Waits up to `bound` for the exit of the client. None means that it still runs. After the

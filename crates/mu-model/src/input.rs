@@ -7,9 +7,10 @@ use mu_client::{
 };
 use mu_config::layout::BlockName;
 use mu_config::{Choice, layout::LayoutFile};
+use mu_drafts::{Draft, DraftId};
 use mu_proto::{GetClientConfigResponse, SearchLinesResponse, WatchPresenceResponse, World};
 
-use crate::edge::{PictureAnswer, SearchKinds};
+use crate::edge::{DraftAsk, PictureAnswer, SearchKinds};
 
 /// One input of the state: an item of the stream, the answer of a call, or the end of a wait.
 #[derive(Clone, Debug)]
@@ -75,6 +76,8 @@ pub enum Input {
         /// The number of the `typed` event, or why the call failed.
         result: Result<u64, CallError>,
     },
+    /// The answer to an [`Effect::Draft`].
+    Draft(DraftAnswer),
     /// Time passed, so a notice can go.
     Tick,
 }
@@ -168,6 +171,80 @@ pub enum FillKind {
     Sent,
 }
 
+/// One step of the file of the drafts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DraftStep {
+    /// Take the newest free draft of an editor of a world.
+    Take {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// The world of the editor.
+        world: WorldId,
+        /// The editor.
+        editor: BlockName,
+    },
+    /// Store a draft.
+    Put {
+        /// The id of the draft.
+        id: DraftId,
+        /// The world of the editor.
+        world: WorldId,
+        /// The editor.
+        editor: BlockName,
+        /// The text.
+        text: String,
+        /// The time of the save, in milliseconds since the Unix epoch.
+        changed_ms: i64,
+    },
+    /// Remove a draft.
+    End {
+        /// The id of the draft.
+        id: DraftId,
+    },
+    /// Run each write that failed one more time.
+    Flush,
+}
+
+impl DraftStep {
+    /// The answer to a step that failed for `reason`.
+    #[must_use]
+    pub fn failed(self, reason: String) -> DraftAnswer {
+        match self {
+            Self::Take { ask, .. } => DraftAnswer::Found {
+                ask,
+                result: Err(reason),
+            },
+            Self::Put { .. } | Self::End { .. } | Self::Flush => DraftAnswer::Written(Err(reason)),
+        }
+    }
+}
+
+/// How a [`DraftStep`] ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DraftAnswer {
+    /// The end of a [`DraftStep::Take`].
+    Found {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// The draft, or none if no draft is free, or the reason that the step failed.
+        result: Result<Option<Draft>, String>,
+    },
+    /// The end of another step: whether it changed the file, or the reason that it, or an earlier
+    /// write that ran again, failed. The end of a draft that the file never held changes nothing.
+    Written(Result<bool, String>),
+}
+
+impl DraftAnswer {
+    /// Whether the step worked.
+    #[must_use]
+    pub const fn is_ok(&self) -> bool {
+        match self {
+            Self::Found { result, .. } => result.is_ok(),
+            Self::Written(result) => result.is_ok(),
+        }
+    }
+}
+
 /// What the program must do for the state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
@@ -251,6 +328,9 @@ pub enum Effect {
         /// The URL of the picture.
         url: String,
     },
+    /// Run the step on the file of the drafts, after each step before it, and give the end back as
+    /// an [`Input::Draft`].
+    Draft(DraftStep),
     /// Ask the server for lines of the journal, and give the answer back as an
     /// [`Input::Searched`]. The state has at most one of these calls out.
     SearchLines {

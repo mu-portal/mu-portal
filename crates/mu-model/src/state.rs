@@ -26,6 +26,7 @@ use crate::load::Load;
 use crate::outbox::Outbox;
 
 pub(crate) mod dividers;
+pub(crate) mod drafts;
 pub(crate) mod fill;
 pub(crate) mod layout_set;
 pub(crate) mod layout_writes;
@@ -43,6 +44,7 @@ pub(crate) mod tabs;
 mod tests;
 
 use dividers::{Links, Stamp};
+use drafts::Drafts;
 use fill::Fills;
 use layout_set::LayoutSet;
 use layout_writes::LayoutWrites;
@@ -89,6 +91,8 @@ pub(crate) struct State {
     pub(crate) notices: Notices,
     /// The calls for pictures and their answers.
     pub(crate) pictures: Pictures,
+    /// The drafts of the editors.
+    pub(crate) drafts: Drafts,
     /// The search of the journal, the lines around a line, and their call.
     pub(crate) searches: Searches,
     /// The fills of the histories from the journal, and the `typed` events of each world.
@@ -160,6 +164,8 @@ impl State {
             configuration: Configuration::default(),
             returned: Vec::new(),
             pictures: 0,
+            drafts_found: 0,
+            drafts_waiting: 0,
             search: None,
             around: None,
             search_failed: false,
@@ -176,6 +182,7 @@ impl State {
             writes: LayoutWrites::default(),
             notices: Notices::default(),
             pictures: Pictures::default(),
+            drafts: Drafts::default(),
             searches: Searches::default(),
             fills: Fills::default(),
             follow: ConfigFollow::new(),
@@ -284,6 +291,7 @@ impl State {
             StatePart::Configuration,
             StatePart::Returned,
             StatePart::Pictures,
+            StatePart::Drafts,
             StatePart::Search,
             StatePart::Around,
         ] {
@@ -418,6 +426,8 @@ impl State {
                 })
                 .collect(),
             pictures: count(self.pictures.waiting()),
+            drafts_found: count(self.drafts.found()),
+            drafts_waiting: count(self.drafts.waiting()),
             search: self.searches.search_info(),
             around: self.searches.around_info(),
             search_failed: self.searches.failed(),
@@ -886,6 +896,9 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Configuration => a.configuration != b.configuration,
         StatePart::Returned => a.returned != b.returned,
         StatePart::Pictures => a.pictures != b.pictures,
+        StatePart::Drafts => {
+            (a.drafts_found, a.drafts_waiting) != (b.drafts_found, b.drafts_waiting)
+        }
         StatePart::Search => a.search != b.search || a.search_failed != b.search_failed,
         StatePart::Around => a.around != b.around,
         // The snapshot holds no history, so a mark is a change.
