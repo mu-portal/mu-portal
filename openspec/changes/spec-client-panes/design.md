@@ -4,7 +4,7 @@
 
 See `proposal.md` for the reason. The code that the spec deltas describe is merged. The owner read each new text on 2026-12-30 and agreed to it.
 
-Three scenarios have no test that decides all of their THEN lines. The tests of "A choice in between" and "A choice before the warning shows" stop at the second save and do not look at the second warning. The test of "A resize that shows the newest line" does not look at the rows right after the resize. "A save before the warning shows" has no test.
+Three scenarios have no test that decides all of their THEN lines. The tests of "A choice in between" and "A choice before the warning shows" stop at the second save and do not look at the second warning. The test of "A resize that shows the newest line" does not look at the rows right after the resize. "A save before the warning shows" and "Ctrl+U with a selection" have no test.
 
 ## Goals / Non-Goals
 

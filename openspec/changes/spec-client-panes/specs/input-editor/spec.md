@@ -9,7 +9,7 @@
 ## ADDED Requirements
 
 ### Requirement: The keys that delete and undo follow readline
-Ctrl+U SHALL delete the text from the start of the line to the cursor. At the start of a line, Ctrl+U SHALL NOT change the editor. Ctrl+Z SHALL undo the last edit. If the terminal reports the Shift modifier, Ctrl+Shift+Z SHALL bring back the edit that the last undo removed. Ctrl+R SHALL open the history search, and SHALL NOT bring back an edit.
+With no selection, Ctrl+U SHALL delete the text from the start of the line to the cursor, and at the start of a line it SHALL NOT change the editor. With a selection, Ctrl+U SHALL delete the selected text and no other text. Ctrl+Z SHALL undo the last edit. If the terminal reports the Shift modifier, Ctrl+Shift+Z SHALL bring back the edit that the last undo removed. Ctrl+R SHALL open the history search, and SHALL NOT bring back an edit.
 
 #### Scenario: Ctrl+U deletes to the start of the line
 - **WHEN** the user types `one two`, presses Left 3 times and presses Ctrl+U
@@ -18,6 +18,11 @@ Ctrl+U SHALL delete the text from the start of the line to the cursor. At the st
 #### Scenario: Ctrl+U at the start of a line
 - **WHEN** the user types `one`, Ctrl+J and `two`, presses Home and presses Ctrl+U
 - **THEN** the editor still holds the 2 lines `one` and `two`
+
+#### Scenario: Ctrl+U with a selection
+- **GIVEN** the user typed `one two` into an empty editor, and then pressed Shift+Left 3 times, so `two` is selected
+- **WHEN** the user presses Ctrl+U
+- **THEN** the editor holds `one` and one space
 
 #### Scenario: Undo and redo
 - **GIVEN** the terminal sent a bracketed paste of `one` to an empty editor
