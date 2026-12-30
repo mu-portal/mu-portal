@@ -66,7 +66,7 @@ The target of a link SHALL be the URL as the line shows it, in its encoded form,
 - **THEN** that URL is in no link
 
 ### Requirement: A time divider scrolls as a row and counts as no line
-A time divider SHALL count as a row of the pane for each scroll, for the bottom of the pane and for the question whether all rows fit. It SHALL NOT count as a line for the scroll bar. A time divider that is the top row SHALL stay the top row after new lines, and after a resize unless all rows from it to the newest line then fit in the pane. IF a setting then removes it, THEN the first row of its line SHALL be the top row, unless all rows from that row to the newest line then fit in the pane. The pane then goes to the bottom.
+A time divider SHALL count as a row of the pane for each scroll, for the bottom of the pane and for the question whether all rows fit. It SHALL NOT count as a line for the scroll bar. A time divider that is the top row SHALL stay the top row after new lines and after a resize. IF a setting removes it, THEN the first row of its line SHALL be the top row. IF, after a resize or that removal, all rows from the top row to the newest line fit, THEN the pane SHALL go to the bottom instead.
 
 #### Scenario: Scroll by one row onto a time divider
 - **GIVEN** a pane 3 rows high at the bottom, whose top row is the first row of a line with a time divider
