@@ -524,6 +524,17 @@ impl Model {
         }
     }
 
+    /// The warning for an editor of a world whose text is too large for a draft, or none. Of more
+    /// than one, it names the first one by its name.
+    pub(crate) fn too_large_draft(&mut self) -> Option<String> {
+        let editors = self.editors.of_worlds();
+        let blocks = editors
+            .filter(|(_, _, state)| state.draft_text().len() > DRAFT_MAX)
+            .map(|(_, key, _)| &key.block);
+        let block = blocks.min_by_key(|block| block.as_str());
+        block.map(draft_too_large)
+    }
+
     /// Saves each editor of a world for which `which` is true and whose draft differs from its last
     /// save. An editor of a pull or a delete that runs waits for its end.
     fn save_where(&mut self, which: impl Fn(&EditorState) -> bool) {

@@ -21,6 +21,8 @@ mod support;
 const ARIA: &str = "alpha/aria";
 const BRYN: &str = "beta/bryn";
 const PAUSE: Duration = Duration::from_secs(1);
+/// The warning about a file that takes no write.
+const FULL: &str = "the drafts are not saved: the disk is full";
 const TWO_EDITORS: &[&str] = &[
     "output",
     "editor below main",
@@ -476,8 +478,7 @@ async fn a_quit_gives_the_warning_that_no_frame_showed() {
     rows.fails = true;
     type_text(&mut app, "one");
     let warning = rows.quit(&mut app).await;
-    let full = "the drafts are not saved: the disk is full";
-    assert_eq!(warning.as_deref(), Some(full));
+    assert_eq!(warning.as_deref(), Some(FULL));
 }
 
 #[tokio::test]
@@ -492,14 +493,77 @@ async fn a_quit_whose_second_try_works_gives_no_warning() {
 }
 
 #[tokio::test]
-async fn a_quit_does_not_repeat_a_warning() {
+async fn a_quit_repeats_a_warning() {
     let mut rows = Rows::default();
     let mut app = client(&mut rows);
     rows.fails = true;
     type_text(&mut app, "one");
     pause(&mut app, &mut rows);
+    assert_eq!(app.alert().as_deref(), Some(FULL));
     type_text(&mut app, "x");
+    assert_eq!(rows.quit(&mut app).await.as_deref(), Some(FULL));
+}
+
+#[tokio::test]
+async fn a_quit_with_nothing_to_save_after_a_failure() {
+    let mut rows = Rows::default();
+    let mut app = client(&mut rows);
+    rows.fails = true;
+    type_text(&mut app, "one");
+    pause(&mut app, &mut rows);
+    press(&mut app, KeyCode::Char('u'), Modifiers::CONTROL);
+    rows.run(&mut app);
+    rows.fails = false;
     assert_eq!(rows.quit(&mut app).await, None);
+}
+
+#[tokio::test]
+async fn a_quit_after_a_failed_read() {
+    let mut rows = Rows::default();
+    rows.fails_to_read = true;
+    let mut app = client(&mut rows);
+    let warning = "a stored draft did not load: the disk is full";
+    assert_eq!(app.alert().as_deref(), Some(warning));
+    type_text(&mut app, "one");
+    assert_eq!(rows.quit(&mut app).await, None);
+    assert_eq!(rows.only(), Some("one"));
+}
+
+/// A client whose editor `notes` holds a text over the limit, with its warning.
+fn with_a_large_text(rows: &mut Rows) -> Client {
+    let mut app = client_with(rows, TWO_EDITORS);
+    press(&mut app, KeyCode::Char('e'), Modifiers::ALT);
+    let large = "a".repeat(mu_model::DRAFT_MAX + 1);
+    update(&mut app, Msg::Terminal(Event::Paste(large)));
+    pause(&mut app, rows);
+    assert!(app.alert().is_some());
+    app
+}
+
+#[tokio::test]
+async fn a_quit_with_a_text_over_the_limit() {
+    let mut rows = Rows::default();
+    let mut app = with_a_large_text(&mut rows);
+    let warning = rows.quit(&mut app).await.expect("a line");
+    assert!(warning.contains("notes"), "{warning}");
+}
+
+#[tokio::test]
+async fn a_quit_after_a_text_over_the_limit_that_is_gone() {
+    for with_another_id in [false, true] {
+        let mut rows = Rows::default();
+        let mut app = with_a_large_text(&mut rows);
+        run(&mut app, "block-rename", "notes log");
+        if with_another_id {
+            update(&mut app, Msg::Client(reset_to(0, 0)));
+            let aria = world_as(ARIA, other_id(ARIA));
+            update(&mut app, Msg::Listed(Ok(vec![aria, world_of(BRYN)])));
+        }
+        assert_eq!(app.input_block(), block("log"));
+        press(&mut app, KeyCode::Char('u'), Modifiers::CONTROL);
+        assert_eq!(text(&app, "log"), "");
+        assert_eq!(rows.quit(&mut app).await, None, "{with_another_id}");
+    }
 }
 
 #[test]
