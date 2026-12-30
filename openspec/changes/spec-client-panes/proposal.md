@@ -6,7 +6,7 @@ The code of four follow-up issues is merged, but some spec texts of the terminal
 
 ## What Changes
 
-- `output-pane`: the requirement about a resize names the time divider at the top of a pane as its exception (#898).
+- `output-pane`: the requirement about a resize names the time divider at the top of a pane as its exception, and says that a pane goes to the bottom when all rows to the newest line fit. The requirement about time dividers says the same (#898).
 - `output-pane`: the scenario of a link that the game sends uses a host under `example.org`, as the rule for stored data asks (#958).
 - `layout-editing`: the requirement about the second save of a taken layout name keeps its text, and a new requirement says what a choice and a save do before the warning shows (#647).
 - `input-editor`: the scenario title that says Ctrl+R changes nothing says what the scenario shows (#472).
@@ -38,4 +38,4 @@ None.
 
 ## Impact
 
-Spec texts only. No code, API or dependency changes.
+Spec texts and tests. No change to the code of `mu`, an API or a dependency.

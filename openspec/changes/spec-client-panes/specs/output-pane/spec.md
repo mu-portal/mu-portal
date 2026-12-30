@@ -64,3 +64,42 @@ The target of a link SHALL be the URL as the line shows it, in its encoded form,
 - **GIVEN** a pane that holds a line whose URL starts before the end of its first 8 KiB and ends after it
 - **WHEN** the client draws the row of that URL
 - **THEN** that URL is in no link
+
+### Requirement: A time divider scrolls as a row and counts as no line
+A time divider SHALL count as a row of the pane for each scroll, for the bottom of the pane and for the question whether all rows fit. It SHALL NOT count as a line for the scroll bar. A time divider that is the top row SHALL stay the top row after new lines, and after a resize unless all rows from it to the newest line then fit in the pane. IF a setting then removes it, THEN the first row of its line SHALL be the top row.
+
+#### Scenario: Scroll by one row onto a time divider
+- **GIVEN** a pane 3 rows high at the bottom, whose top row is the first row of a line with a time divider
+- **WHEN** the user scrolls back by one row, and then forward by one row
+- **THEN** the top row is first the time divider and then the first row of that line
+
+#### Scenario: A resize with a time divider at the top
+- **GIVEN** a pane 20 columns wide and 3 rows high that holds the lines `1` to `10`, where the line `5` has a time divider of the date `Sat 26 Dec`
+- **AND** the pane is scrolled back so that its rows show that time divider, `5` and `6`
+- **WHEN** the pane becomes 15 columns wide and 4 rows high
+- **THEN** the top row starts with `── Sat 26 Dec`
+
+#### Scenario: New lines with a time divider at the top
+- **GIVEN** a scrolled pane whose top row is a time divider
+- **WHEN** the game sends new lines
+- **THEN** the top row is still that time divider
+
+#### Scenario: The oldest line has a time divider
+- **GIVEN** a pane that dropped its oldest lines, and whose oldest line now carries a new date
+- **WHEN** the user scrolls to the top
+- **THEN** the top row is the time divider of that line
+
+#### Scenario: A time divider that takes the last free row
+- **GIVEN** a pane 3 rows high that holds 2 one-row lines
+- **WHEN** a third line with a time divider comes
+- **THEN** the pane shows a scroll bar, and its last row is the third line
+
+#### Scenario: The scroll bar counts lines
+- **GIVEN** a pane 10 rows high that holds 100 one-row lines, each but the first with a time divider, scrolled so that line 50 is at the top
+- **WHEN** the pane renders
+- **THEN** the thumb of the scroll bar is in the middle rows of the last column
+
+#### Scenario: The setting goes off with a time divider at the top
+- **GIVEN** a scrolled pane whose top row is a time divider with only a date
+- **WHEN** the client gets a configuration with `date = false`
+- **THEN** the top row is the first row of the line that was under the time divider

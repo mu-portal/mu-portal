@@ -44,6 +44,7 @@ Tests enforce each requirement, and `tasks.md` names them. The change adds no en
 | Requirement | Decision |
 |---|---|
 | A resize keeps the top line | D1 |
+| A time divider scrolls as a row and counts as no line | D1 |
 | Only a safe URL is a link | D1 |
 | The same save again replaces the layout | D1, D3 |
 | Before the warning, a choice counts and a save does not | D1, D3 |

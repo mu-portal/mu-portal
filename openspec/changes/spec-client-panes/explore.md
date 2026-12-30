@@ -26,7 +26,7 @@ If nothing is done: The next change builds on requirements that are not true.
 |---|---|---|---|---|---|
 | A1 | The warning for a taken layout name has one text, also when a choice of a layout waits behind the save. | The draft text of #647 is true and goes into the change. | tested | `on_save_refused` in `crates/mu-model/src/server.rs`, `await_confirmation` in `crates/mu-model/src/state/layout_writes.rs`, and the test `a_choice_that_waits_at_the_warning_asks_again` | none: the code shows it |
 | A2 | A time divider at the top stays the top row after a resize. | The requirement about a resize needs no exception. | tested | the test `a_resize_with_a_time_divider_at_the_top` in `crates/mu-tui/tests/pane.rs` | none: the code shows it |
-| A3 | Ctrl+R opens the history search and brings back no undone edit. | The new scenario title is wrong. | tested | the test `ctrl_r_changes_nothing` in `crates/mu-tui/tests/editor.rs` | none: the code shows it |
+| A3 | Ctrl+R opens the history search and brings back no undone edit. | The new scenario title is wrong. | tested | the test `ctrl_r_brings_back_no_undone_edit` in `crates/mu-tui/tests/editor.rs` | none: the code shows it |
 
 ## Choices
 
