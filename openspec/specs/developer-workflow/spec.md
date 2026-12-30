@@ -549,6 +549,13 @@ WHEN each file that a pull request or a push to `main` changes is under a skippe
 - **WHEN** a reader reads the job `rust`
 - **THEN** it needs the job `affected`, and its condition is that the output is not false
 
+#### Scenario: A change of only the OpenSpec configuration
+- **GIVEN** an open pull request whose only changed file is `openspec/config.yaml`
+- **WHEN** CI runs for a new commit of the pull request
+- **THEN** the job `affected` answers that the job `rust` does not run
+- **AND** the job `rust` runs neither on Linux nor on macOS
+- **AND** the check `ci-ok` passes if every other job of the workflow succeeded
+
 ### Requirement: A push of the default keys checks the documentation
 WHEN a push adds or edits the file of the default keys, the hook before a push SHALL call the `docs:check` task.
 
@@ -557,11 +564,13 @@ WHEN a push adds or edits the file of the default keys, the hook before a push S
 - **THEN** its globs hold the path of the file of the default keys, beside `docs/` and `architecture/`
 
 ### Requirement: One list of paths has no exceptions
-The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/changes/`, `openspec/specs/`, `architecture/`, `docs/`, `.changes/` and each file whose name ends in `.md`. The list SHALL have no exceptions. The CI workflow and the hook before a push SHALL each hold the same list.
+The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/`, `architecture/`, `docs/`, `.changes/` and each file whose name ends in `.md`. The list SHALL have no exceptions. The CI workflow and the hook before a push SHALL each hold the same list.
 
 #### Scenario: The copies of the list are equal
-- **WHEN** a reader compares the list of the job `affected`, the checkout of the job `rust` and the list in `hk.pkl`
-- **THEN** all three hold the same skipped paths
+- **WHEN** a reader compares `skippedPaths` in `hk.pkl` with the filter `rust` of the job `affected` and with the sparse checkout of the job `rust`, both in `.github/workflows/ci.yml`
+- **THEN** `skippedPaths` holds `openspec/**`, `architecture/**`, `docs/**`, `.changes/**` and `**/*.md`, and no other pattern
+- **AND** the filter holds `**` and then each of these five patterns with `!` in front, and no other pattern
+- **AND** the sparse checkout holds `/*` and then each of these five patterns with `!` in front, and no other pattern
 
 ### Requirement: The push hook skips the Rust check for a push of only skipped paths
 WHEN each file that a push adds, changes, moves or deletes is under a skipped path, the hook before a push SHALL NOT call the `check` task. For each other push, the hook SHALL call the task. IF git cannot compare the pushed commits, or the push updates more than one ref, THEN the hook SHALL call the task.
@@ -580,6 +589,11 @@ WHEN each file that a push adds, changes, moves or deletes is under a skipped pa
 #### Scenario: A forced push that drops a commit
 - **WHEN** a reader reads the condition of the step `check`
 - **THEN** a push to a branch that the remote has compares the two commits directly, and not from their merge base, so a dropped Rust commit counts as a change
+
+#### Scenario: A push of only the OpenSpec configuration
+- **GIVEN** a branch that the remote has, with one new local commit whose only changed file is `openspec/config.yaml`
+- **WHEN** a contributor pushes that one branch, and git can compare the old and the new commit
+- **THEN** the hook before the push does not call `mise run check`
 
 ### Requirement: An edit of a pull request keeps the run in progress
 WHEN a pull request is edited and its base branch stays the same, the CI workflow SHALL NOT cancel the run in progress. WHEN a commit is pushed to the pull request, or its base branch changes, the workflow SHALL cancel the run in progress.
@@ -688,7 +702,7 @@ WHEN a pull request starts the job `rust` and no file that it changes can differ
 - **THEN** it answers that macOS is needed, and it names the file
 
 #### Scenario: A file outside the known folders
-- **GIVEN** a pull request that changes a file outside the skipped paths, `crates/`, `spikes/`, `.agents/` and `openspec/` that is not `renovate.json`, such as `mise.toml`, a workflow, a script or a new file in the root
+- **GIVEN** a pull request that changes a file such as `mise.toml`, a workflow, a script or a new file in the root: the file is not under `openspec/`, `architecture/`, `docs/`, `.changes/`, `crates/`, `spikes/` or `.agents/`, its name does not end in `.md`, and it is not `renovate.json`
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed, and it names the file
 
