@@ -2,8 +2,8 @@ name: CI
 
 on:
   pull_request:
-    # `edited` runs the checks again for a new title. The job `rust` does not run for an edit of a
-    # commit that already passed it.
+    # `edited` runs the checks again for a new title or description. The job `rust` does not run for
+    # an edit of a commit that already passed it on each system that it needs.
     types: [opened, edited, synchronize, reopened]
   push:
     branches: [main]
@@ -19,7 +19,8 @@ concurrency:
   cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
 
 jobs:
-  # Decides if the change can break the Rust check. A missing answer counts as yes.
+  # Decides if the change can break the Rust check, and if the check needs macOS. A missing
+  # answer counts as yes.
   affected:
     # scripts/rust_check.py finds this job by its name.
     name: affected
@@ -31,6 +32,9 @@ jobs:
       contents: read
     outputs:
       rust: ${{ steps.filter.outputs.rust != 'false' && steps.earlier.outputs.passed != 'true' }}
+      # A push has no answer, so it runs both systems. A doubt about the earlier result does too: if
+      # not, an edit that removes the request for macOS could hide a macOS job that failed.
+      macos: ${{ steps.systems.outputs.macos != 'false' || steps.earlier.outputs.passed == 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,6 +69,8 @@ jobs:
           token: ''
           base: ${{ steps.merge.outputs.base }}
           predicate-quantifier: some-with-excludes
+          # The output `rust_files` holds the changed files outside the skipped paths.
+          list-files: json
           # `rust` is each file outside the skipped paths. The checkout of the job rust and hk.pkl
           # hold the same paths.
           filters: |
@@ -76,12 +82,24 @@ jobs:
               - '!docs/**'
               - '!.changes/**'
               - '!**/*.md'
-      # An edit that keeps the base changes no file. So a commit that passed the Rust check does
-      # not run it again. The script refuses each doubt, and then the filter above decides.
+      # Most changes have the same result on both systems, and the macOS runner does one job at
+      # a time. The script answers that macOS is needed for each doubt.
+      - run: mise run ci:rust-systems
+        id: systems
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_COMMIT: ${{ steps.merge.outputs.base }}
+          CHANGED_FILES: ${{ steps.filter.outputs.rust_files }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          MISE_TASK_RUN_AUTO_INSTALL: "false"
+      # An edit that keeps the base changes no file. So a commit that passed the Rust check on each
+      # system that it needs does not run it again. The script refuses each doubt. Then the filter
+      # above decides if the job runs, and it runs on both systems.
       - run: mise run ci:earlier-rust
         id: earlier
         if: github.event.action == 'edited' && !github.event.changes.base
         env:
+          MACOS: ${{ steps.systems.outputs.macos }}
           GH_TOKEN: ${{ github.token }}
           HEAD_COMMIT: ${{ github.event.pull_request.head.sha }}
           MISE_TASK_RUN_AUTO_INSTALL: "false"
@@ -103,7 +121,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # A system that is not needed gets no job. A skipped job would need an exception in ci-ok.
+        os: >-
+          ${{ fromJSON(needs.affected.outputs.macos == 'false'
+          && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     steps:
       # The skipped files are not here, so a test that opens one of them fails. Remove such a test,
       # or write a test of a script in Python: the list has no exceptions. A test that lists a

@@ -1,0 +1,8 @@
+schema: spec-driven-reviewed
+created: 2026-12-29
+goal: |
+  Issue #1076: For a pull request, the job `rust` runs on macOS only for a change
+  of one of these files: a Rust file with a `cfg` for an operating system, or a
+  build file. Each other pull request runs the job on Linux only. A push to `main`
+  runs both systems, as today. A skipped macOS leg must not hide a leg that failed
+  or was cancelled.

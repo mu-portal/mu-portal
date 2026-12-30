@@ -215,6 +215,10 @@ run = "uv run --script scripts/earlier_rust.py"
 description = "Name the commit of the base branch in a test merge. For the job affected of ci.yml"
 run = "uv run --script scripts/merged_base.py"
 
+[tasks."ci:rust-systems"]
+description = "Say if the job rust of a pull request needs macOS. For the job affected of ci.yml"
+run = "uv run --script scripts/rust_systems.py"
+
 [tasks."test:scripts"]
 description = "Run the tests of the scripts in scripts/"
 run = "pytest scripts"
