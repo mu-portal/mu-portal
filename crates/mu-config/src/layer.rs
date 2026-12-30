@@ -662,7 +662,8 @@ fn split_value(value: &str) -> (&str, Option<&str>) {
 }
 
 /// The world that the value of a binding names: the argument of an entry of [`WORLD_ENTRIES`]. None
-/// for each other entry, whose argument can hold the same text and mean something else.
+/// for each other entry. Its argument is a free text, such as a line for a game or the setting of an
+/// output, so a name in it is only a part of that text.
 #[must_use]
 pub fn world_of_binding(value: &str) -> Option<&str> {
     let (name, arg) = split_value(value);

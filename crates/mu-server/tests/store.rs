@@ -2456,10 +2456,14 @@ esc = \"modal-close\"
 }
 
 #[test]
-fn a_binding_in_an_inline_table_gets_the_new_name() {
-    let text = "keys = { f8 = \"world-switch alpha/aria\", f9 = \"world-next\" } # mine\n";
-    let renamed = rename_in_keys(text, "alpha/aria", "beta/bryn").unwrap();
-    assert_eq!(renamed, Some(text.replace("alpha/aria", "beta/bryn")));
+fn a_binding_in_each_form_of_the_table_gets_the_new_name() {
+    for text in [
+        "keys = { f8 = \"world-switch alpha/aria\", f9 = \"world-next\" } # mine\n",
+        "keys.f8 = \"world-switch alpha/aria\" # mine\nkeys.f9 = \"world-next\"\n",
+    ] {
+        let renamed = rename_in_keys(text, "alpha/aria", "beta/bryn").unwrap();
+        assert_eq!(renamed, Some(text.replace("alpha/aria", "beta/bryn")));
+    }
 }
 
 #[test]
@@ -2472,6 +2476,7 @@ fn a_binding_that_does_not_name_the_world_is_not_changed() {
         "[keys]\nf8 = \"world-switch alpha/aria now\"\n",
         "[keys]\nf8 = \"world-switch 1\"\n",
         "[keys]\nf8 = \"world-connect\"\n",
+        "[keys]\nf8 = \"output-set main worlds alpha/aria\"\n",
         "[keys]\nf8 = \"pane-tab-send world-switch alpha/aria\"\n",
     ] {
         assert_eq!(

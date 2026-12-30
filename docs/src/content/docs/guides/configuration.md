@@ -941,7 +941,7 @@ The command prints `alpha/aria: renamed to beta/bryn`. The world keeps these par
 - The password that the server stored. The server stores a new item for the new name, writes its reference into the character file, and deletes the old item. A reference to a secret that you keep stays as it is.
 - The layout entries. In each client layer file, the entry of `alpha/aria` in `[world-layouts]` gets the key `beta/bryn`. The entry replaces an older entry of `beta/bryn`. An entry of a game stays.
 - The lists of worlds in the layout files. In each file of `clients/layouts`, a pattern of a list `worlds` that is `alpha/aria` becomes `beta/bryn`. A pattern with `*` or `?` stays, and so does each comment. The page [Layouts](/guides/layouts/#a-list-that-names-a-renamed-world) says what this means for an output.
-- The key bindings. In each client layer file, a binding such as `world-switch alpha/aria` becomes `world-switch beta/bryn`. The same is true for `world-connect`, `world-disconnect` and `players-refresh`. A binding of another entry stays, also if its text holds the name.
+- The key bindings. In each client layer file, a binding such as `world-switch alpha/aria` becomes `world-switch beta/bryn`. The same is true for `world-connect`, `world-disconnect` and `players-refresh`. A binding of another entry stays, also if its text holds the name. So `output-set main worlds alpha/aria` keeps the old name, and you write the new name by hand.
 - The history. The journal gives each stored event of the world under the new name.
 
 If the game of the new name has no game file, the server copies the game file of the old game. It also copies the directory `scripts/games/alpha` to `scripts/games/beta`. The command then prints the path of the new game file first. The old game file and its scripts stay.
@@ -1000,7 +1000,7 @@ A crash of the server or of the machine runs no undo. This table gives the repai
 | Step 6 | Both character files, and the history at `<new>` | Run `mu world remove <old>` |
 | Step 7 | Only `<new>`, and the old item of the password | Delete the old item in the secret store |
 
-In the row for step 4 or step 5, move the scripts first, because `mu world remove` deletes the scripts directory of the world that it removes. A crash in step 5 or after it can also leave `<new>` in some files under `clients/`. If you go back to `<old>`, write `<old>` again in the tables `[world-layouts]` and in the lists `worlds` of these files.
+In the row for step 4 or step 5, move the scripts first, because `mu world remove` deletes the scripts directory of the world that it removes. A crash in step 5 or after it can also leave `<new>` in some files under `clients/`. If you go back to `<old>`, write `<old>` again in the tables `[world-layouts]`, in the key bindings and in the lists `worlds` of these files.
 
 ## Import the worlds of BeipMU
 

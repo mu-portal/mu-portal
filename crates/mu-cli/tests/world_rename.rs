@@ -1450,7 +1450,7 @@ async fn a_layout_file_keeps_its_name_and_its_bytes() {
 async fn a_failed_layout_write_undoes_the_rename() {
     let (layout, global) = (
         comms_of("[\"alpha/aria\"]"),
-        "[world-layouts]\n\"alpha/aria\" = \"two\"\n",
+        "[world-layouts]\n\"alpha/aria\" = \"two\"\n\n[keys]\nf8 = \"world-switch alpha/aria\"\n",
     );
     let dir = with_two(&layout).file("clients/global.toml", global);
     let server = serving(dir.path()).start().await;
