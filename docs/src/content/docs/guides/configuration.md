@@ -941,9 +941,8 @@ The command prints `alpha/aria: renamed to beta/bryn`. The world keeps these par
 - The password that the server stored. The server stores a new item for the new name, writes its reference into the character file, and deletes the old item. A reference to a secret that you keep stays as it is.
 - The layout entries. In each client layer file, the entry of `alpha/aria` in `[world-layouts]` gets the key `beta/bryn`. The entry replaces an older entry of `beta/bryn`. An entry of a game stays.
 - The lists of worlds in the layout files. In each file of `clients/layouts`, a pattern of a list `worlds` that is `alpha/aria` becomes `beta/bryn`. A pattern with `*` or `?` stays, and so does each comment. The page [Layouts](/guides/layouts/#a-list-that-names-a-renamed-world) says what this means for an output.
+- The key bindings. In each client layer file, a binding such as `world-switch alpha/aria` becomes `world-switch beta/bryn`. The same is true for `world-connect`, `world-disconnect` and `players-refresh`. A binding of another entry stays, also if its text holds the name.
 - The history. The journal gives each stored event of the world under the new name.
-
-A rename does not change a key binding. A binding with the old name, such as `world-switch alpha/aria`, stays in its layer, and its key then shows `no world is named alpha/aria`. Write the new name into the binding.
 
 If the game of the new name has no game file, the server copies the game file of the old game. It also copies the directory `scripts/games/alpha` to `scripts/games/beta`. The command then prints the path of the new game file first. The old game file and its scripts stay.
 
@@ -979,7 +978,7 @@ The rename runs its steps in this order:
 2. It copies the game file and the scripts of the game, for a new game.
 3. It writes the new character file.
 4. It moves the scripts of the character.
-5. It writes the new name into the client files: the layout entries and the lists of worlds of the layout files.
+5. It writes the new name into the client files: the layout entries, the key bindings and the lists of worlds of the layout files.
 6. It gives the journal the new name.
 7. It deletes the old character file, applies the new world, and deletes the old item of the password.
 

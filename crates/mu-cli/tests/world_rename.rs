@@ -1237,6 +1237,31 @@ async fn an_entry_of_each_layer_moves() {
 }
 
 #[tokio::test]
+async fn the_bindings_and_the_entry_of_a_layer_get_the_new_name() {
+    let global = "[world-layouts]\n\"alpha/aria\" = \"bare\"\n\n\
+                  [keys]\n# Aria\n\"f8\" = \"world-switch alpha/aria\"\n\
+                  \"f6\" = \"pane-tab-send alpha/aria\"\n";
+    let laptop = "[keys]\n\"f9\" = \"world-connect alpha/aria\"\n";
+    let dir = with_layouts(&["bare"])
+        .file("clients/global.toml", global)
+        .file("clients/devices/laptop.toml", laptop);
+    let server = serving(dir.path()).start().await;
+    ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
+    assert_eq!(
+        (
+            read(dir.path(), "clients/global.toml"),
+            read(dir.path(), "clients/devices/laptop.toml")
+        ),
+        (
+            global
+                .replace("\"alpha/aria\" =", "\"alpha/bryn\" =")
+                .replace("world-switch alpha/aria", "world-switch alpha/bryn"),
+            laptop.replace("alpha/aria", "alpha/bryn")
+        )
+    );
+}
+
+#[tokio::test]
 async fn an_old_entry_of_the_new_name_is_replaced() {
     let dir = with_layouts(&["bare", "side", "wide"])
         .file(

@@ -30,7 +30,7 @@ mod world_name;
 pub use default_keys::{DefaultKeys, default_keys, parse_default_keys};
 pub use entries::{
     ARRANGE_TABLE, ArgUse, COMPLETION_TABLE, Contexts, ENTRY_NAMES, EntryName, KEY_ARGUMENT_VALUES,
-    KeyContext, MODAL_TABLE, PICK_PREFIX, PICK_SLOTS, RENAMED_ENTRIES,
+    KeyContext, MODAL_TABLE, PICK_PREFIX, PICK_SLOTS, RENAMED_ENTRIES, WORLD_ENTRIES,
 };
 pub use filter::{ControlMap, REPORT, STORE, filter};
 pub use key::{Key, KeyName, KeyNameError, KeySequence, LEADER, Modifiers, SEQUENCE_MAX, Step};
@@ -39,7 +39,7 @@ pub use layer::{
     Binding, ClientLayer, Echo, FIELD_PATHS, IdleMinutes, KEYS_TABLE, KeyError, KeyTables,
     KeyValue, LEADER_ENTRY, NONE, Seen, SeenRules, Statusline, Tabs, TimeDividers,
     TimeDividersTable, WORLD_LAYOUTS_TABLE, check_fields, check_keys, drop_shadowed, key_tables,
-    keyed_path,
+    keyed_path, world_of_binding,
 };
 pub use names::{DEVICE_MAX, DeviceName, DevicePattern, Kind, LayoutName, NameError, Os, listed};
 pub use player_name::{NameList, PLAYER_NAME_MAX, PlayerName, is_name_space};

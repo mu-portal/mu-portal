@@ -69,7 +69,8 @@ struct Dirs {
 /// What a rename changes in the files under `clients/`.
 #[derive(Default)]
 struct ClientEdits {
-    /// The edit of each client layer with a layout entry of the old name or of the new name, and of
+    /// The edit of each client layer with a key binding that names the old name, or with a layout
+    /// entry of the old name or of the new name, and of
     /// each layout file with a list that holds the old name. Each path has at most one edit.
     files: Vec<FileEdit>,
     /// The notices of [`WorldRenamed::unmatched`].
@@ -182,8 +183,8 @@ fn kept(old: &WorldName, back: EditDone) -> WriteError {
 impl Store {
     /// Gives the world `old` the name `new`. The rename is for the world with the id `id`, which
     /// the caller found under `old`. It moves the character file, the scripts of the
-    /// character and each layout entry of the world, and writes the new name into the lists of
-    /// worlds of the layout files. The journal gives the history of the world the new name. An
+    /// character and each layout entry of the world, and writes the new name into the key
+    /// bindings that name the world and into the lists of worlds of the layout files. The journal gives the history of the world the new name. An
     /// item of the password that the server made moves to a new item in the store of `secrets`. A
     /// new game gets a copy of the game file and of the scripts of the old game. The world then
     /// enters `portal` as an added world does. `is_from_device` says that the caller is on another
@@ -907,8 +908,8 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
 }
 
 /// What the rename of `old` to `new` changes in the files under `clients/` of `snapshot`: the
-/// key of each layout entry of a client layer, and each list `worlds` of a layout file. In a layer,
-/// the entry of `old` replaces an entry of `new`.
+/// key of each layout entry of a client layer, each key binding that names the world, and each list
+/// `worlds` of a layout file. In a layer, the layout entry of `old` replaces an entry of `new`.
 ///
 /// It refuses a layer file that does not read as TOML, a layout file that does not load, and a
 /// directory of the layers or of the layout files that the server cannot read. `steps` are the steps of the
@@ -930,7 +931,7 @@ fn client_edits(
             write::rename_in_worlds(text, old.as_str(), new.as_str())
         } else if layer_rule(path).is_ok() {
             let text = entry.text().map_err(refused)?;
-            write::move_key(text, WORLD_LAYOUTS, old.as_str(), new.as_str())
+            renamed_layer(text, old.as_str(), new.as_str())
         } else if let SnapEntry::Error { text, .. } = entry
             && layer_dirs().chain([LAYOUTS_DIR]).any(|dir| dir == path)
         {
@@ -947,6 +948,14 @@ fn client_edits(
         }
     }
     Ok(edits)
+}
+
+/// The text of the client layer `text` after the rename of `old` to `new`: the key of its layout
+/// entry, and each key binding that names the world. None when neither changes.
+fn renamed_layer(text: &str, old: &str, new: &str) -> Result<Option<String>, String> {
+    let moved = write::move_key(text, WORLD_LAYOUTS, old, new)?;
+    let bound = write::rename_in_keys(moved.as_deref().unwrap_or(text), old, new)?;
+    Ok(bound.or(moved))
 }
 
 /// One notice for each output that a line of `layout`, the layout file at `path`, places, and
