@@ -186,17 +186,12 @@ WHEN a list of the worlds gives other style rules for a world, the core SHALL tu
 - **THEN** the text `aab` is bold
 
 ### Requirement: A rule that the client cannot read is off
-IF a style rule of a list has a pattern that does not compile, a field that the client does not know or the name of an earlier rule, THEN the core SHALL show one warning that names the world and the rule, and SHALL use the other rules.
+IF a style rule of a list has a pattern that does not compile or a field that the client does not know, THEN the core SHALL show one warning that names the world and the rule, and SHALL use the other rules.
 
 #### Scenario: Two bad rules and a good one
 - **GIVEN** a list of the worlds gives `alpha/aria` the rule `one` with the pattern `(`, the rule `two` with the field `blink`, and the rule `me` with `pattern = 'Aria'` and a bold style
 - **WHEN** the game sends `Aria`
 - **THEN** `Aria` is bold, and one warning names `one` and one warning names `two`
-
-#### Scenario: Two rules with one name
-- **GIVEN** a list of the worlds gives `alpha/aria` two rules `me`, the first with `pattern = 'Aria'` and the second with `pattern = 'Bob'`, each with a bold style
-- **WHEN** the game sends `Aria Bob`
-- **THEN** only `Aria` is bold, and one warning says that an earlier rule has the same name
 
 ### Requirement: A panic in a match does not end the client
 WHILE the client runs a match of a style rule, a panic of the engine SHALL neither restore the terminal nor end the client. Each other panic SHALL end the client as before.

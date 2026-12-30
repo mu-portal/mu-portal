@@ -247,30 +247,6 @@ fn a_rule_that_only_stops_ends_the_check() {
 }
 
 #[test]
-fn a_cut_out_of_its_range_counts_as_the_nearest() {
-    let rig = Rig::new();
-    let text = "a".repeat(33 * 1024) + "Aria";
-    list_with(&rig, 0, &[ME]);
-    rig.line(ARIA, "Aria");
-    let low = runs(&rig, "Aria");
-    list_with(&rig, 64, &[ME]);
-    rig.line(ARIA, &text);
-    assert_eq!((low, runs(&rig, &text)), (vec![bold(0, 4)], Vec::new()));
-}
-
-#[test]
-fn a_second_rule_with_one_name_is_off() {
-    let rig = rig(&[ME, ("me", "Bob", BOLD)]);
-    rig.line(ARIA, "Aria Bob");
-    assert_eq!(runs(&rig, "Aria Bob"), [bold(0, 4)]);
-    let warnings = warnings(&rig);
-    assert!(
-        matches!(warnings.as_slice(), [one] if one.contains(ARIA) && one.contains("same name")),
-        "{warnings:?}"
-    );
-}
-
-#[test]
 fn a_rule_that_goes_leaves_the_game_style() {
     let rig = rig(&[ME]);
     rig.line(ARIA, "\u{1b}[31mAria");

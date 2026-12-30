@@ -6,7 +6,7 @@
 `ListWorlds` SHALL give, for each world, the rules that decide its styles, in the order of the check, with the `match_kib` of the world. These rules SHALL be each rule with `style`, and each rule with `stop` that comes before one of them. A world with no rule with `style` SHALL give no rule. A reply from a server that does not know the field SHALL read as no rule.
 
 #### Scenario: A style and the stop before it
-- **GIVEN** the character `alpha/aria` has the rules `quiet` with `stop = true`, `me` with `style = { fg = "red" }`, and `last` with `stop = true`, in that order
+- **GIVEN** the character `alpha/aria` has the rules `talk` with `stream = "talk"`, `quiet` with `stop = true`, `me` with `style = { fg = "red" }`, and `last` with `stop = true`, in that order
 - **AND** `global.toml` has the rule `chan` with `stream = "chat"`
 - **WHEN** a client calls `ListWorlds`
 - **THEN** the world `alpha/aria` has the style rules `quiet` and `me`, in that order

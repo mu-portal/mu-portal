@@ -379,7 +379,8 @@ async fn rise(old: &str, new: &str) -> (u64, LineStyles, ConfigDir) {
 
 #[tokio::test]
 async fn list_worlds_gives_the_style_rules() {
-    let rules = "[rules.quiet]\npattern = 'q'\nstop = true\n".to_owned()
+    let rules = "[rules.talk]\npattern = 't'\nstream = \"talk\"\n".to_owned()
+        + "[rules.quiet]\npattern = 'q'\nstop = true\n"
         + &styled("", "{ fg = \"red\" }")
         + "[rules.last]\npattern = 'l'\nstop = true\n";
     let (_game, listening) = game().await;

@@ -53,7 +53,7 @@ A pattern can stay just under each limit on every line, and a page then holds th
 
 The server builds the list one time for each configuration of a world: each rule with a style, and each rule with `stop` before the last of them. The value goes into `Published` of the session beside the quote values. So the comparison that exists today counts a change of the list, and each client asks for the worlds again.
 
-A client that cannot read a rule, because the pattern does not compile or a field is unknown, counts it as a rule that failed (D7), and uses the other rules. A second rule with the name of an earlier one counts as such a rule too, because the finder turns a rule off by its name. A `match_kib` out of the range of the configuration counts as the nearest value in it. The server sends neither.
+A client that cannot read a rule, because the pattern does not compile or a field is unknown, counts it as a rule that failed (D7), and uses the other rules.
 
 A client compiles a pattern that a server sent, and `fancy-regex` writes out each call of a group. Without a limit, the pattern `(a|b\g<1>c\g<1>)` takes seconds and much memory. So the builder of `mu_config::pattern` sets `max_prog_size` to 100,000 instructions, on the server too. A pattern of 40 KB with 3,000 lookaheads needs less than a fifth of it.
 

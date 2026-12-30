@@ -20,11 +20,6 @@ const BACKTRACK_LIMIT: usize = 1_000_000;
 /// of a group, so a short pattern whose group calls itself can take seconds and all the memory.
 const PROGRAM_LIMIT: usize = 100_000;
 
-/// The lowest count of KiB of a line that a pattern sees.
-pub const MATCH_KIB_MIN: u16 = 8;
-/// The highest count of KiB of a line that a pattern sees.
-pub const MATCH_KIB_MAX: u16 = 32;
-
 /// The time above which a pattern on one line, or one call of a script, is too slow. The time stops
 /// no match and no call: it is measured after each one ends.
 pub const SLOW_CALL: Duration = Duration::from_millis(250);
@@ -286,15 +281,11 @@ impl MatchGuard {
         subject: &str,
         timed: Timed<T>,
     ) -> Option<T> {
-        let is_bad = !matches!(timed.ran, Ran::Done(_)) || timed.took > SLOW_CALL;
         let mut failed = Vec::new();
         let value = self.judge(&mut failed, subject, timed);
-        if !is_bad {
+        let Some(mut error) = failed.into_iter().next() else {
             return value;
-        }
-        self.turn_off(subject);
-        // None for a kind that the guard reported before.
-        let mut error = failed.into_iter().next()?;
+        };
         let (noun, until) = (self.noun, self.until);
         match error.kind {
             // The text of a panic can quote the line.
@@ -303,6 +294,7 @@ impl MatchGuard {
                     format!("{noun} {subject}: the match panicked, so the {noun} is off {until}");
             }
             ErrorKind::SlowMatch | ErrorKind::EngineError => {
+                self.turn_off(subject);
                 error.text = format!("{}, and the {noun} is off {until}", error.text);
             }
             ErrorKind::SlowRule => {
@@ -398,23 +390,6 @@ mod tests {
     fn a_group_that_calls_itself_has_a_limit() {
         assert!(compile(r"(a|b\g<1>c\g<1>)").is_err());
         assert!(compile(&("(a)".to_owned() + &r"(?=\1)b".repeat(3000))).is_ok());
-    }
-
-    /// A guard that reported an error of a subject turns that subject off again.
-    #[test]
-    fn a_second_error_of_one_kind_is_strict_too() {
-        let mut guard = MatchGuard::new("rule", "for now");
-        let mut errors = Vec::new();
-        let failed = Timed::<()> {
-            ran: Ran::Failed(fancy_regex::Error::RuntimeError(
-                fancy_regex::RuntimeError::StackOverflow,
-            )),
-            took: Duration::ZERO,
-        };
-        guard.report(&mut errors, "me", ErrorKind::EngineError, String::new());
-        assert_eq!(guard.judge_strictly(&mut errors, "me", failed), None);
-        assert!(guard.is_off("me"));
-        assert_eq!(errors.len(), 1);
     }
 
     #[test]

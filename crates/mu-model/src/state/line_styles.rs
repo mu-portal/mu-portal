@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use mu_config::line_style::{LineStyle, Pass, Span, StyleFinder, StyleRule, StyleRules};
-use mu_config::pattern::{Guard, MATCH_KIB_MAX, MATCH_KIB_MIN, RuleError, compile};
+use mu_config::pattern::{Guard, RuleError, compile};
 use mu_config::theme::Style;
 use mu_proto::LineStyles;
 
@@ -39,22 +39,15 @@ impl Default for WorldStyles {
 impl WorldStyles {
     /// Takes `listed`, the rules of a list of the worlds. None if they are the rules of the last
     /// list. Otherwise each rule is on, and the result holds one text for each rule that does not
-    /// read or repeats a name, which is off. A `match_kib` out of its range counts as the nearest
-    /// value in it.
+    /// read, which is off.
     pub(crate) fn learn(&mut self, listed: LineStyles) -> Option<Vec<String>> {
         if self.listed == listed {
             return None;
         }
         let mut unread = Vec::new();
-        let mut rules: Vec<StyleRule> = Vec::new();
+        let mut rules = Vec::new();
         for rule in &listed.rules {
-            // The finder turns a rule off by its name.
-            let read = if rules.iter().any(|earlier| earlier.name == rule.name) {
-                Err("an earlier rule has the same name".to_owned())
-            } else {
-                read(rule)
-            };
-            match read {
+            match read(rule) {
                 Ok(rule) => rules.push(rule),
                 Err(reason) => unread.push(format!(
                     "style rule {}: {reason}, so the style rule is off {UNTIL}",
@@ -64,9 +57,7 @@ impl WorldStyles {
         }
         let rules = StyleRules {
             rules,
-            match_kib: listed
-                .match_kib
-                .clamp(MATCH_KIB_MIN.into(), MATCH_KIB_MAX.into()),
+            match_kib: listed.match_kib,
         };
         self.finder = StyleFinder::new(rules, UNTIL);
         self.listed = listed;
