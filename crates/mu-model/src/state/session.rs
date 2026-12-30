@@ -394,8 +394,9 @@ pub(crate) struct Session {
     /// The server instance and its count of the changes of the list of the worlds that the
     /// watch gave last, or none before the first message and after a failed list.
     list_changes: Option<(InstanceId, u64)>,
-    /// The last server instance that the watch named. A failed list keeps it.
-    instance: Option<InstanceId>,
+    /// Whether a list waits for the stream, because the watch gave a change while the client had
+    /// lost the server.
+    owes_list: bool,
     listing: Listing,
     /// True until the first list of the worlds ends. While it is set, no world gets the focus.
     first_list: bool,
@@ -670,6 +671,7 @@ impl Session {
     /// with the server can hold the ids of the journal before the Reset, and [`Self::listed`]
     /// says so.
     pub(crate) fn ask_after_reset(&mut self) -> bool {
+        self.owes_list = false;
         if self.listing != Listing::Idle {
             self.listing = Listing::AskedBeforeReset;
         }
@@ -679,26 +681,20 @@ impl Session {
     /// Asks again as [`Self::ask_again`] does, if `count` is a new count of the changes of the
     /// list. A count names a list only on its own `instance`: a new instance counts from 0, and
     /// its configuration can differ with the same count.
+    ///
+    /// While the client has lost the server, the list waits for the Reset or the resume. The
+    /// watch can be back before the stream, and only the stream says if the ids of the worlds
+    /// are still valid.
     pub(crate) fn list_changed(&mut self, instance: InstanceId, count: u64) -> bool {
-        let restarted = self
-            .instance
-            .replace(instance.clone())
-            .is_some_and(|before| before != instance);
-        if restarted {
-            // The watch can name the new server before the stream gives its Reset. Its journal
-            // can give a world another id, so the list moves each world by its name, as after a
-            // Reset. A list that is with the server can be of the server before.
-            for world in &mut self.worlds {
-                world.open = true;
-            }
-            self.list_changes = Some((instance, count));
-            return self.ask_after_reset();
-        }
         let mark = Some((instance, count));
         if mark == self.list_changes {
             return false;
         }
         self.list_changes = mark;
+        if self.lost.is_some() {
+            self.owes_list = true;
+            return false;
+        }
         self.ask_again()
     }
 
@@ -751,9 +747,10 @@ impl Session {
         self.lost.take().is_some()
     }
 
-    /// Notes that the stream goes on after a loss.
-    pub(crate) fn resume(&mut self) {
+    /// Notes that the stream goes on after a loss. `true` if a list that waited for it must go.
+    pub(crate) fn resume(&mut self) -> bool {
         self.lost = None;
+        std::mem::take(&mut self.owes_list) && self.ask_again()
     }
 
     /// Notes that the stream ended with `cause`. `true` for the first end since the stream ran,

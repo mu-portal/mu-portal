@@ -13,7 +13,8 @@ use mu_model::{
 use mu_proto::{Event, EventKind, World};
 use proptest::prelude::*;
 use support::{
-    ARIA, BRYN, Rig, id, listed, named, reply, searches_of, sends_of, sent_event, typed_event,
+    ARIA, BRYN, Rig, id, listed, listed_as, named, other_id, reply, searches_of, sends_of,
+    sent_event, typed_event,
 };
 
 /// The texts of the effects `RecordTyped` since the last call, as pairs of a world and a text.
@@ -1037,5 +1038,40 @@ fn a_typed_text_waits_for_the_answer_of_the_one_before_it() {
     assert_eq!(
         (first, recorded(&rig)),
         (vec![pair(ARIA, "one")], vec![pair(ARIA, "two")])
+    );
+}
+
+/// The world gets another id while a call is with the server and a text waits. The answer names
+/// the old id, and each later text still goes.
+#[test]
+fn a_typed_text_waits_while_its_world_gets_another_id() {
+    let rig = Rig::new();
+    rig.list(&[ARIA]);
+    rig.send("one");
+    rig.send("two");
+    let (_, resets) = record_call(&rig);
+    rig.reset(0);
+    rig.port
+        .feed(Input::Listed(Ok(vec![listed_as(ARIA, other_id(ARIA))])));
+    rig.record_answer(ARIA, resets, Ok(1));
+    rig.take();
+    let ids: Vec<_> = rig
+        .take_recorded()
+        .into_iter()
+        .map(|effect| match effect {
+            Effect::RecordTyped { world, text, .. } => (world.id(), text),
+            other => panic!("not a record: {other:?}"),
+        })
+        .collect();
+    rig.send("three");
+    let held = recorded(&rig);
+    rig.record_answer(ARIA, resets, Ok(2));
+    assert_eq!(
+        (ids, held, recorded(&rig)),
+        (
+            vec![(other_id(ARIA), "two".to_owned())],
+            vec![],
+            vec![pair(ARIA, "three")]
+        )
     );
 }

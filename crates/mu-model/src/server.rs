@@ -127,7 +127,8 @@ impl State {
                 self.list_if(goes);
             }
             ClientEvent::Resumed { last_seq } => {
-                self.session.resume();
+                let goes = self.session.resume();
+                self.list_if(goes);
                 self.move_load(|load| load.resume(last_seq));
                 self.fill_resume();
             }

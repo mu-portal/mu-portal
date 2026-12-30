@@ -440,7 +440,7 @@ pub enum Effect {
         world: NamedWorld,
         /// The text, as the editor held it.
         text: String,
-        /// The count of the Resets of the stream when the state made the effect.
+        /// The count of the Resets of the stream when the player typed the text.
         resets: u64,
     },
     /// Ask the server for the events of `kind` of `world` with a number below `before`, the

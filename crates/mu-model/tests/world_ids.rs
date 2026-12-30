@@ -486,22 +486,45 @@ fn watch(rig: &Rig, instance: &str) {
     });
 }
 
-/// A server with no journal file restarts, so each world has another id. The watch of the
-/// configuration is back before the stream, so the list comes before the Reset.
-#[test]
-fn a_list_of_a_restarted_server_that_comes_before_its_reset() {
+/// The count of the lists that the core asked for since the last call.
+fn asked_lists(rig: &Rig) -> usize {
+    let effects = rig.take().0;
+    let lists = effects.iter().filter(|each| **each == Effect::ListWorlds);
+    lists.count()
+}
+
+/// The core of [`aria_and_bryn`] on a server that stopped. The watch of the next server is back
+/// before the event stream.
+fn watched_before_the_stream() -> Rig {
     let rig = aria_and_bryn();
     watch(&rig, "one");
     rig.list(&[ARIA, BRYN]);
+    rig.lose();
+    rig.take();
     watch(&rig, "two");
+    rig
+}
+
+/// The next server has another journal, so each world has another id. Only the Reset tells the
+/// core so, and a list before it would give worlds that look new.
+#[test]
+fn the_watch_of_a_new_server_comes_before_the_reset() {
+    let rig = watched_before_the_stream();
+    let before = asked_lists(&rig);
+    rig.reset(0);
+    let after = asked_lists(&rig);
     let new = [ARIA, BRYN].map(|name| listed_as(name, other_id(name)));
     list(&rig, new.to_vec());
-    let snapshot = rig.snapshot();
-    let pane = snapshot.pane(&PaneKey::main(snapshot.focus)).unwrap();
-    let shown = rig.core.lines(pane, None, 1000).lines;
-    let shown: Vec<String> = shown.into_iter().map(|line| line.text).collect();
     assert_eq!(
-        (snapshot.focus, shown),
-        (Some(other_id(ARIA)), vec!["hello".to_owned()])
+        (before, after, rig.snapshot().focus, worlds(&rig).len()),
+        (0, 1, Some(other_id(ARIA)), 2)
     );
+}
+
+#[test]
+fn the_watch_of_a_new_server_comes_before_the_resume() {
+    let rig = watched_before_the_stream();
+    let before = asked_lists(&rig);
+    rig.resume();
+    assert_eq!((before, asked_lists(&rig)), (0, 1));
 }
