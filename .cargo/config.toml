@@ -1,3 +1,8 @@
 # dist needs a profile with this name. It is the release profile with no change.
 [profile.dist]
 inherits = "release"
+
+# Cargo chooses no release that is younger. Renovate waits for the same time in renovate.json, except
+# for a security update. The lock file can still hold a younger release.
+[registry]
+global-min-publish-age = "3 days"

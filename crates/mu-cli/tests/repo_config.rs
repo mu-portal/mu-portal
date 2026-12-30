@@ -1398,6 +1398,25 @@ fn tinymux_image_follows_master() {
         "https://github.com/brazilofmux/tinymux"
     );
     assert_eq!(manager["currentValueTemplate"], "master");
+
+    // Renovate applies the rules in order, so the rule for this image comes after each rule that
+    // lets an update merge by itself. One more matcher could make the rule miss the update.
+    let rules = renovate["packageRules"].as_array().expect("a list");
+    let merges = rules.iter().rposition(|rule| rule["automerge"] == true);
+    let held = rules.iter().position(|rule| {
+        let mut rule = rule.clone();
+        rule.as_object_mut()
+            .and_then(|fields| fields.remove("description"));
+        rule == serde_json::json!({
+            "matchDatasources": [manager["datasourceTemplate"]],
+            "matchDepNames": [manager["depNameTemplate"]],
+            "automerge": false,
+        })
+    });
+    assert!(
+        held.is_some() && held > merges,
+        "a person merges each update"
+    );
 }
 
 /// The gaps of `renovate.json` for the game images of `families`: no own `ignorePaths`, so the
@@ -1693,6 +1712,35 @@ fn a_hook_step_checks_the_release_workflow() {
     ] {
         assert!(step.contains(&format!("\"{path}\"")), "{path}: {step}");
     }
+}
+
+#[test]
+fn cargo_and_renovate_wait_the_same_time() {
+    let renovate: Json =
+        serde_json::from_str(&repo_file("renovate.json")).expect("renovate.json is JSON");
+    let cargo = toml(&repo_file(".cargo/config.toml"));
+    let age = cargo["registry"]["global-min-publish-age"]
+        .as_str()
+        .expect("a text");
+    let waits: BTreeSet<(&str, &str)> = renovate["packageRules"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter_map(|rule| {
+            let wait = rule["minimumReleaseAge"].as_str()?;
+            let updates = rule["matchUpdateTypes"].as_array()?;
+            Some(
+                updates
+                    .iter()
+                    .filter_map(move |kind| Some((kind.as_str()?, wait))),
+            )
+        })
+        .flatten()
+        .collect();
+    assert_eq!(
+        waits,
+        BTreeSet::from(["major", "minor", "patch"].map(|kind| (kind, age)))
+    );
 }
 
 #[test]
