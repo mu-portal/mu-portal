@@ -1,6 +1,6 @@
 [package]
 name = "mu-convert"
-description = "The conversions between the configuration of mu and the messages of its API"
+description = "The conversions between a layout file and the API message that carries it"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

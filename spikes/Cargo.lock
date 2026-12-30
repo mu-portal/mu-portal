@@ -3781,11 +3781,20 @@ version = "0.2.0"
 dependencies = [
  "fancy-regex 0.22.0",
  "serde",
+ "thiserror 2.0.26",
  "toml",
  "unicode-segmentation",
  "vte",
  "wildmatch",
  "winnow",
+]
+
+[[package]]
+name = "mu-convert"
+version = "0.2.0"
+dependencies = [
+ "mu-config",
+ "mu-proto",
 ]
 
 [[package]]
@@ -3873,6 +3882,7 @@ dependencies = [
  "linkify",
  "moka",
  "mu-config",
+ "mu-convert",
  "mu-core",
  "mu-identity",
  "mu-proto",

@@ -151,7 +151,7 @@ model {
       description 'Shared configuration: the fields of a client layer, the key names, the entry names, the default keys, the stream names, the walk of game text, the lock of a file, the pattern engine and the styles of the line rules.'
     }
     muConvert = crate 'mu-convert' {
-      description 'The conversions between the configuration and the messages of the API.'
+      description 'The conversions between a layout file and the API message that carries it.'
     }
     muIdentity = crate 'mu-identity' {
       description 'What the server and a device share: the keys, the TLS between them, the pairing link and the start of an iroh endpoint.'
