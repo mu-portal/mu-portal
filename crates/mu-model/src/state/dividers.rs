@@ -112,7 +112,8 @@ impl World {
                 };
             }
             Some(EventKind::EVENT_KIND_DISCONNECTED) => {
-                // Any other disconnect is a failed attempt to connect.
+                // Any other disconnect counts as a failed attempt to connect, because a journal
+                // can start in the middle of a connection.
                 if matches!(self.link, Link::Up { .. }) {
                     self.link = Link::Down { since: at.ms };
                 }
@@ -192,10 +193,7 @@ impl Boundaries {
                 time_ms: stamp.at.ms,
                 other_year: last.year() != date.year(),
             });
-        let before = match self.away_ms.get_mut(&stamp.world) {
-            Some(away_ms) => Some(std::mem::replace(away_ms, stamp.away_ms)),
-            None => self.away_ms.insert(stamp.world, stamp.away_ms),
-        };
+        let before = self.away_ms.insert(stamp.world, stamp.away_ms);
         let reconnect = before
             .map(|before| stamp.away_ms - before)
             .filter(|away_ms| *away_ms >= AWAY_MIN_MS)

@@ -23,7 +23,8 @@ pub(crate) struct Panes {
 
 impl Panes {
     /// Takes the numbers and the unfinished line of the pane `info` from `core`. A new pane gets
-    /// its state, and draws its lines with `look`. The window of the pane then copies a line when it draws it.
+    /// its state, and draws its lines with `look`. The window of the pane then copies a line when
+    /// it draws it.
     pub(crate) fn follow(
         &mut self,
         core: &Core,

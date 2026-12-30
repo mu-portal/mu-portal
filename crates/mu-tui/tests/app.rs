@@ -11012,7 +11012,8 @@ fn scrolled_to_the_time_divider() -> Client {
     app
 }
 
-/// The text of the first row, without the scroll bar in the last column.
+/// The text of the first row, without the rule at the end of a time divider and without the
+/// scroll bar in the last column.
 fn top_row(app: &mut Client) -> String {
     rows(app)[0]
         .trim_end_matches(['─', '║', '█', ' '])
