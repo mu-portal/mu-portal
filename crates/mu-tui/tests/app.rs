@@ -8741,7 +8741,9 @@ fn esc_keeps_the_client_on_a_small_screen() {
     let after = rows_sized(&mut app, 30, 24)[0].clone();
     assert!(asked.starts_with("1 unsent; leave?"), "{asked}");
     assert_eq!(after, "need 40x8, have 30x24");
-    released(&app, "alpha/aria", "one");
+    press(&mut app, ctrl('c'));
+    let again = rows_sized(&mut app, 30, 24)[0].clone();
+    assert!(again.starts_with("1 unsent; leave?"), "{again}");
 }
 
 #[test]
