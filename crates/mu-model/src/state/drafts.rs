@@ -169,7 +169,9 @@ impl State {
     ) -> Option<DraftId> {
         let world = self.session.moved(world);
         let place = (world, editor);
-        if text.len() > DRAFT_MAX {
+        let closed = self.drafts.closed.clone();
+        let fits = text.len() <= DRAFT_MAX;
+        if !fits && closed.is_none() {
             let warning = draft_too_large(&place.1);
             if self.drafts.too_large.insert(place) {
                 self.notice(Level::Warning, &warning);
@@ -187,11 +189,11 @@ impl State {
             return None;
         }
         let id = id.unwrap_or_else(DraftId::generate);
-        if let Some(reason) = self.drafts.closed.clone() {
+        if let Some(reason) = closed {
             self.drafts.without_file.insert(id);
             self.warn_not_saved(&reason);
         }
-        if self.drafts.has_file {
+        if self.drafts.has_file && fits {
             let (world, editor) = place;
             self.draft_write(DraftStep::Put {
                 id,

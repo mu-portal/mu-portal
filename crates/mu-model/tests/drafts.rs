@@ -1044,6 +1044,19 @@ async fn a_client_whose_file_does_not_open_names_only_a_text_that_is_left() {
 }
 
 #[test]
+fn a_core_with_no_file_names_a_text_over_the_limit() {
+    let rig = Rig::of(setup(None));
+    let save = |draft, text: String| rig.core.save_draft(draft, id(ARIA), editor("editor"), text);
+    let draft = save(None, "x".repeat(DRAFT_MAX + 1));
+    assert!(draft.is_some());
+    let reason = "this client has no file for the drafts".to_owned();
+    assert_eq!(rig.core.unsaved_draft(), Some(reason));
+    assert_eq!(rig.core.snapshot().unsaved_drafts, named_ids(&[draft]));
+    assert_eq!(save(draft, String::new()), None);
+    assert_eq!(rig.core.unsaved_draft(), None);
+}
+
+#[test]
 fn a_save_after_the_file_did_not_open_fails_at_once() {
     let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
     let reason = "no database".to_owned();
