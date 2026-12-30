@@ -374,9 +374,10 @@ impl Portal {
         Ok(())
     }
 
-    /// Whether settings of the last [`Self::replace`] of `world` wait for its next connect. The
-    /// session answers after it took those settings, so a connect that starts in the meantime
-    /// counts. A world that is not listed has none.
+    /// Whether the session of `world` holds the settings of the last [`Self::replace`] for its next
+    /// connect, because it has a connection or a connect. The answer does not say if one of them
+    /// differs. The session answers after it took the settings, so a connect that starts in the
+    /// meantime counts. A world that is not listed holds none.
     pub async fn settings_wait(&self, world: &WorldName) -> bool {
         let Some(sender) = self.router.sender(world) else {
             return false;

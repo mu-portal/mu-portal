@@ -2787,3 +2787,50 @@ async fn a_reload_gives_the_id_of_each_changed_world() {
         std::collections::BTreeMap::from([(aria, aria_id), (bryn, bryn_id)])
     );
 }
+
+/// A store whose read of a password never ends. It says when a read starts.
+#[derive(Default)]
+struct Endless {
+    started: tokio::sync::Notify,
+}
+
+impl mu_core::SecretStore for Endless {
+    fn get<'a>(
+        &'a self,
+        _reference: &'a mu_core::SecretRef,
+    ) -> futures::future::BoxFuture<'a, Result<mu_core::Secret, mu_core::SecretError>> {
+        self.started.notify_one();
+        Box::pin(std::future::pending())
+    }
+}
+
+// The session reads the password of a connect with the old port when the reload gives it the new
+// one, and its state is still `Disconnected`.
+#[tokio::test(start_paused = true)]
+async fn a_reload_during_the_start_of_a_connect_says_that_the_port_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let game = |port: u16| format!("host = \"localhost\"\nport = {port}\n");
+    write(dir.path(), "games/alpha.toml", &game(4201));
+    let login = "[login]\nname = \"Aria\"\nsecret = \"env:PW\"\n";
+    write(dir.path(), "characters/alpha/aria.toml", login);
+    let store = open(dir.path());
+    let (portal, _) = engine();
+    let secrets = Arc::new(Endless::default());
+    let recipe = Arc::new(mu_server::WorldRecipe::new(Arc::clone(&secrets) as _));
+    let aria: mu_core::WorldName = "alpha/aria".parse().unwrap();
+    list(&store, &portal, &recipe, &aria).await;
+    let connect = tokio::spawn({
+        let (portal, aria) = (portal.clone(), aria.clone());
+        async move { portal.connect(&aria).await }
+    });
+    secrets.started.notified().await;
+    write(dir.path(), "games/alpha.toml", &game(4202));
+    let reloaded = store.apply(portal, recipe).await;
+    let [(world, WorldChange::Changed(changes))] = &reloaded.worlds[..] else {
+        panic!("{:?}", reloaded.worlds);
+    };
+    assert_eq!(*world, aria);
+    let waits: Vec<_> = changes.waits.iter().flatten().copied().collect();
+    assert_eq!(waits, ["port"]);
+    connect.abort();
+}

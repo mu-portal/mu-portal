@@ -1,5 +1,7 @@
 //! Tests of the telnet framer.
 
+use std::collections::VecDeque;
+
 use miniz_oxide::deflate::compress_to_vec_zlib;
 use mu_core::telnet::{
     DO, DONT, EOR, GA, IAC, MAX_SUBNEGOTIATION, SB, SE, WILL, WONT, charset, escape, opt, ttype,
@@ -699,6 +701,17 @@ fn a_game_that_accepts_a_crossed_request_can_still_refuse_the_next_one() {
 }
 
 #[test]
+fn two_crossed_requests_keep_the_refusal_of_the_third_one() {
+    let mut framer = with_a_crossed_request();
+    reply_to(&mut framer, &request("UTF-8"));
+    assert_eq!(framer.retune(tune(Charset::Latin1)), request("ISO-8859-1"));
+    assert_eq!(framer.feed(&accepted("ISO-8859-1")), []);
+    assert_eq!(framer.feed(&accepted("UTF-8")), []);
+    let out = framer.feed(&charset_sb(&[charset::REJECTED]));
+    assert_eq!(messages(&out), [refused_and_kept("ISO-8859-1")]);
+}
+
+#[test]
 fn a_game_that_skips_a_crossed_request_can_accept_the_next_one() {
     let mut framer = with_a_crossed_request();
     assert_eq!(framer.feed(&accepted("UTF-8")), []);
@@ -733,8 +746,8 @@ proptest! {
         let mut framer = charset_on();
         let header = [IAC, SB, opt::CHARSET, charset::REQUEST];
         let mut open = None;
-        // The set of a request that an accepted game request closed, and that has no answer yet.
-        let mut crossed: Option<Charset> = None;
+        // The set of each request that an accepted game request closed, and that has no answer yet.
+        let mut crossed: VecDeque<Charset> = VecDeque::new();
         let mut set = Charset::Utf8;
         for step in steps {
             let sent = match step {
@@ -743,20 +756,23 @@ proptest! {
                     framer.retune(tune(next))
                 }
                 Exchange::Accepted(named) => {
-                    if crossed.take().is_none_or(|old| named != old && open == Some(named)) {
+                    if crossed.is_empty() || (open == Some(named) && !crossed.contains(&named)) {
                         open = None;
+                        crossed.clear();
+                    } else {
+                        crossed.pop_front();
                     }
                     replies(framer.feed(&accepted(named.name())))
                 }
                 Exchange::Rejected => {
-                    if crossed.take().is_none() {
+                    if crossed.pop_front().is_none() {
                         open = None;
                     }
                     replies(framer.feed(&charset_sb(&[charset::REJECTED])))
                 }
                 Exchange::GameRequest(offered) => {
                     if offered == set && let Some(asked) = open.take() {
-                        crossed = Some(asked);
+                        crossed.push_back(asked);
                     }
                     replies(framer.feed(&request(offered.name())))
                 }

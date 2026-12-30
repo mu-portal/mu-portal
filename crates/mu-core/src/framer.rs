@@ -1,5 +1,7 @@
 //! Framers: bytes of the game in, lines and prompts out, and a line in, bytes out.
 
+use std::collections::VecDeque;
+
 use crate::telnet::{
     self, DO, EOR, Event, GA, IAC, Parser, Policy, Side, WILL, WONT, charset, opt, ttype,
 };
@@ -329,9 +331,9 @@ pub struct TelnetFramer {
     terminal_type_on: bool,
     /// The CHARSET request of the client that has no answer. RFC 2066 permits one at a time.
     asked: Option<Charset>,
-    /// The set of a request of the client that an accepted request of the game closed, and that
-    /// has no answer yet. The answer of the game to it says nothing.
-    crossed: Option<Charset>,
+    /// The set of each request of the client that an accepted request of the game closed, and
+    /// that has no answer yet, the oldest first. The answer of the game to one says nothing.
+    crossed: VecDeque<Charset>,
 }
 
 impl TelnetFramer {
@@ -346,7 +348,7 @@ impl TelnetFramer {
             terminal_types: 0,
             terminal_type_on: false,
             asked: None,
-            crossed: None,
+            crossed: VecDeque::new(),
         }
     }
 
@@ -395,7 +397,7 @@ impl TelnetFramer {
                 if answer.first() == Some(&charset::ACCEPTED)
                     && let Some(asked) = self.asked.take()
                 {
-                    self.crossed = Some(asked);
+                    self.crossed.push_back(asked);
                 }
                 self.parser.send_subnegotiation(opt::CHARSET, &answer);
             }
@@ -424,13 +426,15 @@ impl TelnetFramer {
         // Answers come in the order of the requests, so the one of a crossed request is first. A
         // game can leave a crossed request with no answer, so an answer that accepts only the
         // set of the open request is for that one.
-        if let Some(crossed) = self.crossed.take() {
+        if !self.crossed.is_empty() {
             let named = std::str::from_utf8(name).ok().and_then(Charset::from_name);
             let of_open = answer == charset::ACCEPTED
-                && named.is_some_and(|set| self.asked == Some(set) && set != crossed);
+                && named.is_some_and(|set| self.asked == Some(set) && !self.crossed.contains(&set));
             if !of_open {
+                self.crossed.pop_front();
                 return;
             }
+            self.crossed.clear();
         }
         let Some(asked) = self.asked.take() else {
             return;
@@ -499,7 +503,7 @@ impl Framer for TelnetFramer {
                 Event::Disabled(Side::Local, opt::TTYPE) => self.terminal_type_on = false,
                 Event::Disabled(Side::Local, opt::CHARSET) => {
                     self.asked = None;
-                    self.crossed = None;
+                    self.crossed.clear();
                 }
                 Event::Subnegotiation(option, payload) => {
                     self.subnegotiation(option, payload, &mut out);
