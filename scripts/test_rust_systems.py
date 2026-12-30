@@ -102,6 +102,8 @@ def test_a_file_that_cannot_differ_needs_no_macos(ask: Callable, path: str) -> N
         "consts::FAMILY",
         "consts::ARCH",
         "use std::env::consts::{ARCH, OS};",
+        "use std::env::{self, consts::{ARCH, OS}};",
+        "use std::env::{consts, var};",
     ],
 )
 def test_a_platform_condition_needs_macos(ask: Callable, text: str) -> None:
@@ -118,6 +120,7 @@ def test_a_platform_condition_needs_macos(ask: Callable, text: str) -> None:
         "#[cfg(test)]",
         '#[cfg(feature = "unix_socket_name")]',
         "signal_hook::consts::SIGTERM",
+        "use std::env::{self, var}; // consts",
     ],
 )
 def test_a_near_miss_needs_no_macos(ask: Callable, text: str) -> None:
@@ -169,6 +172,7 @@ def test_a_build_file_needs_macos(ask: Callable, path: str) -> None:
         "Text\r\nCheck on macOS: yes\r\nMore",
         "- Check on macOS: yes",
         "* Check on macOS: yes",
+        "+ Check on macOS: yes",
         "> Check on macOS: yes",
         "   check on MACOS:   YES  ",
         "Check on macOS: yes, the change touches the pseudo-terminal.",

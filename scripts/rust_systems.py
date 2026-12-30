@@ -24,7 +24,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 # The line that asks for macOS, after spaces, a bullet or a quote mark.
-REQUEST = re.compile(r"^[ \t>*-]*check on macos:[ \t]*yes\b", re.IGNORECASE | re.MULTILINE)
+REQUEST = re.compile(r"^[ \t>*+-]*check on macos:[ \t]*yes\b", re.IGNORECASE | re.MULTILINE)
 # The files outside these places are build files.
 KNOWN_FOLDERS = ("crates/", "spikes/", ".agents/", "openspec/")
 KNOWN_FILES = ("renovate.json",)
@@ -35,6 +35,7 @@ CONDITION = "|".join(
         "target_(os|vendor|family|env|arch|feature|has_atomic)",
         r"cfg[a-z_]*!? *[({[](.*[^a-z_])?(unix|windows)([^a-z_]|$)",
         "env::consts",
+        r"env::\{([^;]*[^a-z_])?consts([^a-z_]|$)",
         "consts::(OS|FAMILY|ARCH)",
     ]
 )

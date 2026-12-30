@@ -48,7 +48,7 @@ The task `ci:rust-systems` runs `scripts/rust_systems.py`. The script gets the l
 | A list of paths in the workflow | A new file gets a `cfg`, or a file moves. This happens in ordinary work | Nothing, unless a test compares the list with the code. That test is the scan |
 | A scan at the time of the run | Somebody writes a condition in a form that the pattern does not know | The run of `main`, after the merge |
 
-The scan is the choice, because ordinary work does not make it stale. The pattern knows `target_os`, `target_vendor`, `target_family`, `target_env`, `target_arch`, `target_feature`, `target_has_atomic`, `unix` and `windows` in a `cfg`, `consts::OS`, `consts::FAMILY`, `consts::ARCH` and `env::consts`. It holds no `\b`, because the git of a Mac then misses `cfg(unix)` and gives no error. On the commit 1dedb50c it finds the 18 files of the issue under `crates/`. It also finds one under `spikes/`, which the Rust check does not build, so that one does not count. A match in a comment or a string counts too, which only runs macOS once more.
+The scan is the choice, because ordinary work does not make it stale. The pattern knows `target_os`, `target_vendor`, `target_family`, `target_env`, `target_arch`, `target_feature`, `target_has_atomic`, `unix` and `windows` in a `cfg`, `consts::OS`, `consts::FAMILY`, `consts::ARCH` and `env::consts`, also in a grouped import such as `env::{self, consts}`. It holds no `\b`, because the git of a Mac then misses `cfg(unix)` and gives no error. On the commit 1dedb50c it finds the 18 files of the issue under `crates/`. It also finds one under `spikes/`, which the Rust check does not build, so that one does not count. A match in a comment or a string counts too, which only runs macOS once more.
 
 Enforced by: `scripts/test_rust_systems.py`.
 
@@ -128,6 +128,7 @@ Enforced by: `scripts/test_rust_check.py`.
 - A person who runs an older run again, after an edit asked for macOS. That run holds the older description, so it can end with a green `ci-ok` on Linux only. The Contributing page says so.
 - A merge between an edit that asks for macOS and the start of its run. The green `ci-ok` of the earlier run is still valid then. The Contributing page says so.
 - A `cfg` over several lines with `unix` or `windows` on a line of its own, because `git grep` reads one line at a time. Both names have the same value on Linux and on macOS.
+- A grouped import of `consts` over several lines, for the same reason. The run of `main` catches it.
 - A `target_pointer_width` or a `target_endian`. Each has the same value on the Linux and the macOS machines of the check.
 - The whole request line inside a comment of several lines. It counts as a request, so macOS runs without need.
 - A list of files or a description above the limit of 128 KiB for one variable. The job `affected` then fails, and `ci-ok` fails with it. Nothing is skipped.
