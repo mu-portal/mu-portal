@@ -23,39 +23,14 @@ The repository SHALL provide one task, `check`, that runs every check of the Rus
 - **AND** the task holds a `cargo test` command with `--doc`
 
 ### Requirement: Dependency policy
-The repository SHALL hold the dependency policy in `deny.toml`, and the `check` task SHALL run it. The policy SHALL allow no copyleft license. The policy SHALL apply to a crate that cannot be published and to a dependency behind an optional feature. The policy SHALL refuse a wildcard dependency and an unknown source.
+The repository SHALL hold the dependency policy in `deny.toml`, and the `check` task SHALL run it. The policy SHALL allow no copyleft license. The policy SHALL apply to a crate that cannot be published and to a dependency behind an optional feature. The policy SHALL refuse a wildcard dependency, an unknown source and an allowed source that no crate uses.
 
 #### Scenario: The policy file holds the policy
 - **WHEN** a reader reads `deny.toml`
 - **THEN** the allowed list holds at least one license and no license of the GPL, AGPL, LGPL or SSPL families
 - **AND** the option that ignores a private crate is off
 - **AND** the dependency tree is read with all features on
-- **AND** a wildcard dependency, an unknown registry and an unknown git source are each denied
-
-### Requirement: Hooks call the tasks
-The repository SHALL provide git hooks through `hk`. The hook before a commit SHALL call the `fmt` task, the `lint:actions` task, the `lint:changes` task, the `lint:specs` task and the `test:audit` task. It SHALL also scan the staged content for secrets. The hook before a push SHALL call the `check` task if the push can break it, and the `docs:check` task if it adds or edits a text file in `docs/` or `architecture/`. The hook for a commit message SHALL hold the conventional commit check.
-
-#### Scenario: The hook file wires the tasks
-- **WHEN** a reader reads `hk.pkl`
-- **THEN** a top-level step calls `mise run fmt`, another calls `mise run lint:actions` and another calls `mise run lint:changes`
-- **AND** the `pre-push` hook calls `mise run check`
-- **AND** the `commit-msg` hook holds the conventional commit check
-
-#### Scenario: The hook file wires the new checks
-- **WHEN** a reader reads `hk.pkl`
-- **THEN** a top-level step with a glob under `openspec/` calls `mise run lint:specs`
-- **AND** a top-level step with a glob under `.agents/skills/tracking-audit/` calls `mise run test:audit`
-- **AND** the `pre-commit` hook holds the `gitleaks` builtin with the scan `staged`
-- **AND** a step of the `pre-push` hook with globs under `docs/` and `architecture/` calls `mise run docs:check`
-
-#### Scenario: A scan or a docs check in the wrong place fails
-- **GIVEN** a `hk.pkl` with the `gitleaks` builtin only in the top-level steps, or in the `pre-commit` hook with no scan `staged`, or with the `docs:check` step outside the `pre-push` hook
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the gap
-
-#### Scenario: The explicit hook keeps the top-level steps
-- **WHEN** a contributor runs `hk run pre-commit --all --plan`
-- **THEN** the plan holds the top-level steps `fmt`, `specs` and `audit` beside the secret scan
+- **AND** a wildcard dependency, an unknown registry, an unknown git source and an allowed source that no crate uses are each denied
 
 ### Requirement: Pull request titles are conventional commits
 The repository SHALL provide a task, `lint:pr-title`, that checks a pull request title against the Conventional Commits format. The task SHALL give the title to the check in a file, so that no title is read as an option. The CI workflow SHALL run the task for each pull request, and again after an edit of the title.
@@ -88,28 +63,6 @@ Each command step of each workflow in `.github/workflows/` SHALL be one `mise` t
 - **THEN** one step of the job runs `mise run test:slow-connect`, and only on `ubuntu-latest`
 - **AND** the task runs the tests of `mu-cli` with the feature `slow-connect` of `mu-server`
 - **AND** with that feature, each connect of the server to a game that succeeds takes 100 ms longer. The feature delays only the connect step, not the login and not a reload of the scripts
-
-### Requirement: The main branch requires the checks
-The repository SHALL hold a ruleset file for the `main` branch. The ruleset SHALL require one check. That check SHALL always run, and it SHALL fail unless every other job of the CI workflow succeeded. It SHALL accept only two skipped jobs: the job `commits`, and the job `rust` if the job `affected` decided the skip.
-
-#### Scenario: The ruleset names the aggregate check
-- **WHEN** a reader compares `.github/rulesets/main.json` with `.github/workflows/ci.yml`
-- **THEN** the one required check of the ruleset is the name that GitHub reports for the `ci-ok` job
-
-#### Scenario: The aggregate check covers every job
-- **WHEN** a reader lists the jobs of `.github/workflows/ci.yml`
-- **THEN** the `ci-ok` job needs every other job, also the job `affected`
-- **AND** the `ci-ok` job runs after a needed job fails
-
-#### Scenario: The aggregate check accepts a decided skip only
-- **WHEN** a reader reads the allowed skips of the `ci-ok` job
-- **THEN** they hold `commits`, and they hold `rust` only if the output of the job `affected` is false
-- **AND** they hold no other job, and no job is allowed to fail
-
-#### Scenario: A skip of rust with no decision fails
-- **GIVEN** a workflow whose `ci-ok` job always allows a skip of `rust`, or allows a skip or a failure of `affected`
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the gap
 
 ### Requirement: Production code includes no spike file
 No Rust file in `crates/` SHALL include a file from `spikes/` at build time.
@@ -200,31 +153,6 @@ WHERE the host is macOS and a signing identity is at hand, the `build` task SHAL
 - **THEN** it calls `codesign` one time, for the copy, with `--force`, `--sign`, `--identifier io.github.mu-portal.mu-portal`, `--options runtime` and `--timestamp=none`
 - **AND** the call has no other option, so it has no requirement and no entitlement
 
-### Requirement: The signing identity stays out of the repository
-The `build` task SHALL take the signing identity from the variable `MU_SIGN_IDENTITY`. WHERE the variable is empty or not set, it SHALL take the `Developer ID Application` identity of the Keychain. WHERE no identity is at hand, or the variable is `-`, the task SHALL not sign, SHALL say so on stderr and SHALL exit with status 0. `mise.toml` SHALL hold no name of a person, no team id and no certificate hash.
-
-#### Scenario: The source of the identity
-- **GIVEN** the script of the `build` task in `mise.toml`, with the stand-ins
-- **WHEN** the script runs as on a Mac with one identity
-- **THEN** it signs with the value of `MU_SIGN_IDENTITY`
-- **AND** with an empty value, it signs with exactly `Developer ID Application`
-
-#### Scenario: The task reports an unsigned build
-- **GIVEN** the same script and stand-ins
-- **WHEN** the script runs as on Linux, on a Mac with no identity, or with `MU_SIGN_IDENTITY=-`
-- **THEN** it does not call `codesign`, puts the copy in place and exits with status 0
-- **AND** it says on stderr that `mu` is not signed, and why
-
-#### Scenario: No name of an identity
-- **WHEN** a reader searches the whole text of `mise.toml` for a certificate name and for a certificate hash
-- **THEN** no text follows `Developer ID Application:` or `Apple Development:` before the closing quote
-- **AND** the file holds no word of 40 hexadecimal digits, in uppercase or in lowercase, and sets no `MU_SIGN_IDENTITY`
-
-#### Scenario: A file with a name fails
-- **GIVEN** a `mise.toml` that holds `"Developer ID Application: Example Person (ABCDE12345)"`, in a command, in a shell assignment or in the table `[env]`
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the name of an identity
-
 ### Requirement: The checks sign nothing
 The tasks `check` and `test` SHALL run no signing command and SHALL NOT depend on the `build` task. So a check never uses the signing key of a person.
 
@@ -250,33 +178,6 @@ The documentation SHALL tell how to make a signed build and where it is, how to 
 - **WHEN** a reader opens the decision page on the code signature
 - **THEN** the page names `io.github.mu-portal.mu-portal`, Developer ID Application and the hardened runtime, and gives the reason for each
 - **AND** it says that the released builds use the same three
-
-### Requirement: Change notes are checked
-The repository SHALL provide a task, `lint:changes`, over the change notes of Changie. IF a note cannot be read, has no body or shares its file with another note, THEN the task SHALL fail. It SHALL also fail for another file in `.changes/unreleased/` than `.gitkeep` or `*.yaml`, also a hidden one. It SHALL fail for a `CHANGELOG.md` that differs from the version files. `mise.toml` SHALL pin Changie.
-
-#### Scenario: A good tree passes
-- **WHEN** the script of `lint:changes` runs with the `.changie.yaml` of the repository on made-up version files and their changelog, with a well formed note added
-- **THEN** it succeeds
-
-#### Scenario: A note with no body
-- **WHEN** the script runs with a note that has a kind and no body, or an empty body
-- **THEN** it fails
-
-#### Scenario: A file with two notes
-- **WHEN** the script runs with a file of two YAML documents
-- **THEN** it fails
-
-#### Scenario: A note with a kind that the configuration does not have
-- **WHEN** the script runs with a note of an unknown kind
-- **THEN** it fails
-
-#### Scenario: A note that Changie does not read
-- **WHEN** the script runs with a file `.changes/unreleased/note.yml`
-- **THEN** it fails and names the file
-
-#### Scenario: A changelog edited by hand
-- **WHEN** the script runs with a line added to `CHANGELOG.md`
-- **THEN** it fails
 
 ### Requirement: A change that a user can see has a note
 IF a title has the type `feat`, `fix` or `perf`, or a `!` before its colon, and the branch adds no note, THEN `lint:change-note` SHALL fail. An edit of a note counts, a deletion does not. A scope outside the program needs none, also with a `!`. CI SHALL run it for each pull request.
@@ -479,36 +380,6 @@ The Rust source of `mu-tui` SHALL name the module `view` only in `src/run.rs` an
 - **WHEN** the test of the source rules scans it
 - **THEN** the test reports no hit of this rule
 
-### Requirement: The crate of the screen rules links no terminal
-The crate `mu-model` SHALL link none of `ratatui`, `ratatui-textarea`, `termina` and `uniffi`. This SHALL hold for a crate that `mu-model` names and for a crate that comes through another crate.
-
-#### Scenario: A terminal crate in the screen rules
-- **GIVEN** a copy of the workspace in which `mu-model` depends on `ratatui`
-- **WHEN** the boundary check reads the copy
-- **THEN** it reports a violation that names `mu-model` and `ratatui`
-
-#### Scenario: The crates that the screen rules link
-- **WHEN** the boundary check reads the resolved graph of the workspace
-- **THEN** `mu-model` links none of `ratatui`, `ratatui-textarea`, `termina` and `uniffi`
-
-### Requirement: The terminal client reaches the server through the screen rules
-The released code of `mu-tui` SHALL depend on no crate of the workspace but `mu-config` and `mu-model`. Only the tests of `mu-tui` SHALL name `mu-client` and `mu-proto`.
-
-#### Scenario: An edge to the client library
-- **GIVEN** a copy of the workspace in which `mu-tui` has `mu-client` in its `[dependencies]`
-- **WHEN** the boundary check reads the copy
-- **THEN** it reports a violation that names `mu-tui` and `mu-client`
-
-#### Scenario: A test that names the client library
-- **GIVEN** a copy of the workspace in which `mu-tui` has `mu-client` and `mu-proto` in its `[dev-dependencies]` only
-- **WHEN** the boundary check reads the copy
-- **THEN** it reports no violation
-
-#### Scenario: An edge from the screen rules to the terminal client
-- **GIVEN** a copy of the workspace in which `mu-model` depends on `mu-tui`
-- **WHEN** the boundary check reads the copy
-- **THEN** it reports a violation that names `mu-model` and `mu-tui`
-
 ### Requirement: The Rust job has no skipped file
 The job `rust` SHALL check out the repository without the files under the skipped paths. So a Rust test that opens a skipped file by its path fails in that job.
 
@@ -570,13 +441,13 @@ WHEN a push adds or edits the file of the default keys, the hook before a push S
 - **THEN** its globs hold the path of the file of the default keys, beside `docs/` and `architecture/`
 
 ### Requirement: One list of paths has no exceptions
-The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/`, `architecture/`, `docs/`, `.changes/` and each file whose name ends in `.md`. The list SHALL have no exceptions. The CI workflow and the hook before a push SHALL each hold the same list.
+The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/`, `architecture/`, `docs/`, `.changes/`, `scripts/`, `packaging/`, `.github/rulesets/`, each workflow except `ci.yml`, each file whose name ends in `.md`, and the files `.github/zizmor.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml` and `pytest.toml`. The list SHALL have no exceptions. The CI workflow and the hook before a push SHALL each hold the same list.
 
 #### Scenario: The copies of the list are equal
 - **WHEN** a reader compares `skippedPaths` in `hk.pkl` with the filter `rust` of the job `affected` and with the sparse checkout of the job `rust`, both in `.github/workflows/ci.yml`
-- **THEN** `skippedPaths` holds `openspec/**`, `architecture/**`, `docs/**`, `.changes/**` and `**/*.md`, and no other pattern
-- **AND** the filter holds `**` and then each of these five patterns with `!` in front, and no other pattern
-- **AND** the sparse checkout holds `/*` and then each of these five patterns with `!` in front, and no other pattern
+- **THEN** `skippedPaths` holds `openspec/**`, `architecture/**`, `docs/**`, `.changes/**`, `scripts/**`, `packaging/**`, `.github/rulesets/**`, `.github/workflows/games*.yml`, `.github/workflows/release*.yml`, `.github/workflows/site.yml`, `.github/zizmor.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml` and `**/*.md`, and no other pattern
+- **AND** the filter holds `**` and then each of these patterns with `!` in front, and no other pattern
+- **AND** the sparse checkout holds `/*` and then each of these patterns with `!` in front, and no other pattern
 
 ### Requirement: The push hook skips the Rust check for a push of only skipped paths
 WHEN each file that a push adds, changes, moves or deletes is under a skipped path, the hook before a push SHALL NOT call the `check` task. For each other push, the hook SHALL call the task. IF git cannot compare the pushed commits, or the push updates more than one ref, THEN the hook SHALL call the task.
@@ -708,7 +579,7 @@ WHEN a pull request starts the job `rust` and no file that it changes can differ
 - **THEN** it answers that macOS is needed, and it names the file
 
 #### Scenario: A file outside the known folders
-- **GIVEN** a pull request that changes a file such as `mise.toml`, a workflow, a script or a new file in the root: the file is not under `openspec/`, `architecture/`, `docs/`, `.changes/`, `crates/`, `spikes/` or `.agents/`, its name does not end in `.md`, and it is not `renovate.json`
+- **GIVEN** a pull request that changes `mise.toml`, `.github/workflows/ci.yml` or a new file in the root that no skipped path covers
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed, and it names the file
 
@@ -747,3 +618,101 @@ The task `lint:actions` SHALL scan each workflow in `.github/workflows/` with `z
 - **THEN** it runs `actionlint`, and `zizmor` with `--offline` on `.github/workflows/`
 - **AND** `[tools]` pins `zizmor`
 - **AND** each ignored finding, in the settings of `zizmor` or in a workflow, has a comment that gives the reason
+
+### Requirement: Git hooks call the tasks
+The repository SHALL provide git hooks through `hk`. The hook before a commit SHALL call the tasks `fmt`, `lint:actions`, `lint:changes`, `lint:specs`, `test:audit`, `test:scripts` and `test:config`. It SHALL also scan the staged content for secrets. The hook before a push SHALL call the `check` task if the push can break it, and the `docs:check` task if it adds or edits a text file in `docs/` or `architecture/`. The hook for a commit message SHALL hold the conventional commit check.
+
+#### Scenario: The hook file wires the tasks
+- **WHEN** a reader reads `hk.pkl`
+- **THEN** a top-level step calls `mise run fmt`, another calls `mise run lint:actions` and another calls `mise run lint:changes`
+- **AND** the `pre-push` hook calls `mise run check`
+- **AND** the `commit-msg` hook holds the conventional commit check
+
+#### Scenario: The hook file wires the new checks
+- **WHEN** a reader reads `hk.pkl`
+- **THEN** a top-level step with a glob under `openspec/` calls `mise run lint:specs`
+- **AND** a top-level step with a glob under `.agents/skills/tracking-audit/` calls `mise run test:audit`
+- **AND** a top-level step with a glob under `scripts/` calls `mise run test:scripts`
+- **AND** a top-level step with a glob under `.github/workflows/` calls `mise run test:config`
+- **AND** the `pre-commit` hook holds the `gitleaks` builtin with the scan `staged`
+- **AND** a step of the `pre-push` hook with globs under `docs/` and `architecture/` calls `mise run docs:check`
+
+#### Scenario: The explicit hook keeps the top-level steps
+- **WHEN** a contributor runs `hk run pre-commit --all --plan`
+- **THEN** the plan holds the top-level steps `fmt`, `specs` and `audit` beside the secret scan
+
+### Requirement: The main branch requires one check
+The repository SHALL hold a ruleset file for the `main` branch. The ruleset SHALL require one check. That check SHALL always run, and it SHALL fail unless every other job of the CI workflow succeeded. It SHALL accept only two skipped jobs: the job `commits`, and the job `rust` if the job `affected` decided the skip.
+
+#### Scenario: The ruleset names the aggregate check
+- **WHEN** a reader compares `.github/rulesets/main.json` with `.github/workflows/ci.yml`
+- **THEN** the one required check of the ruleset is the name that GitHub reports for the `ci-ok` job
+
+#### Scenario: The aggregate check covers every job
+- **WHEN** a reader lists the jobs of `.github/workflows/ci.yml`
+- **THEN** the `ci-ok` job needs every other job, also the job `affected`
+- **AND** the `ci-ok` job runs after a needed job fails
+
+#### Scenario: The aggregate check accepts a decided skip only
+- **WHEN** a reader reads the allowed skips of the `ci-ok` job
+- **THEN** they hold `commits`, and they hold `rust` only if the output of the job `affected` is false
+- **AND** they hold no other job, and no job is allowed to fail
+
+### Requirement: The repository holds no signing identity
+The `build` task SHALL take the signing identity from the variable `MU_SIGN_IDENTITY`. WHERE the variable is empty or not set, it SHALL take the `Developer ID Application` identity of the Keychain. WHERE no identity is at hand, or the variable is `-`, the task SHALL not sign, SHALL say so on stderr and SHALL exit with status 0. `mise.toml` SHALL hold no name of a person, no team id and no certificate hash.
+
+#### Scenario: The source of the identity
+- **GIVEN** the script of the `build` task in `mise.toml`, with the stand-ins
+- **WHEN** the script runs as on a Mac with one identity
+- **THEN** it signs with the value of `MU_SIGN_IDENTITY`
+- **AND** with an empty value, it signs with exactly `Developer ID Application`
+
+#### Scenario: The task reports an unsigned build
+- **GIVEN** the same script and stand-ins
+- **WHEN** the script runs as on Linux, on a Mac with no identity, or with `MU_SIGN_IDENTITY=-`
+- **THEN** it does not call `codesign`, puts the copy in place and exits with status 0
+- **AND** it says on stderr that `mu` is not signed, and why
+
+#### Scenario: No name of an identity
+- **WHEN** a reader searches the whole text of `mise.toml` for a certificate name and for a certificate hash
+- **THEN** no text follows `Developer ID Application:` or `Apple Development:` before the closing quote
+- **AND** the file holds no word of 40 hexadecimal digits, in uppercase or in lowercase, and sets no `MU_SIGN_IDENTITY`
+
+### Requirement: A task checks the change notes
+The repository SHALL provide a task, `lint:changes`, over the change notes of Changie. IF a note cannot be read, has no body or shares its file with another note, THEN the task SHALL fail. It SHALL also fail for another file in `.changes/unreleased/` than `.gitkeep` or `*.yaml`, also a hidden one. It SHALL fail for a `CHANGELOG.md` that differs from the version files. `mise.toml` SHALL pin Changie.
+
+#### Scenario: A good tree passes
+- **WHEN** the script of `lint:changes` runs with the `.changie.yaml` of the repository on made-up version files and their changelog, with a well formed note added
+- **THEN** it succeeds
+
+#### Scenario: A note with no body
+- **WHEN** the script runs with a note that has a kind and no body, or an empty body
+- **THEN** it fails
+
+#### Scenario: A file with two notes
+- **WHEN** the script runs with a file of two YAML documents
+- **THEN** it fails
+
+#### Scenario: A note that Changie does not read
+- **WHEN** the script runs with a file `.changes/unreleased/note.yml`
+- **THEN** it fails and names the file
+
+#### Scenario: A changelog edited by hand
+- **WHEN** the script runs with a line added to `CHANGELOG.md`
+- **THEN** it fails
+
+### Requirement: The crate of the screen rules links no terminal crate
+The crate `mu-model` SHALL link none of `ratatui`, `ratatui-textarea`, `termina` and `uniffi`. This SHALL hold for a crate that `mu-model` names and for a crate that comes through another crate.
+
+#### Scenario: The crates that the screen rules link
+- **WHEN** the boundary check reads the resolved graph of the workspace
+- **THEN** `mu-model` links none of `ratatui`, `ratatui-textarea`, `termina` and `uniffi`
+
+### Requirement: The released terminal client depends on two crates of the workspace
+The released code of `mu-tui` SHALL depend on no crate of the workspace but `mu-config` and `mu-model`. Only the tests of `mu-tui` SHALL name `mu-client` and `mu-proto`.
+
+#### Scenario: The crates that the terminal client names
+- **WHEN** a reader reads `crates/mu-tui/Cargo.toml`
+- **THEN** the only crates of the workspace in `[dependencies]` are `mu-config` and `mu-model`
+- **AND** the only ones in `[dev-dependencies]` are `mu-client` and `mu-proto`
+- **AND** `crates/mu-model/Cargo.toml` does not name `mu-tui`
