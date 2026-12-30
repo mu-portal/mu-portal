@@ -15,7 +15,7 @@ use crate::update::{Action, ArrangeAct};
 /// the order of the headings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Group {
-    /// The text of the pose editor, its send and the editor that takes the keys.
+    /// The text of the pose editor, its send, its drafts and the editor that takes the keys.
     Editor,
     /// The completion of a command or a name.
     Completion,
@@ -330,6 +330,31 @@ pub static ENTRIES: &[Entry] = &[
         "give the input focus to the next editor",
         false,
         Action::EditorNext,
+    ),
+    Entry {
+        group: Group::Editor,
+        name: "draft-list",
+        description: "list the drafts of the world or of all worlds, to pull one into the editor",
+        arg: Some(Arg {
+            kind: ArgKind::WorldOrAll,
+            required: false,
+        }),
+        edits: false,
+        build: Build::OwnWith(Action::Drafts),
+    },
+    plain(
+        Group::Editor,
+        "draft-next-world",
+        "in the list of the drafts, show the drafts of the next world, or of all worlds",
+        false,
+        Action::DraftNextWorld,
+    ),
+    plain(
+        Group::Editor,
+        "draft-delete",
+        "in the list of the drafts, ask whether to delete the selected draft",
+        false,
+        Action::DraftDelete,
     ),
     plain(
         Group::Completion,

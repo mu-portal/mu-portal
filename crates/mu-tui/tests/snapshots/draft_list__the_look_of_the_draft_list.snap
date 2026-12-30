@@ -1,0 +1,28 @@
+---
+source: crates/mu-tui/tests/draft_list.rs
+expression: look(&mut asking_list())
+---
+[alpha/aria] beta/bryn
+────────────────────────────────────────────────────────────────────────────────
+
+
+
+
+
+
+
+
+
+
+
+╭Drafts: all worlds────────────────────────────────────────────────────────────╮
+│ notes   alpha/aria           3 d ago  one⏎and rain                           │
+│ editor  beta/bryn            in use   in another client                      │
+│ say     …own world F6G7H8J9  2 m ago  a lost pose                            │
+│ notes   alpha/aria           now      two                                    │
+│ > type to filter                                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────
+alpha/aria

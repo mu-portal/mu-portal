@@ -11,6 +11,7 @@ pub mod completion;
 mod config;
 mod diacritics;
 pub mod dictionary;
+pub mod draft_list;
 mod drafts;
 mod editor;
 pub mod entry_view;

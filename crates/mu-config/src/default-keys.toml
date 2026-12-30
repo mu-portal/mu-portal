@@ -95,6 +95,8 @@ tab = "search-kind-next"
 "ctrl+r" = "search-range"
 "alt+enter" = "search-quote-preview"
 "ctrl+enter" = "search-quote-preview"
+"ctrl+w" = "draft-next-world"
+"ctrl+x" = "draft-delete"
 wheel-up = "modal-up"
 wheel-down = "modal-down"
 

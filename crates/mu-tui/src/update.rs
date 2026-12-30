@@ -8,8 +8,8 @@ use mu_config::KeyContext;
 use mu_config::layout::{BlockKind, BlockName, Placed};
 use mu_model::command;
 use mu_model::{
-    Change, Command, Core, Front, Level, Owner, PaneId, PaneKey, QuoteEnds, SearchKinds, SendMode,
-    Sent, TabFront, Toward, WorldId,
+    ALL_WORLDS, Change, Command, Core, Front, Level, Owner, PaneId, PaneKey, QuoteEnds,
+    SearchKinds, SendMode, Sent, TabFront, Toward, WorldId,
 };
 use ratatui::layout::Size;
 use ratatui_textarea::{CursorMove, Input, Key, TextArea};
@@ -20,11 +20,12 @@ use termina::event::{
 };
 
 use crate::completion::Anchor;
+use crate::draft_list::{Choice, DraftList, Scope};
 use crate::entry_view::{EntryView, Layout, Run};
 use crate::geometry;
 use crate::history_search::Search;
 use crate::keymap::{Bound, Chord, Wheel};
-use crate::modal::Modal;
+use crate::modal::{Modal, ModalKind};
 use crate::model::{HintForm, Model, Release, Stepped, Taken, TickWait, line_count};
 use crate::pane::{Caps, Image, PaneState};
 use crate::probe::{self, Outcome};
@@ -116,6 +117,13 @@ pub enum Action {
     Shared(Command),
     /// Give the input focus to the next editor of the plan, after the last one the first.
     EditorNext,
+    /// Open the draft list with the drafts of a world by its name, of all worlds, or with `None`
+    /// of the current world.
+    Drafts(Option<String>),
+    /// Show the drafts of the next world in the draft list.
+    DraftNextWorld,
+    /// Let the selected draft of the draft list ask whether to delete it.
+    DraftDelete,
     /// Start arrange mode.
     Arrange,
     /// A step of arrange mode.
@@ -527,6 +535,7 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
         return run_key_entry(model, &bound, Some(key));
     }
     model.keys.disarm_key();
+    keep_draft(model);
     if silent {
         return Vec::new();
     }
@@ -584,21 +593,25 @@ fn drop_text(model: &mut Model) {
     model.dropped |= model.seen.load.is_some();
 }
 
-/// The modal entries that act only in the search view.
-const SEARCH_VIEW_ENTRIES: [&str; 6] = [
-    "search-kind-next",
-    "search-older",
-    "search-newer",
-    "search-mark",
-    "search-range",
-    "search-quote-preview",
-];
+/// The modal in which the entry `name` acts, or none for an entry of more than one modal.
+fn modal_of(name: &str) -> Option<ModalKind> {
+    match name {
+        "search-kind-next"
+        | "search-older"
+        | "search-newer"
+        | "search-mark"
+        | "search-range"
+        | "search-quote-preview" => Some(ModalKind::Search),
+        "draft-next-world" | "draft-delete" => Some(ModalKind::Drafts),
+        _ => None,
+    }
+}
 
 /// The entry that `key` runs in the modal context. A key that the panes bind to `history-search`
 /// moves the selection of an open history search up, and a key that the panes bind to `search-open`
 /// does nothing in an open search view. Neither is true of a printable character, nor of a key
-/// that the modal context binds exactly. An entry of the search view does nothing in the history
-/// search, so its key does not count as bound there. A key that the modal context binds to
+/// that the modal context binds exactly. An entry that acts only in another modal does nothing, so
+/// its key does not count as bound here. A key that the modal context binds to
 /// `none` runs nothing.
 fn modal_entry(model: &Model, key: &KeyEvent) -> Option<Bound> {
     let keys = model.keys.keymap(KeyContext::Modal);
@@ -611,13 +624,13 @@ fn modal_entry(model: &Model, key: &KeyEvent) -> Option<Bound> {
         printable(key).is_none() && runs.is_some_and(|bound| bound.entry == EntryId::of(entry))
     };
     let open = model.modal.as_ref()?;
-    let idle = bound
-        .as_ref()
-        .is_none_or(|bound| SEARCH_VIEW_ENTRIES.contains(&bound.entry.entry().name));
+    let idle = bound.as_ref().is_none_or(|bound| {
+        modal_of(bound.entry.entry().name).is_some_and(|kind| kind != open.kind())
+    });
     if open.search().is_some() && idle && opens("history-search") {
         return Some(EntryId::of("modal-up").into());
     }
-    if open.search_view().is_some() && bound.is_none() && opens("search-open") {
+    if open.search_view().is_some() && idle && opens("search-open") {
         return None;
     }
     keys.get(key)
@@ -751,6 +764,85 @@ fn open_history_search(model: &mut Model) {
     let anchor = crate::geometry::menu_anchor(model);
     let search = Search::new(&model.core().history(world), &filter, anchor);
     open_at_editor(model, Modal::history(search));
+}
+
+/// Opens the draft list above or below the editor with the input focus, and loads the drafts. `world`
+/// is the name of a world, or [`ALL_WORLDS`]. With none, the list shows the current world, or all
+/// worlds if there is no current one. For an unknown world, the core warns. With no room for the
+/// frame, the search row and one row next to the editor, a warning says so.
+fn open_draft_list(model: &mut Model, world: Option<String>) {
+    if model.arranges() || model.modal.is_some() {
+        return;
+    }
+    let scope = match world {
+        None => model.seen.focus.map_or(Scope::All, Scope::World),
+        Some(name) if name == ALL_WORLDS => Scope::All,
+        Some(name) => {
+            let world = model.core().world_named(name);
+            model.sync();
+            let Some(world) = world else {
+                return;
+            };
+            Scope::World(world)
+        }
+    };
+    let target = PaneKey::new(Owner::of(model.seen.focus), model.input_block());
+    let list = DraftList::new(target, scope, crate::geometry::menu_anchor(model));
+    if open_at_editor(model, Modal::drafts(list)) {
+        model.follow_draft_list();
+        model.load_draft_list();
+    } else {
+        model.say(Level::Warning, NO_ROOM, false);
+    }
+}
+
+/// The warning for a draft list with no room.
+const NO_ROOM: &str = "the list of the drafts has no room on this screen";
+
+/// Runs an action of the draft list.
+fn act_drafts(model: &mut Model, action: Action) {
+    match action {
+        Action::Drafts(world) => open_draft_list(model, world),
+        Action::DraftNextWorld => {
+            if let Some(list) = model.modal.as_mut().and_then(Modal::draft_list_mut) {
+                list.next_scope();
+            }
+        }
+        Action::DraftDelete => ask_draft_delete(model),
+        _ => {}
+    }
+}
+
+/// Lets the selected draft of an open draft list ask whether to delete it. A draft of another client
+/// asks nothing, and a warning says why.
+fn ask_draft_delete(model: &mut Model) {
+    if let Some(list) = model.modal.as_mut().and_then(Modal::draft_list_mut)
+        && !list.ask_delete()
+    {
+        model.say(Level::Warning, "another client uses this draft", false);
+    }
+}
+
+/// Whether the open modal takes the entry `name`. A draft list that waits for the file takes only a
+/// close and a quit. Any entry but the ones of the question ends the question of a row.
+fn modal_takes(model: &mut Model, name: &str) -> bool {
+    let Some(list) = model.modal.as_mut().and_then(Modal::draft_list_mut) else {
+        return true;
+    };
+    if list.waits() {
+        return ["modal-close", "client-quit"].contains(&name);
+    }
+    if !["modal-run", "modal-close", "draft-delete"].contains(&name) {
+        list.keep();
+    }
+    true
+}
+
+/// Ends the question of a row of an open draft list, after an input that runs no entry.
+fn keep_draft(model: &mut Model) {
+    if let Some(list) = model.modal.as_mut().and_then(Modal::draft_list_mut) {
+        list.keep();
+    }
 }
 
 /// Opens the search view of the current world with the lines of `kinds`, above or below the
@@ -986,13 +1078,14 @@ fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
         } else {
             model.keys.keymap(KeyContext::Modal)
         };
-        return match step.and_then(|step| keymap.wheel(step)) {
-            Some(bound) => {
-                let arg = bound.arg_text();
-                run_entry(model, bound.entry, arg)
-            }
-            None => Vec::new(),
-        };
+        if let Some(bound) = step.and_then(|step| keymap.wheel(step)) {
+            let arg = bound.arg_text();
+            return run_entry(model, bound.entry, arg);
+        }
+        if step.is_some() || matches!(mouse.kind, MouseEventKind::Down(_)) {
+            keep_draft(model);
+        }
+        return Vec::new();
     }
     if model.arranges() {
         if let Some(step) = step {
@@ -1222,6 +1315,10 @@ fn run_entry_in(
 ) -> Vec<Effect> {
     let press = model.keys.take_press();
     let name = entry.entry().name;
+    if !modal_takes(model, name) {
+        model.keys.disarm_key();
+        return Vec::new();
+    }
     let arg = match mu_model::arity(entry.entry().arg, arg, name) {
         Ok(arg) => arg,
         Err(reason) => {
@@ -1296,10 +1393,12 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
         Action::Palette => open_view(model, Layout::Palette),
         Action::ModalClose => {
             // On the page and in the argument step, the close returns to the list. In the search
-            // view, it leaves the review step, or else it drops an open range.
+            // view, it leaves the review step, or else it drops an open range. In the draft list,
+            // it ends the question of a row.
             let left = model.modal.as_mut().is_some_and(|open| {
                 open.view_mut().is_some_and(EntryView::leave)
                     || open.search_view_mut().is_some_and(SearchView::leave)
+                    || open.draft_list_mut().is_some_and(DraftList::leave)
             });
             if !left {
                 model.modal = None;
@@ -1337,7 +1436,8 @@ fn act_modal(model: &mut Model, action: &Action) -> Vec<Effect> {
 
 /// Enter in a modal. In the completion menu, it puts the selected match in the editor. In the
 /// history search, it runs [`search_run`]. In the search view, it goes to the next older match,
-/// or sends the quote of the review step. In the help, it opens the page of the selected entry.
+/// or sends the quote of the review step. In the draft list, it pulls the selected draft, or deletes
+/// the draft whose row asks. In the help, it opens the page of the selected entry.
 /// In the palette, it opens the argument step of the selected entry, or closes the view and runs
 /// the entry as a key runs it.
 fn modal_run(model: &mut Model) -> Vec<Effect> {
@@ -1364,6 +1464,14 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
             send_quote(model);
         } else {
             act_search(model, |view| view.find(Toward::Older));
+        }
+        return Vec::new();
+    }
+    if let Some(list) = open.draft_list() {
+        match list.choice() {
+            Some(Choice::Pull(id)) => model.pull_draft(id),
+            Some(Choice::Delete(id)) => model.delete_draft(id),
+            None => {}
         }
         return Vec::new();
     }
@@ -1498,6 +1606,10 @@ fn act(
         }
         Action::HistorySearch => {
             open_history_search(model);
+            Vec::new()
+        }
+        Action::Drafts(_) | Action::DraftNextWorld | Action::DraftDelete => {
+            act_drafts(model, action);
             Vec::new()
         }
         Action::Search(text) => {

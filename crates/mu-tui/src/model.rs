@@ -265,7 +265,7 @@ impl Model {
 
     /// Gives the new id of a world what the client holds for its id before, with each move of a
     /// world that the client did not see yet: its editors with their held sends, the press on its
-    /// tab, and an open search view. A rename of a world needs no move, because the id stays.
+    /// tab, and an open search view or draft list. A rename of a world needs no move, because the id stays.
     /// Gives the id that the world `before` has after these moves.
     fn follow_moves(&mut self, mut before: Option<WorldId>) -> Option<WorldId> {
         for each in &self.seen.moves {
@@ -273,8 +273,13 @@ impl Model {
                 self.moved = each.number;
                 self.editors.move_world(each.from, each.to);
                 self.edits.move_world(each.from, each.to);
-                if let Some(view) = self.modal.as_mut().and_then(Modal::search_view_mut) {
-                    view.move_world(each.from, each.to);
+                if let Some(open) = self.modal.as_mut() {
+                    if let Some(view) = open.search_view_mut() {
+                        view.move_world(each.from, each.to);
+                    }
+                    if let Some(list) = open.draft_list_mut() {
+                        list.move_world(each.from, each.to);
+                    }
                 }
                 if before == Some(each.from) {
                     before = Some(each.to);
@@ -295,6 +300,9 @@ impl Model {
                 self.swapped = swap.number;
                 let focused = swap.from.owner == Owner::of(self.seen.focus);
                 self.editors.swap(&swap.from, &swap.to, focused);
+                if let Some(list) = self.modal.as_mut().and_then(Modal::draft_list_mut) {
+                    list.swap(&swap.from, &swap.to);
+                }
                 let on_screen = swap.from.owner == Owner::of(before);
                 if on_screen && self.scroll_block.as_ref() == Some(&swap.from.block) {
                     self.scroll_block = Some(swap.to.block.clone());
@@ -361,15 +369,17 @@ impl Model {
     }
 
     /// Follows a change of the current world to another world, or to no world. Each edit, the
-    /// matches, the completion menu, the history search and the search view belong to the world
-    /// that was current. With `first`,
-    /// there was no current world, so the text of each loose editor moves into the editor of the
+    /// matches, the completion menu, the history search, the search view and the draft list belong
+    /// to the world that was current. With `first`, there was no current world, so the text of each loose editor moves into the editor of the
     /// current world.
     fn follow_focus(&mut self, first: bool) {
         self.edits.end();
         self.editors.completion_mut().edited();
         if self.modal.as_ref().is_some_and(|modal| {
-            modal.menu().is_some() || modal.search().is_some() || modal.search_view().is_some()
+            modal.menu().is_some()
+                || modal.search().is_some()
+                || modal.search_view().is_some()
+                || modal.draft_list().is_some()
         }) {
             self.modal = None;
         }
@@ -601,10 +611,12 @@ impl Model {
             .collect()
     }
 
-    /// Whether the screen changes with the clock: the layout on the screen shows a time, or a quit
-    /// that a key armed runs out. The core gives a change when a notice goes.
+    /// Whether the screen changes with the clock: the layout on the screen or the draft list shows a
+    /// time, or a quit that a key armed runs out. The core gives a change when a notice goes.
     pub(crate) fn needs_tick(&self) -> bool {
-        self.shows_a_time() || self.keys.armed_by_key(self.now_ms)
+        self.shows_a_time()
+            || self.modal.as_ref().and_then(Modal::draft_list).is_some()
+            || self.keys.armed_by_key(self.now_ms)
     }
 
     /// The info notice that the segment `notice` shows now.

@@ -279,10 +279,15 @@ impl Rows {
         }
     }
 
-    /// Quits `app`, whose steps this file answers. Gives the line of the quit.
+    /// Quits `app`, whose steps this file answers, also the ones that it did not answer yet. Gives
+    /// the line of the quit.
     pub async fn quit(&mut self, app: &mut Client) -> Option<String> {
+        let mut left = app.take_draft_steps();
         let (model, port) = app.split();
         save_last(model, async || {
+            for step in left.drain(..) {
+                port.feed(Input::Draft(self.answer(step)));
+            }
             self.serve(port);
             true
         })

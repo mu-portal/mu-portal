@@ -11,6 +11,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
 use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, PaneView, Row, SEPARATOR};
+use crate::draft_list::DraftList;
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::geometry::{
@@ -150,6 +151,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     if let Some(open) = model.modal.as_mut() {
         open.set_anchor(anchor);
     }
+    model.follow_draft_list();
     // A resize or a growing editor can leave a modal next to the editor no room. It closes, so no
     // key goes to a modal that is not drawn.
     if model
@@ -273,7 +275,7 @@ fn entry_styles(model: &Model) -> crate::entry_view::Styles {
 }
 
 /// The open modal over the panes. [`draw_menu`] draws the completion menu and
-/// [`draw_history`] the history search, with no backdrop. The rest is the entry view. Each cell outside it first takes
+/// [`draw_history`] the history search, and [`draw_draft_list`] the draft list, with no backdrop. The rest is the entry view. Each cell outside it first takes
 /// the style of `modal-backdrop`. Then the box of the modal is cleared and drawn: a rounded frame in
 /// `modal-frame` and the title in `modal-title`. Inside one column of padding on each side, the
 /// first row is the filter row, with the cursor of the terminal at the end of the filter. The rows
@@ -323,10 +325,14 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         draw_menu(frame, menu, area, offset, (lines, border, title, selected));
         return;
     }
+    let profile = &model.caps.profile;
+    let list_styles = (lines, border, title, selected);
     if let Some(search) = open.search() {
-        let profile = &model.caps.profile;
-        let list_styles = (lines, border, title, selected);
         draw_history(frame, search, (area, offset), profile, &styles, list_styles);
+        return;
+    }
+    if let Some(list) = open.draft_list() {
+        draw_draft_list(frame, list, (area, offset), profile, &styles, list_styles);
         return;
     }
     crate::modal::lay_backdrop(frame.buffer_mut(), backdrop);
@@ -490,6 +496,27 @@ fn draw_history(
         line: &|at, width| search.line(at, styles, width, profile),
         filter: search.filter(),
         note: None,
+    };
+    draw_list_at_editor(frame, &list, place, profile, styles, list_styles);
+}
+
+/// The draft list in `area`, as [`draw_list_at_editor`] draws a list.
+fn draw_draft_list(
+    frame: &mut Frame,
+    drafts: &DraftList,
+    place: (Rect, usize),
+    profile: &Profile,
+    styles: &crate::entry_view::Styles,
+    list_styles: (Style, Style, Style, Style),
+) {
+    let list = ListAtEditor {
+        title: drafts.title(),
+        count: drafts.row_count(),
+        selected: drafts.selected(),
+        empty: drafts.empty_text(),
+        line: &|at, width| drafts.line(at, styles, width, profile),
+        filter: drafts.filter(),
+        note: drafts.note(),
     };
     draw_list_at_editor(frame, &list, place, profile, styles, list_styles);
 }
