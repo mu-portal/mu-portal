@@ -116,8 +116,9 @@ fn movable(model: &Model, border: &Border) -> bool {
 /// Draws `model` on `frame`. A pane render can store what it drew in its state. The terminal
 /// cursor goes to the insertion point of the editor with the input focus. On a screen under the
 /// minimum, the frame holds only one row and no cursor. While the journal loads, a bigger screen
-/// holds only its box. `Model::resize` takes the size of the frame first. On the first frame under
-/// the minimum, it ends what that row cannot show.
+/// holds only its box. While a quit waits for its answer, the frame has no cursor.
+/// `Model::resize` takes the size of the frame first. On the first frame under the minimum, it ends
+/// what that row cannot show.
 pub fn view(model: &mut Model, frame: &mut Frame) {
     let area = frame.area();
     model.resize(area.width, area.height);
@@ -1142,7 +1143,8 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
 const TEXT_MIN: u16 = 12;
 
 /// Draws the text line of arrange mode after the label of the last row, and at the right of it
-/// the reason of a refused text, or the streams of a line of `show`. The terminal cursor goes to the line.
+/// the reason of a refused text, or the streams of a line of `show`. The terminal cursor goes to
+/// the line, but not while a quit waits for its answer.
 fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
     let warning = model.part(Part::NoticeWarning);
     let plain = model.part(Part::ArrangeRow);

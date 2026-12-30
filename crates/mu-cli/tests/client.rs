@@ -295,9 +295,9 @@ async fn no_question(client: &PtyClient) {
 }
 
 /// Sends Ctrl+C and waits for its question, so the client read all input before it. Then closes the
-/// question with Esc, ends the stall of `relay`, waits for the last line of the replay, and sends the line `marker`. If
-/// `dropped`, the catch-up drops text, so the client holds that line and it takes a second Enter.
-/// The result is the first text of the player that the server recorded.
+/// question with Esc, ends the stall of `relay`, waits for the last line of the replay, and sends
+/// the line `marker`. If `dropped`, the catch-up drops text, so the client holds that line and it
+/// takes a second Enter. The result is the first text of the player that the server recorded.
 async fn first_text_after(
     session: &mut Session,
     relay: &Relay,

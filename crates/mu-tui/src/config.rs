@@ -13,8 +13,9 @@ use crate::question::ANSWERS;
 /// The entries that leave arrange mode.
 const LEAVES: [&str; 3] = ["arrange-save", "arrange-cancel", "client-quit"];
 
-/// Why `keymap` cannot be the keymap of `context`, or none. No key and no wheel step of an arrange
-/// keymap leaves the mode, or a confirm keymap has no key for one of the two answers.
+/// Why `keymap` cannot be the keymap of `context`, or none. It refuses an arrange keymap in which
+/// no key and no wheel step leaves the mode, and a confirm keymap with no key for one of the two
+/// answers.
 fn refusal(context: KeyContext, keymap: &Keymap) -> Option<String> {
     let is_bound = |name: &&'static str| first_key(keymap, name).is_some();
     match context {
@@ -37,8 +38,8 @@ impl Model {
     /// - The keymap of each key context takes its bindings if they pass
     ///   [`mu_config::check_keys`]. Else that keymap stays, and a notice names the bad binding.
     ///   The keymap of the panes first loses each default that clashes with a shadowed key.
-    /// - A keymap that leaves no way out, as [`refusal`] says, gives place to the default keys of
-    ///   its context, and a warning names the table and the entries.
+    /// - A keymap that [`refusal`] refuses gives place to the default keys of its context, and a
+    ///   warning names the table and the entries.
     /// - The theme takes its theme if [`Theme::from_reply`] reads it. Else the theme stays, and a
     ///   notice names the bad field.
     ///

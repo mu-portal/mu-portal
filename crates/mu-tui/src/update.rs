@@ -513,7 +513,7 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     }
     if model.modal.is_none() {
         match model.keys.step(&key) {
-            // A key that is not a next key ends the wait and does nothing else.
+            // A next key waits for more keys. Any other key ends the wait and does nothing else.
             Stepped::Waits | Stepped::Ended => return Vec::new(),
             Stepped::Runs(bound) => return run_key_entry(model, &bound, None),
             Stepped::Single => {}
@@ -551,8 +551,9 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 
 /// A key while the journal loads. Only a key or a key sequence of `client-quit` acts, through the
 /// keymap of the panes. Each key that is no step of a sequence ends a sequence that waits, also a
-/// single key of `client-quit`. A printable key that runs no entry and is no step of a sequence
-/// counts as dropped text, see [`drop_text`]. A key that ends a waiting sequence does not count.
+/// single key of `client-quit`, and does nothing else. A printable key that runs no entry and is no
+/// step of a sequence counts as dropped text, see [`drop_text`]. A key that ends a waiting sequence
+/// does not count.
 fn on_load_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     let (bound, single) = match model.keys.step(&key) {
         Stepped::Waits => return Vec::new(),
@@ -1048,7 +1049,8 @@ fn fit_modal(model: &mut Model) {
 /// completion menu or of the modal, and any other report does nothing, so no rule lights and no
 /// pane takes a press. In arrange mode, a step of the wheel runs its entry in the arrange keymap
 /// and records no cell, and each other report goes to the mode. On a screen under the minimum,
-/// or while the journal loads, each report does nothing. A wheel step runs with its name in `Keys`.
+/// while the journal loads, or while a quit waits for its answer, each report does nothing. A wheel
+/// step runs with its name in `Keys`.
 fn on_mouse(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
     let name = match mouse.kind {
         MouseEventKind::ScrollUp => Some(Wheel::Up.name().to_owned()),
