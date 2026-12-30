@@ -4,13 +4,10 @@ mod support;
 
 use mu_config::layout::{LayoutFile, TableFile};
 use mu_model::{Effect, Input};
-use mu_proto::{
-    Event, EventKind, GetClientConfigResponse, ReadPosition, Source, WatchPresenceResponse,
-    WorldState,
-};
+use mu_proto::{Event, EventKind, ReadPosition, Source, WatchPresenceResponse, WorldState};
 use proptest::prelude::*;
 use proptest::sample::subsequence;
-use support::{ARIA, BRYN, JOURNAL, Rig, game_line, id, reply, sent_event};
+use support::{ARIA, BRYN, JOURNAL, Rig, game_line, id, sent_event};
 
 /// Whether `world` has the unseen mark.
 fn unseen(rig: &Rig, world: &str) -> bool {
@@ -94,18 +91,7 @@ fn with_layout(shown: &[&str], omitted: &[&str], quiet: &[&str], everywhere: &[&
         );
     }
     file.place = place;
-    with_file(file)
-}
-
-/// A core with the layout `file`.
-fn with_file(file: LayoutFile) -> Rig {
-    let rig = Rig::with_config(GetClientConfigResponse {
-        layout_name: "mine".to_owned(),
-        layout: mu_model::plan_message(file).into(),
-        ..reply("1")
-    });
-    assert_eq!(rig.port.kept_notices(), []);
-    rig
+    Rig::with_plan(mu_model::plan_message(file))
 }
 
 fn owned(texts: &[&str]) -> Vec<String> {
@@ -701,14 +687,20 @@ proptest! {
         streams in subsequence(STREAMS.to_vec(), 1..=STREAMS.len()),
         prompt in any::<bool>(),
     ) {
-        let rig = with_file(file);
+        let quiet = !file.quiet.is_empty();
+        let rig = Rig::with_plan(mu_model::plan_message(file));
         let kind = if prompt {
             EventKind::EVENT_KIND_PROMPT
         } else {
             EventKind::EVENT_KIND_LINE
         };
         let text = "the news";
-        rig.next_event(event(kind, Source::SOURCE_GAME, text, &streams));
-        prop_assert!(!unseen(&rig, BRYN) || a_pane_holds(&rig, text));
+        let marked = marks(&rig, |rig| {
+            rig.next_event(event(kind, Source::SOURCE_GAME, text, &streams));
+        });
+        let held = a_pane_holds(&rig, text);
+        prop_assert!(!marked || held);
+        // Only a quiet stream keeps the mark from a line or a prompt that a pane shows.
+        prop_assert!(quiet || marked == held);
     }
 }
