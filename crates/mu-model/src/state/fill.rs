@@ -5,6 +5,7 @@
 //! `typed` event then comes from the stream, and the fill can read it too. The numbers of those
 //! events keep each one from entering the history a second time.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use mu_client::{NamedWorld, WorldId};
@@ -19,6 +20,50 @@ use crate::state::session::World;
 
 /// The most events of one step of a fill.
 const STEP: u32 = 200;
+
+/// The typed texts whose calls of `RecordTyped` wait. The server numbers the texts as their calls
+/// arrive, so a world has one call at a time. A world with a call has an entry.
+#[derive(Debug, Default)]
+pub(crate) struct TypedQueue(HashMap<WorldId, VecDeque<Typed>>);
+
+/// A typed text, and the count of the Resets when the player typed it.
+#[derive(Debug)]
+struct Typed {
+    text: String,
+    resets: u64,
+}
+
+impl TypedQueue {
+    /// Gives `typed` back if its call can go now, or else keeps it.
+    fn push(&mut self, world: WorldId, typed: Typed) -> Option<Typed> {
+        match self.0.entry(world) {
+            Entry::Occupied(mut waiting) => {
+                waiting.get_mut().push_back(typed);
+                None
+            }
+            Entry::Vacant(free) => {
+                free.insert(VecDeque::new());
+                Some(typed)
+            }
+        }
+    }
+
+    /// The text whose call goes after an answer for `world`.
+    fn next(&mut self, world: WorldId) -> Option<Typed> {
+        let typed = self.0.get_mut(&world)?.pop_front();
+        if typed.is_none() {
+            self.0.remove(&world);
+        }
+        typed
+    }
+
+    /// Gives the world `to` the texts of the world `from`.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
+        if let Some(waiting) = self.0.remove(&from) {
+            self.0.insert(to, waiting);
+        }
+    }
+}
 
 /// The fills of the histories, and the `typed` events of each world.
 #[derive(Debug, Default)]
@@ -350,13 +395,23 @@ impl Fills {
 }
 
 impl State {
-    /// Adds the effect that records `text`, which the player typed for `world`.
+    /// Records `text`, which the player typed for `world`. Its call goes after the answer for the
+    /// text before it.
     pub(crate) fn record_typed(&mut self, world: &NamedWorld, text: String) {
         self.fills.call(world.id());
+        let resets = self.fills.resets();
+        if let Some(typed) = self.typed.push(world.id(), Typed { text, resets }) {
+            self.call_typed(world.clone(), typed);
+        }
+    }
+
+    /// Adds the effect that records `typed` for `world`.
+    fn call_typed(&mut self, world: NamedWorld, typed: Typed) {
+        let Typed { text, resets } = typed;
         self.outbox.effect(Effect::RecordTyped {
-            world: world.clone(),
+            world,
             text,
-            resets: self.fills.resets(),
+            resets,
         });
     }
 
@@ -366,6 +421,12 @@ impl State {
         let world = self.session.moved(world);
         if result.as_ref().is_err_and(CallError::is_not_found) {
             self.warn_unlisted(world);
+        }
+        if let Some(typed) = self.typed.next(world)
+            && let Some(index) = self.session.find(world)
+        {
+            let named = self.session.at(index).named().clone();
+            self.call_typed(named, typed);
         }
         for held in self.fills.answered(world, resets, result.ok()) {
             match held {

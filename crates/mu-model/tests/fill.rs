@@ -252,7 +252,8 @@ fn a_quote_is_no_typed_text() {
 fn a_draft_writes_no_typed_text() {
     let rig = Rig::new();
     rig.send("one");
-    recorded(&rig);
+    let (world, resets) = record_call(&rig);
+    rig.record_answer(&world, resets, Ok(1));
     assert_eq!(
         rig.core.older(id(ARIA), "draft".to_owned()).as_deref(),
         Some("one")
@@ -659,12 +660,12 @@ fn a_typed_text_of_another_client_comes() {
 fn an_own_text_comes_back_from_the_stream() {
     let rig = filled(&[typed_event(ARIA, 1, "one")]);
     rig.send("look");
-    let (world, look_resets) = record_call(&rig);
     rig.send("b");
-    let (_, b_resets) = record_call(&rig);
+    let (world, look_resets) = record_call(&rig);
     let look = rig.typed(ARIA, "look");
-    let b = rig.typed(ARIA, "b");
     rig.record_answer(&world, look_resets, Ok(look));
+    let (_, b_resets) = record_call(&rig);
+    let b = rig.typed(ARIA, "b");
     rig.record_answer(&world, b_resets, Ok(b));
     assert_eq!(history(&rig, ARIA), ["one", "look", "b"]);
 }
@@ -1022,4 +1023,19 @@ proptest! {
         }
         prop_assert_eq!(counts, wanted, "the history is {:?}", history);
     }
+}
+
+/// The server numbers the typed texts as their calls arrive, and two calls have no order.
+#[test]
+fn a_typed_text_waits_for_the_answer_of_the_one_before_it() {
+    let rig = Rig::new();
+    rig.list(&[ARIA]);
+    rig.send("one");
+    rig.send("two");
+    let first = recorded(&rig);
+    rig.record_answer(ARIA, 0, Ok(1));
+    assert_eq!(
+        (first, recorded(&rig)),
+        (vec![pair(ARIA, "one")], vec![pair(ARIA, "two")])
+    );
 }

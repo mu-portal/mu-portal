@@ -599,6 +599,7 @@ impl State {
         self.sight.move_world(from, to);
         self.paced.move_world(from, to);
         self.fills.move_world(from, to);
+        self.typed.move_world(from, to);
         self.layouts
             .move_owner(&Owner::World(from), &Owner::World(to));
         self.searches.rename(from, self.session.at(index).named());

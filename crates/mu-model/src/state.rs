@@ -47,7 +47,7 @@ mod tests;
 
 use dividers::Links;
 use drafts::Drafts;
-use fill::Fills;
+use fill::{Fills, TypedQueue};
 use layout_set::LayoutSet;
 use layout_writes::LayoutWrites;
 use lines::{NewLine, Panes};
@@ -99,6 +99,8 @@ pub(crate) struct State {
     pub(crate) searches: Searches,
     /// The fills of the histories from the journal, and the `typed` events of each world.
     pub(crate) fills: Fills,
+    /// The typed texts whose calls wait. A Reset keeps them.
+    pub(crate) typed: TypedQueue,
     /// The store hashes of the configuration, and the retry of its fetch.
     pub(crate) follow: ConfigFollow,
     /// The configuration that the state applied last.
@@ -187,6 +189,7 @@ impl State {
             drafts: Drafts::default(),
             searches: Searches::default(),
             fills: Fills::default(),
+            typed: TypedQueue::default(),
             follow: ConfigFollow::new(),
             configuration: Configuration::default(),
             owes_configuration: true,
