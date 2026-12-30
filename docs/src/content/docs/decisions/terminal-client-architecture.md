@@ -65,7 +65,7 @@ A draw knows things that no message brings, so `view` changes these parts of the
 
 The released `ratatui-termina` needs an older minor version of termina. Upstream moved to the newer one (ratatui/ratatui#2769), but no release holds that change yet. Until a release does, the client builds ratatui from the fork `seanb4t/ratatui`. The branch `mu` of the fork is the latest ratatui release with that one change.
 
-- The entry `[patch.crates-io]` of the root `Cargo.toml` names one commit of the branch for each crate of the ratatui repository. All of them come from the fork, so that the build holds one `ratatui-core`. If a crate comes from crates.io, the test `ratatui_crates_come_from_the_fork` fails.
+- The entry `[patch.crates-io]` of the root `Cargo.toml` names one commit of the branch for each crate of the ratatui repository. All of them come from the fork, so that the build holds one `ratatui-core`. If a crate comes from crates.io, the test `test_ratatui_crates_come_from_the_fork` in `scripts/test_config.py` fails.
 - A Renovate regex manager follows the branch. After a Renovate update of the commit, run `cargo update -p ratatui` on its branch.
 - When a ratatui release needs the newer termina, remove the fork. Remove its entries from `[patch.crates-io]`, from `allow-git` of `deny.toml` and from `renovate.json`, and remove that test.
 
@@ -74,9 +74,9 @@ The released `ratatui-termina` needs an older minor version of termina. Upstream
 A read of the terminal can end at any byte. The released `termina` takes an ESC that ends a read for the Escape key. The rest of the escape sequence, such as a mouse report, then arrives as typed text. The client builds `termina` from the fork `seanb4t/termina`. The branch `mu` of the fork is release 0.4.0 with one change: an ESC that ends a read waits 25 ms for the rest of its sequence.
 
 - The Escape key arrives 25 ms later. A sequence whose rest comes after that time still splits.
-- The entry `[patch.crates-io]` of the root `Cargo.toml` names one commit of the branch. If the crate comes from crates.io, the test `termina_comes_from_the_fork` fails.
+- The entry `[patch.crates-io]` of the root `Cargo.toml` names one commit of the branch. If the crate comes from crates.io, `mise run deny` fails, because `deny.toml` then allows a source that no crate uses.
 - A Renovate regex manager follows the branch. After a Renovate update of the commit, run `cargo update -p termina` on its branch.
-- When a `termina` release holds such a wait, remove the fork. Remove its entries from `[patch.crates-io]`, from `allow-git` of `deny.toml` and from `renovate.json`, and remove that test.
+- When a `termina` release holds such a wait, remove the fork. Remove its entries from `[patch.crates-io]`, from `allow-git` of `deny.toml` and from `renovate.json`.
 
 ## Reason
 

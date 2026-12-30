@@ -156,7 +156,7 @@ The task `release:gate` checks the tag of each release after the binaries ran, j
 
 For each commit, the task reads only the checks of the run of CI for the push to `main`, because the same commit can also be the head of a pull request. It refuses the release while such a run has not ended.
 
-CI skips the job `rust` for a commit that changes only files in the [skipped paths](/contributing/build/#changes-that-skip-the-rust-check), and `ci-ok` passes there. The commit of a release is usually such a commit. So the task goes back on `main` to the newest commit that ran the job. If the job failed there, was cancelled or still runs, the task names that commit and refuses the release. It also refuses if a commit on the way has no run, or if GitHub does not answer.
+CI skips the job `rust` for a commit that changes only files in the [skipped paths](/contributing/build/#changes-that-skip-the-rust-check), and `ci-ok` passes there. The commit of a release is usually such a commit. So the task goes back on `main` to the newest commit that ran the job. If the job did not pass there, or if it still runs, the task names that commit and refuses the release. It also refuses if a commit on the way has no run, or if GitHub does not answer.
 
 What to do then depends on the cause:
 
