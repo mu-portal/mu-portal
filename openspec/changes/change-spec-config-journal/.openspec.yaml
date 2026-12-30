@@ -1,0 +1,6 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: "Issue #1111: Four follow-up issues left spec texts that do not match the
+  code or the configuration. This change updates those requirements and
+  scenarios to what `mu` does. It changes no code, unless a scenario has no
+  test."
