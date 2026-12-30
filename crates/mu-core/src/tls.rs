@@ -160,8 +160,8 @@ impl fmt::Debug for TlsTransport {
 
 impl TlsTransport {
     /// A transport to `host` and `port`. `base` checks each certificate first, with or without a
-    /// `pin`. A pin can stand in only for a fallback cause of `base`: an unknown issuer, a
-    /// certificate that signs itself, a wrong key purpose, or the dates.
+    /// `pin`. A pin can stand in only for a fallback cause of `base`, as the private function
+    /// `is_fallback_cause` names them.
     #[must_use]
     pub fn new(host: impl Into<String>, port: u16, base: Roots, pin: Option<Fingerprint>) -> Self {
         Self {
@@ -497,6 +497,35 @@ impl PinningVerifier {
         )
     }
 
+    /// The answer of the base for `end_entity` with `intermediates`. For a date error or an
+    /// error of the platform, the error is the one inside the dates, when there is one.
+    fn ask(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Answer {
+        let Err(error) = self.base.verify_server_cert(
+            end_entity,
+            intermediates,
+            server_name,
+            ocsp_response,
+            now,
+        ) else {
+            return Answer::Accepted;
+        };
+        if is_date_error(&error) || is_platform_error(&error) {
+            match self.inside_the_dates(end_entity, intermediates, server_name, ocsp_response) {
+                Some(Ok(())) => return Answer::OnlyDates(error),
+                Some(Err(inside)) if !is_date_error(&inside) => return Answer::Rejected(inside),
+                Some(Err(_)) | None => {}
+            }
+        }
+        Answer::Rejected(error)
+    }
+
     /// The fallback of a certificate that the roots rejected only for a fallback cause, as
     /// [`is_fallback_cause`] names them. The roots may not have checked its name, so the
     /// fallback checks it first. With no pin, the refusal shows the line that pins the
@@ -526,8 +555,38 @@ impl PinningVerifier {
     }
 }
 
+/// What the base says about a certificate.
+enum Answer {
+    /// The base accepts the certificate.
+    Accepted,
+    /// The base rejects the certificate, and accepts it at a time inside its dates.
+    OnlyDates(rustls::Error),
+    /// The base rejects the certificate with this error.
+    Rejected(rustls::Error),
+}
+
+/// Whether the roots found a certificate with the name of an issuer in the chain, and its key
+/// did not sign. For a certificate with no intermediates, that issuer is its own. `BadSignature` is the error for a key of the kind of the signature, and
+/// `UnsupportedSignatureAlgorithmForPublicKeyContext` the error for a key of another kind, such
+/// as an RSA key for an ECDSA signature.
+fn is_chain_signature_error(error: &rustls::Error) -> bool {
+    matches!(
+        error,
+        rustls::Error::InvalidCertificate(
+            CertificateError::BadSignature
+                | CertificateError::UnsupportedSignatureAlgorithmForPublicKeyContext { .. },
+        )
+    )
+}
+
 /// Whether the roots rejected a certificate only for a cause that a pin can stand in for: an
-/// unknown issuer, a certificate that signs itself, a wrong key purpose, or the dates. `webpki`
+/// unknown issuer, a certificate that signs itself, a wrong key purpose, the dates, or a
+/// signature error of the chain, as [`is_chain_signature_error`] names it. `webpki` checks a
+/// signature with the key of each certificate that has the name of the issuer. So a trusted
+/// certificate with that name and another key gives a signature error and no unknown issuer.
+/// The trust store of a Debian or Ubuntu system can hold such a certificate, which is no
+/// authority: the package `ssl-cert` writes `ssl-cert-snakeoil.pem` with the host name of the
+/// machine into the directory of the roots. `webpki`
 /// refuses a certificate that signs itself and says that it is an authority with
 /// `CaUsedAsEndEntity`. Each other error of `webpki` that rustls does not name, such as a broken
 /// name constraint or a certificate of X.509 version 1, refuses the certificate. On macOS the platform verifier gives most
@@ -545,6 +604,7 @@ fn is_fallback_cause(error: &rustls::Error) -> bool {
             | CertificateError::InvalidPurpose
             | CertificateError::InvalidPurposeContext { .. },
         ) => true,
+        error if is_chain_signature_error(error) => true,
         rustls::Error::InvalidCertificate(CertificateError::Other(other)) => {
             match other.0.downcast_ref::<webpki::Error>() {
                 Some(webpki::Error::CaUsedAsEndEntity) => true,
@@ -594,6 +654,9 @@ fn fallback_cause(error: &rustls::Error) -> String {
         rustls::Error::InvalidCertificate(
             CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. },
         ) => "it is not valid yet".to_owned(),
+        error if is_chain_signature_error(error) => {
+            "no certificate with the name of its issuer signed it".to_owned()
+        }
         rustls::Error::InvalidCertificate(CertificateError::Other(other))
             if matches!(
                 other.0.downcast_ref::<webpki::Error>(),
@@ -634,9 +697,6 @@ fn cause(error: &rustls::Error) -> String {
         rustls::Error::InvalidCertificate(
             CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. },
         ) => "the certificate is not for this host".to_owned(),
-        rustls::Error::InvalidCertificate(CertificateError::BadSignature) => {
-            "the signature of the certificate is bad".to_owned()
-        }
         other => format!("the certificate is refused: {other}"),
     }
 }
@@ -650,27 +710,23 @@ impl ServerCertVerifier for PinningVerifier {
         ocsp_response: &[u8],
         now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
-        let Err(mut error) = self.base.verify_server_cert(
-            end_entity,
-            intermediates,
-            server_name,
-            ocsp_response,
-            now,
-        ) else {
-            return self.pinned(end_entity);
-        };
-        if is_date_error(&error) || is_platform_error(&error) {
-            match self.inside_the_dates(end_entity, intermediates, server_name, ocsp_response) {
-                // Only the dates are wrong.
-                Some(Ok(())) => return self.fallback(end_entity, server_name, &error),
-                Some(Err(inside)) if !is_date_error(&inside) => error = inside,
-                Some(Err(_)) | None => {}
-            }
+        let mut answer = self.ask(end_entity, intermediates, server_name, ocsp_response, now);
+        // The game chooses the intermediates, and the roots give the error of the highest rank
+        // of all paths. So a certificate of the game with the name of an issuer and another
+        // key gives a signature error that hides a lower error, such as a broken name
+        // constraint. The answer for the certificate alone has no such path.
+        if !intermediates.is_empty()
+            && matches!(&answer, Answer::Rejected(error) if is_chain_signature_error(error))
+        {
+            answer = self.ask(end_entity, &[], server_name, ocsp_response, now);
         }
-        if is_fallback_cause(&error) {
-            self.fallback(end_entity, server_name, &error)
-        } else {
-            self.refuse(cause(&error))
+        match answer {
+            Answer::Accepted => self.pinned(end_entity),
+            Answer::OnlyDates(error) => self.fallback(end_entity, server_name, &error),
+            Answer::Rejected(error) if is_fallback_cause(&error) => {
+                self.fallback(end_entity, server_name, &error)
+            }
+            Answer::Rejected(error) => self.refuse(cause(&error)),
         }
     }
 

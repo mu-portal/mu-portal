@@ -1,5 +1,6 @@
 //! The TLS transport against fake games with test certificates. The roots of these tests are a
-//! test authority, through the webpki verifier of rustls, in place of the roots of the system.
+//! test authority or one certificate that signs itself, through the webpki verifier of rustls,
+//! in place of the roots of the system.
 
 use std::io;
 use std::sync::Arc;
@@ -11,7 +12,8 @@ use mu_core::tls::{
 use mu_core::transport::Refused;
 use mu_core::{EventKind, Transport, WorldState};
 use mu_fake_server::certificates::{
-    Authority, GameTls, Signed, params, self_signed, valid_between,
+    Authority, CertificateParams, GameTls, Signed, params, self_signed, self_signed_rsa,
+    valid_between,
 };
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use rustls::client::WebPkiServerVerifier;
@@ -27,13 +29,13 @@ mod support;
 
 use support::*;
 
-/// The webpki verifier with the root `authority` and the revocation lists `crls`.
+/// The webpki verifier with the root `root` and the revocation lists `crls`.
 fn roots(
-    authority: &Authority,
+    root: &CertificateDer<'static>,
     crls: Vec<CertificateRevocationListDer<'static>>,
 ) -> Arc<dyn ServerCertVerifier> {
     let mut store = RootCertStore::empty();
-    store.add(authority.der.clone()).unwrap();
+    store.add(root.clone()).unwrap();
     WebPkiServerVerifier::builder_with_provider(Arc::new(store), provider())
         .with_crls(crls)
         .build()
@@ -76,7 +78,12 @@ async fn connect_and_read(transport: &TlsTransport) {
 async fn trusted_authority_with_no_pin_connects() {
     let authority = Authority::new();
     let (_game, listening) = game(GameTls::new(&signed_for_localhost(&authority))).await;
-    connect_and_read(&transport(&listening, roots(&authority, Vec::new()), None)).await;
+    connect_and_read(&transport(
+        &listening,
+        roots(&authority.der, Vec::new()),
+        None,
+    ))
+    .await;
 }
 
 #[tokio::test]
@@ -87,7 +94,7 @@ async fn trusted_certificate_with_another_pin_is_refused() {
     let pin = Fingerprint::from_bytes([0xAB; 32]);
     let text = refusal_text(transport(
         &listening,
-        roots(&authority, Vec::new()),
+        roots(&authority.der, Vec::new()),
         Some(pin),
     ))
     .await;
@@ -119,7 +126,7 @@ async fn refusal_text(transport: TlsTransport) -> String {
 /// refused for a world with `pin`.
 async fn revoked(authority: &Authority, signed: &Signed, pin: Option<Fingerprint>) {
     let (_game, listening) = game(GameTls::new(signed)).await;
-    let base = roots(authority, vec![authority.revocations(&[signed])]);
+    let base = roots(&authority.der, vec![authority.revocations(&[signed])]);
     let text = refusal_text(transport(&listening, base, pin)).await;
     assert_eq!(
         text,
@@ -155,7 +162,7 @@ async fn self_signed_authority_with_its_pin_connects() {
     let pin = Some(Fingerprint::of(&signed.der));
     connect_and_read(&transport(
         &listening,
-        roots(&Authority::new(), Vec::new()),
+        roots(&Authority::new().der, Vec::new()),
         pin,
     ))
     .await;
@@ -167,7 +174,12 @@ async fn broken_name_constraint_is_refused() {
     let signed = signed_for_localhost(&authority);
     let (_game, listening) = game(GameTls::new(&signed)).await;
     let pin = Some(Fingerprint::of(&signed.der));
-    let text = refusal_text(transport(&listening, roots(&authority, Vec::new()), pin)).await;
+    let text = refusal_text(transport(
+        &listening,
+        roots(&authority.der, Vec::new()),
+        pin,
+    ))
+    .await;
     assert!(
         text.starts_with(&format!(
             "the connect failed: {}: the certificate is refused:",
@@ -175,6 +187,159 @@ async fn broken_name_constraint_is_refused() {
         )),
         "{text}"
     );
+}
+
+/// The parameters of a certificate for `names` with the common name `game.example.org`. Each
+/// certificate of these parameters signs itself with a new key. So a root and a game certificate
+/// of them have one name and two keys.
+fn same_name(names: &[&str]) -> CertificateParams {
+    params(names, Some("game.example.org"))
+}
+
+/// A root with the name of the game certificate and an RSA key. The key is of another kind
+/// than the ECDSA signature of the game certificate, so the roots say that the algorithm does
+/// not fit the key.
+fn root_of_another_key_kind() -> Signed {
+    self_signed_rsa(same_name(&[]))
+}
+
+/// A root with the name of the game certificate and another ECDSA key. The key is of the kind
+/// of the signature, so the roots say that the signature is bad.
+fn root_of_the_same_key_kind() -> Signed {
+    self_signed(same_name(&[]))
+}
+
+/// Checks that a world with the pin of a game certificate connects, when `root` is the only
+/// trusted root.
+async fn pin_connects(root: &Signed) {
+    let signed = self_signed(same_name(&["127.0.0.1"]));
+    let (_game, listening) = game(GameTls::new(&signed)).await;
+    let pin = Some(Fingerprint::of(&signed.der));
+    connect_and_read(&transport(&listening, roots(&root.der, Vec::new()), pin)).await;
+}
+
+/// Checks that a world with no pin gets the refusal with the pin line, when `root` is the only
+/// trusted root.
+async fn no_pin_shows_the_pin_line(root: &Signed) {
+    let signed = self_signed(same_name(&["127.0.0.1"]));
+    let (_game, listening) = game(GameTls::new(&signed)).await;
+    let text = refusal_text(transport(&listening, roots(&root.der, Vec::new()), None)).await;
+    let fingerprint = Fingerprint::of(&signed.der);
+    assert_eq!(
+        text,
+        format!(
+            "the connect failed: {}: the roots of the system do not trust the certificate: no \
+             certificate with the name of its issuer signed it. Its SHA-256 fingerprint is \
+             {fingerprint}. Compare it with the fingerprint that the owner of the game gives. To \
+             trust only this certificate, add the line `pin = \"{fingerprint}\"` to the table \
+             `tls` of the world",
+            key(&listening)
+        )
+    );
+}
+
+#[tokio::test]
+async fn pin_with_a_same_name_root_of_another_key_kind_connects() {
+    pin_connects(&root_of_another_key_kind()).await;
+}
+
+#[tokio::test]
+async fn pin_with_a_same_name_root_of_the_same_key_kind_connects() {
+    pin_connects(&root_of_the_same_key_kind()).await;
+}
+
+#[tokio::test]
+async fn no_pin_with_a_same_name_root_of_another_key_kind_shows_the_pin_line() {
+    no_pin_shows_the_pin_line(&root_of_another_key_kind()).await;
+}
+
+#[tokio::test]
+async fn no_pin_with_a_same_name_root_of_the_same_key_kind_shows_the_pin_line() {
+    no_pin_shows_the_pin_line(&root_of_the_same_key_kind()).await;
+}
+
+#[tokio::test]
+async fn another_pin_with_a_same_name_root_is_refused() {
+    let root = root_of_another_key_kind();
+    let signed = self_signed(same_name(&["127.0.0.1"]));
+    let (_game, listening) = game(GameTls::new(&signed)).await;
+    let pin = Fingerprint::from_bytes([0xAB; 32]);
+    let text = refusal_text(transport(
+        &listening,
+        roots(&root.der, Vec::new()),
+        Some(pin),
+    ))
+    .await;
+    assert_eq!(
+        text,
+        format!(
+            "the connect failed: {}: the certificate is not the pinned one: the pin is SHA-256 \
+             {pin}, and the game showed SHA-256 {}",
+            key(&listening),
+            Fingerprint::of(&signed.der)
+        )
+    );
+}
+
+#[tokio::test]
+async fn same_name_root_does_not_pass_another_host() {
+    let root = root_of_another_key_kind();
+    let signed = self_signed(same_name(&["other.example.org"]));
+    let (_game, listening) = game(GameTls::new(&signed)).await;
+    let pin = Some(Fingerprint::of(&signed.der));
+    let text = refusal_text(transport(&listening, roots(&root.der, Vec::new()), pin)).await;
+    assert!(
+        text.starts_with(&format!("the connect failed: {}:", key(&listening)))
+            && text.contains("other.example.org"),
+        "{text}"
+    );
+}
+
+/// Checks that a pinned certificate that breaks the name constraint of its authority is refused,
+/// when the game also shows a certificate with the name of the authority and another key. The
+/// roots then find a second path, whose signature error ranks above the name constraint.
+async fn junk_certificate_does_not_hide_the_name_constraint(params: CertificateParams) {
+    let authority = Authority::excluding_localhost();
+    let signed = authority.sign(params);
+    let tls = GameTls::new(&signed).also_shows(Authority::new().der);
+    let (_game, listening) = game(tls).await;
+    let pin = Some(Fingerprint::of(&signed.der));
+    let text = refusal_text(transport(
+        &listening,
+        roots(&authority.der, Vec::new()),
+        pin,
+    ))
+    .await;
+    assert!(
+        text.starts_with(&format!(
+            "the connect failed: {}: the certificate is refused:",
+            key(&listening)
+        )),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn junk_certificate_of_the_game_does_not_hide_a_broken_name_constraint() {
+    junk_certificate_does_not_hide_the_name_constraint(params(&["127.0.0.1"], None)).await;
+}
+
+#[tokio::test]
+async fn junk_certificate_of_the_game_does_not_hide_a_broken_name_constraint_after_the_dates() {
+    let mut params = params(&["127.0.0.1"], None);
+    valid_between(&mut params, -30, -1);
+    junk_certificate_does_not_hide_the_name_constraint(params).await;
+}
+
+#[tokio::test]
+async fn expired_pin_with_a_same_name_root_connects() {
+    let root = root_of_another_key_kind();
+    let mut params = same_name(&["127.0.0.1"]);
+    valid_between(&mut params, -30, -1);
+    let signed = self_signed(params);
+    let (_game, listening) = game(GameTls::new(&signed)).await;
+    let pin = Some(Fingerprint::of(&signed.der));
+    connect_and_read(&transport(&listening, roots(&root.der, Vec::new()), pin)).await;
 }
 
 /// Connects with the pin of a certificate, then connects to a game that shows the same
@@ -188,7 +353,7 @@ async fn pinned_then_signed_by_another_key(
     let other = self_signed(params(&["127.0.0.1"], None));
     let pin = Some(Fingerprint::of(&signed.der));
     let (_game, listening) = game(GameTls::new(&signed).versions(&[version])).await;
-    let base = roots(&authority, Vec::new());
+    let base = roots(&authority.der, Vec::new());
     // With the right key, the pinned certificate connects.
     connect_and_read(&transport(&listening, Arc::clone(&base), pin)).await;
     drop(listening);
@@ -299,7 +464,7 @@ async fn version_1_refusal(base: Arc<dyn ServerCertVerifier>) -> String {
 
 #[tokio::test]
 async fn version_1_certificate_is_refused() {
-    let text = version_1_refusal(roots(&Authority::new(), Vec::new())).await;
+    let text = version_1_refusal(roots(&Authority::new().der, Vec::new())).await;
     assert!(text.contains("X.509 version 1"), "{text}");
 }
 
@@ -342,7 +507,7 @@ async fn no_roots_is_refused() {
 
 #[tokio::test]
 async fn bad_host_is_refused() {
-    let base = roots(&Authority::new(), Vec::new());
+    let base = roots(&Authority::new().der, Vec::new());
     let transport = TlsTransport::new("bad host", 4201, Ok(base), None);
     let error = transport
         .connect(&world_name("alpha/aria"))
@@ -369,7 +534,7 @@ mod certificate_check {
         check_certificate(
             "127.0.0.1",
             listening.addr().port(),
-            Ok(roots(authority, Vec::new())),
+            Ok(roots(&authority.der, Vec::new())),
             CHECK_TIMEOUT,
         )
         .await
@@ -398,7 +563,7 @@ mod certificate_check {
         assert_ne!(cause, "");
         connect_and_read(&transport(
             &listening,
-            roots(&authority, Vec::new()),
+            roots(&authority.der, Vec::new()),
             Some(fingerprint),
         ))
         .await;
@@ -420,7 +585,7 @@ mod certificate_check {
         let found = check_certificate(
             "127.0.0.1",
             refused.port(),
-            Ok(roots(&authority, Vec::new())),
+            Ok(roots(&authority.der, Vec::new())),
             CHECK_TIMEOUT,
         )
         .await;
@@ -437,7 +602,7 @@ mod certificate_check {
         let found = check_certificate(
             "127.0.0.1",
             port,
-            Ok(roots(&authority, Vec::new())),
+            Ok(roots(&authority.der, Vec::new())),
             Duration::from_millis(200),
         )
         .await;

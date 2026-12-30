@@ -1,0 +1,10 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: "we're going to fix this problem (the owner, 2026-12-30). The problem:
+  the test common_name_only fails on the Linux runner of CI, because its image
+  trusts a certificate with the name localhost, and a pin does not stand in for
+  the signature error that follows. The owner chose option 1 on 2026-12-30: let
+  a pin also stand in for this signature error. The owner also said yes to these
+  points: the change covers a root with another kind of key and a root with the
+  same kind of key, and a world with no pin gets the usual refusal with the line
+  that pins the certificate. (issue 1153.)"
