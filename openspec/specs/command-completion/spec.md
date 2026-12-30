@@ -123,7 +123,7 @@ WHEN the name of a command is the name of an entry that runs as a command, no ar
 #### Scenario: No argument
 - **GIVEN** the client runs with the fake world `alpha/aria`
 - **WHEN** the user types `/client-quit`
-- **THEN** the editor row shows `/client-quit  leave the client; a second quit drops the lines not sent yet`
+- **THEN** the editor row shows `/client-quit  leave the client; it asks first if a key runs it or a text is lost`
 
 #### Scenario: A typed argument hides the hint
 - **GIVEN** the client runs with the fake worlds `alpha/aria` and `beta/bryn`

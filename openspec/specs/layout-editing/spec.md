@@ -520,21 +520,21 @@ By default, the arrange context SHALL bind no wheel step, and only these keys to
 #### Scenario: Ctrl+C quits in arrange mode
 - **GIVEN** no text waits for the server, and arrange mode is on
 - **WHEN** the user presses Ctrl+C
-- **THEN** the client still runs, and arrange mode is still on
-- **WHEN** the user presses Ctrl+C again
-- **THEN** the client quits
+- **THEN** the client still runs, arrange mode is still on, and a box with the title `leave the client?` shows
+- **WHEN** the user presses Enter
+- **THEN** the client exits with status 0
 
 #### Scenario: Ctrl+D quits in arrange mode
 - **GIVEN** no text waits for the server, and arrange mode is on
-- **WHEN** the user presses Ctrl+D two times
-- **THEN** the client quits
+- **WHEN** the user presses Ctrl+D and then Enter
+- **THEN** the client exits with status 0
 
 #### Scenario: Another key cancels a quit in arrange mode
 - **GIVEN** no text waits for the server, arrange mode is on, and the user pressed Ctrl+C
-- **WHEN** the user presses Tab, then Ctrl+C
-- **THEN** the client still runs
-- **WHEN** the user presses Ctrl+Z, then Ctrl+C
-- **THEN** the client still runs
+- **WHEN** the user presses Tab, Ctrl+Z and Ctrl+C
+- **THEN** the client still runs, and the box with the title `leave the client?` still shows
+- **WHEN** the user presses Esc
+- **THEN** no box shows, the client still runs, and arrange mode is still on
 
 #### Scenario: The wheel does nothing in arrange mode
 - **GIVEN** the layout `default` is in use, the output scrolled back, and arrange mode is on
