@@ -1,0 +1,13 @@
+# Tasks
+
+## 1. The tests of the scenarios
+
+- [ ] 1.1 Make sure that `an_add_that_cannot_read_the_directory_again` and `a_remove_that_cannot_read_the_directory_again` in `crates/mu-cli/tests/world_edit.rs` pass. They cover "An add that cannot read the directory again" and "A remove that cannot read the directory again". Verify with `cargo nextest run -p mu-cli --test world_edit --locked -E 'test(/cannot_read_the_directory_again/)'`. Covers: A call that the server cannot finish exits with status 1
+- [ ] 1.2 Rename `case_does_not_matter` in `crates/mu-tui/tests/update.rs` to `an_uppercase_letter_makes_the_match_read_case`, and make sure that it passes. It covers "An uppercase letter makes the match read case", and `a_filter_in_the_help` in the same file covers "A filter in the help". Verify with `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_uppercase_letter_makes_the_match_read_case) + test(=a_filter_in_the_help)'`. Covers: The filter shows the matches in one ranked list
+- [ ] 1.3 Make sure that `two_words_of_a_name` and `no_loose_match_in_the_list_of_commands` in `crates/mu-tui/tests/app.rs` pass. They cover "Two words of a name" and "No loose match". Verify with `cargo nextest run -p mu-tui --test app --locked -E 'test(=two_words_of_a_name) + test(=no_loose_match_in_the_list_of_commands)'`. Covers: The filter shows the matches in one ranked list
+- [ ] 1.4 Make sure that the tests of `crates/mu-cli/tests/world_reload.rs` pass. Each scenario of the requirement has the test of its own name: `a_changed_script_with_no_reconnect`, `a_new_script_and_a_removed_script`, `a_reload_with_no_change_of_a_script_keeps_the_state`, `a_changed_script_starts_with_a_new_state`, `a_world_that_is_not_connected`, `a_changed_script_beside_a_changed_field_after_a_reconnect`, `a_reload_that_swaps_the_scripts_records_a_system_line`, `a_reload_with_no_change_of_a_script_records_no_system_line` and `a_reload_that_adds_a_world_records_no_system_line`. Verify with `cargo nextest run -p mu-cli --test world_reload --locked`. Covers: A reload applies changed scripts to the open session
+- [ ] 1.5 Make sure that `ci_steps_are_tasks`, `ci_states_no_tool_release` and `ci_runs_the_tests_with_a_slow_connect` in `crates/mu-cli/tests/repo_config.rs` pass. They cover "Workflow steps", "No tool release in the workflow" and "CI runs the tests with a slow connect". Review alone covers that the feature delays only the connect step. Verify with `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(/^ci_/)'`. Covers: CI runs the tasks
+
+## 2. The checks of the workspace
+
+- [ ] 2.1 Make sure that the whole workspace passes its checks. Verify with `mise run check`. Covers: none
