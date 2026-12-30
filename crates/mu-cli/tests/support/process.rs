@@ -744,8 +744,9 @@ impl Session {
 
     /// A new stream from the first event on the running `server`.
     pub fn on(server: ServerProcess) -> Self {
-        let socket = server.socket().to_owned();
-        Self::through(server, &socket)
+        let client = server.client();
+        let events = Box::pin(client.events(None));
+        Self::with_stream(server, client, events)
     }
 
     /// A new stream from the first event through `socket`, such as the socket of a relay.
@@ -753,6 +754,14 @@ impl Session {
     pub fn through(server: ServerProcess, socket: &Path) -> Self {
         let client = server.client();
         let events = Box::pin(PortalClient::unix(socket).events(None));
+        Self::with_stream(server, client, events)
+    }
+
+    fn with_stream(
+        server: ServerProcess,
+        client: PortalClient,
+        events: std::pin::Pin<Box<dyn futures::Stream<Item = mu_client::ClientEvent> + Send>>,
+    ) -> Self {
         Self {
             server,
             client,
@@ -762,8 +771,8 @@ impl Session {
         }
     }
 
-    /// Reads the stream to the next item that `check` accepts, an event or a state of the
-    /// stream. Unlike [`Self::until`], it does not look at what the stream gave before.
+    /// Reads the stream to the next item of any kind that `check` accepts, not only an event.
+    /// Unlike [`Self::until`], it does not look at what the stream gave before.
     pub async fn next_item(
         &mut self,
         what: &str,

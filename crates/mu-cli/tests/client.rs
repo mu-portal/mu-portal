@@ -11,8 +11,8 @@ use mu_fake_server::{Listening, Script, ScriptedGame};
 use support::old_journal::write_old_lines;
 use support::process::{
     Answers, BOUND, Look, PtyClient, PtyOn, Reaper, Relay, SERVING, ServerBuilder, ServerProcess,
-    Session, TWO_WORLDS, greeting, mu_on_pty, named, private_tempdir, screen_after_reads,
-    server_url,
+    Session, TWO_WORLDS, greeting, lists_no_world, mu_on_pty, named, private_tempdir,
+    screen_after_reads, server_url,
 };
 use support::{
     BARE, BASE_GAME, ConfigDir, game_file, layout_file, mode, mu_async, place_of, reload, rule,
@@ -44,7 +44,7 @@ async fn a_client_with_no_server_starts_one() {
             .success()
     );
     // The server outlives the client that started it.
-    support::process::lists_no_world(&socket).await;
+    lists_no_world(&socket).await;
     let log = std::fs::read_to_string(&log).unwrap();
     assert!(log.lines().any(|line| line.starts_with(SERVING)), "{log}");
 }

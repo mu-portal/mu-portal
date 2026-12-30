@@ -21,8 +21,7 @@ pub mod pairing;
 pub mod presence;
 pub mod process;
 
-/// The line that `mu config reload` and the watcher of the scripts print for `world` after they
-/// applied changed scripts.
+/// The stdout line of `mu config reload` for a swap of the scripts of `world`.
 pub fn applied_line(world: &str) -> String {
     format!("{world}: {}", mu_core::SCRIPTS_APPLIED)
 }

@@ -49,7 +49,8 @@ async fn line(session: &mut Session, text: &str) {
     session.next_item(text, is_line).await;
 }
 
-/// Sends `text` to the connected world on a direct client, not through the relay.
+/// Waits until `alpha/aria` is connected, then sends `text` to it on a direct client, not
+/// through the relay.
 async fn send(server: &ServerProcess, text: &str) {
     server.up("alpha/aria").await;
     server.client().send_text("alpha/aria", text).await.unwrap();
