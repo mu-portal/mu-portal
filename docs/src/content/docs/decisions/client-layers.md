@@ -90,7 +90,7 @@ A [line rule](/glossary/#line-rule) can give a style to a line of a game, or to 
 - The server holds the rules, with the other rules of a world. The list of the worlds gives each client the rules that count for a style, in the order of the check.
 - `mu-model` runs the patterns on the lines of a pane and lays the styles over the colors of the game. A page and a new line give a client the final styles, so each client only draws them.
 
-The journal and the store of the panes hold only the style that the game gave. So a new rule also colors the lines from before it, and a rule that goes leaves no trace. If the server put the style into the line, an old line would keep an old color, and the stored lines would need a new format. If each client ran the patterns in its own code, two clients could show one line in two ways.
+The journal and the store of the panes hold only the style that the game gave. So a new rule also colors the lines from before it, and a rule that goes leaves no trace. A style in the stored line has two costs: an old line keeps an old color, and the stored lines need a new format. The clients share one finder, so two clients show one line in the same way.
 
 `mu-model` and the server compile a pattern with the same code and the same limits. A pattern that fails on a client loses its style there, and the server and its streams go on.
 

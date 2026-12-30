@@ -329,7 +329,7 @@ stream = "friends"
 
 The server matches only the lines from the game. A prompt, a line that the player sends and a notice of the server are always in `main`.
 
-A pattern has the full syntax of fancy-regex: named groups, lookahead, lookbehind, back-references and flags such as `(?i)`. Case counts unless a flag says otherwise. A pattern sees the text of the line without its color codes, as the screen shows it, and with the password of the world masked.
+A pattern has the full syntax of fancy-regex: named groups, lookahead, lookbehind, back-references and flags such as `(?i)`. Case counts unless a flag says otherwise. mu refuses a pattern that grows too large when it compiles, such as a group that calls itself two times. A pattern sees the text of the line without its color codes, as the screen shows it, and with the password of the world masked.
 
 ### Colors for a name or a line
 
@@ -403,7 +403,8 @@ For the styles, each client runs the patterns itself, with limits of its own. A 
 
 - A match passes the backtrack limit, or the regex engine fails or panics.
 - The matches of the rule take more than 250 ms on one line. mu measures the time after each match.
-- The matches of the rule take more than 1 second on the new lines that come together, or on the lines that the client reads for one page of a pane.
+- The matches of the rule take more than 1 second on one page of a pane.
+- The matches of the rule take more than 1 second on the new lines of one update of the screen.
 
 The client then shows one warning that names the world, the rule and the cause. The streams of the rule stay as they are, and so do the styles of the other rules. The rule gives no style until the style rules of the world change or the client starts again. A connect does not turn it on, because the pane can still hold the line that failed.
 
@@ -498,7 +499,7 @@ who,chan-public,main	[Public] hi
 who	2 players are connected.
 ```
 
-With `--styles`, the command prints the styles in place of the streams. For each rule that styles a text of the line, it prints the name of the rule, the first character and the end of the text, and the style. The first character of a line has the number 0:
+With `--styles`, the command prints the styles in place of the streams. For each text that a rule styles, it prints the name of the rule and the place of the text. The place is the first character and the end. The style follows. The first character of a line has the number 0:
 
 ```text
 $ printf 'Aria waves to Bob.\nBob smiles at Aria.\nhello\n' | mu world match alpha/aria --styles
