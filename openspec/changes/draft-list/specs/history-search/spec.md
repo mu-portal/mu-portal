@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The keys move the selection
-While the history search is open, `modal-up` and `modal-down` SHALL move the selection by one row up and down. The other move entries SHALL move it as in the entry view. A move SHALL stop at the first and the last row. A key other than a printable character that `[keys]` binds to `history-search` SHALL run `modal-up` too, unless the modal context binds that key. A key that it binds to an entry that acts only in another modal, such as `search-range` or `draft-delete`, SHALL count as not bound.
+While the history search is open, `modal-up` and `modal-down` SHALL move the selection by one row up and down. The other move entries SHALL move it as in the entry view. A move SHALL stop at the first and the last row.
 
 #### Scenario: Ctrl+R again
 - **GIVEN** the user sent `one`, `two` and `three` to the current world
@@ -58,7 +58,17 @@ While the history search is open, `modal-up` and `modal-down` SHALL move the sel
 - **WHEN** the user presses Ctrl+T two times
 - **THEN** the row `one` is selected
 
+## ADDED Requirements
+
+### Requirement: The key that opens the search moves up in it
+While the history search is open, the key that `[keys]` binds to `history-search` SHALL select the row above. This SHALL not hold for a key that types a character, nor for a key that `[keys.modal]` binds to `none` or to an entry that acts in the history search. Any other key that `[keys.modal]` binds to an entry of another modal, such as `draft-delete`, SHALL do nothing there, and a letter bound this way SHALL not go into the search text.
+
 #### Scenario: A key of the draft list under the key of the search
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+x" = "history-search"`, and the user sent `one` and `two` to the current world
 - **WHEN** the user presses Ctrl+X two times
 - **THEN** the row `one` is selected
+
+#### Scenario: A letter of an entry of another modal
+- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"x" = "draft-delete"`, and the history search is open
+- **WHEN** the user presses `x` and then `o`
+- **THEN** the search is open, and the search row holds `> o`

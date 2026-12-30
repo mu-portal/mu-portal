@@ -927,6 +927,15 @@ fn a_printable_key_types_its_character() {
 }
 
 #[test]
+fn a_letter_of_an_entry_of_another_modal_does_nothing() {
+    let mut app = client(&["one"]);
+    bind_keys(&mut app, &[(KeyContext::Modal, &[("x", "draft-delete")])]);
+    ctrl(&mut app, 'r');
+    type_text(&mut app, "xo");
+    assert_eq!(filter(&app), "o");
+}
+
+#[test]
 fn the_modal_table_wins_over_the_key_of_the_search() {
     let mut app = client(&["one", "two"]);
     bind_keys(&mut app, &[(KeyContext::Modal, &[("ctrl+r", "none")])]);

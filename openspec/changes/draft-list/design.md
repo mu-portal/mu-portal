@@ -82,7 +82,7 @@ An answer to a write is a failure exactly if a failed write is left, because eac
 
 The entries are `draft-list`, `draft-next-world` and `draft-delete` in the group `Editor`, with the noun `draft`. The last two exist only in the modal context, and `default-keys.toml` binds Ctrl+W and Ctrl+X to them.
 
-The entries that act only in one modal are a constant for the search view today. It becomes a function that gives the modal kind of an entry. A key whose entry belongs to another modal counts as a key with no binding, as it does today for the search view.
+The entries that act only in one modal are a constant for the search view today. It becomes a function that gives the modal kind of an entry. A key of `history-search` whose modal entry belongs to another modal still moves the selection up, as it does today for the entries of the search view. Each other key of such an entry does nothing.
 
 ### D6: The list is a fifth content of the modal
 
@@ -174,6 +174,7 @@ The counter `mu.client.drafts` counts each step of the file, so it counts the th
 | The content of a modal gives its size | D6 |
 | A modal scrolls its lines | D6 |
 | The keys move the selection | D5 |
+| The key that opens the search moves up in it | D5 |
 
 ## Reuse
 
@@ -206,6 +207,7 @@ The counter `mu.client.drafts` counts each step of the file, so it counts the th
 - A crash between the pull in the file and the frame that shows it. The draft has the new editor, and the next start gives it to that editor.
 - A crash after the pull of a draft of another editor whose newer text was not saved yet. The last second of that text can be lost, as for each text.
 - A quit before the answer to a pull whose target editor got another name, or whose world got another id, after the pull started. The draft stays under the old name or the old id. No text is lost, and the list shows it.
+- A text that is sent or cleared in the target editor while a pull runs, with a new text typed before the pull is refused. The new text keeps the id of the old draft. After a quit before the refusal, the old text stays in the file as a free draft. No text is lost.
 - A thread of the file that did not start. Each save fails, and a quit writes a line also with nothing to save.
 - A pull or a delete that fails or does not end while the client quits. The draft stays in the file, no text is lost, and the quit writes no line about it.
 - A row of the file with an id or a name that this build does not write. The list does not load, and the warning names the draft.
