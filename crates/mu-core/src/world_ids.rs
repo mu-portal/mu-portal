@@ -11,24 +11,37 @@ use crate::world_name::WorldName;
 /// The id of one world. The engine, the session and the scripts of the world share one cell, so
 /// each of them reads the same id after a restore of the journal.
 #[derive(Debug)]
-pub struct IdCell(Mutex<Ulid>);
+pub struct IdCell {
+    /// A rename gives the new name a cell of its own, so the name of a cell never changes.
+    world: WorldName,
+    id: Mutex<Ulid>,
+}
 
 impl IdCell {
-    /// A new cell that holds `id`. Only a registry that holds the cell changes it, after a
+    /// A new cell of `world` that holds `id`. Only a registry that holds the cell changes it, after a
     /// restore.
     #[must_use]
-    pub fn fixed(id: Ulid) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(id)))
+    pub fn fixed(world: WorldName, id: Ulid) -> Arc<Self> {
+        Arc::new(Self {
+            world,
+            id: Mutex::new(id),
+        })
+    }
+
+    /// The name that the cell is for.
+    #[must_use]
+    pub const fn world(&self) -> &WorldName {
+        &self.world
     }
 
     /// The id of the world now.
     #[must_use]
     pub fn get(&self) -> Ulid {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        *self.id.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn set(&self, id: Ulid) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = id;
+        *self.id.lock().unwrap_or_else(PoisonError::into_inner) = id;
     }
 }
 
@@ -95,7 +108,7 @@ impl WorldIds {
         let mut cells = self.lock();
         let cell = cells
             .entry(world.clone())
-            .or_insert_with(|| IdCell::fixed(id));
+            .or_insert_with(|| IdCell::fixed(world.clone(), id));
         Ok(Arc::clone(cell))
     }
 

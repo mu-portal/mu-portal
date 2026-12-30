@@ -189,15 +189,15 @@ pub(crate) async fn serve(
         };
         // The states of the worlds before the stop.
         let ending = match accepted {
-            // The hold keeps each world down, so a record of now would turn each autoconnect off.
-            Some(Kind::Restart) if portal.is_held() => Ending::Restart(Vec::new()),
             Some(Kind::Restart) => {
+                // Before the states: a world leaves this set only after its state changed.
+                let to_connect = portal.to_connect();
                 let worlds: Vec<_> = portal
                     .worlds()
                     .into_iter()
                     .map(|(world, status)| (world, status.state))
                     .collect();
-                Ending::Restart(records(&worlds))
+                Ending::Restart(records(&worlds, to_connect.as_ref()))
             }
             Some(Kind::Stop) | None => Ending::Exit,
         };

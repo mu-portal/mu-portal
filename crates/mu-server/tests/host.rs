@@ -22,7 +22,7 @@ use mu_server::{Control, Ending, HostBuilder, Identity, UnixSocket};
 use tempfile::TempDir;
 use tokio::io::AsyncReadExt as _;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::watch;
+use tokio::sync::{Semaphore, watch};
 
 use support::{Serving, backup_of};
 
@@ -738,6 +738,57 @@ async fn a_restart_while_the_server_waits_has_no_record() {
         .await
         .unwrap();
     assert_eq!(serving.ended().await, Ending::Restart(Vec::new()));
+}
+
+/// A store whose read ends when the test gives a permit to `go`.
+struct SlowStore {
+    /// Gets a permit at the start of each read.
+    started: Arc<Semaphore>,
+    go: Arc<Semaphore>,
+}
+
+impl mu_core::SecretStore for SlowStore {
+    fn get<'a>(
+        &'a self,
+        _: &'a mu_core::SecretRef,
+    ) -> futures::future::BoxFuture<'a, Result<mu_core::Secret, mu_core::SecretError>> {
+        self.started.add_permits(1);
+        Box::pin(async {
+            self.go.acquire().await.unwrap().forget();
+            Ok(mu_core::Secret::new("slow-pw".to_owned()))
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_during_the_password_read_of_the_start_records_the_world_up() {
+    let (_listener, port) = game().await;
+    let dir = config(
+        port,
+        "autoconnect = true\n[login]\nname = \"Aria\"\nsecret = \"env:MU_HOST_TEST_PW\"\n",
+    );
+    let started = Arc::new(Semaphore::new(0));
+    let go = Arc::new(Semaphore::new(0));
+    let router = mu_server::secrets::SecretRouter::env_only().with_env(SlowStore {
+        started: Arc::clone(&started),
+        go: Arc::clone(&go),
+    });
+    let serving = Serving::start(builder(dir.path()).secrets(Arc::new(router)));
+    let read = tokio::time::timeout(BOUND, started.acquire()).await;
+    read.expect("the server reads the password")
+        .unwrap()
+        .forget();
+    serving
+        .client(proto::ServerServiceClient::new)
+        .restart_server(proto::RestartServerRequest::default())
+        .await
+        .unwrap();
+    // The stop waits for the read.
+    go.add_permits(1);
+    assert_eq!(
+        serving.ended().await,
+        Ending::Restart(vec![("alpha/aria".parse().unwrap(), true)])
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

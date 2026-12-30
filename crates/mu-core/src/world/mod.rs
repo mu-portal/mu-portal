@@ -656,14 +656,35 @@ pub struct Script {
     pub text: Vec<u8>,
 }
 
-/// The TLS of a world.
+/// The TLS of a world. A pin cannot go with a plain TCP connection.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TlsSettings {
+pub enum TlsSettings {
+    /// A plain TCP connection.
+    #[default]
+    Off,
+    /// A connection with TLS.
+    On {
+        /// The fingerprint of the one certificate that the world trusts. With none, the world
+        /// trusts the certificates that the roots of the system accept.
+        pin: Option<Fingerprint>,
+    },
+}
+
+impl TlsSettings {
     /// Whether the connection uses TLS.
-    pub enabled: bool,
-    /// The fingerprint of the one certificate that the world trusts. With none, the world
-    /// trusts the certificates that the roots of the system accept.
-    pub pin: Option<Fingerprint>,
+    #[must_use]
+    pub const fn enabled(self) -> bool {
+        matches!(self, Self::On { .. })
+    }
+
+    /// The pin, if the world has one.
+    #[must_use]
+    pub const fn pin(self) -> Option<Fingerprint> {
+        match self {
+            Self::Off => None,
+            Self::On { pin } => pin,
+        }
+    }
 }
 
 /// What differs between two readings of one world.
@@ -755,9 +776,10 @@ impl ResolvedWorld {
             name: world,
             host: String::new(),
             port: 0,
-            tls: TlsSettings {
-                enabled: defaults.tls,
-                pin: None,
+            tls: if defaults.tls {
+                TlsSettings::On { pin: None }
+            } else {
+                TlsSettings::Off
             },
             autoconnect: defaults.autoconnect,
             charset: defaults.charset,

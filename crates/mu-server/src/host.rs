@@ -9,7 +9,7 @@ use std::sync::Arc;
 use mu_core::connection::Quiet;
 use mu_core::rules::Rules;
 use mu_core::tls::{Roots, TlsTransport, platform_verifier};
-use mu_core::world::{ConfigError, DirSnapshot, Script};
+use mu_core::world::{ConfigError, DirSnapshot, Script, TlsSettings};
 use mu_core::{
     Handler, Journal, Quote, ResolvedWorld, Secret, SecretSource, SecretStore, TcpTransport,
     TelnetFramer, TelnetSettings, Transport, WorldIds, WorldName, WorldSetup,
@@ -86,15 +86,14 @@ impl WorldRecipe {
         let Kind::Network(network) = &self.kind else {
             return WorldSetup::without_transport(world);
         };
-        let transport: Arc<dyn Transport> = if world.tls.enabled {
-            Arc::new(TlsTransport::new(
+        let transport: Arc<dyn Transport> = match world.tls {
+            TlsSettings::On { pin } => Arc::new(TlsTransport::new(
                 world.host.clone(),
                 world.port,
                 network.roots.clone(),
-                world.tls.pin,
-            ))
-        } else {
-            Arc::new(TcpTransport::new(world.host.clone(), world.port))
+                pin,
+            )),
+            TlsSettings::Off => Arc::new(TcpTransport::new(world.host.clone(), world.port)),
         };
         let settings = TelnetSettings {
             tune: world.tune(),

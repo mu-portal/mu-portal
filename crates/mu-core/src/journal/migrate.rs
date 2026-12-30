@@ -796,7 +796,9 @@ mod tests {
             .prepare("SELECT type, name, sql FROM sqlite_schema ORDER BY type, name")
             .unwrap();
         statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .query_map([], |row| {
+                Ok((row.get("type")?, row.get("name")?, row.get("sql")?))
+            })
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap()

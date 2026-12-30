@@ -2036,7 +2036,7 @@ impl proto::SecretService for PortalApi {
                 login: login.name().to_owned(),
                 host: world.host.clone(),
                 port: world.port,
-                tls: world.tls.enabled,
+                tls: world.tls.enabled(),
             };
             let reference = login.secret();
             self.secrets

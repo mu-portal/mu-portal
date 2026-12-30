@@ -5144,6 +5144,8 @@ fn the_hint_goes() {
             .count()
     };
     let before = hints(&mut app);
+    // The hint names the command that adds a world.
+    assert!(holds(&text_rows(&draw(&mut app)), "mu world add"));
     update(&mut app, Msg::Listed(Ok(vec![world_of("alpha/aria")])));
     assert_eq!((before, hints(&mut app)), (1, 0));
 }
@@ -11107,7 +11109,8 @@ fn scrolled_to_the_time_divider() -> Client {
     app
 }
 
-/// The text of the first row, without the scroll bar in the last column.
+/// The text of the first row, without the rule at the end of a time divider and without the
+/// scroll bar in the last column.
 fn top_row(app: &mut Client) -> String {
     rows(app)[0]
         .trim_end_matches(['─', '║', '█', ' '])
