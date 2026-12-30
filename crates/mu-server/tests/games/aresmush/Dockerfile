@@ -1,4 +1,4 @@
-FROM ruby:4.0.10-slim-trixie@sha256:a8dbaa17068941812c9eeee3cfccf8ee4e46ca862eb70edf12659bc261b49f57
+FROM ruby:4.1.0-slim-trixie@sha256:3f3a5326879d9881702b780805a42d9b2865ba103564f66a60c7eb8adcfeac6a
 
 # Build tools for the native gems (eventmachine, bcrypt, sassc, thin, redcarpet), git for the
 # clone and for `rake configure` (it runs `git config`), and Redis, which the game needs.
