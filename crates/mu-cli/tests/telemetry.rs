@@ -205,8 +205,6 @@ fn last_metric(collector: &Collector, name: &str) -> Option<Metric> {
         .rfind(|metric| metric.name == name)
 }
 
-/// The value of the point of the sum or gauge `name`, in its last export, whose attributes
-/// hold each pair of `attributes`.
 /// The last value of `mu.world.state` for `alpha/aria` in the state `name`.
 fn world_state(collector: &Collector, name: &str) -> Option<f64> {
     last_value(
@@ -219,6 +217,8 @@ fn world_state(collector: &Collector, name: &str) -> Option<f64> {
     )
 }
 
+/// The value of the point of the sum or gauge `name`, in its last export, whose attributes
+/// hold each pair of `attributes`.
 fn last_value(collector: &Collector, name: &str, attributes: &[(&str, &str)]) -> Option<f64> {
     let points: Vec<NumberDataPoint> = match last_metric(collector, name)?.data? {
         Data::Sum(sum) => sum.data_points,

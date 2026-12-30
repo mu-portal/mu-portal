@@ -115,6 +115,13 @@ fn state_gauge(world: &WorldName, id: Ulid, state: WorldState, value: u64) {
     );
 }
 
+/// Records 0 for the state `old` of `world` with `id`, then 1 for the state `new`. The 1 comes
+/// last, so a state that does not change keeps its 1.
+fn move_gauge(world: &WorldName, id: Ulid, old: WorldState, new: WorldState) {
+    state_gauge(world, id, old, 0);
+    state_gauge(world, id, new, 1);
+}
+
 /// The reply to a command: the sequence number of its event, or none.
 pub(crate) type Reply = Result<Option<Seq>, PortalError>;
 
@@ -1267,9 +1274,7 @@ impl Session {
 
     fn set_status(&self, status: WorldStatus) {
         let old = self.parts.state.send_replace(status);
-        // The 1 comes last, so a state that does not change keeps its 1.
-        state_gauge(self.world(), self.gauge_id, old.state, 0);
-        state_gauge(self.world(), self.gauge_id, status.state, 1);
+        move_gauge(self.world(), self.gauge_id, old.state, status.state);
     }
 
     /// Runs the command of `envelope` in a span under `span`, and gives `reply` its result.
@@ -2304,8 +2309,60 @@ mod tests {
     use tokio::sync::oneshot::error::TryRecvError;
 
     use proptest::prelude::*;
+    use tracing::field::{Field, Visit};
+    use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
 
     use super::*;
+
+    /// The state and the value of each record of the gauge `mu.world.state`, in order.
+    #[derive(Clone, Default)]
+    struct Gauge(Arc<std::sync::Mutex<Vec<(String, u64)>>>);
+
+    /// The fields of one event that the gauge reads.
+    #[derive(Default)]
+    struct Point {
+        state: String,
+        value: Option<u64>,
+    }
+
+    impl Visit for Point {
+        fn record_str(&mut self, field: &Field, value: &str) {
+            if field.name() == "mu.world.state.name" {
+                value.clone_into(&mut self.state);
+            }
+        }
+
+        fn record_u64(&mut self, field: &Field, value: u64) {
+            if field.name() == "gauge.mu.world.state" {
+                self.value = Some(value);
+            }
+        }
+
+        fn record_debug(&mut self, _: &Field, _: &dyn std::fmt::Debug) {}
+    }
+
+    impl<S: tracing::Subscriber> Layer<S> for Gauge {
+        fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
+            let mut point = Point::default();
+            event.record(&mut point);
+            if let Some(value) = point.value {
+                self.0.lock().unwrap().push((point.state, value));
+            }
+        }
+    }
+
+    #[test]
+    fn a_state_that_does_not_change_keeps_its_1() {
+        let gauge = Gauge::default();
+        let world: WorldName = "alpha/aria".parse().unwrap();
+        let state = WorldState::Connected;
+        tracing::subscriber::with_default(
+            tracing_subscriber::registry().with(gauge.clone()),
+            || move_gauge(&world, Ulid::nil(), state, state),
+        );
+        let last = gauge.0.lock().unwrap().last().cloned();
+        assert_eq!(last, Some((state.name().to_owned(), 1)));
+    }
 
     #[test]
     fn each_state_has_a_name() {
