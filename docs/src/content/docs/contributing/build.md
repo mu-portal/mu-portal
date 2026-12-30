@@ -212,6 +212,8 @@ Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` a
 
 ### Pull requests that run on macOS
 
+The variable `MACOS_RUNNER` of the repository names the runner of the macOS job, for a push to `main` and for a pull request from a branch of this repository. If the variable is empty, or if the pull request comes from a fork, the job runs on `macos-latest` of GitHub.
+
 The macOS runner does one job at a time, and most changes have the same result on Linux and on macOS. So the job `rust` of a pull request always runs on Linux, and it runs on macOS only for one of these reasons:
 
 - A changed Rust file under `crates/` holds a platform condition, such as `target_os`, `cfg(unix)` or `consts::OS`, or it held one before the change.
