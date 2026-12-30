@@ -30,7 +30,7 @@ WHEN a rename succeeds, each client layer file SHALL hold for the key `<new>` of
 ## ADDED Requirements
 
 ### Requirement: A rename writes the new name into the key bindings
-WHEN a rename succeeds, each binding in `[keys]` of each client layer file that runs `world-switch`, `world-connect`, `world-disconnect` or `players-refresh` with the argument `<old>` SHALL have the argument `<new>`. Each other binding SHALL stay, also if its text holds `<old>`. A binding of `output-set` SHALL keep `<old>`, because its argument is a text that can hold a list of worlds. Each comment SHALL stay.
+WHEN a rename succeeds, each binding in `[keys]` of each client layer file that runs `world-switch`, `world-connect`, `world-disconnect` or `players-refresh` with the argument `<old>` SHALL have the argument `<new>`. Each other binding SHALL stay, also if its text holds `<old>`. A binding of `output-set` SHALL keep `<old>`, because its argument is a text that can hold a list of worlds. Each comment in `[keys]` SHALL stay.
 
 #### Scenario: A binding in each client layer file
 - **GIVEN** the world `alpha/aria` is disconnected
