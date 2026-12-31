@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve-with-notes
 phase: implementation
-reviewed_at: 2026-12-31T16:16:34+00:00
-head: 4d0d73679ea367c26f2666e31e0d849c63a2809b
-round: 5
+reviewed_at: 2026-12-31T16:23:25+00:00
+head: 9e7ebf5e838b520a7b42afa221ff4e5dbe9cf1ae
+round: 6
 next_id: 11
 lenses:
   spec-lint: not-applicable
@@ -19,13 +19,12 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-10 | verify | blocker | in-change | the requirement 'One task builds mu for use' is PARTIAL: The code holds, and each scenario has a test that asserts its THEN. Only 'CI runs the build task', the scenario that this change edits, has a passed run on record. The tests of the other six scenarios are in crates/mu-cli/tests/build_task.rs, and no line of verification-runs.txt runs that file: the runs are pytest, the lints and the docs. To reach MET, record a passed run of `cargo nextest run -p mu-cli --test build_task --locked` at this head. No code change is needed. | review > requirement — "One task builds mu for use" | change the code or the test so that the requirement is met, or change the delta spec | new-evidence |  | unmet-requirement |
 
 ## Repeats
 
 | id | lens | severity | claim | evidence |
 |---|---|---|---|---|
-| R-9 | verify | blocker | the requirement 'CI runs the tasks' is PARTIAL: The code holds in full; the tests do not cover each scenario. 'No tool release in the workflow' has no test. 'Workflow steps' has a test for the job rust only. In 'CI runs the tests with a slow connect', no test fails if the task test:slow-connect loses the feature or the delay of 100 ms goes away. This is the gap of R-9, which the operator accepted: the first two parts are older than this change, and design.md leaves the third to review alone. | review > requirement — "CI runs the tasks" |
+| R-9 | verify | blocker | the requirement 'CI runs the tasks' is PARTIAL: The code holds in full, and the gaps are in the tests only. 'No tool release in the workflow' has no test. 'Workflow steps' has a test for the job rust only, and no test compares each task name with mise.toml. In 'CI runs the tests with a slow connect', no test fails if the task test:slow-connect loses the feature or the delay of 100 ms goes away. These are the gaps of the accepted row R-9, and nothing in them changed. To reach MET, add these tests, or keep the acceptance of the operator. | review > requirement — "CI runs the tasks" |
 
 ## Accepted
 
@@ -42,6 +41,7 @@ lenses:
 | 3 | implementation | pass | f8180d47c3392617a2ac912457ad91fc31a181d3 | b06899fb6055b6859bb418d1a95739951243586ab011bf996cb2429da43cab7f | 00d26c287203 | changes-requested | 3 | 0 | 0 | 7 |  |
 | 4 | implementation | retry | 010b219f7c9ea7fb8747945f037deeedbbde715e | b06899fb6055b6859bb418d1a95739951243586ab011bf996cb2429da43cab7f | 00d26c287203 | approve-with-notes | 0 | 1 | 0 | 2 |  |
 | 5 | implementation | pass | 4d0d73679ea367c26f2666e31e0d849c63a2809b | 7da28b330bfbedb96cb84e4382970b65d37f28ccfa2104de375c9b7c89757f9a | 00d26c287203 | changes-requested | 0 | 1 | 0 | 0 |  |
+| 6 | implementation | retry | 9e7ebf5e838b520a7b42afa221ff4e5dbe9cf1ae | 7da28b330bfbedb96cb84e4382970b65d37f28ccfa2104de375c9b7c89757f9a | 00d26c287203 | approve-with-notes | 0 | 1 | 0 | 1 |  |
 
 ## Judge
 
@@ -51,8 +51,8 @@ judge: 0 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| CI runs the tasks | PARTIAL | .github/workflows/ci.yml:138 — "slow: [false]"; .github/workflows/ci.yml:211 — "save-if: ${{ !matrix.slow }}"; .github/workflows/ci.yml:219 — "run: mise run test:slow-connect"; crates/mu-server/src/slow_connect.rs:25 — "tokio::time::sleep(DELAY).await;"; scripts/test_config.py:112 — "assert entry == {"os": "ubuntu-latest", "slow": True}"; scripts/test_ci_cache.py:100 — "assert rust["with"]["save-if"] == "${{ !matrix.slow }}"" | The code holds in full; the tests do not cover each scenario. 'No tool release in the workflow' has no test. 'Workflow steps' has a test for the job rust only. In 'CI runs the tests with a slow connect', no test fails if the task test:slow-connect loses the feature or the delay of 100 ms goes away. This is the gap of R-9, which the operator accepted: the first two parts are older than this change, and design.md leaves the third to review alone. | 5 |
-| One task builds mu for use | PARTIAL | mise.toml:47 — "cargo build -p mu-cli --locked --target-dir "${CARGO_TARGET_DIR:-target}""; .github/workflows/ci.yml:217 — "run: mise run build"; scripts/test_config.py:121 — "assert [runs[run]["if"] for run in system] == ["${{ !matrix.slow }}"] * 2"; crates/mu-cli/tests/build_task.rs:103 — "assert_eq!(workspace.placed(), "new signed");" | The code holds, and each scenario has a test that asserts its THEN. Only 'CI runs the build task', the scenario that this change edits, has a passed run on record. The tests of the other six scenarios are in crates/mu-cli/tests/build_task.rs, and no line of verification-runs.txt runs that file: the runs are pytest, the lints and the docs. To reach MET, record a passed run of `cargo nextest run -p mu-cli --test build_task --locked` at this head. No code change is needed. | 5 |
+| CI runs the tasks | PARTIAL | .github/workflows/ci.yml:138 — "slow: [false]"; .github/workflows/ci.yml:211 — "save-if: ${{ !matrix.slow }}"; .github/workflows/ci.yml:219 — "run: mise run test:slow-connect"; mise.toml:267 — "run = "cargo nextest run --workspace --features mu-server/slow-connect --locked -E 'package(=mu-cli)'""; crates/mu-server/src/slow_connect.rs:15 — "const DELAY: Duration = Duration::from_millis(100);"; scripts/test_config.py:119 — "assert [step["run"] for step in commands] == ["mise run ci:system-version", *system, connect]"; scripts/test_ci_cache.py:100 — "assert rust["with"]["save-if"] == "${{ !matrix.slow }}"" | The code holds in full, and the gaps are in the tests only. 'No tool release in the workflow' has no test. 'Workflow steps' has a test for the job rust only, and no test compares each task name with mise.toml. In 'CI runs the tests with a slow connect', no test fails if the task test:slow-connect loses the feature or the delay of 100 ms goes away. These are the gaps of the accepted row R-9, and nothing in them changed. To reach MET, add these tests, or keep the acceptance of the operator. | 6 |
+| One task builds mu for use | MET | mise.toml:47 — "cargo build -p mu-cli --locked --target-dir "${CARGO_TARGET_DIR:-target}""; mise.toml:74 — "if [ -n "$placed" ] && [ "$last" = "$stamp $placed" ]; then"; mise.toml:90 — "mv -f "$new/mu" target/local/mu"; .github/workflows/ci.yml:217 — "run: mise run build"; crates/mu-cli/tests/build_task.rs:103 — "assert_eq!(workspace.placed(), "new signed");"; crates/mu-cli/tests/build_task.rs:159 — "assert_eq!(workspace.placed(), "old", "{tool} {script}");"; crates/mu-cli/tests/build_task.rs:211 — "assert_eq!(workspace.placed_at(), first);"; scripts/test_config.py:121 — "assert [runs[run]["if"] for run in system] == ["${{ !matrix.slow }}"] * 2" |  | 6 |
 | An edit reuses a passed Rust result | MET | scripts/earlier_rust.py:64 — "if run["name"].startswith("rust (") and not run["name"].startswith(UNSTARTED)"; .github/workflows/ci.yml:111 — "if: github.event.action == 'edited' && !github.event.changes.base"; .github/workflows/ci.yml:34 — "rust: ${{ steps.filter.outputs.rust != 'false' && steps.earlier.outputs.passed != 'true' }}"; scripts/test_earlier_rust.py:103 — "pytest.param([PASSED], id="each system passed"),"; scripts/test_earlier_rust.py:287 — "assert written.read_text() == f"{output}\\n""; scripts/test_config.py:100 — "assert earlier["if"] == "github.event.action == 'edited' && !github.event.changes.base"" |  | 5 |
 | A doubt runs the Rust check | MET | scripts/earlier_rust.py:69 — "if run["conclusion"] != "success":"; .github/workflows/ci.yml:37 — "macos: ${{ steps.systems.outputs.macos != 'false' \|\| steps.earlier.outputs.passed == 'false' }}"; scripts/test_earlier_rust.py:160 — "id="the slow connect failed","; scripts/test_earlier_rust.py:204 — "assert reason in str(refused.value)"; scripts/test_config.py:93 — ""macos": "${{ steps.systems.outputs.macos != 'false' "" |  | 5 |
 
@@ -60,17 +60,6 @@ judge: 0 questions, 0.000 USD
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| Workflow steps | [{"file":"scripts/test_config.py","test":"test_the_slow_connect_run_is_a_job_of_its_own"}] | partial | pass | 5 |
-| No tool release in the workflow |  | missing | not-run | 5 |
-| CI runs the tests with a slow connect | [{"file":"scripts/test_config.py","test":"test_the_slow_connect_run_is_a_job_of_its_own"}] | partial | pass | 5 |
-| One entry saves the Rust cache of GitHub | [{"file":"scripts/test_ci_cache.py","test":"test_only_an_entry_of_a_system_saves_the_rust_cache_of_github"},{"file":"scripts/test_ci_cache.py","test":"test_a_job_with_a_volume_uses_the_volume_and_no_cache_of_github"}] | covered | pass | 5 |
-| The build task builds and places the binary | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_builds_signs_and_places_mu"},{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_places_the_mu_that_cargo_built"}] | covered | pass | 5 |
-| A failed step keeps the older file | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_keeps_the_older_mu_after_a_failure"}] | covered | pass | 5 |
-| CI runs the build task | [{"file":"scripts/test_config.py","test":"test_the_slow_connect_run_is_a_job_of_its_own"},{"file":"scripts/test_config.py","test":"test_ci_skips_rust_by_the_decision_only"},{"file":"scripts/test_config.py","test":"test_a_push_gets_the_decision_of_a_pull_request"}] | covered | pass | 5 |
-| An unchanged build stays in place | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_leaves_an_unchanged_build"}] | covered | pass | 5 |
-| A change places a new build | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_places_a_changed_build"}] | covered | pass | 5 |
-| A checksum that fails stops the task | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_stops_on_a_failed_checksum"}] | covered | pass | 5 |
-| A failed write of the stamp | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_warns_on_a_failed_stamp"}] | covered | pass | 5 |
 | Each system passed | [{"file":"scripts/test_earlier_rust.py","test":"test_a_passed_commit[each system passed]"},{"file":"scripts/test_earlier_rust.py","test":"test_the_output_of_the_script[a pass]"}] | covered | pass | 5 |
 | Only Linux ran, and macOS is not needed | [{"file":"scripts/test_earlier_rust.py","test":"test_only_linux_ran_and_macos_is_not_needed"},{"file":"scripts/test_earlier_rust.py","test":"test_the_output_of_the_script[no need of macOS]"}] | covered | pass | 5 |
 | A later run skipped the job | [{"file":"scripts/test_earlier_rust.py","test":"test_a_passed_commit[a later run skipped the job]"},{"file":"scripts/test_earlier_rust.py","test":"test_a_passed_commit[a later run skipped the job under its earlier name]"}] | covered | pass | 5 |
@@ -86,51 +75,62 @@ judge: 0 questions, 0.000 USD
 | No run decided yet | [{"file":"scripts/test_earlier_rust.py","test":"test_a_doubt[no run]"},{"file":"scripts/test_earlier_rust.py","test":"test_a_doubt[no run started the job]"}] | covered | pass | 5 |
 | GitHub does not answer | [{"file":"scripts/test_earlier_rust.py","test":"test_the_output_of_the_script[GitHub does not answer]"},{"file":"scripts/test_earlier_rust.py","test":"test_an_incomplete_list[check runs]"}] | covered | pass | 5 |
 | The run that asks does not count | [{"file":"scripts/test_earlier_rust.py","test":"test_a_passed_commit[each system passed]"},{"file":"scripts/test_earlier_rust.py","test":"test_the_output_of_the_script[a pass]"}] | covered | pass | 5 |
+| Workflow steps | [{"file":"scripts/test_config.py","test":"test_the_slow_connect_run_is_a_job_of_its_own"}] | partial | pass | 6 |
+| No tool release in the workflow |  | missing | not-run | 6 |
+| CI runs the tests with a slow connect | [{"file":"scripts/test_config.py","test":"test_the_slow_connect_run_is_a_job_of_its_own"}] | partial | pass | 6 |
+| One entry saves the Rust cache of GitHub | [{"file":"scripts/test_ci_cache.py","test":"test_only_an_entry_of_a_system_saves_the_rust_cache_of_github"}] | covered | pass | 6 |
+| The build task builds and places the binary | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_builds_signs_and_places_mu"},{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_places_the_mu_that_cargo_built"}] | covered | pass | 6 |
+| A failed step keeps the older file | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_keeps_the_older_mu_after_a_failure"}] | covered | pass | 6 |
+| CI runs the build task | [{"file":"scripts/test_config.py","test":"test_the_slow_connect_run_is_a_job_of_its_own"},{"file":"scripts/test_config.py","test":"test_ci_skips_rust_by_the_decision_only"},{"file":"scripts/test_config.py","test":"test_a_push_gets_the_decision_of_a_pull_request"}] | covered | pass | 6 |
+| An unchanged build stays in place | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_leaves_an_unchanged_build"}] | covered | pass | 6 |
+| A change places a new build | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_places_a_changed_build"}] | covered | pass | 6 |
+| A checksum that fails stops the task | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_stops_on_a_failed_checksum"}] | covered | pass | 6 |
+| A failed write of the stamp | [{"file":"crates/mu-cli/tests/build_task.rs","test":"build_task_warns_on_a_failed_stamp"}] | covered | pass | 6 |
 
 ### Not run
 
-- No tool release in the workflow: No test searches the workflows for a tool release. The gap is older than this change (R-9, accepted).
+- No tool release in the workflow: No test searches the workflows for a release of mise.toml or rust-toolchain.toml.
 
 ## Verification runs
 
-- exit 0: `mise exec -- pytest scripts/test_config.py` (round 5)
-- exit 0: `mise run test:scripts` (round 5)
-- exit 0: `mise exec -- pytest scripts/test_ci_cache.py` (round 5)
-- exit 0: `mise run lint:actions` (round 5)
-- exit 0: `mise exec -- pytest scripts/test_earlier_rust.py` (round 5)
-- exit 0: `mise exec -- pytest scripts/test_rust_check.py` (round 5)
-- exit 0: `mise exec -- pytest scripts/test_config.py` (round 5)
-- exit 0: `mise run test:scripts && mise run lint:actions && mise run lint:specs && mise run docs:check` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_builds_signs_and_places_mu)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_keeps_the_older_mu_after_a_failure)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_leaves_an_unchanged_build)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_places_a_changed_build)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_places_the_mu_that_cargo_built)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_stops_on_a_failed_checksum)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_warns_on_a_failed_stamp)'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_ci_cache.py::test_a_job_with_a_volume_uses_the_volume_and_no_cache_of_github'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_ci_cache.py::test_only_an_entry_of_a_system_saves_the_rust_cache_of_github'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_config.py::test_a_push_gets_the_decision_of_a_pull_request'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_config.py::test_ci_skips_rust_by_the_decision_only'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_config.py::test_the_slow_connect_run_is_a_job_of_its_own'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[a failure in another run]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[a newer run was cancelled before its decision]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[a newer run was cancelled while it waited]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[macOS is needed and did not run]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[no run started the job]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[no run]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[one system failed]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[the slow connect failed]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_passed_commit[a later run skipped the job under its earlier name]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_passed_commit[a later run skipped the job]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_passed_commit[each system passed]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_an_incomplete_list[check runs]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_only_linux_ran_and_macos_is_not_needed'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_the_output_of_the_script[a failure]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_the_output_of_the_script[a pass]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_the_output_of_the_script[a run again]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_the_output_of_the_script[GitHub does not answer]'` (round 5)
-- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_the_output_of_the_script[no need of macOS]'` (round 5)
+- exit 0: `mise exec -- pytest scripts/test_config.py` (round 6)
+- exit 0: `mise run test:scripts` (round 6)
+- exit 0: `mise exec -- pytest scripts/test_ci_cache.py` (round 6)
+- exit 0: `mise run lint:actions` (round 6)
+- exit 0: `mise exec -- pytest scripts/test_earlier_rust.py` (round 6)
+- exit 0: `mise exec -- pytest scripts/test_rust_check.py` (round 6)
+- exit 0: `mise exec -- pytest scripts/test_config.py` (round 6)
+- exit 0: `mise run test:scripts && mise run lint:actions && mise run lint:specs && mise run docs:check` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_builds_signs_and_places_mu)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_keeps_the_older_mu_after_a_failure)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_leaves_an_unchanged_build)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_places_a_changed_build)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_places_the_mu_that_cargo_built)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_stops_on_a_failed_checksum)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test build_task --locked -E 'test(=build_task_warns_on_a_failed_stamp)'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_ci_cache.py::test_a_job_with_a_volume_uses_the_volume_and_no_cache_of_github'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_ci_cache.py::test_only_an_entry_of_a_system_saves_the_rust_cache_of_github'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_config.py::test_a_push_gets_the_decision_of_a_pull_request'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_config.py::test_ci_skips_rust_by_the_decision_only'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_config.py::test_the_slow_connect_run_is_a_job_of_its_own'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[a failure in another run]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[a newer run was cancelled before its decision]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[a newer run was cancelled while it waited]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[macOS is needed and did not run]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[no run started the job]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[no run]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[one system failed]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_doubt[the slow connect failed]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_passed_commit[a later run skipped the job under its earlier name]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_passed_commit[a later run skipped the job]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_a_passed_commit[each system passed]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_an_incomplete_list[check runs]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_only_linux_ran_and_macos_is_not_needed'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_the_output_of_the_script[a failure]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_the_output_of_the_script[a pass]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_the_output_of_the_script[a run again]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_the_output_of_the_script[GitHub does not answer]'` (round 6)
+- exit 0: `mise exec -- pytest 'scripts/test_earlier_rust.py::test_the_output_of_the_script[no need of macOS]'` (round 6)
 
 ## Dropped
 
@@ -138,10 +138,8 @@ None.
 
 ## Lens notes
 
-- verify: The read check of task 3.1 holds: build.md states the job of its own on Linux, the edit rule, the runner of LINUX_RUNNER for both Linux jobs, and which job saves the Rust cache.
-- verify: The grade PARTIAL of 'CI runs the tasks' is the same gap as R-9, which the operator accepted. There is no new evidence. The code holds.
-- verify: The grade PARTIAL of 'One task builds mu for use' has one cause: verification-runs.txt of this round holds no run of crates/mu-cli/tests/build_task.rs. R-10 raised the same gap and is marked resolved, but no run on record in this round shows it. The change edits neither the task build nor that test file.
-- verify: No file outside openspec/changes/ names ci:free-disk.
+- verify: R-10 is gone: lines 9 to 15 of verification-runs.txt run the seven tests of crates/mu-cli/tests/build_task.rs that the scenarios of the requirement need, each with exit code 0.
+- verify: The grade of 'CI runs the tasks' rests on the same three test gaps as the accepted row R-9. This round found no new evidence for that row and no fault in the code.
 
 ## Ledger
 
@@ -155,8 +153,8 @@ None.
 | R-6 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","Invariants"],"A commit whose run with a slow connect did not pass gets no skip of the Rust check for an edit, and no release."] | resolved | resolved in round 3 from fixed 3f87e208ea61285133b8031e5e616ab3d3d2496d | 1 |  | severity? should-fix 0.67 | I2 says that a commit whose slow-connect run did not pass gets no skip and no release. A commit with both systems passed and no slow-connect check at all gets both. A commit checked under the old workflow has this form, and `## Not covered` does not list it. |
 | R-7 | 1 | 3 | suggestion | in-change |  | ["artifact",["explore.md","Assumptions"],"The checks of the commits f2164f91, 7d7e0a43 and e210c26b of `main`: `rust (${{ matrix.os }})`, skipped"] | resolved | resolved in round 3 from fixed 3f87e208ea61285133b8031e5e616ab3d3d2496d | 1 |  | severity? should-fix 0.75 | The test of I3 compares the script with the workflow, not with the name that GitHub shows. The exploration saw the raw name only for the old, simple expression. If GitHub shows the new one in another form, each skipped run ends later skips for that commit. No follow-up step reads the name. |
 | R-8 | 3 | 4 | should-fix | in-change | false-test | ["path","scripts/test_config.py",115] | resolved | resolved in round 4 from fixed 010b219f7c9ea7fb8747945f037deeedbbde715e | 3 |  |  | The test puts the run steps of the job rust into a dict by their command, so a second step with the same command is lost. An earlier step `mise run test:slow-connect` with no `if` would run in each entry, and the test would still pass. |
-| R-9 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"CI runs the tasks"] | accepted | ticket: none; reason: The owner accepted on 2026-12-31 that review alone covers the three scenario parts with no test. The owner approved in table.md of the change config-tests-to-pytest that the tests of the scenarios Workflow steps and No tool release in the workflow go away, and the text of the task test:slow-connect and its delay had no test before this change. |  | operator override |  | the requirement 'CI runs the tasks' is PARTIAL: The code holds in full; the tests do not cover each scenario. 'No tool release in the workflow' has no test. 'Workflow steps' has one for the job rust only. In 'CI runs the tests with a slow connect', no test fails if the task test:slow-connect loses the feature or the delay of 100 ms goes away. The first two gaps are older than this change: config-tests-to-pytest dropped their tests on purpose, and design.md leaves the third to review alone. To reach MET, add these tests in scripts/test_config.py and one for the delay, or let the operator accept the gaps. |
-| R-10 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"One task builds mu for use"] | fixed | 83e9f8fbad10dec8ad70580db22ceaccaafdd03e | 5 |  |  | the requirement 'One task builds mu for use' is PARTIAL: The code holds, and each scenario has a test that asserts its THEN. But no run in verification-runs.txt runs crates/mu-cli/tests/build_task.rs, which holds the tests of six of the seven scenarios. The runs are of pytest, the lints and the docs only, so nothing on record shows that these tests pass at head. To reach MET, add the run `cargo nextest run -p mu-cli --test build_task --locked`. The change does not edit the task build or this test file. |
+| R-9 | 3 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"CI runs the tasks"] | accepted | ticket: none; reason: The owner accepted on 2026-12-31 that review alone covers the three scenario parts with no test. The owner approved in table.md of the change config-tests-to-pytest that the tests of the scenarios Workflow steps and No tool release in the workflow go away, and the text of the task test:slow-connect and its delay had no test before this change. |  | operator override |  | the requirement 'CI runs the tasks' is PARTIAL: The code holds in full; the tests do not cover each scenario. 'No tool release in the workflow' has no test. 'Workflow steps' has one for the job rust only. In 'CI runs the tests with a slow connect', no test fails if the task test:slow-connect loses the feature or the delay of 100 ms goes away. The first two gaps are older than this change: config-tests-to-pytest dropped their tests on purpose, and design.md leaves the third to review alone. To reach MET, add these tests in scripts/test_config.py and one for the delay, or let the operator accept the gaps. |
+| R-10 | 3 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"One task builds mu for use"] | resolved | resolved in round 6 from fixed 83e9f8fbad10dec8ad70580db22ceaccaafdd03e | 5 |  |  | the requirement 'One task builds mu for use' is PARTIAL: The code holds, and each scenario has a test that asserts its THEN. But no run in verification-runs.txt runs crates/mu-cli/tests/build_task.rs, which holds the tests of six of the seven scenarios. The runs are of pytest, the lints and the docs only, so nothing on record shows that these tests pass at head. To reach MET, add the run `cargo nextest run -p mu-cli --test build_task --locked`. The change does not edit the task build or this test file. |
 
 ## Reviewed files
 
