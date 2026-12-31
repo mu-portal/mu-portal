@@ -155,7 +155,7 @@ The rules of a client layer SHALL also hold for the settings of a surface: the f
 - **THEN** a line holds `configuration`, `problem` and the path of that file from `clients/` on
 
 ### Requirement: A settings file that no surface has is not used
-IF a file or a directory under `clients/surfaces/` has a path that is not the path of the settings of a surface that exists, THEN the server SHALL leave it as it is, use nothing of it, and give one notice with its path at the start and at each reload.
+IF a file under `clients/surfaces/` has a path that is not the path of the settings of a surface that exists, THEN the server SHALL leave it as it is, use nothing of it, and give one notice with its path at the start and at each reload.
 
 #### Scenario: A file with the name of a surface
 - **GIVEN** the host `desk` has the surface `chat` with no settings, and `clients/surfaces/<id of desk>/chat.toml` holds `echo = "hide"`
@@ -235,7 +235,7 @@ Each verb that takes a surface SHALL take `<surface>` for a surface of the devic
 - **THEN** stdout is empty, stderr contains `attic`, and the exit status is 1
 
 ### Requirement: mu surface list shows the surfaces
-`mu surface list` SHALL print one line for each surface of each device, in the order of the device names and then of the surface names. A line SHALL hold `<device>#<surface>`, then `attached` or the time of the last use, and the current world. It SHALL hold no id. With no surface, the verb SHALL print `no surfaces`.
+`mu surface list` SHALL print one line for each surface of each device, in the order of the device names and then of the surface names. A line SHALL hold `<device>#<surface>`, then `attached`, the time of the last use, or `not attached` where the server knows no last use, and then the current world. It SHALL hold no id. With no surface, the verb SHALL print `no surfaces`.
 
 #### Scenario: One surface that runs and one that ended
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, `mu client` runs on the host `desk` with the current world `alpha/aria`, and the surface `chat` of `desk` ended with the current world `beta/bryn`
@@ -362,13 +362,18 @@ WHERE a device has the scope `read`, `mu client` SHALL run with the settings of 
 - **THEN** the exit status is 1, and stderr contains `read` and `play`
 
 ### Requirement: A client on the host needs no device file for its screen
-IF the server cannot read its device file, THEN `mu client` on the Unix socket SHALL still run, with the shared settings and no surface. `mu client --surface <name>` and each verb of `mu surface` SHALL exit with status 1 and name the file.
+IF the server cannot read its device file, THEN `mu client` on the Unix socket SHALL still run, with the shared settings and no surface. A command of that client that chooses a layout SHALL change nothing and show a warning that contains `no surface`. `mu client --surface <name>` and each verb of `mu surface` SHALL exit with status 1 and name the file.
 
 #### Scenario: A damaged device file
 - **GIVEN** `<journal>.devices` holds the text `not a database`, and a server has the fake world `alpha/aria`
 - **WHEN** the user starts `mu client` on the host, and runs `mu client --surface chat` in a second terminal
 - **THEN** the first client shows the world tab of `alpha/aria`
 - **AND** the second one exits with status 1, and stderr contains `<journal>.devices`
+
+#### Scenario: A layout command with no surface
+- **GIVEN** `mu client` started on the host while `<journal>.devices` held `not a database`, it shows the tab of the fake world `alpha/aria`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and the user then deleted `<journal>.devices`
+- **WHEN** the user runs the command `/layout-use bare` in that client
+- **THEN** the top row still shows `[alpha/aria]`, a warning contains `no surface`, and `clients/devices/` holds no file
 
 ### Requirement: A revoke of a device deletes its surfaces
 WHEN the owner revokes a device, the server SHALL also delete each surface of the device, the settings of each one, and what the presence holds of each one. IF the server cannot delete a settings file, THEN the revoke SHALL still take effect, and `mu device revoke` SHALL exit with status 1 and name the file.

@@ -54,7 +54,7 @@ The request holds:
 |---|---|
 | `name` | the name of the surface, such as `default` |
 | `id` | empty at the start of a client. After that, the id of the surface that this client ran |
-| `client_id` | a ULID that the client makes at its start and keeps until its end. No file holds it |
+| `client_id` | a required ULID that the client makes at its start and keeps until its end. No file holds it. The rule is in the schema, so a request with no `client_id` or with a bad one is `invalid_argument` |
 
 The server finds the surface in this order. If the device of the caller has a surface with `id`, it takes that one and does not look at `name`. Otherwise it takes the surface with `name`, and makes it if the device has none. The host becomes a device here, if it is none yet.
 
@@ -94,6 +94,8 @@ The name is checked in `run` of `crates/mu-cli/src/client.rs`, before any call. 
 
 The setup of the core gets the id, the name, whether the surface is new and its last world. The driver gets the open stream. It runs `ReportPresence` only while that stream is open. When the stream ends, it opens the surface again with the id and the name, with the waits of `Reopen`. A client with no surface makes no report. It stays without a surface until its end.
 
+The setup of such a client holds the text of the refusal in the place of the surface. Each command that chooses a layout then sends no call. It shows the warning `this client runs no surface, so it chooses no layout: <text of the refusal>`. That covers `/layout-use`, `/layout-use-world`, `/layout-forget`, `/layout-save`, the next layout, and a change of a built-in layout. A change of a layout of the player chooses nothing, so it still goes to the server.
+
 After a new open, the driver gives the id and the name to the core. Another id makes the core read its configuration again. This happens after a restart of a server with its journal in memory.
 
 If a new open gives `in_use`, the driver goes on, and the core gets the name of the lost surface. The terminal client then ends as after a quit with no question: it saves its drafts, closes the screen, prints the text of the spec and exits with status 1. An error of the driver would skip the last save of the drafts.
@@ -102,7 +104,9 @@ If a new open gives `in_use`, the driver goes on, and the core gets the name of 
 
 The core keeps the world of the setup until its first list of the worlds ends. That world then gets the focus, if the list holds it. Otherwise the first world gets it, as today. While the first list runs, no world has the focus, so no other world shows first.
 
-A client reports no current world until its first list ends. So a report with no current world does not change the last world of its surface. Only a removed world does that.
+A client reports no current world until its first list ends. So a report with no current world does not change the last world of its surface. Only a removed world does that. The record of the device keeps its rule of today.
+
+The reporter holds a change back for up to one second. So a client that ends in the normal way closes its reporter first: the reporter sends the newest state at once if it changed, ends the call, and waits up to 500 ms for the answer of the server. This happens after the last save of the drafts and before the connection closes. The driver gets the end through a signal, because today the drop of the driver ends the reports.
 
 ### D5: The presence keeps a record of each surface
 
@@ -112,7 +116,7 @@ A report holds `surface_id`, a required ULID. The rule is in the schema, so `che
 
 The record of the device stays as it is. The record of a surface takes the values of its client. If an open finds no record of the surface or of its device, it makes one with the time of the open. So a surface is in the presence from its first start on, and a new connection of an idle client does not count as a use.
 
-`PresenceRecord` gets a list `surfaces`. Whether a client runs a surface comes from the registry, and not from the reports. So `mu surface list` and the lock never disagree. A start and an end of a surface wake `WatchPresence` through a signal of their own. `WatchConfig` does not wait for that signal.
+`PresenceRecord` gets a list `surfaces`, and `last_used_ms` becomes optional there and in each entry. The device file says which surfaces exist, and the presence only adds the last use and the world. So a surface with no record, for example after a loss of the presence file, is in the list with no last use, and a device with a surface always has a `PresenceRecord`. `ListSurfaces` reads the same function. Whether a client runs a surface comes from the registry, and not from the reports. So `mu surface list` and the lock never disagree. A start and an end of a surface wake `WatchPresence` through a signal of their own. `WatchConfig` does not wait for that signal.
 
 At the start, the server drops each record of a surface that no row of the device file has, as it does for a device.
 
@@ -120,7 +124,9 @@ At the start, the server drops each record of a surface that no row of the devic
 
 ### D6: The settings of a surface are the last place of the store
 
-The store gets the directory `clients/surfaces` with a path of two ids, and `ClientPart::resolve` takes the surface as its last layer. `layer_rule` knows the path, so the checks, the reload, the rename of a world, `mu migrate` and `mu doctor` find the file with no code of their own.
+The store gets the directory `clients/surfaces` with a path of two ids, and `ClientPart::resolve` takes the surface as its last layer. `layer_rule` knows the path, so the checks, the reload, `mu migrate` and `mu doctor` find the file with no code of their own.
+
+The rename of a world has two rules of its own in `crates/mu-server/src/store/rename.rs`, and both must learn the new place. It skips a settings file that no device has, and now also one that no surface has. It refuses to run if it cannot read a directory of settings, and now also for `clients/surfaces` and for each directory in it. One function in `crates/mu-server/src/store/device.rs` says whether a path belongs to a device or a surface that exists, and the rename and the notices both use it. A good id of a surface under the directory of another device belongs to no surface.
 
 `SettingsOf` in `crates/mu-server/src/store/device.rs` names a device, and optionally one surface of it. The read, the save, the delete and `with_choice` then work for both. Each write asks the registry in the write queue whether the device and the surface still exist, before it writes any file.
 
@@ -132,9 +138,9 @@ A delete of a surface removes its file or link, and then the directory of the de
 
 ### D7: A layout call names the surface by its id
 
-`SaveLayoutRequest`, `EditLayoutRequest` and `UseLayoutRequest` get `surface_id`. An empty one means the settings of the device, as today. A surface that the device of the caller does not have is `not_found`. In `SaveLayout`, `surface_id` needs `for_device`.
+`SaveLayoutRequest`, `EditLayoutRequest` and `UseLayoutRequest` get `surface_id`. An empty one means the settings of the device, as today. A surface that the device of the caller does not have is `not_found`. In `SaveLayout`, a `surface_id` with no `for_device` is `invalid_argument`.
 
-`base_name` in `crates/mu-config/src/world_name.rs` gives the name of the device for the surface `default`, and `<device>-<surface>` for another one. `save_target` takes this base in the place of the device name. The client and the server both call it, so they agree on the name.
+`base_name` in `crates/mu-config/src/world_name.rs` gives the name of the device for the surface `default`, and `<device>-<surface>` for another one. `save_target` takes this base in the place of the device name. The client and the server both call it, so they agree on the name. The base is a text and no `DeviceName`, because it can have more than 64 characters. `LayoutName` then refuses the name of the layout, with an error about a layout.
 
 A removal of an entry that only the settings of the device hold is refused. The text of the server names `mu layout forget --world <world>`. The client shows it as the warning of a refused write, so it needs no rule of its own.
 
@@ -148,13 +154,23 @@ The alternatives were `OpenSurface` in `PlayService`, which takes the lock away 
 
 ### D9: The verbs of `mu surface` follow the verbs of `mu device`
 
-`crates/mu-cli/src/surface_verb.rs` holds `list`, `show`, `rename`, `edit` and `remove`. Each one reads `ListSurfaces` first and finds the id one time. Each later call sends the id of the device and the id of the surface. The answer of `ListSurfaces` says which device is the one of the caller, so `chat` with no device finds the right surface.
+`crates/mu-cli/src/surface_verb.rs` holds `list`, `show`, `rename`, `edit` and `remove`. What both groups of verbs need moves out of its place of today, and no copy stays:
 
-`edit` uses `crates/mu-cli/src/editor.rs`, with the same steps and the same care for a refused text as `mu device edit`. `remove` uses `crates/mu-cli/src/question.rs`.
+| Part | From | To |
+|---|---|---|
+| pretty JSON with a line end | `device_verb.rs`, `world.rs` and `layout_verb.rs` | `print.rs` (new) |
+| the columns of a list, with padded cells and no space at the end | `device_verb.rs` | `print.rs` (new) |
+| `attached`, the last use, or `not attached` | `device_verb.rs` | `print.rs` (new), for a flag and an optional time |
+| edit, compare, save against the version, keep a refused text | `device_verb.rs` | `editor.rs`, with the read and the save as arguments |
+| a typed `<surface>` or `<device>#<surface>` to the ids of both | new | `surface_name.rs` (new) |
+
+The last one takes a list of surfaces with their devices and the name of the device of the caller. Only the source of that list differs between the verbs. Each verb of `mu surface` reads `ListSurfaces` first and finds the id one time. Each later call sends the id of the device and the id of the surface. The answer of `ListSurfaces` says which device is the one of the caller, so `chat` with no device finds the right surface.
+
+`edit` uses `crates/mu-cli/src/editor.rs`, with the shared steps of the table. `remove` uses `crates/mu-cli/src/question.rs`.
 
 The server removes a surface in this order: the row and the check whether it runs, in one hold of the lock, then the record of the presence, then the settings in the write queue. If the last step fails, the answer says that the surface is gone and names the file that stays. The whole remove runs in a task of its own, as a revoke does.
 
-`mu layout --surface` and `mu config show --surface` must work for a device with the scope `play` or `read`, and `ListSurfaces` needs `owner`. They find the id in the first message of `WatchPresence`, which has the scope `read`. The name of the device of the caller comes from `GetClientConfig`.
+`mu layout --surface` and `mu config show --surface` must work for a device with the scope `play` or `read`, and `ListSurfaces` needs `owner`. They take the list from the first message of `WatchPresence`, which has the scope `read` and holds each surface (D5). The name of the device of the caller comes from `GetClientConfig`.
 
 ### D10: The tests with two clients of one host name a surface
 
@@ -270,6 +286,7 @@ The settings of the devices stay where they are. Each surface gets them as the l
 - The client side in `crates/mu-client/src/surface.rs` (new) uses `Reopen` of `crates/mu-client/src/events.rs` and runs the reporter of `crates/mu-client/src/presence.rs`.
 - The settings follow `crates/mu-server/src/store/device.rs`, with the writes of `crates/mu-server/src/write.rs`.
 - The verbs in `crates/mu-cli/src/surface_verb.rs` (new) follow `crates/mu-cli/src/device_verb.rs`, and use `crates/mu-cli/src/editor.rs`, `crates/mu-cli/src/question.rs` and `crates/mu-cli/src/remote.rs`.
+- The shared parts of the verbs go to `crates/mu-cli/src/print.rs` (new) and `crates/mu-cli/src/surface_name.rs` (new). `crates/mu-cli/src/world.rs`, `crates/mu-cli/src/layout_verb.rs` and `crates/mu-cli/src/device_verb.rs` then use them.
 - The last save of the drafts is `save_last` in `crates/mu-tui/src/run.rs`.
 - The old files for the tests are `crates/mu-server/tests/data/devices-format-2.db` (new) and `crates/mu-server/tests/data/presence-format-3.db` (new), beside `crates/mu-server/tests/data/presence-format-2.db`.
 
@@ -282,20 +299,25 @@ No fact about a third-party tool is new here. The migration library, Cedar, the 
 ## Invariants
 
 - I1: No two surfaces of one device have one name. Enforced: `crates/mu-server/src/devices/store.rs`. Test: `the_file_refuses_a_second_surface_with_one_name`.
-- I2: At most one client runs a surface. Enforced: `crates/mu-server/src/devices/registry.rs`. Test: `a_surface_opens_one_time`.
+- I2: At most one client runs a surface. Enforced: `crates/mu-server/src/devices/registry.rs`, `crates/mu-proto/proto/mu/v1/portal.proto`. Test: `a_surface_opens_one_time`, `an_open_with_a_bad_client_id`.
 - I3: The end of an old stream never frees a surface that a newer stream holds. Enforced: `crates/mu-server/src/devices/registry.rs`. Test: `the_end_of_an_old_stream_frees_nothing`.
 - I4: A surface that runs is not removed. Enforced: `crates/mu-server/src/devices/registry.rs`. Test: `a_remove_of_a_surface_that_runs`.
 - I5: A call changes a surface of another device only with the scope `owner`. Enforced: `crates/mu-server/src/service.rs`, `crates/mu-server/src/access/policy.cedar`. Test: `a_layout_call_with_a_surface_of_another_device`, `a_report_with_a_surface_of_another_device`, `each_call_is_in_one_table`.
-- I6: No settings file of a removed surface or of a revoked device stays, unless its delete failed and the answer names it. Enforced: `crates/mu-server/src/store/device.rs`. Test: `a_layout_call_after_a_remove_writes_nothing`, `a_revoke_deletes_the_surfaces`.
-- I7: A layout command of a client changes no settings of its device. Enforced: `crates/mu-model/src/layouts.rs`. Test: `a_layout_command_writes_to_the_surface`.
+- I6: No settings file of a removed surface or of a revoked device stays, unless its delete failed and the answer names it. Enforced: `crates/mu-server/src/store/device.rs`. Test: `a_layout_call_after_a_remove_writes_nothing`, `a_revoke_deletes_the_surfaces`, `a_revoke_names_the_settings_that_stay`.
+- I7: A layout command of a client changes no settings of its device. Enforced: `crates/mu-model/src/layouts.rs`. Test: `a_layout_command_writes_to_the_surface`, `a_layout_command_with_no_surface`.
 - I8: Each migration keeps the values that Migration Plan names. Enforced: `crates/mu-server/src/devices/store.rs`, `crates/mu-server/src/presence/store.rs`. Test: `a_device_file_of_format_2_gets_the_surfaces`, `a_presence_file_of_format_3_keeps_its_records`.
 - I9: A client that loses its surface saves its drafts before it ends. Enforced: `crates/mu-tui/src/run.rs`. Test: `a_client_that_lost_its_surface_ends`.
 - I10: `mu surface edit` deletes no text of the person that the server did not store. Enforced: `crates/mu-cli/src/editor.rs`. Test: `surface_edit_keeps_a_refused_text`.
+- I11: Each surface of the device file is in `WatchPresence` and in `ListSurfaces`. Enforced: `crates/mu-server/src/presence/api.rs`. Test: `a_surface_with_no_record_is_in_the_presence`.
+- I12: A report with no current world never changes the last world of its surface. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_report_with_no_world_keeps_the_last_world`.
+- I13: A world switch before a normal quit reaches the server, if the server answers within 500 ms. Enforced: `crates/mu-client/src/presence.rs`. Test: `the_last_report_goes_out_at_the_end`.
+- I14: The server uses and changes no settings file that no surface has. Enforced: `crates/mu-server/src/store/device.rs`, `crates/mu-server/src/store/rename.rs`. Test: `settings_with_an_id_that_no_surface_has`, `a_world_rename_skips_the_settings_of_no_surface`.
 
 ## Not covered
 
+- A client that is killed loses a world switch of its last second. The reporter holds a change back for that time, and a killed client sends nothing more. The same holds for a quit while the server does not answer.
 - A client on the host with a damaged device file reports nothing. So the marks of the lines that the person sees there do not change, and `mu client` shows no last world. A repair of the file and a new start of the client bring both back.
-- A client that started with no surface gets none later, also if the device file is repaired while it runs.
+- A client that started with no surface gets none later, also if the device file is repaired while it runs. Its layout commands show the warning of D3 until a new start.
 - A client of another program that calls `ReportPresence` for a surface that it did not open. The server takes the report if the surface belongs to the device. All clients of one device have the same rights.
 - A `client_id` that two clients send on purpose. Both then run one surface. Each client makes its own ULID, so this needs a changed client on the same device.
 - A server with a journal in memory gives its surfaces other ids at each start. The settings files of an earlier run then get a notice, as the file of the host does.
