@@ -17,7 +17,8 @@ type Refuses = Callable[[str], None]
 
 REPO = "owner/name"
 DECIDED = ("affected", "success")
-SKIP = ("rust (${{ matrix.os }}${{ matrix.slow && ', slow-connect' || '' }})", "skipped")
+# GitHub prints each expression of the name again, with brackets around each `&&` and `||`.
+SKIP = ("rust (${{ matrix.os }}${{ ((matrix.slow && ', slow-connect') || '') }})", "skipped")
 SKIPPED: Checks = [DECIDED, SKIP]
 
 

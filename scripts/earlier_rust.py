@@ -7,9 +7,10 @@
 
 An edit of the title or the description of a pull request changes no file, but CI runs again. The
 job `affected` asks this script, and a yes skips the job `rust`. The check `ci-ok` of that run is
-then green, so a yes needs proof: the newest result of each system passed, the newest attempt of no
-run failed the Rust check, and no newer run stopped before its end. If the pull request needs
-macOS, one of the systems is macOS. A run that a person runs again gets a no. Each doubt is a no.
+then green, so a yes needs proof: the newest result of each entry of the job passed, the newest
+attempt of no run failed the Rust check, and no newer run stopped before its end. If the pull
+request needs macOS, one of the systems is macOS. A run that a person runs again gets a no. Each
+doubt is a no.
 
 The task `ci:earlier-rust` runs it, with the commit in HEAD_COMMIT and the need for macOS in
 MACOS. Only `false` there means that Linux is enough. It writes `passed=true` or `passed=false` to
@@ -23,8 +24,9 @@ from pathlib import Path
 
 from rust_check import LIMIT, MACOS_JOB, Refused, gh
 
-# The name of the job `rust` in a run that skipped it. GitHub then does not read the matrix.
-UNSTARTED = "rust (${{ matrix.os }}${{ matrix.slow && ', slow-connect' || '' }})"
+# The start of the name of the job `rust` in a run that skipped it. GitHub then fills in no value
+# of the matrix, and it prints the expressions of the name in a form of its own.
+UNSTARTED = "rust (${{"
 FAILED = {"failure", "timed_out"}
 
 
@@ -38,8 +40,8 @@ def listed(path: str, key: str) -> list:
 
 
 def check_passed(repo: str, commit: str, own_run: str, needs_macos: bool) -> None:
-    """Raises Refused unless the runs of `commit` prove that the job `rust` passed on each
-    system that ran it, and that macOS is one of them if `needs_macos`.
+    """Raises Refused unless the runs of `commit` prove that the job `rust` passed in each
+    entry that ran, and that macOS is one of them if `needs_macos`.
 
     The run `own_run`, which asks, does not count.
     """
@@ -59,7 +61,7 @@ def check_passed(repo: str, commit: str, own_run: str, needs_macos: bool) -> Non
     systems = {
         run["name"]: run
         for run in checks
-        if run["name"].startswith("rust (") and run["name"] != UNSTARTED
+        if run["name"].startswith("rust (") and not run["name"].startswith(UNSTARTED)
     }
     if not systems:
         raise Refused(f"No run of the commit {commit} started the job rust")

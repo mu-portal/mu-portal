@@ -11,12 +11,15 @@ import pytest
 
 import earlier_rust
 import rust_check
-from earlier_rust import UNSTARTED, check_passed
+from earlier_rust import check_passed
 from rust_check import Refused
 
 REPO = "owner/name"
 OWN_RUN = 9
 SLOW = "rust (ubuntu-latest, slow-connect)"
+# The name of the job `rust` in a run that skipped it. GitHub fills in no value of the matrix,
+# and it prints each expression again, with brackets around each `&&` and `||`.
+UNSTARTED = "rust (${{ matrix.os }}${{ ((matrix.slow && ', slow-connect') || '') }})"
 
 type Check = tuple[str, str | None]
 # The checks of one run of CI.
@@ -70,11 +73,14 @@ def answers(*runs: Run, app: str = "github-actions") -> dict[str, dict]:
     }
 
 
-def test_the_script_knows_the_name_of_a_skipped_job(
+def test_the_script_knows_the_start_of_the_name_of_a_skipped_job(
     workflow: Callable[[str], dict[str, Any]],
 ) -> None:
-    """GitHub shows a skipped job with the text of its `name`, with no value of the matrix."""
-    assert UNSTARTED == workflow("ci.yml")["jobs"]["rust"]["name"]
+    """The name of a skipped job starts as the `name` of the job in the workflow does, up to its
+    first expression. The name of a job that started holds no expression."""
+    assert workflow("ci.yml")["jobs"]["rust"]["name"].startswith(earlier_rust.UNSTARTED)
+    assert UNSTARTED.startswith(earlier_rust.UNSTARTED)
+    assert not SLOW.startswith(earlier_rust.UNSTARTED)
 
 
 # The run that asks: its job `affected` still runs.
@@ -96,6 +102,10 @@ def ask(
     [
         pytest.param([PASSED], id="each system passed"),
         pytest.param([PASSED, SKIPPED], id="a later run skipped the job"),
+        pytest.param(
+            [PASSED, [("affected", "success"), ("rust (${{ matrix.os }})", "skipped")]],
+            id="a later run skipped the job under its earlier name",
+        ),
         pytest.param(
             [[("affected", "cancelled"), (UNSTARTED, "cancelled")], PASSED],
             id="an older run was cancelled",

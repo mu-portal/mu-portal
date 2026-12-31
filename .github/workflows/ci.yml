@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
     # `edited` runs the checks again for a new title or description. The job `rust` does not run for
-    # an edit of a commit that already passed it on each system that it needs.
+    # an edit of a commit that already passed it in each entry of the job that it needs.
     types: [opened, edited, synchronize, reopened]
   push:
     branches: [main]
@@ -103,8 +103,8 @@ jobs:
           CHANGED_FILES: ${{ steps.filter.outputs.rust_files }}
           PR_BODY: ${{ github.event.pull_request.body }}
           MISE_TASK_RUN_AUTO_INSTALL: "false"
-      # An edit that keeps the base changes no file. So a commit that passed the Rust check on each
-      # system that it needs does not run it again. The script refuses each doubt. Then the filter
+      # An edit that keeps the base changes no file. So a commit that passed the Rust check in each
+      # entry that it needs does not run it again. The script refuses each doubt. Then the filter
       # above decides if the job runs, and it runs on both systems.
       - run: mise run ci:earlier-rust
         id: earlier
