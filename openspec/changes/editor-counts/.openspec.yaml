@@ -1,0 +1,8 @@
+schema: spec-driven-reviewed
+created: 2026-12-31
+goal: |
+  Each editor pane shows a small readout of its own text: the count of characters, of words and of
+  lines; the part of the buffer that the text uses, and the part that is left, against a limit of
+  1 MB. The readout is small. It does not take a row from the text.
+  make sure that it's section is separately themable/adjustable. we probably even want to allow
+  different parts of it to be enabled, the words shortened to letters or removed entirely.
