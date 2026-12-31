@@ -394,7 +394,7 @@ After such a change, this happens in an open client:
 
 The lines of a world that you remove go to `main`. If you add the world again under the same name, its rules apply to these lines again.
 
-A rule can fail on an older line, for example because a match passes the backtrack limit. The server then writes one warning for the rule to its log, and records no script error in the journal. If one match on an older line takes more than 250 ms, the rule does not run on the rest of the older lines. It runs again on the next new line.
+A rule can fail on an older line, for example because a match passes the backtrack limit. The server then writes one warning for the rule to its log, and records no script error in the journal. If one match on an older line takes more than 250 ms, the rule does not run on the rest of the older lines. Those lines stay as the other rules leave them until the next change of the rules, also after a restart of the server. The rule runs again on the next new line.
 
 ### Long lines and slow rules
 

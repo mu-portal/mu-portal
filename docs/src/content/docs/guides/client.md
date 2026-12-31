@@ -55,7 +55,7 @@ While the screen is too small, the client takes only a quit and its answer. Ctrl
 
 ## The loading of the journal
 
-The server keeps the lines of your worlds in a journal. When the client starts, it reads the journal from its oldest line to its newest one. It also reads the whole journal again when the server starts a new journal. During that time, the client draws no line. Then it draws its layout one time, with each pane at its bottom. All lines of the journal are in the panes, so you can scroll back to them.
+The server keeps the lines of your worlds in a journal. When the client starts, it reads the journal from its oldest line to its newest one. It also reads the whole journal again when the server starts a new journal, and when a changed line rule can move lines to other streams. During that time, the client draws no line. Then it draws its layout one time, with each pane at its bottom. All lines of the journal are in the panes, so you can scroll back to them.
 
 If the journal takes longer than 100 milliseconds to load, the client shows a box with the title `loading the journal`. The box has a progress bar and a count, for example `50 of 200 events`. If the connection to the server is lost, the box shows `disconnected` and the cause, for example `disconnected: the server closed the stream`. The box keeps the first cause of the loss, and the loading continues when the server is back. If the server does not accept your device, the box shows how to repair that, and the loading does not continue. Quit, and follow that text.
 
@@ -67,7 +67,9 @@ If the client layers bind no key to `client-quit`, no key acts while the journal
 
 The box takes the parts `modal`, `modal-frame`, `modal-title` and `notice-warning` of the theme. The loaded part of the bar takes `modal-title`, and the rest of the bar takes `modal-frame`.
 
-If the journal loads again while you use the client, an open modal closes. Arrange mode and a drag of a border end with no save, and a notice says that the journal loaded again. The editor keeps its text.
+If the server starts a new journal while you use the client, an open modal closes. Arrange mode and a drag of a border end with no save, and a notice says that the journal loaded again. The editor keeps its text.
+
+If a line rule changed, the journal is the same, so an open modal, arrange mode and a drag of a border stay as they are. No notice shows. Each pane goes to its newest line.
 
 ## The drafts
 

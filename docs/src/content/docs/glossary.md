@@ -313,7 +313,7 @@ An output is a [block](#block) that shows the lines of one or more [streams](#st
 
 ## stream
 
-A stream is a named set of lines. The lines of a world are in the stream `main`, and the notices of the client are in the stream `notices`. The line rules of the server send a line of a game to other streams. An [output](#output) shows the streams that it names. If no output shows a stream, the stream gives a notice, unless `quiet-set` names it. The guide [The configuration](/guides/configuration/#line-rules) describes the line rules.
+A stream is a named set of lines. The lines of a world are in the stream `main`, and the notices of the client are in the stream `notices`. The [line rules](#line-rule) of the server send a line of a game to other streams. The rules in use decide this for each line, also for a line that the [journal](#journal) already holds. An [output](#output) shows the streams that it names. If no output shows a stream, the stream gives a notice, unless `quiet-set` names it. The guide [The configuration](/guides/configuration/#line-rules) describes the line rules.
 
 - Not: an [output](#output). A stream holds lines, and an output shows them. Two outputs can show one stream.
 - Not: a channel of a game. A [line rule](#line-rule) can send the lines of the channels to a stream, and the stream is then only a name for that set.
@@ -362,7 +362,7 @@ The echo line is the row that shows each text that you send, after `> `. It is i
 
 ## event
 
-An event is one thing that happened in a [world](#world): a line from the game, a text that you sent, or a change of state such as a connect. Each event has a number, a time and its streams. The server writes each event to the [journal](#journal). The decision [Structured journal](/decisions/structured-journal/) describes the events.
+An event is one thing that happened in a [world](#world): a line from the game, a text that you sent, or a change of state such as a connect. Each event has a number, a time and its [streams](#stream). An event can also hold metadata, which is what `mu` knows about the event and cannot read from its text, such as that a line answers a hidden command. The server writes each event to the [journal](#journal). The decision [Structured journal](/decisions/structured-journal/) describes the events.
 
 - Not: a key press or a mouse action in the client.
 

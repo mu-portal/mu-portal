@@ -222,7 +222,7 @@ The metadata holds what mu knows about an event and cannot read from its text. M
 
 A backup has the version 3. The field `world_key` holds the id of the world. The journal gives each world an id when the server loads the world, and a rename of the world keeps the id. The hash of an event covers the id, and not the world name. The `world` of a line is the name of the world at the start of the backup.
 
-The restored journal has the same journal id, the same numbers and the same hashes as the journal of the backup. So a client that read the old journal reads on from the next number. If the restore leaves out a prompt with no visible text, the restored journal has a new journal id, numbers with no gap and new hashes. A client then reads it from its start. Each event keeps its own id and each other field. The file `crates/mu-cli/schemas/journal-backup-v3.schema.json` in the repository is the JSON Schema of the lines.
+The restored journal has the same journal id, the same numbers and the same hashes as the journal of the backup. The rules of the new server give the lines their streams, so a client that read the old journal reads the restored one from its start. If the restore leaves out a prompt with no visible text, the restored journal has a new journal id, numbers with no gap and new hashes. Each event keeps its own id and each other field. The file `crates/mu-cli/schemas/journal-backup-v3.schema.json` in the repository is the JSON Schema of the lines.
 
 ## A backup of an older version
 
@@ -234,7 +234,7 @@ A backup of the version 1 holds the streams too, and it has no `world_key`. The 
 
 A backup of the restored journal has the version 3. An older mu does not read a backup of the version 3.
 
-Make a backup with the `mu` of the same build as the server. An older `mu` does not know the metadata of a newer server, and `mu journal restore` refuses the file that it writes.
+If the server still runs an older build, a newer `mu` writes the backup in the version of that server. So you can make a backup before you restart the server after an upgrade. The other direction does not work: an older `mu` does not know the metadata of a newer server, and `mu journal restore` refuses the file that it writes.
 
 ## After an upgrade of mu
 
