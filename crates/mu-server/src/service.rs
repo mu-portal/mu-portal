@@ -1468,8 +1468,9 @@ impl proto::ViewService for PortalApi {
     ) -> ServiceResult<proto::GetClientConfigResponse> {
         traced(&ctx, async {
             let caller = Caller::of(ctx.extensions());
-            // The named device, or the one of the caller. A device file that fails gives no
-            // settings of the caller, and an error for a named device.
+            // The named device, or the one of the caller. The connection of a paired caller holds
+            // its id. With a device file that fails, the host gets no settings, and a named device
+            // is an error.
             let (device, is_unknown) = if request.device.is_empty() {
                 let host = || Some(self.devices.host().ok()??.id);
                 let id = caller.and_then(Caller::id).or_else(host);

@@ -255,7 +255,7 @@ impl HostBuilder {
         self
     }
 
-    /// The devices on other machines. The default takes none.
+    /// The host and the devices on other machines. The default takes no other machine.
     #[must_use]
     pub fn devices(mut self, devices: Devices) -> Self {
         self.devices = Arc::new(devices);

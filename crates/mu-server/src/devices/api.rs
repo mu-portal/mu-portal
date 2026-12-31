@@ -13,6 +13,7 @@ use mu_proto as proto;
 use proto::__buffa::oneof::open_pairing_response::Message;
 use proto::PairingOutcome as Outcome;
 use secrecy::ExposeSecret as _;
+use tracing::Instrument as _;
 
 use super::id::DeviceId;
 use super::pairing::{Ending, Event, Opened};
@@ -24,7 +25,7 @@ use crate::convert;
 use crate::presence::{Presence, Seen};
 use crate::serve::stopped;
 use crate::service::{PortalApi, traced, write_status};
-use crate::store::{FileVersion, SettingsOf, Store, WriteError};
+use crate::store::{FileVersion, Store};
 
 #[expect(
     refining_impl_trait_reachable,
@@ -180,7 +181,8 @@ impl proto::DeviceService for PortalApi {
             let version = self
                 .store()
                 .save_settings(
-                    SettingsOf::device(self.devices(), id),
+                    self.devices(),
+                    id,
                     request.text.to_owned(),
                     FileVersion::named(request.base_version),
                 )
@@ -225,7 +227,8 @@ impl RevokeParts {
     /// device, so a device that stays keeps them. It runs in a task of its own, so a caller that
     /// goes away stops no part of it.
     async fn revoke(self, name: String, caller: Option<DeviceId>) -> Result<(), ConnectError> {
-        let task = tokio::spawn(async move { self.run(&name, caller).await });
+        let run = async move { self.run(&name, caller).await };
+        let task = tokio::spawn(run.in_current_span());
         task.await
             .map_err(|error| ConnectError::internal(error.to_string()))?
     }
@@ -248,19 +251,22 @@ impl RevokeParts {
                 )));
             }
         };
-        let settings = self.store.delete_settings(id).await;
-        if let Err(error) = &settings {
-            tracing::warn!("the device {name:?} is revoked, but its settings stay: {error}");
+        let deleted = self.store.delete_settings(id).await;
+        // A delete that worked is also an error if the reload after it failed.
+        let settings = deleted.err().map(|error| {
+            if self.store.has_settings(id) {
+                format!("its settings stay: {error}")
+            } else {
+                error.to_string()
+            }
+        });
+        if let Some(settings) = &settings {
+            tracing::warn!("the device {name:?} is revoked, but {settings}");
         }
-        let stays: Vec<String> = [
-            copies.err().map(|copies| copies.to_string()),
-            settings
-                .err()
-                .map(|error: WriteError| format!("its settings stay: {error}")),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let stays: Vec<String> = [copies.err().map(|copies| copies.to_string()), settings]
+            .into_iter()
+            .flatten()
+            .collect();
         if stays.is_empty() {
             return Ok(());
         }
@@ -536,15 +542,90 @@ mod tests {
         let settings = settings_path(rig.laptop.id);
         let layers = rig.dir.path().join("clients/devices");
         locked(&layers, 0o500);
-        let answer = rig.revoke().await.unwrap_err();
+        let call = tracing::info_span!("call");
+        let answer = rig.revoke().instrument(call).await.unwrap_err();
         locked(&layers, 0o700);
         let text = answer.message.unwrap_or_default();
         for part in ["is revoked", "j.devices.format-1", &settings] {
             assert!(text.contains(part), "{part}: {text}");
         }
         assert_eq!(logs.with("j.devices.format-1").len(), 1);
-        assert_eq!(logs.with(&settings).len(), 1);
+        let of_settings = logs.with(&settings);
+        assert!(
+            of_settings.len() == 1 && of_settings[0].contains("call"),
+            "{of_settings:?}"
+        );
         assert!(!rig.devices.has(rig.laptop.id).unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_failed_reload_after_the_revoke_says_that_no_settings_stay() {
+        let rig = Rig::new();
+        let set_mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(rig.dir.path(), mode).unwrap();
+        };
+        // The server can delete a file under the directory, and it cannot list the directory.
+        set_mode(0o300);
+        let answer = rig.revoke().await.unwrap_err();
+        set_mode(0o700);
+        assert!(!rig.store.has_settings(rig.laptop.id));
+        let text = answer.message.unwrap_or_default();
+        assert!(
+            text.contains("could not read the configuration directory")
+                && !text.contains("settings stay"),
+            "{text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn settings_that_the_server_cannot_look_for_count() {
+        let rig = Rig::new();
+        let layers = rig.dir.path().join("clients/devices");
+        let set_mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&layers, mode).unwrap();
+        };
+        set_mode(0o000);
+        let has_settings = rig.store.has_settings(rig.laptop.id);
+        set_mode(0o700);
+        assert!(has_settings);
+    }
+
+    #[tokio::test]
+    async fn a_save_before_the_revoke_leaves_no_settings() {
+        let rig = Rig::new();
+        let file = rig.dir.path().join(settings_path(rig.laptop.id));
+        std::fs::remove_file(&file).unwrap();
+        let save = rig.store.held().await;
+        let mut delete = Box::pin(rig.store.delete_settings(rig.laptop.id));
+        assert!(poll!(&mut delete).is_pending());
+        std::fs::write(&file, "echo = \"hide\"\n").unwrap();
+        drop(save);
+        delete.await.unwrap();
+        assert!(!file.exists());
+    }
+
+    #[tokio::test]
+    async fn a_host_that_the_file_cannot_take_is_in_the_log_once() {
+        let rig = Rig::new();
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        let path = rig.dir.path().join("j.devices");
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other
+            .execute_batch(
+                "CREATE TRIGGER no_host BEFORE INSERT ON devices WHEN NEW.host = 1
+                 BEGIN SELECT RAISE(ABORT, 'no space'); END",
+            )
+            .unwrap();
+        let first = rig.devices.host_in_use();
+        assert_eq!(rig.devices.host_in_use(), first);
+        let lines = logs.with("j.devices");
+        assert!(
+            lines.len() == 1 && lines[0].contains("no space"),
+            "{lines:?}"
+        );
     }
 
     #[tokio::test]

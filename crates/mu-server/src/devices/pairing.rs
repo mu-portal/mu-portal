@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::Span;
 use uuid::Uuid;
 
-use super::registry::Registry;
+use super::registry::{Paired, Registry};
 use super::store::NewDevice;
 use crate::access::Scope;
 use crate::convert::time_ms;
@@ -383,8 +383,15 @@ impl Pairings {
                     paired_ms: time_ms(SystemTime::now()),
                 };
                 match self.registry.pair(&device).await {
-                    Ok(true) => (Ending::Paired(device.name), FromServer::Paired),
-                    Ok(false) => (
+                    Ok(Paired::Done) => (Ending::Paired(device.name), FromServer::Paired),
+                    Ok(Paired::Taken) => (
+                        Ending::Failed(format!(
+                            "the name {} is in use now: run mu pair again",
+                            device.name
+                        )),
+                        FromServer::Refused(Refusal::Store),
+                    ),
+                    Ok(Paired::NoFile) => (
                         Ending::Failed("the server has no file for its devices".to_owned()),
                         FromServer::Refused(Refusal::Store),
                     ),
@@ -618,6 +625,22 @@ mod tests {
         device.rename("calm-otter").await;
         device.code().await;
         assert_eq!(question(&mut opened).await.1, name("calm-otter"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_name_that_another_device_takes_during_the_question() {
+        let test = TestDoor::new();
+        test.paired("tablet", Scope::Read);
+        let (mut opened, mut device, id) = asking(&test).await;
+        test.registry.rename("tablet", &name("laptop")).unwrap();
+        test.pairings.answer(&id, true);
+        assert_eq!(device.read().await, FromServer::Refused(Refusal::Store));
+        let ending = ending(&mut opened).await;
+        assert!(
+            matches!(&ending, Ending::Failed(why) if why.contains("the name laptop is in use")),
+            "{ending:?}"
+        );
+        assert_eq!(test.stored(), [("laptop".to_owned(), Scope::Read)]);
     }
 
     #[tokio::test(start_paused = true)]

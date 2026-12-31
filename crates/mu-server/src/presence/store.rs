@@ -216,8 +216,9 @@ fn open_with<T>(
 }
 
 impl PresenceFile {
-    /// Opens the file at `path`, or gives none if it is missing. It moves a file of the format 1
-    /// to the format of this build, with the id that `names` holds for each name of a world.
+    /// Opens the file at `path`, or gives none if it is missing. It moves a file of an older format
+    /// to the format of this build, which drops the records of the devices. Only the format 1 needs
+    /// `names`, for the id of each world.
     pub(super) fn open(path: &Path, names: &Arc<Names>) -> Result<Option<Self>, PrivateFileError> {
         let conn = open_with(path, names, private_file::BUSY_TIME, |kind| {
             private_file::open(path, kind)

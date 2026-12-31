@@ -42,6 +42,10 @@ pub(crate) fn edit(text: &str) -> Result<Option<Changed>, String> {
     // An editor can put a new file in the place of the old one, so the read is by the path.
     let bytes = match std::fs::read(&file) {
         Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let gone = || "the editor removed its file, so nothing is saved".to_owned();
+            return Err(ended.err().unwrap_or_else(gone));
+        }
         Err(error) => return Err(kept(file, &format!("the text of the editor: {error}"))),
     };
     let is_changed = bytes != text.as_bytes();

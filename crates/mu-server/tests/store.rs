@@ -3033,7 +3033,7 @@ async fn a_save_of_settings_applies_at_once() {
     assert_eq!(store.read_settings(id).await.unwrap(), None);
     let text = "# my laptop\necho = \"hide\"\n".to_owned();
     let version = store
-        .save_settings(device.settings(), text.clone(), None)
+        .save_settings(&device.devices, id, text.clone(), None)
         .await
         .expect("the save");
     assert_eq!(laptop(&store).echo, Echo::Hide);
@@ -3049,7 +3049,7 @@ async fn a_refused_save_of_settings_writes_nothing() {
     let device = Laptop::new();
     let id = DeviceId::parse(LAPTOP).unwrap();
     let (_, version) = store.read_settings(id).await.unwrap().unwrap();
-    let save = |text: &str, base| store.save_settings(device.settings(), text.to_owned(), base);
+    let save = |text: &str, base| store.save_settings(&device.devices, id, text.to_owned(), base);
 
     let bad = save("echo = \"loud\"\n", Some(version.clone())).await;
     assert!(
@@ -3072,28 +3072,14 @@ async fn a_refused_save_of_settings_writes_nothing() {
 }
 
 #[tokio::test]
-async fn a_refused_first_save_of_the_host_makes_no_device() {
-    let dir = world_dir();
-    let store = open(dir.path());
-    let host = new_host();
-    let save = |text: &str| store.save_settings(SettingsOf::host(&host), text.to_owned(), None);
-    let bad = save("echo = \"loud\"\n").await;
-    assert!(matches!(bad, Err(WriteError::Refused(_))), "{bad:?}");
-    assert_eq!(host.host().unwrap(), None);
-    assert!(!dir.path().join("clients").exists());
-    save("echo = \"hide\"\n").await.expect("the save");
-    let id = host.host().unwrap().unwrap().id;
-    assert!(dir.path().join(settings_path(id)).exists());
-}
-
-#[tokio::test]
 async fn a_save_after_a_revoke_writes_nothing() {
     let dir = world_dir();
     let store = open(dir.path());
     let device = Laptop::new();
     device.revoke();
     let text = "echo = \"hide\"\n".to_owned();
-    let saved = store.save_settings(device.settings(), text, None).await;
+    let id = DeviceId::parse(LAPTOP).unwrap();
+    let saved = store.save_settings(&device.devices, id, text, None).await;
     assert!(matches!(saved, Err(WriteError::UnknownDevice)), "{saved:?}");
     assert!(!dir.path().join("clients").exists());
 }

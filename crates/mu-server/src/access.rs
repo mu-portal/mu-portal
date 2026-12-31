@@ -30,7 +30,8 @@ pub enum Scope {
     Read,
     /// Play in the worlds, change the layouts, and reload the configuration.
     Play,
-    /// Change the worlds and the secrets, and control the server.
+    /// Change the worlds, the secrets and the devices, and control the server. Only a caller on the
+    /// host opens a pairing.
     Owner,
 }
 

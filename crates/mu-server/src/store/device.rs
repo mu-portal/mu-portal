@@ -121,7 +121,8 @@ fn device_at(path: &str) -> Option<DeviceId> {
 
 impl ClientPart {
     /// The notices of [`Self::notices`]. A notice about the settings of a device names the device.
-    /// The part itself holds no name of a device that has settings, because a rename changes it.
+    /// The part holds no name in a notice about a file with the id of a device, because a rename
+    /// changes the name and reads no file again.
     pub(super) fn named_notices(
         &self,
         names: Option<&HashMap<DeviceId, DeviceName>>,
@@ -170,10 +171,13 @@ impl ClientPart {
 }
 
 impl Store {
-    /// Whether something is at the path of the settings of the device `id`.
+    /// Whether something is at the path of the settings of the device `id`. An error that leaves this
+    /// open counts as settings.
     pub(crate) fn has_settings(&self, id: DeviceId) -> bool {
-        self.root()
-            .is_some_and(|root| root.join(settings_path(id)).symlink_metadata().is_ok())
+        self.root().is_some_and(|root| {
+            let found = root.join(settings_path(id)).symlink_metadata();
+            !found.is_err_and(|error| is_absent(&error))
+        })
     }
 
     /// The text of the settings of the device `id` with its version, also of a bad layer. None for
@@ -205,45 +209,40 @@ impl Store {
             .map_err(WriteError::State)
     }
 
-    /// Writes `text` as the settings of the device `of` over the file with the version `base`, or
-    /// as a new file for no version. It gives the version of the file that it wrote.
+    /// Writes `text` as the settings of the device `id` of `devices` over the file with the version
+    /// `base`, or as a new file for no version. It gives the version of the file that it wrote.
     ///
     /// # Errors
     ///
     /// [`WriteError::Refused`] for a text that is no good layer, [`WriteError::State`] for settings
-    /// that are not the ones of `base`, the errors of [`SettingsOf`], and a failed write.
+    /// that are not the ones of `base`, [`WriteError::UnknownDevice`] for a device that is gone, and
+    /// a failed write.
     pub async fn save_settings(
         self: &Arc<Self>,
-        of: SettingsOf,
+        devices: &Arc<Devices>,
+        id: DeviceId,
         text: String,
         base: Option<FileVersion>,
     ) -> Result<FileVersion, WriteError> {
+        let of = SettingsOf::device(devices, id);
         self.write(move |root, _| {
             // Each check runs before the first write.
-            let known = of.known()?;
-            let path = known.map(settings_path);
-            if let Some(path) = &path {
-                let found = write::read_whole(&root.join(path), path)
-                    .map_err(WriteError::State)?
-                    .map(|bytes| FileVersion::of(&bytes));
-                if found != base {
-                    return Err(WriteError::State(format!(
-                        "{path}: the settings changed first, so nothing is saved"
-                    )));
-                }
-            } else if base.is_some() {
-                return Err(WriteError::State(
-                    "the host has no settings now, so nothing is saved".to_owned(),
-                ));
+            of.known()?;
+            let path = settings_path(id);
+            let found = write::read_whole(&root.join(&path), &path)
+                .map_err(WriteError::State)?
+                .map(|bytes| FileVersion::of(&bytes));
+            if found != base {
+                return Err(WriteError::State(format!(
+                    "{path}: the settings changed first, so nothing is saved"
+                )));
             }
-            // The host before its first use has no path yet, and the text decides alone.
-            let shown = path.as_deref().unwrap_or("clients/devices/<id>.toml");
             let entry = SnapEntry::File(text.clone().into_bytes());
-            if let State::Bad(notice) = layer_state(shown, &entry) {
+            if let State::Bad(notice) = layer_state(&path, &entry) {
                 return Err(WriteError::Refused(notice.text));
             }
             ensure_dirs(root)?;
-            write_settings(root, of.made()?, &text)?;
+            write_settings(root, id, &text)?;
             Ok(FileVersion::of(text.as_bytes()))
         })
         .await

@@ -172,7 +172,7 @@ impl State {
     fn save_shown(&mut self) {
         let name = self.layouts.name_of(self.focused_name()).to_owned();
         let layout = self.layout().clone();
-        match save_target(&self.choice(), &name, Some(&self.device)) {
+        match save_target(&self.choice(), &name, &self.device) {
             Ok(SaveTarget::Same(name)) => {
                 let from = self.renames_to_save();
                 self.save_to_worlds(name.as_str(), &layout, from.renames());

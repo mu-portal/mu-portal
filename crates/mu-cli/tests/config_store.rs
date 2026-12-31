@@ -2874,6 +2874,41 @@ fn holds(rows: &[String], text: &str) -> bool {
 }
 
 #[tokio::test]
+async fn device_edit_with_an_editor_that_removes_the_file() {
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"hide\"\n");
+    let server = start(dir.path()).await;
+    let output = edited(&server, r#"rm -f "$1""#).await;
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
+    let error = stderr(&output);
+    assert!(
+        error.contains("the editor removed") && !error.contains("Your text"),
+        "{error}"
+    );
+}
+
+/// Asserts that `mu device edit` runs the editor of `EDITOR` or `VISUAL` that writes the echo
+/// `hide`, with `visual` as `VISUAL` and `editor` as `EDITOR`.
+async fn hides_with(visual: &str, editor: &str) {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let args = ["device", "edit", "laptop", "--server", &url(&server)];
+    let env = [("VISUAL", Some(visual)), ("EDITOR", Some(editor))];
+    let command = support::mu_command(&args, &env);
+    support::succeeded(&support::output_with_stdin(command, b"").await);
+    assert_eq!(settings(&dir), "echo = \"hide\"\n");
+}
+
+#[tokio::test]
+async fn device_edit_takes_visual_before_editor() {
+    hides_with(&format!("sh -c '{HIDES}' editor"), "false").await;
+}
+
+#[tokio::test]
+async fn device_edit_skips_an_empty_visual() {
+    hides_with("", &format!("sh -c '{HIDES}' editor")).await;
+}
+
+#[tokio::test]
 async fn device_edit_with_no_change() {
     let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"hide\"\n");
     let server = start(dir.path()).await;

@@ -1735,6 +1735,19 @@ async fn a_device_file_that_does_not_open_keeps_the_records() {
 }
 
 #[tokio::test]
+async fn a_client_on_the_host_reports_with_a_device_file_that_fails() {
+    let (home, journal, _laptop) = home_with_laptop().await;
+    fs::set_permissions(home.devices(), fs::Permissions::from_mode(0o644)).unwrap();
+    let server = home.start(journal.clone());
+    let _desk = server.report(a_report(journal.as_ref(), &[("main", 10)]));
+    let mut reader = server.watch().await;
+    let first = position(ARIA, "main", 10);
+    reader
+        .until(|message| named(message).contains(&first))
+        .await;
+}
+
+#[tokio::test]
 async fn a_renamed_world_keeps_its_positions() {
     let (home, journal) = (Home::new(), memory(50));
     let server = home.start(journal.clone());

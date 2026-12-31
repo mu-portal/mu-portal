@@ -55,7 +55,8 @@ struct Open {
 
 /// The place of one connection in the registry. A drop frees it.
 pub(crate) struct Registered {
-    /// The device of the connection, as the file holds it now.
+    /// The device as the file held it at the start of the connection. After a rename its name is
+    /// old, so read [`Self::name`].
     pub(crate) device: Device,
     /// The name of the device, also after a rename.
     pub(crate) name: watch::Receiver<DeviceName>,
@@ -64,6 +65,17 @@ pub(crate) struct Registered {
     registry: Arc<Registry>,
     id: u64,
     _running: TaskTrackerToken,
+}
+
+/// What a pairing did.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Paired {
+    /// The file holds the device.
+    Done,
+    /// The server has no file for its devices, so it stored nothing.
+    NoFile,
+    /// Another device has the name, so the server stored nothing.
+    Taken,
 }
 
 /// What a revoke did.
@@ -182,7 +194,7 @@ impl Registry {
     }
 
     /// The name of the host, or the name that it gets at its first use. With a file that fails, it
-    /// is the name with no other device.
+    /// comes from the host name of the machine alone.
     pub(crate) fn name_of_host(&self) -> DeviceName {
         let name = self.read(|file| {
             if let Some(host) = file.host()? {
@@ -196,38 +208,52 @@ impl Registry {
             .unwrap_or_else(|| first_name(host_base(None, &self.host_name), &HashSet::new()))
     }
 
-    /// The name of the server for a link. A given `name` is the name of the host from here on. It
-    /// gives an error if a paired device has `name`, and also with no `name` if nothing names the
-    /// host.
+    /// The name of the server for a link: `name`, or else the name of the host. This stores
+    /// nothing. It gives an error if a paired device has `name`, and also with no `name` if nothing
+    /// names the host.
     pub(crate) fn name_of_link(
         &self,
-        name: Option<DeviceName>,
+        name: Option<&DeviceName>,
     ) -> Result<Result<DeviceName, NoLinkName>, PrivateFileError> {
-        let name = {
+        let mut inner = self.lock();
+        let file = inner.file_or_new()?;
+        let host = file.host()?;
+        if let Some(name) = name {
+            let is_free = is_free_for(file, host.as_ref(), name)?;
+            return Ok(is_free
+                .then(|| name.clone())
+                .ok_or_else(|| NoLinkName::Taken(name.clone())));
+        }
+        if let Some(host) = host {
+            return Ok(Ok(host.name));
+        }
+        let Some(base) = host_base(file.name()?, &self.host_name) else {
+            return Ok(Err(NoLinkName::Missing));
+        };
+        Ok(Ok(first_name(Some(base), &names_of(file)?)))
+    }
+
+    /// Gives the host the name `name`, or an error if a paired device has it. Before the first use
+    /// of the host, the file keeps `name` for that use, and a device that pairs first can still
+    /// take it.
+    pub(crate) fn name_host(
+        &self,
+        name: &DeviceName,
+    ) -> Result<Result<(), NoLinkName>, PrivateFileError> {
+        {
             let mut inner = self.lock();
             let file = inner.file_or_new()?;
             let host = file.host()?;
-            let Some(name) = name else {
-                if let Some(host) = host {
-                    return Ok(Ok(host.name));
-                }
-                let Some(base) = host_base(file.name()?, &self.host_name) else {
-                    return Ok(Err(NoLinkName::Missing));
-                };
-                return Ok(Ok(first_name(Some(base), &names_of(file)?)));
-            };
-            let owner = file.id_of(name.as_str())?;
-            if owner.is_some() && owner != host.as_ref().map(|host| host.id) {
-                return Ok(Err(NoLinkName::Taken(name)));
+            if !is_free_for(file, host.as_ref(), name)? {
+                return Ok(Err(NoLinkName::Taken(name.clone())));
             }
             match host {
-                Some(host) => file.rename(host.id, &name)?,
-                None => file.set_name(&name)?,
+                Some(host) => file.rename(host.id, name)?,
+                None => file.set_name(name)?,
             }
-            name
-        };
+        }
         self.changed.send_replace(());
-        Ok(Ok(name))
+        Ok(Ok(()))
     }
 
     /// Gives the device with the name `old` the name `new`. Its connections stay, and they learn
@@ -260,13 +286,22 @@ impl Registry {
 
     /// The name of each device by its id, the host included.
     pub(crate) fn names(&self) -> Result<HashMap<DeviceId, DeviceName>, PrivateFileError> {
-        let names = self.read(|file| {
-            let host = file.host()?.map(|host| (host.id, host.name));
+        Ok(self.names_and_host()?.0)
+    }
+
+    /// The names of [`Self::names`] with the id of the host, from one read of the file.
+    pub(crate) fn names_and_host(
+        &self,
+    ) -> Result<(HashMap<DeviceId, DeviceName>, Option<DeviceId>), PrivateFileError> {
+        let found = self.read(|file| {
+            let host = file.host()?;
+            let id = host.as_ref().map(|host| host.id);
+            let host = host.map(|host| (host.id, host.name));
             let paired = file.devices()?.into_iter();
             let paired = paired.map(|device| (device.id, device.name));
-            Ok(host.into_iter().chain(paired).collect())
+            Ok((host.into_iter().chain(paired).collect(), id))
         })?;
-        Ok(names.unwrap_or_default())
+        Ok(found.unwrap_or_default())
     }
 
     /// Whether the key with the hash `hash` is the key of a paired device.
@@ -276,10 +311,7 @@ impl Registry {
 
     /// Whether another key than `hash` has the name `name`.
     pub(crate) fn is_taken(&self, name: &str, hash: &KeyHash) -> Result<bool, PrivateFileError> {
-        let is_taken = self.read(|file| {
-            let own = file.device(hash)?.map(|device| device.id);
-            Ok(file.id_of(name)?.is_some_and(|owner| Some(owner) != own))
-        })?;
+        let is_taken = self.read(|file| is_taken_in(file, name, hash))?;
         Ok(is_taken.unwrap_or(false))
     }
 
@@ -337,21 +369,23 @@ impl Registry {
         Ok(registered)
     }
 
-    /// Stores `device`, and ends each connection that its key has. It gives false if no file
-    /// exists, and then it stores nothing.
-    pub(crate) async fn pair(&self, device: &NewDevice) -> Result<bool, PrivateFileError> {
+    /// Stores `device`, and ends each connection that its key has.
+    pub(crate) async fn pair(&self, device: &NewDevice) -> Result<Paired, PrivateFileError> {
         let (device, ending) = {
             let mut inner = self.lock();
             let Some(file) = inner.file()? else {
-                return Ok(false);
+                return Ok(Paired::NoFile);
             };
+            if is_taken_in(file, device.name.as_str(), &device.key.hash())? {
+                return Ok(Paired::Taken);
+            }
             let device = file.put(device)?;
             let ending = inner.end(device.id, Close::PairedAgain);
             (device, ending)
         };
         self.changed.send_replace(());
         ended(ending, &device).await;
-        Ok(true)
+        Ok(Paired::Done)
     }
 
     /// Runs `before`, removes the paired device with the name `name`, runs `removed` with its id, and
@@ -422,6 +456,22 @@ fn host_base(kept: Option<DeviceName>, host_name: &str) -> Option<DeviceName> {
 fn first_name(base: Option<DeviceName>, taken: &HashSet<String>) -> DeviceName {
     base.unwrap_or_else(DeviceName::host)
         .free(|name| taken.contains(name))
+}
+
+/// Whether the host `host` can have the name `name` in `file`: no paired device has it.
+fn is_free_for(
+    file: &DeviceFile,
+    host: Option<&Host>,
+    name: &DeviceName,
+) -> Result<bool, PrivateFileError> {
+    let owner = file.id_of(name.as_str())?;
+    Ok(owner.is_none() || owner == host.map(|host| host.id))
+}
+
+/// Whether another device than the one with the key hash `hash` has the name `name` in `file`.
+fn is_taken_in(file: &DeviceFile, name: &str, hash: &KeyHash) -> Result<bool, PrivateFileError> {
+    let own = file.device(hash)?.map(|device| device.id);
+    Ok(file.id_of(name)?.is_some_and(|owner| Some(owner) != own))
 }
 
 /// The names of the paired devices in `file`.
@@ -618,8 +668,9 @@ mod tests {
             scope: Scope::Read,
             paired_ms: device.paired_ms,
         };
-        assert!(test.registry.pair(&device).await.unwrap());
-        assert!(!Registry::new(None, "desk").pair(&device).await.unwrap());
+        assert_eq!(test.registry.pair(&device).await.unwrap(), Paired::Done);
+        let new = Registry::new(None, "desk");
+        assert_eq!(new.pair(&device).await.unwrap(), Paired::NoFile);
         assert_eq!(closes.seen(), [Close::PairedAgain]);
         assert_eq!(closes.seen()[0].name(), "paired-again");
         assert_eq!(test.stored(), [("notebook".to_owned(), Scope::Read)]);
@@ -681,12 +732,15 @@ mod tests {
         let name = |text: &str| DeviceName::new(text).unwrap();
         for is_device in [false, true] {
             let before = registry.name_of_host();
-            let taken = registry.name_of_link(Some(name("laptop"))).unwrap();
+            let taken = registry.name_of_link(Some(&name("laptop"))).unwrap();
             assert!(matches!(taken, Err(NoLinkName::Taken(_))), "{is_device}");
-            assert_eq!(registry.name_of_host(), before);
+            let taken = registry.name_host(&name("laptop")).unwrap();
+            assert!(matches!(taken, Err(NoLinkName::Taken(_))), "{is_device}");
             let new = name(if is_device { "attic" } else { "cellar" });
-            let given = registry.name_of_link(Some(new.clone())).unwrap();
+            let given = registry.name_of_link(Some(&new)).unwrap();
             assert_eq!(given.unwrap(), new);
+            assert_eq!(registry.name_of_host(), before);
+            registry.name_host(&new).unwrap().unwrap();
             assert_eq!(registry.name_of_link(None).unwrap().unwrap(), new);
             assert_eq!(registry.host_or_new().unwrap().name, new);
         }

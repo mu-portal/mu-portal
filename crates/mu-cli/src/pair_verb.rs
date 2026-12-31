@@ -32,7 +32,7 @@ enum ScopeArg {
     /// Also play, reload the configuration and change the layouts.
     #[default]
     Play,
-    /// Also change the worlds, the secrets and the server.
+    /// Also change the worlds, the secrets, the devices and the server.
     Owner,
 }
 

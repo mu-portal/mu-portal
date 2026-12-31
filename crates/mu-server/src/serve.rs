@@ -102,7 +102,7 @@ pub(crate) struct Parts {
     pub picture_file: Option<PathBuf>,
     /// The file of the presence, or none to keep it in memory alone.
     pub presence_file: Option<PathBuf>,
-    /// The devices on other machines.
+    /// The host and the devices on other machines.
     pub devices: Arc<Devices>,
 }
 

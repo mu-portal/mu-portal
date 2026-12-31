@@ -81,7 +81,8 @@ service PlayService {
 }
 
 // The calls that write a layout or choose one. They need the scope `play`. Each of them can write
-// the settings of the device of the caller, and it changes no other device.
+// the settings of the device of the caller, and it writes the settings of no other device. More than
+// one device can use the same layout file.
 service LayoutService {
   // Writes a layout file. The settings of the device of the caller then can name the layout.
   rpc SaveLayout(SaveLayoutRequest) returns (SaveLayoutResponse);
@@ -425,7 +426,7 @@ message GetClientConfigRequest {
   string kind = 1;
   string os = 2;
   // The name of the device to show. Empty for the device of the caller. For a name that no device
-  // has, the answer holds no settings of a device and one notice.
+  // has, the answer holds no settings of a device, and one more notice says so.
   string device = 3;
 }
 

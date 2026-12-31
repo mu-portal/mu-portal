@@ -130,8 +130,8 @@ struct Unsaved {
     positions: HashSet<(Owner, Ulid, StreamName)>,
     /// The file has the id of another journal, or none.
     journal: bool,
-    /// A revoke ran, so the copies of the file must go. A row of `records`
-    /// does not say this, because the device can report again before the write.
+    /// A revoke ran, so the copies of the file must go. A row of `records` does not say this: a
+    /// revoked device can have no record, and the start drops a record and keeps the copies.
     removal: bool,
 }
 

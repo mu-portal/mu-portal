@@ -2245,8 +2245,8 @@ impl Store {
     }
 
     /// Applies `change` to the layout `name`, as its file is now, and saves the result. A change of
-    /// a built-in layout saves a new layout with the name of `device`, and the choice of that device then
-    /// names it. If a layout file has the name of the new layout, only `replace` writes over it.
+    /// a built-in layout saves a new layout with the name that [`save_target`] gives for `device`, and
+    /// the choice of that device then names it. If a layout file has the name of the new layout, only `replace` writes over it.
     /// With `world`, the choice is the one that gives the layout of that world. A rename to the
     /// same name writes nothing.
     ///
@@ -2308,7 +2308,7 @@ impl Store {
                     .collect();
                 let choice = layout_for(world.as_ref(), &entries);
                 let device_name = device.name()?;
-                let target = save_target(&choice, &name, Some(device_name.as_str()))
+                let target = save_target(&choice, &name, device_name.as_str())
                     .map_err(|error| refused(&error))?;
                 let new = target.name().as_str();
                 let text = with_choice(root, part, &device, &choice, Some(new))?;

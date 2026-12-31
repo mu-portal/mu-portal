@@ -399,9 +399,13 @@ impl DeviceFile {
             device.scope.as_str(),
             device.paired_ms,
         ];
-        self.conn
+        // `query_row` drops the error of a commit, so the commit is a step of its own.
+        let change = self.conn.unchecked_transaction().map_err(at(&self.path))?;
+        let device = change
             .query_row(&query, values, |row| self.device_of(row))
-            .map_err(at(&self.path))?
+            .map_err(at(&self.path))??;
+        change.commit().map_err(at(&self.path))?;
+        Ok(device)
     }
 
     /// Removes the device with the key hash `hash`.
@@ -577,6 +581,24 @@ mod tests {
             (old.id, &new.name, new.scope, new.paired_ms)
         );
         assert_eq!(file.devices().unwrap(), [stored]);
+    }
+
+    #[test]
+    fn a_device_that_the_file_cannot_take_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("j.devices");
+        let file = DeviceFile::open_or_create(&path).unwrap();
+        file.conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+        // A read of another connection stops the commit, and not the statement before it.
+        let reader = Connection::open(&path).unwrap();
+        reader
+            .execute_batch("BEGIN; SELECT count(*) FROM devices")
+            .unwrap();
+        let put = file.put(&device("laptop", Scope::Play));
+        reader.execute_batch("COMMIT").unwrap();
+        assert_eq!(file.devices().unwrap(), []);
+        let error = put.unwrap_err().to_string();
+        assert!(error.contains("j.devices"), "{error}");
     }
 
     #[test]

@@ -684,7 +684,7 @@ async fn a_lost_relay_does_not_stop_the_server() {
     assert_eq!(log.count(relay.as_str()), 2);
 }
 
-const NO_FILE: &str = "the server takes no device";
+const NO_FILE: &str = "the server cannot use the file of its devices";
 
 #[tokio::test]
 async fn a_bad_row_at_the_start_is_looked_at_again() {
@@ -799,6 +799,23 @@ async fn an_accepted_server_name_is_in_each_later_link() {
     bounded("the end of iroh", endpoint.closed()).await;
     let (link, _pairing) = server.pair_as(None).await;
     assert_eq!(link.name.as_str(), "brave-otter");
+}
+
+#[tokio::test]
+async fn a_pairing_that_does_not_open_leaves_the_name_of_the_host() {
+    let server = Setup::new().start_with(|| Box::pin(async { Err(StartError) }));
+    use_layout(&server).await;
+    let client = server.host(proto::PairingServiceClient::new);
+    let request = proto::OpenPairingRequest {
+        scope: proto::DeviceScope::Play.into(),
+        server_name: Some("brave-otter".to_owned()),
+        ..Default::default()
+    };
+    let mut stream = bounded("the pairing", client.open_pairing(request))
+        .await
+        .unwrap();
+    bounded("the failure", stream.message()).await.unwrap_err();
+    assert_eq!(server.names().await, devices_of(&[("desk", true)]));
 }
 
 #[tokio::test]
@@ -1209,9 +1226,8 @@ async fn two_clients_on_the_host_are_one_device() {
     assert!(server.list().await[0].attached);
 }
 
-#[tokio::test]
-async fn a_layout_makes_the_host_a_device() {
-    let server = Setup::new().start();
+/// Chooses the layout `default` on the host, which becomes a device.
+async fn use_layout(server: &Server) {
     let layouts = server.host(proto::LayoutServiceClient::new);
     let request = proto::UseLayoutRequest {
         name: "default".to_owned(),
@@ -1220,6 +1236,12 @@ async fn a_layout_makes_the_host_a_device() {
     bounded("the layout", layouts.use_layout(request))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn a_layout_makes_the_host_a_device() {
+    let server = Setup::new().start();
+    use_layout(&server).await;
     assert_eq!(server.names().await, devices_of(&[("desk", true)]));
     let text = std::fs::read_to_string(server.settings("desk").await).unwrap();
     assert_eq!(text, "layout = \"default\"\n");

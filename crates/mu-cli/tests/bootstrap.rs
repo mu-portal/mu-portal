@@ -325,7 +325,11 @@ async fn bad_settings_name_the_device_after_a_rename() {
     let (server, _device) = joined_host(&[]).await;
     let file = settings_of(&server, "laptop").await;
     config_in(server.dir().path()).file(&file, "echo = \"loud\"\n");
-    support::reload(server.socket()).await;
+    let reloaded = stderr(&support::reload(server.socket()).await);
+    assert!(
+        reloaded.contains(&file) && reloaded.contains("laptop"),
+        "{reloaded}"
+    );
     support::succeeded(&on(&server, &["device", "rename", "laptop", "tablet"]).await);
     notice_names(&server, "tablet", &file, "echo").await;
 }
@@ -359,6 +363,23 @@ async fn a_settings_file_with_a_name() {
         "{lines:?}"
     );
     has_echo(&show_of(&server, &[]).await, "dim", "default");
+}
+
+#[tokio::test]
+async fn a_reload_names_the_devices_that_the_server_has_then() {
+    let unknown = "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JZ.toml";
+    let (server, _device) = joined_host(&[]).await;
+    let new = settings_of(&server, "laptop").await;
+    config_in(server.dir().path())
+        .file("clients/devices/laptop.toml", "echo = \"hide\"\n")
+        .file(unknown, "echo = \"hide\"\n");
+    let text = stderr(&support::reload(server.socket()).await);
+    let has = |file: &str, part: &str| {
+        let mut lines = text.lines();
+        lines.any(|line| line.contains(file) && line.contains(part))
+    };
+    assert!(has("clients/devices/laptop.toml", &new), "{text}");
+    assert!(has(unknown, "no device has this id"), "{text}");
 }
 
 #[tokio::test]

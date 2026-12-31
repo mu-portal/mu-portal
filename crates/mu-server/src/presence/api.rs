@@ -238,10 +238,9 @@ struct Named {
 }
 
 /// Each of `records` with its name in the device file now, in the order of the names. A record of a
-/// device that is not in there has no name, so it is left out.
+/// device that is not in there has no name, so it is left out. A file that fails gives no record.
 fn named(devices: &Devices, records: Vec<(DeviceId, Seen)>) -> Vec<Named> {
-    let names = devices.names().unwrap_or_default();
-    let host = devices.host().ok().flatten().map(|host| host.id);
+    let (names, host) = devices.names_and_host().unwrap_or_default();
     let mut found: Vec<_> = records
         .into_iter()
         .filter_map(|(id, seen)| {
