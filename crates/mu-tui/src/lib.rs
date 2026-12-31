@@ -14,6 +14,7 @@ pub mod dictionary;
 pub mod draft_list;
 mod drafts;
 mod editor;
+mod editor_counts;
 pub mod entry_view;
 mod geometry;
 pub mod history_search;

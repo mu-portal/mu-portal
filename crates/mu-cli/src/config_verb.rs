@@ -8,8 +8,8 @@ use std::process::ExitCode;
 use clap::{Args, Subcommand};
 use mu_config::theme::{FIELDS, Part, THEME_TABLE};
 use mu_config::{
-    DeviceName, FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE, SeenRules, TimeDividers,
-    WORLD_LAYOUTS_TABLE, filter, keyed_path,
+    DeviceName, EditorCounts, FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE, SeenRules,
+    TimeDividers, WORLD_LAYOUTS_TABLE, filter, keyed_path,
 };
 use mu_proto as proto;
 
@@ -183,6 +183,7 @@ pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option
     };
     let (seen, rules) = (reply.seen.as_option(), SeenRules::default());
     let (dividers, kinds) = (reply.time_dividers.as_option(), TimeDividers::default());
+    let (sent, counts) = (reply.editor_counts.as_option(), EditorCounts::default());
     match path {
         "echo" => Some(toml::Value::String(reply.echo.clone())),
         "game-blink" => Some(toml::Value::Boolean(reply.game_blink)),
@@ -203,6 +204,17 @@ pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option
         "time-dividers.reconnect" => Some(toml::Value::Boolean(
             dividers.map_or(kinds.reconnect, |sent| sent.reconnect),
         )),
+        "editor-counts.show" => Some(sent.map_or_else(
+            || {
+                let names = counts.show.iter().map(|each| each.name().to_owned());
+                list(&names.collect::<Vec<_>>())
+            },
+            |sent| list(&sent.show),
+        )),
+        "editor-counts.labels" => Some(toml::Value::String(sent.map_or_else(
+            || counts.labels.name().to_owned(),
+            |sent| sent.labels.clone(),
+        ))),
         _ => None,
     }
 }
@@ -323,6 +335,8 @@ mod tests {
             "seen.terminal-focus = true # default\n",
             "time-dividers.date = true # default\n",
             "time-dividers.reconnect = true # default\n",
+            "editor-counts.show = [\"chars\", \"words\", \"lines\", \"limit\"] # default\n",
+            "editor-counts.labels = \"words\" # default\n",
         ] {
             assert!(text.contains(line), "{line}: {text}");
         }

@@ -1019,7 +1019,7 @@ fn act_completion(model: &mut Model, action: &Action) -> Vec<Effect> {
 
 /// The text and the cursor of the editor with the input focus.
 fn snapshot(model: &mut Model) -> (String, (usize, usize)) {
-    let area = model.pose().textarea();
+    let area = model.pose().read();
     let cursor = area.cursor();
     (area.lines().join("\n"), (cursor.0, cursor.1))
 }

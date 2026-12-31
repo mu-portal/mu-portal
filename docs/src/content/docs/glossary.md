@@ -48,6 +48,7 @@ This table shows how the terms for the screen relate. Each term has an entry bel
 | [output](#output) | A block | A pane |
 | [editor](#editor) | A block | A pane |
 | [draft](#draft) | The text that you did not send yet | An editor, in one world |
+| [editor counts](#editor-counts) | Counts of the text of an editor | A line between two panes |
 | [statusline](#statusline) | A block | A pane |
 | [world tab row](#world-tab-row) | A row of tabs, the block `tabs` | A pane |
 | [world tab](#world-tab) | A tab | The world tab row |
@@ -197,6 +198,12 @@ The statusline is the [block](#block) `statusline`: one row of short facts about
 
 - Not: the [status column](#status-column), which marks the lines of an output. Not the last row of arrange mode, which shows the keys of that mode.
 - Do not say: "status bar", "status row", "footer".
+
+## editor counts
+
+The editor counts are facts about the text of one [editor](#editor): its characters, words and lines, and the part of 1 MiB that it takes. They show on a line between two panes, beside their editor. The guide [The client configuration](/guides/client/#the-counts-of-an-editor) gives the rules.
+
+- Not: the segment `typed` of the [statusline](#statusline), which counts only the characters of the editor with the input focus.
 
 ## status column
 

@@ -2282,7 +2282,7 @@ async fn the_editor_stops_at_its_max() {
         [rows[21].trim(), rows[22].trim(), rows[23].trim()],
         ["line3", "line4", "line5"]
     );
-    assert!(!rows[20].contains("line"), "{}", client.contents());
+    assert!(!rows[20].contains("line2"), "{}", client.contents());
 }
 
 #[tokio::test]

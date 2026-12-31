@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
-use mu_config::{KeyContext, Label, Segment, TimeDividers};
+use mu_config::{EditorCounts, KeyContext, Label, Segment, TimeDividers};
 use mu_drafts::{Draft, DraftId, ListedDraft};
 
 use crate::WorldId;
@@ -692,6 +692,8 @@ pub struct Configuration {
     pub right: Vec<Segment>,
     /// Which parts of a [`Divider`] a client shows. A line carries its boundary either way.
     pub dividers: TimeDividers,
+    /// The readout that each editor shows about its text.
+    pub counts: EditorCounts,
 }
 
 impl Default for Configuration {
@@ -708,6 +710,7 @@ impl Default for Configuration {
             left: Segment::LEFT_DEFAULT.to_vec(),
             right: Segment::RIGHT_DEFAULT.to_vec(),
             dividers: TimeDividers::default(),
+            counts: EditorCounts::default(),
         }
     }
 }

@@ -2,7 +2,10 @@
 
 use mu_client::LayoutVersion;
 use mu_config::layout::Layout;
-use mu_config::{Echo, IdleMinutes, KeyContext, Label, SeenRules, Segment, TimeDividers};
+use mu_config::{
+    Echo, EditorCounts, EditorCountsTable, IdleMinutes, KeyContext, Label, SeenRules, Segment,
+    TimeDividers,
+};
 use mu_convert::layout_file;
 use mu_proto::{Binding, GetClientConfigResponse, LayoutStep};
 
@@ -52,6 +55,7 @@ impl State {
         let (left, right) = self.segments_of(&reply);
         let rules = self.seen_rules_of(&reply);
         let dividers = self.dividers_of(&reply);
+        let counts = self.counts_of(&reply);
         self.sight.set_rules(rules);
         let notices: Vec<String> = reply.notices.into_iter().map(|each| each.text).collect();
         let last = std::mem::replace(&mut self.config_notices, notices.clone());
@@ -80,6 +84,7 @@ impl State {
             left,
             right,
             dividers,
+            counts,
         };
     }
 
@@ -207,6 +212,25 @@ impl State {
         kinds.map_or(self.configuration.dividers, |kinds| TimeDividers {
             date: kinds.date,
             reconnect: kinds.reconnect,
+        })
+    }
+
+    /// The readout of the editors of `reply`, or the last one for a server that sends none or a
+    /// bad one.
+    fn counts_of(&mut self, reply: &GetClientConfigResponse) -> EditorCounts {
+        let Some(sent) = reply.editor_counts.as_option() else {
+            return self.configuration.counts.clone();
+        };
+        let table = EditorCountsTable {
+            show: Some(sent.show.clone()),
+            labels: Some(sent.labels.clone()),
+        };
+        table.counts().unwrap_or_else(|(path, error)| {
+            self.notice(
+                Level::Error,
+                &format!("the server sent a bad {path}: {error}"),
+            );
+            self.configuration.counts.clone()
         })
     }
 

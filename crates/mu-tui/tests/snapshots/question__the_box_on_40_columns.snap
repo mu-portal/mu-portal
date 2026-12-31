@@ -8,5 +8,5 @@ expression: "rows_of(&mut app, (40, 8)).join(\"\\n\")"
 ▎ │ 2 lines not sent yet are dropped │
 ▎i│ unsaved drafts are lost          │
   │ enter or space leaves, esc stays │
-──╰──────────────────────────────────╯──
+──╰──────────────────────────────────╯ ─
 hi

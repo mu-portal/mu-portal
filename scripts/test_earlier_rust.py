@@ -3,7 +3,9 @@
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -14,7 +16,10 @@ from rust_check import Refused
 
 REPO = "owner/name"
 OWN_RUN = 9
-UNSTARTED = "rust (${{ matrix.os }})"
+SLOW = "rust (ubuntu-latest, slow-connect)"
+# The name of the job `rust` in a run that skipped it. GitHub fills in no value of the matrix,
+# and it prints each expression again, with brackets around each `&&` and `||`.
+UNSTARTED = "rust (${{ matrix.os }}${{ ((matrix.slow && ', slow-connect') || '') }})"
 
 type Check = tuple[str, str | None]
 # The checks of one run of CI.
@@ -24,9 +29,10 @@ PASSED: Run = [
     ("affected", "success"),
     ("rust (ubuntu-latest)", "success"),
     ("rust (macos-latest)", "success"),
+    (SLOW, "success"),
 ]
 # A run that did not need macOS.
-LINUX: Run = [("affected", "success"), ("rust (ubuntu-latest)", "success")]
+LINUX: Run = [("affected", "success"), ("rust (ubuntu-latest)", "success"), (SLOW, "success")]
 # A run that skipped the job `rust`.
 SKIPPED: Run = [("affected", "success"), (UNSTARTED, "skipped")]
 
@@ -67,6 +73,16 @@ def answers(*runs: Run, app: str = "github-actions") -> dict[str, dict]:
     }
 
 
+def test_the_script_knows_the_start_of_the_name_of_a_skipped_job(
+    workflow: Callable[[str], dict[str, Any]],
+) -> None:
+    """The name of a skipped job starts as the `name` of the job in the workflow does, up to its
+    first expression. The name of a job that started holds no expression."""
+    assert workflow("ci.yml")["jobs"]["rust"]["name"].startswith(earlier_rust.UNSTARTED)
+    assert UNSTARTED.startswith(earlier_rust.UNSTARTED)
+    assert not SLOW.startswith(earlier_rust.UNSTARTED)
+
+
 # The run that asks: its job `affected` still runs.
 ASKING: Run = [("affected", None)]
 
@@ -86,6 +102,10 @@ def ask(
     [
         pytest.param([PASSED], id="each system passed"),
         pytest.param([PASSED, SKIPPED], id="a later run skipped the job"),
+        pytest.param(
+            [PASSED, [("affected", "success"), ("rust (${{ matrix.os }})", "skipped")]],
+            id="a later run skipped the job under its earlier name",
+        ),
         pytest.param(
             [[("affected", "cancelled"), (UNSTARTED, "cancelled")], PASSED],
             id="an older run was cancelled",
@@ -133,6 +153,11 @@ def test_a_bad_macos_job_counts_when_macos_is_not_needed(
             ],
             "newest rust (macos-latest)",
             id="one system failed",
+        ),
+        pytest.param(
+            [[*PASSED[:-1], (SLOW, "failure")]],
+            f"newest {SLOW}",
+            id="the slow connect failed",
         ),
         pytest.param(
             [PASSED, [("rust (macos-latest)", None)]], "newest rust (macos-latest)", id="still runs"

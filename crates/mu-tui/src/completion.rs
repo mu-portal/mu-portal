@@ -143,7 +143,7 @@ fn matches(model: &Model, text: &str, cursor: usize) -> Option<Matches> {
 /// The text of the editor with the input focus and the byte of its cursor, if the text has one
 /// line.
 pub(crate) fn command_text(model: &mut Model) -> Option<(String, usize)> {
-    let area = model.pose().textarea();
+    let area = model.pose().read();
     let [line] = area.lines() else {
         return None;
     };

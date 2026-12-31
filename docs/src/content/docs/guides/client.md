@@ -197,6 +197,7 @@ A layer holds only these fields:
 | `[statusline]` | The table of the statusline, with the lists `left` and `right` |
 | `[seen]` | The table of the [rules for a seen line](#when-a-line-counts-as-seen), with the fields `idle-minutes` and `terminal-focus` |
 | `[time-dividers]` | The table of the [time dividers](#time-dividers), with the fields `date` and `reconnect` |
+| `[editor-counts]` | The table of the [counts of an editor](#the-counts-of-an-editor), with the fields `show` and `labels` |
 | `[world-layouts]` | A table from a world name or a game name to the name of a layout |
 | `[theme]` | A table of the style of each part of the chrome |
 | `[keys]` | A table from a key name to the name of an entry, to an entry with an argument, or to `none` |
@@ -415,6 +416,48 @@ right = ["idle"]
 The defaults are `left = ["world", "state", "notice"]` and `right = ["idle"]`. A segment with no value does not show. A time shows as `M:SS` under one hour, and as `H:MM:SS` from one hour. A layer that sets one list replaces the whole list of an earlier layer, and keeps the other list.
 
 If the two sides do not fit in the row, the right side shows in full and the left side is cut. With no current world, the row shows `no world`. If a side lists `notice`, the notice follows after ` | `, such as `no world | 💬 no change of one line gives this screen`.
+
+## The counts of an editor
+
+While an [editor](/glossary/#editor) holds text, it shows the counts of that text on a line between two panes:
+
+```text
+The lamp goes out.
+─────────────────────────────────────────────────────────────────
+hello world
+───────────────────── 11 chars · 2 words · 1 line · <1% of 1 MiB ─
+```
+
+The counts sit at the right end of the line below the editor, inside the columns of the editor. If no line is below the editor, they sit on the line above it. An editor with neither line shows none. If one line is below one editor and above a second editor in the same columns, it shows the counts of the upper editor. An empty editor shows none, and arrange mode shows none.
+
+| Count | What it is |
+|---|---|
+| `chars` | The characters of the text, with each line break. An emoji can count as more than one character |
+| `words` | The groups of characters between spaces, tabs and line breaks |
+| `lines` | The lines that your line breaks make. A line that wraps on the screen is one line |
+| `limit` | The size of the text in bytes, as a part of 1 MiB, rounded down |
+
+The client saves no [draft](#the-drafts) of a text that is larger than 1 MiB. For such a text, `over 1 MiB, not saved` takes the place of the `limit` count. It shows also if `show` does not list `limit`.
+
+If the editor is too narrow, the client first leaves out the lines, then the words, then the limit. For a text over 1 MiB, it leaves out the characters in place of the limit. If no form fits, the line stays plain.
+
+The table `[editor-counts]` picks the counts and their labels:
+
+```toml
+# clients/global.toml
+[editor-counts]
+show = ["chars", "limit"]
+labels = "letters"
+```
+
+| Field | Meaning |
+|---|---|
+| `show` | The counts that show, in this order. The default is `["chars", "words", "lines", "limit"]`. With `[]`, no editor shows a count |
+| `labels` | `words` gives `11 chars · 2 words`, `letters` gives `11c · 2w`, and `none` gives `11 · 2`. The default is `words`. With `letters` and `none`, the limit is the percent alone |
+
+A layer that sets one field keeps the other field of an earlier layer. A layer that sets `show` replaces the whole list.
+
+The parts `editor-count` and `editor-count-over` of [the theme](#the-theme) set the style of the counts. With no field, the counts have the style of the line. Above 1 MiB, they have the style of `notice-warning`.
 
 ## Notices
 
@@ -699,7 +742,7 @@ When you press Enter, the pane of the world returns to its bottom, and each othe
 
 ## The theme
 
-The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows and the statusline. It also holds the hint with no world, the lines of the client, the time dividers and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `link`, `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
+The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows and the statusline. It also holds the hint with no world, the lines of the client, the time dividers, the counts of the editors and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `link`, `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
 
 The theme cannot color a name or a line of a game. A line rule does that, in the output panes only. The section [Colors for a name or a line](/guides/configuration/#colors-for-a-name-or-a-line) tells how.
 
@@ -726,6 +769,8 @@ underline = true
 | `source-bar` | The signs `▎` and `�` in [the status column](#the-status-column) of an output and of the search view |
 | `link` | Each cell of a [link](#links) in a line of an output. A color or an attribute of the line stays |
 | `time-divider` | Each cell of a [time divider](#time-dividers), except the sign in the status column |
+| `editor-count` | The [counts of an editor](#the-counts-of-an-editor). Its fields add to the style of the line |
+| `editor-count-over` | The counts of a text over 1 MiB. Its fields add to the style of `notice-warning` |
 | `statusline` | Each cell of the statusline. A notice in it adds its fields to it |
 | `hint` | The hint when the server has no world |
 | `notice-info` | A notice of the level info |
@@ -801,6 +846,8 @@ The built-in theme sets a background color on three kinds of row only: the world
 | `source-bar` | `fg = "#c678dd"` |
 | `link` | `fg = "#56b6c2"`, `underline = true` |
 | `time-divider` | `fg = "#7f848e"` |
+| `editor-count` | No field, so the counts look like the line |
+| `editor-count-over` | No field, so the counts look like a warning |
 | `statusline` | `fg = "#9da5b4"`, `bg = "#342c42"` |
 | `hint` | `fg = "#7f848e"`, `italic = true` |
 | `notice-info` | `fg = "#61afef"`, `leader = "💬"` |

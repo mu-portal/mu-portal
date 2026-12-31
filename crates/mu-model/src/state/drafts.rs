@@ -170,7 +170,7 @@ impl State {
         let world = self.session.moved(world);
         let place = (world, editor);
         let closed = self.drafts.closed.clone();
-        let fits = text.len() <= DRAFT_MAX;
+        let fits = !over_draft_max(text.len());
         if !fits && closed.is_none() {
             let warning = draft_too_large(&place.1);
             if self.drafts.too_large.insert(place) {
@@ -361,6 +361,12 @@ impl State {
     fn draft_step(&mut self, step: DraftStep) {
         self.outbox.effect(Effect::Draft(step));
     }
+}
+
+/// Whether a text of `bytes` bytes is over [`DRAFT_MAX`], so no draft of it is saved.
+#[must_use]
+pub const fn over_draft_max(bytes: usize) -> bool {
+    bytes > DRAFT_MAX
 }
 
 /// The warning for a text over [`DRAFT_MAX`] in the editor `editor`.

@@ -11,7 +11,7 @@ use crate::entries::{
     WORLD_ENTRIES,
 };
 use crate::key::{Key, KeySequence};
-use crate::label::{FieldError, LABEL_DEFAULT, Label, Segment};
+use crate::label::{CountPart, FieldError, LABEL_DEFAULT, Label, Segment};
 use crate::layout::DEFAULT_LAYOUT;
 use crate::theme::{Theme, ThemeTable};
 use crate::world_name::WorldKey;
@@ -144,6 +144,13 @@ pub struct ClientLayer {
         skip_serializing_if = "Option::is_none"
     )]
     pub time_dividers: Option<TimeDividersTable>,
+    /// The table `[editor-counts]`.
+    #[serde(
+        default,
+        rename = "editor-counts",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub editor_counts: Option<EditorCountsTable>,
     /// Each key name and the entry that it runs with its argument, or `none`, and the table of
     /// the keys of a modal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -415,6 +422,102 @@ impl Default for TimeDividers {
     }
 }
 
+/// How the readout of an editor labels its counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CountLabels {
+    /// With the word of each count.
+    #[default]
+    Words,
+    /// With one letter after each count, and the limit as a percent alone.
+    Letters,
+    /// With no label.
+    Bare,
+}
+
+impl CountLabels {
+    /// Every value.
+    pub const ALL: [Self; 3] = [Self::Words, Self::Letters, Self::Bare];
+
+    /// The name of the value, as a layer writes it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Words => "words",
+            Self::Letters => "letters",
+            Self::Bare => "none",
+        }
+    }
+
+    /// Checks the name of a label form.
+    ///
+    /// # Errors
+    ///
+    /// A [`FieldError`] for a name that no form has.
+    pub fn check(name: &str) -> Result<Self, FieldError> {
+        crate::names::by_name(&Self::ALL, Self::name, name).ok_or_else(|| FieldError {
+            reason: format!(
+                "{name} is no label form: the forms are {}",
+                crate::listed(&Self::ALL.map(Self::name))
+            ),
+        })
+    }
+}
+
+/// The table `[editor-counts]` of a client layer: the readout of the text of an editor.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditorCountsTable {
+    /// The names of the counts, in the order that they show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<Vec<String>>,
+    /// The name of the label form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<String>,
+}
+
+impl EditorCountsTable {
+    /// The readout of the table, with the default for each field that no layer sets.
+    ///
+    /// # Errors
+    ///
+    /// The path of the first bad field, and what is wrong with it.
+    pub fn counts(&self) -> Result<EditorCounts, (&'static str, FieldError)> {
+        let default = EditorCounts::default();
+        Ok(EditorCounts {
+            show: match &self.show {
+                Some(names) => {
+                    CountPart::check(names).map_err(|error| ("editor-counts.show", error))?
+                }
+                None => default.show,
+            },
+            labels: match &self.labels {
+                Some(name) => {
+                    CountLabels::check(name).map_err(|error| ("editor-counts.labels", error))?
+                }
+                None => default.labels,
+            },
+        })
+    }
+}
+
+/// The readout of the text of an editor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditorCounts {
+    /// The counts, in the order that they show. An empty list shows no readout.
+    pub show: Vec<CountPart>,
+    /// How the counts are labeled.
+    pub labels: CountLabels,
+}
+
+impl Default for EditorCounts {
+    fn default() -> Self {
+        Self {
+            show: CountPart::ALL.to_vec(),
+            labels: CountLabels::default(),
+        }
+    }
+}
+
 impl ClientLayer {
     /// The built-in values: each field of [`FIELD_PATHS`] set, the built-in theme, and no
     /// binding.
@@ -422,6 +525,7 @@ impl ClientLayer {
     pub fn defaults() -> Self {
         let seen = SeenRules::default();
         let dividers = TimeDividers::default();
+        let counts = EditorCounts::default();
         Self {
             echo: Some(Echo::default()),
             game_blink: Some(false),
@@ -440,6 +544,16 @@ impl ClientLayer {
             time_dividers: Some(TimeDividersTable {
                 date: Some(dividers.date),
                 reconnect: Some(dividers.reconnect),
+            }),
+            editor_counts: Some(EditorCountsTable {
+                show: Some(
+                    counts
+                        .show
+                        .iter()
+                        .map(|each| each.name().to_owned())
+                        .collect(),
+                ),
+                labels: Some(counts.labels.name().to_owned()),
             }),
             keys: None,
             world_layouts: None,
@@ -466,6 +580,8 @@ pub const FIELD_PATHS: &[&str] = &[
     "seen.terminal-focus",
     "time-dividers.date",
     "time-dividers.reconnect",
+    "editor-counts.show",
+    "editor-counts.labels",
 ];
 
 /// The name of the table of the bindings.
@@ -479,8 +595,8 @@ pub fn keyed_path(table: &str, key: &str) -> String {
     format!("{table}.{key}")
 }
 
-/// Checks the fields of a layer other than `[keys]`: the label, the two lists of segments, each
-/// key of `[world-layouts]`, and each part and field of `[theme]`.
+/// Checks the fields of a layer other than `[keys]`: the label, the two lists of segments,
+/// `[editor-counts]`, each key of `[world-layouts]`, and each part and field of `[theme]`.
 ///
 /// # Errors
 ///
@@ -498,6 +614,11 @@ pub fn check_fields(layer: &ClientLayer) -> Result<(), (String, FieldError)> {
                 Segment::check(list).map_err(|error| (path.to_owned(), error))?;
             }
         }
+    }
+    if let Some(counts) = &layer.editor_counts {
+        counts
+            .counts()
+            .map_err(|(path, error)| (path.to_owned(), error))?;
     }
     for key in layer.world_layouts.iter().flat_map(BTreeMap::keys) {
         key.parse::<WorldKey>().map_err(|error| {

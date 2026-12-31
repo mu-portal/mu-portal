@@ -4,6 +4,7 @@ use mu_config::Segment;
 
 use std::ops::Range;
 
+use crate::editor_counts;
 use crate::keymap::Hint;
 use crate::model::Model;
 use mu_model::{Level, clean};
@@ -41,7 +42,7 @@ fn value(model: &Model, segment: Segment) -> Option<String> {
         Segment::State => world.state.name().map(str::to_owned),
         Segment::Connected => world.connected_ms.map(|since| time(model.now_ms - since)),
         Segment::Idle => world.sent_ms.map(|since| time(model.now_ms - since)),
-        Segment::Typed => Some(model.input().chars().count().to_string()),
+        Segment::Typed => Some(editor_counts::chars(&model.input()).to_string()),
         Segment::Notice => None,
     }
 }

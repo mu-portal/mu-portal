@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use mu_config::{ClientLayer, FIELD_PATHS, Label, Segment};
+use mu_config::{ClientLayer, CountLabels, CountPart, EditorCounts, FIELD_PATHS, Label, Segment};
 
 /// The path of each value of `table` that is not a table, with `.` between the parts.
 fn paths(prefix: &str, table: &toml::Table, all: &mut BTreeSet<String>) {
@@ -170,4 +170,74 @@ fn a_number_in_the_modal_table_asks_for_a_string() {
         text.contains("expected a string") && !text.contains("untagged"),
         "{text}"
     );
+}
+
+/// The path and the reason of the bad field of the layer of `text`, or none for a good layer.
+fn counts_fault(text: &str) -> Option<(String, String)> {
+    let layer: ClientLayer = toml::from_str(text).expect("a client layer");
+    mu_config::check_fields(&layer)
+        .err()
+        .map(|(path, error)| (path, error.to_string()))
+}
+
+#[test]
+fn editor_counts_defaults() {
+    let counts = ClientLayer::defaults()
+        .editor_counts
+        .expect("the defaults hold the table")
+        .counts();
+
+    assert_eq!(counts, Ok(EditorCounts::default()));
+    assert_eq!(EditorCounts::default().show, CountPart::ALL);
+    assert_eq!(EditorCounts::default().labels, CountLabels::Words);
+}
+
+#[test]
+fn a_layer_sets_one_field_alone() {
+    let layer: ClientLayer =
+        toml::from_str("[editor-counts]\nshow = [\"lines\"]\n").expect("a client layer");
+    let table = toml::Value::try_from(layer).expect("a table");
+
+    assert_eq!(
+        table["editor-counts"].as_table(),
+        Some(&toml::toml! { show = ["lines"] })
+    );
+}
+
+#[test]
+fn an_unknown_count_is_bad() {
+    let (path, reason) =
+        counts_fault("[editor-counts]\nshow = [\"bytes\"]\n").expect("the layer is bad");
+
+    assert_eq!(path, "editor-counts.show");
+    assert!(reason.contains("bytes"), "{reason}");
+}
+
+#[test]
+fn a_count_twice_is_bad() {
+    let (path, reason) =
+        counts_fault("[editor-counts]\nshow = [\"chars\", \"chars\"]\n").expect("the layer is bad");
+
+    assert_eq!(path, "editor-counts.show");
+    assert!(reason.contains("chars"), "{reason}");
+}
+
+#[test]
+fn an_unknown_label_form_is_bad() {
+    let (path, reason) =
+        counts_fault("[editor-counts]\nlabels = \"short\"\n").expect("the layer is bad");
+
+    assert_eq!(path, "editor-counts.labels");
+    assert!(reason.contains("short"), "{reason}");
+}
+
+#[test]
+fn a_wrong_type_or_field_is_bad() {
+    for text in [
+        "[editor-counts]\nshow = \"chars\"\n",
+        "[editor-counts]\nlabels = 1\n",
+        "[editor-counts]\ncolour = \"red\"\n",
+    ] {
+        assert!(toml::from_str::<ClientLayer>(text).is_err(), "{text}");
+    }
 }
