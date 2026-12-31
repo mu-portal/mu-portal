@@ -3678,6 +3678,10 @@ fn the_picked_pane_shows_both_lists() {
         for column in row.area.x..row.area.x + row.area.width {
             let cell = &buffer[(column, row.area.y)];
             assert!(!cell.modifier.contains(Modifier::DIM), "{cell:?}");
+            // `arrange-badge` over the part of the pane.
+            let badge = Modifier::BOLD | Modifier::REVERSED;
+            let part = buffer[(mark.x, mark.y)].fg;
+            assert!(cell.fg == part && cell.modifier.contains(badge), "{cell:?}");
         }
     }
 }
@@ -4486,4 +4490,57 @@ fn a_wide_ellipsis_takes_one_cell_more_of_a_list() {
         lists_of(&mut app, "side")[0].1.chars().count()
     };
     assert_eq!(shown(true), shown(false) - 1);
+}
+
+/// The cell of the first character of `text`, at its first place on the screen.
+fn cell_of<'a>(buffer: &'a Buffer, text: &str) -> &'a Cell {
+    let rows = rows_of(buffer);
+    let found = rows.iter().enumerate().find_map(|(row, line)| {
+        let column = line[..line.find(text)?].chars().count();
+        Some((u16::try_from(column).ok()?, u16::try_from(row).ok()?))
+    });
+    &buffer[found.unwrap_or_else(|| panic!("no `{text}`: {rows:#?}"))]
+}
+
+#[test]
+fn the_unshown_box_and_the_key_of_its_row_have_their_parts() {
+    let theme = [
+        ("modal.fg", "\"#010101\""),
+        ("modal-frame.fg", "\"#020202\""),
+        ("modal-title.fg", "\"#030303\""),
+        ("arrange-key.underline", "true"),
+    ];
+    let mut app = laptop_set(None, &[], &theme);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    keys(&mut app, "'");
+    let buffer = draw(&mut app);
+    let colors =
+        ["chan-public  no pane", "╭not", "not shown"].map(|text| cell_of(&buffer, text).fg);
+    assert_eq!(colors, [1, 2, 3].map(|grey| Color::Rgb(grey, grey, grey)));
+    let underlined = ["' list", "No pane shows"].map(|text| {
+        cell_of(&buffer, text)
+            .modifier
+            .contains(Modifier::UNDERLINED)
+    });
+    assert_eq!(underlined, [true, false]);
+}
+
+#[test]
+fn the_look_of_the_omit_line() {
+    let mut app = laptop_with(OMIT_PAGES);
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    keys(&mut app, ";");
+    insta::assert_snapshot!(look(&mut app));
+}
+
+#[test]
+fn the_look_of_the_unshown_box() {
+    let mut app = laptop_with(MAIN_OMITS_PAGES);
+    line_in(&mut app, &["pages", "main"]);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    keys(&mut app, "'");
+    insta::assert_snapshot!(look(&mut app));
 }
