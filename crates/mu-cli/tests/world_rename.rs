@@ -1277,6 +1277,28 @@ async fn an_old_entry_of_the_new_name_is_replaced() {
 }
 
 #[tokio::test]
+async fn a_settings_file_of_no_device_stays() {
+    let files = [
+        (
+            "clients/devices/01ARZ3NDEKTSV4RRFFQ69G5FAV.toml",
+            "[world-layouts]\n\"alpha/aria\" = \"bare\"\n",
+        ),
+        (
+            "clients/devices/01ARZ3NDEKTSV4RRFFQ69G5FAW.toml",
+            "[world-layouts",
+        ),
+    ];
+    let dir = files
+        .iter()
+        .fold(ConfigDir::base(), |dir, (path, text)| dir.file(path, text));
+    let server = serving(dir.path()).host_device("laptop").start().await;
+    ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
+    for (path, text) in files {
+        assert_eq!(read(dir.path(), path), text, "{path}");
+    }
+}
+
+#[tokio::test]
 async fn a_layer_file_that_is_not_toml_is_refused() {
     let dir = ConfigDir::base().file("clients/global.toml", "[world-layouts");
     let server = serving(dir.path()).start().await;

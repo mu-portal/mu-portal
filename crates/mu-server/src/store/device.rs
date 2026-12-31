@@ -119,6 +119,12 @@ fn device_at(path: &str) -> Option<DeviceId> {
     DeviceId::parse(name_in(path, DEVICES_DIR)?)
 }
 
+/// Whether the name of the file at `path` is an id that no device of `names` has. The server uses
+/// nothing of such a settings file.
+pub(super) fn is_of_no_device(path: &str, names: &HashMap<DeviceId, DeviceName>) -> bool {
+    device_at(path).is_some_and(|id| !names.contains_key(&id))
+}
+
 impl ClientPart {
     /// The notices of [`Self::notices`]. A notice about the settings of a device names the device.
     /// The part holds no name in a notice about a file with the id of a device, because a rename
@@ -151,7 +157,7 @@ impl ClientPart {
             let Some(file) = name_in(path, DEVICES_DIR) else {
                 continue;
             };
-            let Some(id) = DeviceId::parse(file) else {
+            if DeviceId::parse(file).is_none() {
                 if let State::Bad(notice) = state
                     && let Some((id, _)) = names.iter().find(|(_, name)| name.as_str() == file)
                 {
@@ -159,9 +165,7 @@ impl ClientPart {
                     let text = format!("{}; the settings of {file} are in {new}", notice.text);
                     *notice = Notice::whole(path, &text);
                 }
-                continue;
-            };
-            if !names.contains_key(&id) {
+            } else if is_of_no_device(path, names) {
                 let reason = "no device has this id, so the server does not use the file";
                 *state = State::Bad(Notice::new(path, reason));
             }
