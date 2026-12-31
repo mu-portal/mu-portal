@@ -574,7 +574,7 @@ pub trait Journal: Send + Sync + 'static {
     fn set_streams(&self, world: &WorldName, change: &StreamsChange) -> Result<(), JournalError>;
 
     /// The rules of the last [`Journal::set_streams`] for `world`, or none for a world with no
-    /// rules, whose lines are all in `main`.
+    /// rules, whose lines are all in `main`, apart from the replies.
     ///
     /// # Errors
     ///

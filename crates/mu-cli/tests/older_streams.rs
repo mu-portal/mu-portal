@@ -633,6 +633,8 @@ async fn a_bad_name_in_older_lines() {
         .collect();
     // The one new event is the line that says that the settings changed.
     assert_eq!(new, [EventKind::EVENT_KIND_ECHO]);
+    let is_warning = |line: &str| line.contains("WARN") && line.contains("rule");
+    assert!(rig.server.wait_stderr(is_warning).await.is_some());
     let warnings = warnings(&rig.server);
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     let warning = warnings[0].to_lowercase();

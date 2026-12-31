@@ -175,7 +175,13 @@ impl State {
         self.links.clear();
         self.sight.forget_streams();
         self.session.replay();
-        self.empty_panes();
+        // The lines of the client itself do not come from the journal, so they stay.
+        let emptied = self
+            .panes
+            .clear_events_where(|key| key.owner != Owner::Client);
+        for pane in emptied {
+            self.outbox.mark(StatePart::Pane(pane));
+        }
         self.start_load(ResetCause::Streams, first, last);
         // The worlds lost their state, so the list gives it again.
         let goes = self.session.ask_again();
@@ -184,8 +190,8 @@ impl State {
         self.fill_resume();
     }
 
-    /// Empties the panes of the worlds before a replay. The panes of no world keep their lines, and
-    /// the kept notices come back.
+    /// Empties the panes of the worlds before the replay of another journal. The panes of no world
+    /// keep their lines, and the kept notices come back.
     fn empty_panes(&mut self) {
         for pane in self.panes.clear_where(|key| key.owner != Owner::Client) {
             self.outbox.mark(StatePart::Pane(pane));

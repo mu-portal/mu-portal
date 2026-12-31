@@ -149,8 +149,9 @@ fn pass(
 }
 
 /// Gives the lines of `world` in `journal` the streams of `rules`, and stores them with the
-/// fingerprint of the rules. `observer` gets the lines whose streams change first. Gives the judge that goes on with the next event of the world. With
-/// no `rules`, for a world that left the configuration, each line gets the stream `main`.
+/// fingerprint of the rules. `observer` gets the lines whose streams change first. Gives the judge
+/// that goes on with the next event of the world. With no `rules`, for a world that left the
+/// configuration, each line that is not a reply gets the stream `main`.
 ///
 /// The log gets one warning for each rule that failed. It does not hold the text of a line. Nothing
 /// may append to the world before the end.
@@ -192,7 +193,7 @@ pub(crate) async fn judge_older(
     };
     let (pass, changed) = tokio::task::spawn_blocking(work)
         .await
-        .map_err(|_| "the pass over the older lines ended early".to_owned())?
+        .map_err(|_| "a panic of the server ended it".to_owned())?
         .map_err(|error: JournalError| error.cause())?;
     for (rule, kinds) in &pass.errors {
         let kinds: Vec<&str> = kinds.iter().map(|kind| kind.name()).collect();

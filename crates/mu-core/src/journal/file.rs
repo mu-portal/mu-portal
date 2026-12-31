@@ -55,8 +55,9 @@ pub type Hash = [u8; 64];
 const WINDOWS: usize = 32;
 
 /// The columns of an event in a read of [`TABLES`]. The world is its current name, and
-/// `world_key` is its id. Each column has the name that [`SELECT_V1`] gives it. The column
-/// `streams` is null for an event that has only `main`.
+/// `world_key` is its id. Each column but `metadata` has the name that [`SELECT_V1`] gives it. The
+/// column `streams` is null for an event that has only `main`, and for a reply, whose metadata gives
+/// its streams.
 const COLUMNS: &str = "e.seq AS seq, e.id AS id, w.name AS world, e.kind AS kind, \
     e.source AS source, e.text AS text, e.time_ns AS time_ns, e.depth AS depth, \
     e.metadata AS metadata, s.streams AS streams, e.world_key AS world_key";
@@ -584,12 +585,17 @@ fn build(
 ) -> Result<Event, String> {
     let kept = match streams {
         None => Streams::main(),
-        Some(names) => Streams::new(
-            names
-                .split(' ')
-                .map(StreamName::stored)
-                .collect::<Result<Vec<_>, _>>()?,
-        )?,
+        Some(names) => names
+            .split(' ')
+            .map(StreamName::stored)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(str::to_owned)
+            .and_then(Streams::new)
+            .map_err(|error| match chain {
+                Chain::V1 | Chain::V2 => format!("its streams: {error}"),
+                // The event can be good, because the chain does not cover this table.
+                Chain::V3 => format!("its row of the table line_streams: {error}"),
+            })?,
     };
     let metadata = match (chain, metadata) {
         // A file before the format 5 has no column for the metadata.
@@ -1138,7 +1144,7 @@ fn write_meta(conn: &mut Connection, id: Ulid, created_ms: i64) -> rusqlite::Res
     tx.commit()
 }
 
-/// The rows of the table `meta` that the check reads.
+/// The rows of the table `meta` that the check of the chain reads.
 pub(super) struct Meta {
     pub(super) id: Ulid,
     pub(super) anchor_seq: u64,
@@ -1356,8 +1362,8 @@ pub(super) fn is_empty_prompt(event: &Event) -> bool {
         && !has_visible_text(&event.text)
 }
 
-/// What a journal file holds, apart from the numbers, the hashes and the ids of the worlds,
-/// which a move can change.
+/// What a journal file holds, apart from the numbers, the hashes, the ids of the worlds and the
+/// streams of the lines, which a move can change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Content {
     /// The journal id.
@@ -1368,8 +1374,8 @@ pub(super) struct Content {
     pub(super) empty_prompts: u64,
     /// The count of the other events.
     pub(super) kept: u64,
-    /// The hash of each field of the other events, in their order, with the metadata that the
-    /// streams of an older format give.
+    /// The hash of each field of the other events but their streams, in their order, with the
+    /// metadata that the streams of an older format give.
     pub(super) digest: Hash,
 }
 

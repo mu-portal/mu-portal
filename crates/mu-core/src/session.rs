@@ -26,7 +26,7 @@ use crate::error::{LineBreakError, PortalError};
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::framer::{Framer, Inbound, NewFramer};
 use crate::hold::Hold;
-use crate::journal::{Journal, RETRY, RETRY_TOTAL};
+use crate::journal::{Fingerprint, Journal, JournalError, RETRY, RETRY_TOTAL, StreamsChange};
 use crate::judge::{Judge, StreamObserver, judge_older};
 use crate::metadata::Metadata;
 use crate::player_names::{NameSettings, guarded_captures};
@@ -155,7 +155,8 @@ pub(crate) enum Request {
     /// the new id, and then it answers.
     NewId(oneshot::Sender<()>),
     /// Asks whether the lines of the world in the journal have the streams of its rules. For a
-    /// world that left the configuration, the session gives each line the stream `main` first.
+    /// world that left the configuration, the session first gives each line that is not a reply the
+    /// stream `main`.
     Streams {
         /// Whether the world left the configuration.
         left: bool,
@@ -693,13 +694,16 @@ struct Session {
     in_row: Option<(FailureKind, u32)>,
     /// Whether the last connect was an attempt of the reconnect, not a `Connect` call.
     attempt: bool,
-    /// The rules that judge the next line, with their open captures. They are the rules that gave
-    /// the older lines their streams, so they can differ from the ones of the settings if the
-    /// journal failed.
+    /// The rules that judge the next line, with their open captures. They are the rules of the last
+    /// pass that did not fail, so they can differ from the ones of the settings. Before the first
+    /// such pass, and while the server waits for a restore, they are the ones of the settings.
     judge: Judge,
     /// The cause of the failure of the last pass over the older lines, until a
     /// [`Request::Streams`] takes it.
     failed_pass: Option<String>,
+    /// The journal names other rules than the ones of `judge` for the streams of the world, so it
+    /// must forget them before it holds a line that `judge` judged.
+    other_rules: bool,
     /// Why the journal failed for too long. The step that sets it ends, and then the world
     /// disconnects.
     halted: Option<Halt>,
@@ -725,6 +729,7 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
         attempt: false,
         judge,
         failed_pass: None,
+        other_rules: false,
         halted: None,
         held_notes: Vec::new(),
         gauge_id: parts.id.get(),
@@ -992,7 +997,10 @@ impl Session {
         let mut waited = Duration::ZERO;
         let mut failures = 0_u32;
         loop {
-            let error = match self.parts.journal.append(event) {
+            let appended = self
+                .forget_other_rules()
+                .and_then(|()| self.parts.journal.append(event));
+            let error = match appended {
                 Ok(event) => {
                     self.extend_quit(waited);
                     return Ok(event);
@@ -1022,6 +1030,21 @@ impl Session {
             tokio::time::sleep(wait).await;
             waited += wait;
         }
+    }
+
+    /// After a pass that failed, the journal can hold lines with the streams of two sets of rules.
+    /// It then names none of them, so the next pass judges each line again, also after a restart
+    /// with the rules of before.
+    fn forget_other_rules(&mut self) -> Result<(), JournalError> {
+        if self.other_rules {
+            let change = StreamsChange {
+                lines: Vec::new(),
+                rules: Some(Fingerprint::unknown()),
+            };
+            self.parts.journal.set_streams(self.world(), &change)?;
+            self.other_rules = false;
+        }
+        Ok(())
     }
 
     /// Leaves the time `waited` out of the time since the last quit command. The session reads no
@@ -1251,14 +1274,18 @@ impl Session {
             Ok(judge) => {
                 self.judge = judge;
                 self.failed_pass = None;
+                self.other_rules = false;
             }
             Err(cause) => {
                 tracing::error!(
                     mu.world.name = %self.parts.world,
                     mu.world.id = %self.parts.id.get(),
-                    "the journal failed, so the lines keep the streams of the rules before: {cause}",
+                    "the pass over the older lines failed, so they keep the streams that they have: {cause}",
                 );
                 self.failed_pass = Some(cause);
+                let stored = self.parts.journal.stream_rules(self.world());
+                self.other_rules =
+                    !stored.is_ok_and(|stored| stored.as_ref() == Some(&self.judge.fingerprint()));
             }
         }
     }

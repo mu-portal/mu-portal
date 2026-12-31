@@ -155,7 +155,7 @@ service ServerService {
   // id, the numbers, the origins and the hashes of the backup. The server leaves out each
   // prompt of a game with no visible text. If the backup holds one, the restored journal has a
   // new journal id, numbers with no gap and new hashes, and it still keeps the origins. A
-  // backup of the version 1 always gets new hashes.
+  // backup of the version 1 or 2 always gets new hashes.
   //
   // A journal that holds events refuses the call with `failed_precondition`. While another
   // restore runs, the call fails with `aborted`. A server that does not wait for a restore

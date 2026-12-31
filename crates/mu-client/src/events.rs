@@ -323,10 +323,11 @@ impl Resume {
     async fn next(&mut self) -> ClientEvent {
         loop {
             let Some(opened) = self.stream.as_mut() else {
-                if let Err(refused) = self.open().await {
-                    return ClientEvent::NotAccepted(refused);
+                match self.open().await {
+                    Ok(None) => continue,
+                    Ok(Some(cause)) => return lost(cause),
+                    Err(refused) => return ClientEvent::NotAccepted(refused),
                 }
-                continue;
             };
             let message = opened.stream.message().await;
             let cause = match opened.read(message) {
@@ -371,7 +372,10 @@ impl Resume {
 
     /// Subscribes from the next number. After a failure, the next open waits by the backoff. Only a
     /// client that is not accepted gives an error.
-    async fn open(&mut self) -> Result<(), NotAccepted> {
+    ///
+    /// Gives the cause of a loss if the client ended its stream itself, to read the events again, and
+    /// then cannot open the next one. No end of a stream reports that loss.
+    async fn open(&mut self) -> Result<Option<LostCause>, NotAccepted> {
         self.reopen.pause().await;
         let from = self.cursor.open_from();
         let request = proto::SubscribeRequest {
@@ -386,9 +390,14 @@ impl Resume {
         {
             Ok(stream) => self.stream = Some(stream),
             Err(ClientError::NotAccepted(refused)) => return Err(refused),
-            Err(_) => self.reopen.failed(),
+            Err(error) => {
+                self.reopen.failed();
+                if self.cursor.starts_again && !std::mem::replace(&mut self.lost, true) {
+                    return Ok(Some(LostCause::Failed(error)));
+                }
+            }
         }
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -726,6 +735,28 @@ mod tests {
                 resume.cursor.open_from()
             ),
             (None, false, false, 1)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_server_that_goes_away_after_a_change_of_the_streams() {
+        let client = PortalClient::unix("/nonexistent/s.sock");
+        let mut resume = Resume {
+            client: client.services.view.clone(),
+            cursor: cursor_at(J1, 6),
+            stream: None,
+            reopen: Reopen::new(),
+            lost: false,
+        };
+        resume.message(proto::SubscribeResponse {
+            message: Some(Message::StreamsChanged(Box::default())),
+            ..Default::default()
+        });
+        // No server listens, so the next subscribe fails.
+        let answer = resume.next().await;
+        assert!(
+            matches!(answer, ClientEvent::Lost(LostCause::Failed(_))),
+            "{answer:?}"
         );
     }
 

@@ -1182,6 +1182,27 @@ fn said_streams(portal: &Portal) -> Vec<String> {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_journal_that_fails_in_the_pass_of_a_start() {
+    let journal = FlakyJournal::new();
+    let start = async |stream: &str| {
+        let (aria, game) = world_with_rules("alpha/aria", PW, &said(stream));
+        let journal = Arc::clone(&journal) as Arc<dyn Journal>;
+        (started_on(journal, vec![aria]).await, game)
+    };
+    let (portal, _game) = start("old").await;
+    assert_eq!(say(&portal, "one").await, ["old"]);
+    drop(portal);
+    journal.fail_next_change();
+    let (portal, _game) = start("new").await;
+    assert_eq!(say(&portal, "two").await, ["old", "new"]);
+    drop(portal);
+    // The journal must not take the rules of the first start for the ones of the line `two`.
+    let (portal, _game) = start("old").await;
+    assert_eq!(portal.settle_streams().await, []);
+    assert_eq!(said_streams(&portal), ["old", "old"]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_journal_that_fails_in_a_pass_keeps_the_old_rules() {
     let journal = FlakyJournal::new();
     let (aria, _game) = world_with_rules("alpha/aria", PW, &said("old"));

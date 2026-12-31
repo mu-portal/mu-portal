@@ -1122,7 +1122,7 @@ async fn settled(portal: &Portal) -> Vec<Notice> {
             Notice::new(
                 &world.to_string(),
                 &format!(
-                    "the journal failed, so the lines keep the streams of the rules before: {cause}; run mu config reload again"
+                    "the pass over the older lines failed, so they keep the streams that they have: {cause}; run mu config reload again"
                 ),
             )
         })

@@ -462,9 +462,9 @@ fn rekey_rows(tx: &Transaction<'_>) -> HookResult {
 }
 
 /// The hook of the migration to the format 5. It writes each event with its metadata and the hash
-/// of the format 5, and puts the new table in the place of the old one. Each line keeps its old
-/// streams in the table beside the events. The name of the rules of each world is empty, as no
-/// real one is, so the server judges each line again.
+/// of the format 5, and puts the new table in the place of the old one. Each line that is not a
+/// reply and not in `main` alone keeps its old streams in the table beside the events. The name of
+/// the rules of each world is empty, as no real one is, so the server judges each line again.
 fn take_streams_out(tx: &Transaction<'_>) -> HookResult {
     let mut streams = tx.prepare("INSERT INTO line_streams (seq, streams) VALUES (?1, ?2)")?;
     let moved = copy_rows(tx, (Chain::V2, Chain::V3), "events_5", |event, _| {

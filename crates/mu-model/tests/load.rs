@@ -210,6 +210,22 @@ fn a_line_moves_to_another_pane() {
 }
 
 #[test]
+fn the_lines_of_the_client_stay() {
+    let rig = with_pages();
+    rig.line(ARIA, "Bob waves.");
+    // No output shows this stream, so the client says so one time.
+    rig.line_in(ARIA, "Bob hums.", &["quiet"]);
+    let held_before = held(&rig, "main");
+    assert_eq!(held_before.len(), 2, "{held_before:?}");
+    let alert = rig.snapshot().alert;
+    rig.streams_changed(2);
+    rig.line(ARIA, "Bob waves.");
+    rig.line_in(ARIA, "Bob hums.", &["quiet"]);
+    assert_eq!(held(&rig, "main"), [held_before[1].as_str(), "Bob waves."]);
+    assert_eq!(rig.snapshot().alert, alert);
+}
+
+#[test]
 fn a_scrolled_pane_goes_to_the_newest_line() {
     let rig = with_pages();
     rig.line(ARIA, "one");

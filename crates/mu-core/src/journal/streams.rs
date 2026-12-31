@@ -20,6 +20,12 @@ impl Fingerprint {
         Self(hash.to_vec())
     }
 
+    /// The fingerprint of no rules at all. It says that the streams come from more than one set of
+    /// rules, or from ones that nobody knows, so it is not the one of any rules in use.
+    pub(crate) const fn unknown() -> Self {
+        Self(Vec::new())
+    }
+
     /// The bytes that a journal file stores.
     pub(crate) fn stored(bytes: Vec<u8>) -> Self {
         Self(bytes)

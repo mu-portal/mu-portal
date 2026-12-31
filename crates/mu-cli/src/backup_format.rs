@@ -11,7 +11,7 @@ use thiserror::Error;
 /// The `format` text of the header.
 pub const FORMAT: &str = "mu-journal-backup";
 
-/// The format version that this build writes. Its event lines hold the metadata of their event.
+/// The format version of a server of this build. Its event lines hold the metadata of their event.
 pub const VERSION: u64 = 3;
 
 /// The first format version whose event lines hold the id of their world.
@@ -112,14 +112,15 @@ pub fn header_line(header: &proto::JournalHeader) -> Result<String, String> {
     })
 }
 
-/// The line of the stored event `event` in the version [`VERSION`], with no line end.
+/// The line of the stored event `event` in the version `version` of its header, with no line end.
+/// The server gives the version, so a server that is older than this build gives an older one.
 ///
 /// # Errors
 ///
 /// The reason of an event with a depth above 255, with a world id that is not 16 bytes or with
 /// metadata that breaks a rule, which the journal never holds, or of an event that does not
 /// serialize.
-pub fn event_line(event: &proto::StoredEvent) -> Result<String, String> {
+pub fn event_line(event: &proto::StoredEvent, version: u32) -> Result<String, String> {
     let depth = u8::try_from(event.depth).map_err(|_| {
         format!(
             "event {} has the depth {}, past 255",
@@ -157,8 +158,8 @@ pub fn event_line(event: &proto::StoredEvent) -> Result<String, String> {
         text: event.text.clone(),
         time_ns: event.time_ns,
         depth,
-        streams: None,
-        metadata: Some(metadata),
+        streams: (version < METADATA).then(|| event.streams.clone()),
+        metadata: (version >= METADATA).then_some(metadata),
         hash: hex::encode(&event.hash),
     })
 }
@@ -335,14 +336,14 @@ mod tests {
 
     #[test]
     fn the_time_is_a_string() {
-        let line = event_line(&event("one", 1_765_000_000_123_456_789, 0)).unwrap();
+        let line = event_line(&event("one", 1_765_000_000_123_456_789, 0), 3).unwrap();
         let value: serde_json::Value = serde_json::from_str(&line).unwrap();
         assert_eq!(value["time_ns"], "1765000000123456789");
     }
 
     #[test]
     fn a_depth_past_255_is_refused() {
-        let error = event_line(&event("one", 0, 256)).unwrap_err();
+        let error = event_line(&event("one", 0, 256), 3).unwrap_err();
         assert!(error.contains("256"), "{error}");
     }
 
@@ -383,7 +384,7 @@ mod tests {
     /// The line of [`event`] with the text `one`, in the version `version`.
     fn line_of(version: u32) -> serde_json::Value {
         let mut value: serde_json::Value =
-            serde_json::from_str(&event_line(&event("one", 0, 0)).unwrap()).unwrap();
+            serde_json::from_str(&event_line(&event("one", 0, 0), 3).unwrap()).unwrap();
         let fields = value.as_object_mut().unwrap();
         if version < METADATA {
             fields.remove("metadata");
@@ -451,7 +452,7 @@ mod tests {
     #[test]
     fn a_line_without_its_hash_names_its_line() {
         let mut value: serde_json::Value =
-            serde_json::from_str(&event_line(&event("one", 0, 0)).unwrap()).unwrap();
+            serde_json::from_str(&event_line(&event("one", 0, 0), 3).unwrap()).unwrap();
         value.as_object_mut().unwrap().remove("hash");
         let error = read_event(3, &value.to_string(), 3).unwrap_err();
         assert_eq!(error.line, 3);
@@ -467,7 +468,7 @@ mod tests {
 
     #[test]
     fn an_uppercase_hash_is_refused() {
-        let line = event_line(&event("one", 0, 0))
+        let line = event_line(&event("one", 0, 0), 3)
             .unwrap()
             .replace(&"0c".repeat(64), &"0C".repeat(64));
         assert_eq!(read_event(2, &line, 3).unwrap_err().line, 2);
@@ -481,7 +482,7 @@ mod tests {
         for time_ns in [i64::MIN, -1, 0, i64::MAX] {
             for depth in [0, 255] {
                 for text in ["", "a \"quoted\"\nline\r\twith a break", "é"] {
-                    let line = event_line(&event(text, time_ns, depth)).unwrap();
+                    let line = event_line(&event(text, time_ns, depth), 3).unwrap();
                     assert!(!line.contains('\n'));
                     let value = serde_json::from_str(&line).unwrap();
                     let errors: Vec<String> = schema
@@ -505,7 +506,7 @@ mod tests {
                     source: source.name().to_owned(),
                     ..event("one", 0, 0)
                 };
-                let line = event_line(&stored).unwrap();
+                let line = event_line(&stored, 3).unwrap();
                 let value = serde_json::from_str(&line).unwrap();
                 assert!(schema.is_valid(&value), "{line}");
                 assert_eq!(read_event(2, &line, 3), Ok(stored));
@@ -516,7 +517,7 @@ mod tests {
     #[test]
     fn the_schema_refuses_a_line_without_its_hash() {
         let mut value: serde_json::Value =
-            serde_json::from_str(&event_line(&event("one", 0, 0)).unwrap()).unwrap();
+            serde_json::from_str(&event_line(&event("one", 0, 0), 3).unwrap()).unwrap();
         value.as_object_mut().unwrap().remove("hash");
         assert!(!schema().is_valid(&value));
     }
@@ -533,7 +534,7 @@ mod tests {
             // The strategy also gives a key with an empty part, which no event has.
             prop_assume!(Metadata::new(metadata.clone()).is_ok());
             stored.metadata = metadata.into_iter().collect();
-            let line = event_line(&stored).unwrap();
+            let line = event_line(&stored, 3).unwrap();
             prop_assert!(!line.contains('\n'));
             prop_assert_eq!(read_event(2, &line, 3), Ok(stored));
         }

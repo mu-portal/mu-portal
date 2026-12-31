@@ -21,7 +21,8 @@ const REPLY: &str = "mu.reply";
 /// The value of [`REPLY`] for a line of the list of players that mu asked for.
 const PLAYER_NAMES: &str = "player_names";
 
-/// Metadata that breaks a rule. The text names the key, and it never holds a value.
+/// Metadata that breaks a rule. The text names the key, if one key is the cause, and it never holds
+/// a value.
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum MetadataError {
     /// The key does not have the form of a key.

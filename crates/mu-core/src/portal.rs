@@ -406,9 +406,9 @@ impl Portal {
     }
 
     /// Waits until the lines of each world in the journal have the streams of its line rules in use.
-    /// Then it gives each line of a world that is not in the configuration the stream `main`. Call
-    /// it after each change of the list or of the settings of the worlds, and before a client
-    /// reads. Gives each world for which the journal failed, with the cause.
+    /// Then it gives each line of a world that is not in the configuration the stream `main`, apart
+    /// from the replies. Call it after each change of the list or of the settings of the worlds, and
+    /// before a client reads. Gives each world for which the pass failed, with the cause.
     pub async fn settle_streams(&self) -> Vec<(WorldName, String)> {
         let asked: Vec<_> = self
             .router
@@ -432,7 +432,7 @@ impl Portal {
         failed
     }
 
-    /// Gives each line of a world that is not listed the stream `main`.
+    /// Gives each line of a world that is not listed the stream `main`, apart from the replies.
     async fn clear_streams(&self) -> Vec<(WorldName, String)> {
         let worlds = match self.journal.worlds() {
             Ok(worlds) => worlds,
@@ -456,7 +456,7 @@ impl Portal {
             if let Err(cause) = cleared {
                 tracing::error!(
                     mu.world.name = %world,
-                    "the journal failed, so the lines keep the streams of the rules before: {cause}",
+                    "the pass over the older lines failed, so they keep the streams that they have: {cause}",
                 );
                 failed.push((world, cause));
             }

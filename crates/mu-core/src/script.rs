@@ -1,5 +1,5 @@
-//! Hooks and handlers: code that changes a line from the player and reacts to events. The binary registers
-//! none.
+//! Hooks and handlers: code that changes a line from the player and reacts to events. The Lua
+//! scripts of a world are its hooks.
 
 use std::sync::Arc;
 
@@ -25,7 +25,8 @@ pub enum HookAction {
     },
     /// The line stops here: it makes no event and does not reach the game.
     Gag,
-    /// The line stops here, and the player gets the text and then the line.
+    /// The line stops here. For a line from the player, the player gets the text and then the line.
+    /// For the anti-idle line, it is the same as [`Self::Gag`].
     Refuse {
         /// Why the hook refused the line.
         text: String,
@@ -117,8 +118,9 @@ pub enum Note {
     },
 }
 
-/// Changes a line from the player before the game gets it. The journal holds each line from the game
-/// as the game sent it, so no hook runs on one. A hook does no I/O.
+/// Changes a line from the player, or the anti-idle line, before the game gets it. No hook runs on a
+/// line from the game: the journal holds it as the game sent it, with only the password masked. A
+/// hook does no I/O.
 pub trait Hook: Send + Sync + 'static {
     /// Runs on each line from the player. The hook can add to `notes`.
     fn on_player_line(&self, _line: PlayerLine<'_>, _notes: &mut Vec<Note>) -> HookAction {

@@ -20,7 +20,8 @@
 //!
 //! Each call reads from the newest line with a step of 20,000 rows, as a call of `SearchLines`
 //! does. The program keeps its four journal files in the directory, so a second run makes none.
-//! The appended lines stay in the files, so the fourth call needs a new file `scene.db`.
+//! The appended lines stay in the files, so the fourth call needs a new file `scene.db`. The rows
+//! stay too, so the size before the first change needs a new file `rules.db`.
 //!
 //! `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory> [<runs>]`
 //!
@@ -384,7 +385,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let of_rules = journal(dir, "rules.db", |number| line(words(number)))?;
     let path = dir.join("rules.db");
     println!("the file before the first change: {} bytes", size(&path)?);
-    // The first change writes a row for each line, and the others replace the rows.
+    // In a new file, the first change writes a row for each line. Each other change replaces them.
     for count in [3, 63, 3, 63, 3, 63] {
         change_rules(&of_rules, count)?;
     }
