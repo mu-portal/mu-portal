@@ -160,6 +160,9 @@ pub(crate) async fn serve(
         });
     }
 
+    // The rules can differ from the ones of the last run. The log holds a failure of the journal.
+    portal.settle_streams().await;
+
     let (stopping, stop_receiver) = watch::channel(false);
     // The warning of a watcher that cannot start goes out before the socket serves.
     if script_watch {

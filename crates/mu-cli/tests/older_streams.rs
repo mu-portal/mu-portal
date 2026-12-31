@@ -1,0 +1,413 @@
+//! The streams of the lines that the journal holds, after a change of the line rules, on the
+//! binary.
+
+use std::process::Output;
+use std::sync::Arc;
+
+use mu_core::{FileJournal, Journal as _, Seq};
+use mu_fake_server::{Listening, Script, ScriptedGame};
+use mu_proto::__buffa::oneof::subscribe_response::Message;
+use mu_proto::{Event, EventKind, Hello};
+use rustix::process::Signal;
+use tempfile::TempDir;
+
+use support::process::{
+    BOUND, ServerBuilder, ServerProcess, named, private_tempdir, server_url, wait_until,
+};
+use support::{ConfigDir, mu_async, reload, rule, succeeded};
+
+mod support;
+
+use support::SendText as _;
+
+const ARIA: &str = "alpha/aria";
+const CHARACTER: &str = "characters/alpha/aria.toml";
+const ON: &str = "autoconnect = true\n";
+const BEEP: &str = "Bob beeps you.";
+
+/// The global rule `beep` with the action `stream` in `stream`.
+fn beep(stream: &str) -> String {
+    rule("beep", &format!("pattern = 'beeps you'\nstream = {stream}"))
+}
+
+/// A server with a journal file and the world `alpha/aria` on a scripted game.
+struct Rig {
+    server: ServerProcess,
+    config: ConfigDir,
+    dir: Arc<TempDir>,
+    _listening: Listening,
+}
+
+/// The bytes of `lines`, which `\n` separates, as a game sends them.
+fn sent(lines: &str) -> String {
+    format!("{}\r\n", lines.replace('\n', "\r\n"))
+}
+
+fn builder(dir: &Arc<TempDir>, config: &ConfigDir) -> ServerBuilder {
+    ServerBuilder::new()
+        .in_dir(dir)
+        .journal_in(dir.path())
+        .arg("--config")
+        .arg(config.path())
+}
+
+impl Rig {
+    /// A connected world whose game says the lines of each of `says` after the world sends `go`
+    /// one more time.
+    async fn new(says: &[&str], global: &str) -> Self {
+        let script = says.iter().fold(Script::new(), |script, lines| {
+            script.wait_for(b"go\r\n").send(sent(lines))
+        });
+        Self::on(script, global).await
+    }
+
+    /// A connected world on a game of `script`.
+    async fn on(script: Script, global: &str) -> Self {
+        let game = ScriptedGame::new(script);
+        let listening = game.listen().await.unwrap();
+        let config = ConfigDir::tcp_world(listening.addr().port(), ON).file("global.toml", global);
+        let dir = Arc::new(private_tempdir());
+        let server = builder(&dir, &config).start().await;
+        server.up(ARIA).await;
+        Self {
+            server,
+            config,
+            dir,
+            _listening: listening,
+        }
+    }
+
+    /// Makes the game say its next lines, and waits until the journal holds `last`, the last one.
+    async fn says(&self, last: &str) {
+        self.server.client().send_text(ARIA, "go").await.unwrap();
+        holds(&self.server, last).await;
+    }
+
+    /// Writes `text` to the file at `path` of the configuration.
+    fn write(&self, path: &str, text: &str) {
+        std::fs::write(self.config.path().join(path), text).unwrap();
+    }
+
+    /// Writes `global.toml`, and reloads.
+    async fn change(&self, global: &str) {
+        self.write("global.toml", global);
+        succeeded(&reload(self.server.socket()).await);
+    }
+
+    async fn stop(&mut self) {
+        self.server.signal(Signal::TERM);
+        self.server.wait_exit().await;
+    }
+
+    /// Starts the server again on the same files.
+    async fn start(&mut self) {
+        self.server = builder(&self.dir, &self.config).start().await;
+    }
+
+    /// Runs `mu <args>` on the server.
+    async fn mu(&self, args: &[&str]) -> Output {
+        mu(&self.server, args).await
+    }
+
+    /// The streams of the line `text`, with `,` between them.
+    async fn streams(&self, text: &str) -> String {
+        streams(&self.server, text).await
+    }
+}
+
+async fn mu(server: &ServerProcess, args: &[&str]) -> Output {
+    let url = server_url(server.socket());
+    mu_async(&[args, &["--server", &url]].concat(), &[]).await
+}
+
+/// The first message of a new stream from `from`, and the events up to the last one at its start.
+async fn read(server: &ServerProcess, from: u64) -> (Hello, Vec<Event>) {
+    let mut stream = server.client().subscribe(from).await.unwrap();
+    let mut next = async || {
+        wait_until(BOUND, "a message of the stream", stream.next())
+            .await
+            .unwrap()
+            .and_then(|message| message.message)
+    };
+    let Some(Message::Hello(hello)) = next().await else {
+        panic!("no Hello");
+    };
+    let mut events = Vec::new();
+    for _ in from..=hello.last_seq {
+        match next().await {
+            Some(Message::Event(event)) => events.push(*event),
+            other => panic!("not an event: {other:?}"),
+        }
+    }
+    (*hello, events)
+}
+
+/// Waits until the journal of `server` holds the line `text`.
+async fn holds(server: &ServerProcess, text: &str) {
+    let mut stream = server.client().subscribe(1).await.unwrap();
+    wait_until(BOUND, format_args!("the line {text}"), async {
+        while let Some(message) = stream.next().await.unwrap() {
+            if matches!(message.message, Some(Message::Event(event)) if event.text == text) {
+                return;
+            }
+        }
+        panic!("the stream ended before {text}");
+    })
+    .await;
+}
+
+/// The event with the text `text`.
+async fn event(server: &ServerProcess, text: &str) -> Event {
+    let events = read(server, 1).await.1;
+    let found = events.iter().find(|event| event.text == text);
+    found
+        .unwrap_or_else(|| panic!("no {text} in {events:?}"))
+        .clone()
+}
+
+async fn streams(server: &ServerProcess, text: &str) -> String {
+    event(server, text).await.streams.join(",")
+}
+
+#[tokio::test]
+async fn a_new_rule() {
+    let rig = Rig::new(&[BEEP], "").await;
+    rig.says(BEEP).await;
+    assert_eq!(rig.streams(BEEP).await, "main");
+    rig.change(&beep("['pages', 'main']")).await;
+    assert_eq!(rig.streams(BEEP).await, "pages,main");
+}
+
+#[tokio::test]
+async fn a_rule_that_went() {
+    let rig = Rig::new(&[BEEP], &beep("'pages'")).await;
+    rig.says(BEEP).await;
+    assert_eq!(rig.streams(BEEP).await, "pages");
+    rig.change("").await;
+    assert_eq!(rig.streams(BEEP).await, "main");
+}
+
+#[tokio::test]
+async fn a_change_while_the_server_is_stopped() {
+    let mut rig = Rig::new(&[BEEP], "").await;
+    rig.says(BEEP).await;
+    rig.stop().await;
+    rig.write("global.toml", &beep("'pages'"));
+    rig.start().await;
+    assert_eq!(rig.streams(BEEP).await, "pages");
+}
+
+#[tokio::test]
+async fn a_world_that_left_the_configuration() {
+    let rig = Rig::new(&[BEEP], &beep("'pages'")).await;
+    rig.says(BEEP).await;
+    succeeded(&rig.mu(&["world", "remove", ARIA]).await);
+    assert_eq!(rig.streams(BEEP).await, "main");
+}
+
+#[tokio::test]
+async fn a_world_that_left_while_the_server_is_stopped() {
+    let mut rig = Rig::new(&[BEEP], &beep("'pages'")).await;
+    rig.says(BEEP).await;
+    rig.stop().await;
+    std::fs::remove_file(rig.config.path().join(CHARACTER)).unwrap();
+    rig.start().await;
+    assert_eq!(rig.streams(BEEP).await, "main");
+}
+
+/// A reply to the command `WHO` that the type `tinymux` reads.
+const REPLY: [&str; 3] = [
+    "Player Name        On For Idle",
+    "Ann   01:23   0s",
+    "1 Player logged in, 1 record, no maximum.",
+];
+
+/// A world whose journal holds the line `before` and then a hidden reply.
+async fn a_hidden_reply() -> Rig {
+    let answer = format!("before\n{}", REPLY.join("\n"));
+    let rig = Rig::on(Script::new().wait_for(b"WHO\r\n").send(sent(&answer)), "").await;
+    let client = rig.server.client();
+    client
+        .refresh_player_names(&named(&client, ARIA).await)
+        .await
+        .unwrap();
+    holds(&rig.server, REPLY[2]).await;
+    rig
+}
+
+#[tokio::test]
+async fn the_metadata_of_a_reply() {
+    let mut rig = a_hidden_reply().await;
+    rig.stop().await;
+    let journal = FileJournal::open(&rig.dir.path().join("j.db")).unwrap();
+    let events = journal.read(Seq(1), 100).unwrap().events;
+    let lines: Vec<(&str, Vec<(&str, &str)>)> = events
+        .iter()
+        .filter(|event| event.source == mu_core::Source::Game)
+        .map(|event| (event.text.as_str(), event.metadata.iter().collect()))
+        .collect();
+    let of_reply = |text| (text, vec![("mu.reply", "player_names")]);
+    let [first, row, last] = REPLY.map(of_reply);
+    assert_eq!(lines, [("before", vec![]), first, row, last]);
+}
+
+#[tokio::test]
+async fn a_reply_of_a_world_that_left_the_configuration() {
+    let rig = a_hidden_reply().await;
+    succeeded(&rig.mu(&["world", "remove", ARIA]).await);
+    for text in REPLY {
+        assert_eq!(rig.streams(text).await, "__player_names", "{text}");
+    }
+    assert_eq!(rig.streams("before").await, "main");
+}
+
+#[tokio::test]
+async fn a_rule_that_matches_a_row_of_an_older_reply() {
+    let rig = a_hidden_reply().await;
+    rig.change(&rule(
+        "friend",
+        "pattern = 'Ann|before'\nstream = 'friends'",
+    ))
+    .await;
+    assert_eq!(
+        (rig.streams(REPLY[1]).await, rig.streams("before").await),
+        ("__player_names".to_owned(), "friends".to_owned())
+    );
+}
+
+/// The rules `who`, which captures from `Player Name` to `End`, and `chan`, as the scenarios have
+/// them.
+const WHO: &str = "[rules.who]
+pattern = '^Player Name'
+until = '^End'
+stream = 'who'
+";
+const CHAN: &str = "[rules.chan]
+pattern = '^#'
+stream = 'chat'
+";
+const HEAD: &str = "Player Name  Idle";
+const ROW: &str = "Aria  3m";
+
+/// The streams of the first line and of the next line of a capture of the rules `before`, with a
+/// reload of the rules `after` between the two lines.
+async fn capture_over(before: &str, after: &str) -> [String; 2] {
+    let rig = Rig::new(&[HEAD, ROW], before).await;
+    rig.says(HEAD).await;
+    assert_eq!(rig.streams(HEAD).await, "who");
+    rig.change(after).await;
+    rig.says(ROW).await;
+    [rig.streams(HEAD).await, rig.streams(ROW).await]
+}
+
+#[tokio::test]
+async fn a_change_of_another_rule_during_a_capture() {
+    let before = format!("{WHO}{CHAN}");
+    let after = before.replace("'chat'", "'talk'");
+    assert_eq!(capture_over(&before, &after).await, ["who", "who"]);
+}
+
+#[tokio::test]
+async fn the_rule_of_the_capture_goes() {
+    assert_eq!(capture_over(WHO, "").await, ["main", "main"]);
+}
+
+#[tokio::test]
+async fn another_setting_during_a_capture() {
+    let after = format!("line_break = '%n'\n{WHO}");
+    assert_eq!(capture_over(WHO, &after).await, ["who", "who"]);
+}
+
+#[tokio::test]
+async fn a_new_name_of_the_rule_during_a_capture() {
+    let after = WHO.replace("rules.who", "rules.list");
+    assert_eq!(capture_over(WHO, &after).await, ["who", "who"]);
+}
+
+#[tokio::test]
+async fn a_new_color_during_a_capture() {
+    let after = format!("{WHO}[rules.tint]\npattern = 'Aria'\nstyle = {{ fg = 'red' }}\n");
+    assert_eq!(capture_over(WHO, &after).await, ["who", "who"]);
+}
+
+#[tokio::test]
+async fn another_match_kib_moves_a_line() {
+    let far = format!("{} beeps you", "a".repeat(9 * 1024));
+    let rig = Rig::new(&[&far], &beep("'pages'")).await;
+    rig.says(&far).await;
+    assert_eq!(rig.streams(&far).await, "main");
+    rig.change(&format!("match_kib = 16\n{}", beep("'pages'")))
+        .await;
+    assert_eq!(rig.streams(&far).await, "pages");
+}
+
+#[tokio::test]
+async fn a_restored_line() {
+    let rig = Rig::new(&[BEEP], "").await;
+    rig.says(BEEP).await;
+    let file = rig.dir.path().join("b.jsonl");
+    let file = file.to_str().unwrap();
+    succeeded(&rig.mu(&["journal", "backup", file]).await);
+    // The world is down, so the restore connects nothing.
+    rig.write(CHARACTER, "");
+    rig.write("global.toml", &beep("'pages'"));
+    let new = Arc::new(private_tempdir());
+    let server = builder(&new, &rig.config)
+        .arg("--wait-for-restore")
+        .start()
+        .await;
+    succeeded(&mu(&server, &["journal", "restore", file]).await);
+    assert_eq!(streams(&server, BEEP).await, "pages");
+}
+
+#[tokio::test]
+async fn a_stream_from_the_middle_of_a_capture() {
+    let list = format!("{HEAD}\n{ROW}\nBob  5m\nEnd");
+    let rig = Rig::new(&[&list], WHO).await;
+    rig.says("End").await;
+    let from = event(&rig.server, "Bob  5m").await.seq;
+    let events = read(&rig.server, from).await.1;
+    assert_eq!(
+        (events[0].text.as_str(), &events[0].streams[..]),
+        ("Bob  5m", &["who".to_owned()][..])
+    );
+}
+
+/// The lines of the log of `server` that warn about a rule on older lines.
+fn warnings(server: &ServerProcess) -> Vec<String> {
+    server
+        .stderr()
+        .into_iter()
+        .filter(|line| line.contains("WARN") && line.contains("rule"))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_bad_name_in_older_lines() {
+    let rig = Rig::new(&["[Role.Play] hi\n[Role.Play] yo"], "").await;
+    rig.says("[Role.Play] yo").await;
+    let before = read(&rig.server, 1).await.0.last_seq;
+    rig.change(&rule(
+        "chan",
+        "pattern = '^\\[([^\\]]+)\\] '\nstream = 'chan-$1'",
+    ))
+    .await;
+    let new: Vec<EventKind> = read(&rig.server, before + 1)
+        .await
+        .1
+        .iter()
+        .map(|event| event.kind.as_known().expect("a known kind"))
+        .collect();
+    // The one new event is the line that says that the settings changed.
+    assert_eq!(new, [EventKind::EVENT_KIND_ECHO]);
+    let warnings = warnings(&rig.server);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    let warning = warnings[0].to_lowercase();
+    assert!(
+        warning.contains(ARIA) && warning.contains("rule chan"),
+        "{warning}"
+    );
+    for text in ["role.play", " hi", " yo"] {
+        assert!(!warning.contains(text), "{warning}");
+    }
+}

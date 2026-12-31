@@ -1,6 +1,6 @@
 //! The line rules of a world: a match part, and the actions that apply to a line that matches.
 //! [`RuleState::route`] is the one function that gives the streams that the rules decide for a
-//! line from the game.
+//! line from the game, and [`RuleState::take`] is the one that says what an event does to them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -15,10 +15,11 @@ pub use mu_config::pattern::{ErrorKind, RuleError};
 pub(crate) use mu_config::pattern::{Guard, MatchGuard, SLOW_CALL, Watch, compile, compile_folded};
 use mu_config::stream::{NOTICES, SENT, STREAMS_MAX, StreamName, Streams};
 use mu_config::theme::ThemeValue;
+use sha2::{Digest as _, Sha256};
 
-use crate::event::{Event, Seq};
+use crate::event::{Event, EventKind, Seq, Source};
 use crate::ic::{Limits, Reader, Window};
-use crate::journal::{Journal, JournalError, Judged};
+use crate::journal::{Fingerprint, Journal, JournalError, Judged};
 use crate::world::{ConfigError, Entry, FieldError, Ic, MatchKib, Quote};
 use crate::world_name::WorldName;
 
@@ -31,6 +32,10 @@ pub const LINES_DEFAULT: u16 = 100;
 
 /// The most lines of one capture.
 pub const LINES_MAX: u16 = 1000;
+
+/// The version of what the rules make of a line. If the same rules can give a line other streams
+/// after a change of the code, raise it, so that each world judges its older lines again.
+const JUDGEMENT: u64 = 1;
 
 /// The fields of a rule with an action.
 const FIELDS: &[&str] = &["pattern", "until", "lines", "stream", "stop", "style", "ic"];
@@ -409,6 +414,50 @@ impl Rules {
             .collect()
     }
 
+    /// The rules that decide the streams of a line: each rule with a stream, and each rule with
+    /// `stop` before the last one of them.
+    fn routing(&self) -> Vec<&Rule> {
+        self.deciding(|rule| !rule.streams.is_empty())
+    }
+
+    /// The fingerprint of what decides the streams of a line, for a world with `match_kib`. It
+    /// has no name of a rule, and nothing of a rule that cannot change a stream. With no stream in
+    /// a rule, the value is the same for each `match_kib`.
+    #[must_use]
+    pub fn fingerprint(&self, match_kib: MatchKib) -> Fingerprint {
+        fn text(hash: &mut Sha256, text: &str) {
+            hash.update((text.len() as u64).to_be_bytes());
+            hash.update(text);
+        }
+        let rules = self.routing();
+        let mut hash = Sha256::new();
+        hash.update(JUDGEMENT.to_be_bytes());
+        if !rules.is_empty() {
+            hash.update((match_kib.bytes() as u64).to_be_bytes());
+        }
+        for rule in rules {
+            text(&mut hash, rule.matcher.pattern.as_str());
+            hash.update([u8::from(rule.matcher.until.is_some())]);
+            if let Some(until) = &rule.matcher.until {
+                text(&mut hash, until.as_str());
+                hash.update(rule.matcher.lines.to_be_bytes());
+            }
+            hash.update((rule.streams.len() as u64).to_be_bytes());
+            for template in &rule.streams {
+                // Only a text with `$` is a template, so the two kinds are never the same text.
+                text(
+                    &mut hash,
+                    match template {
+                        Template::Fixed(name) => name.as_str(),
+                        Template::Expand(template) => template,
+                    },
+                );
+            }
+            hash.update([u8::from(rule.stop)]);
+        }
+        Fingerprint::new(hash.finalize().into())
+    }
+
     /// The rules that decide whether a line is an IC line: each rule with `ic`, and each rule with
     /// `stop` before the last one of them.
     #[must_use]
@@ -473,12 +522,40 @@ struct Capture {
 /// How long a line rule or a name pattern stays off, in the text of an error.
 pub(crate) const UNTIL_CONNECT: &str = "until the world connects again";
 
+/// What an event is for the line rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuleInput<'a> {
+    /// A line from the game that the rules judge, with its text.
+    Line(&'a str),
+    /// The world connected.
+    Connected,
+    /// The world disconnected.
+    Disconnected,
+    /// An event that changes nothing, such as a line that answers a command of mu.
+    Other,
+}
+
+impl<'a> From<&'a Event> for RuleInput<'a> {
+    fn from(event: &'a Event) -> Self {
+        match event.kind {
+            EventKind::Line if event.source == Source::Game && !event.metadata.is_reply() => {
+                Self::Line(&event.text)
+            }
+            EventKind::Connected => Self::Connected,
+            EventKind::Disconnected => Self::Disconnected,
+            _ => Self::Other,
+        }
+    }
+}
+
 /// The state of the rules of one world: the captures that run, the errors already reported, and
 /// the rules that are off.
 #[derive(Clone, Debug)]
 pub struct RuleState {
     /// The open capture of each rule, by the name of the rule.
     captures: BTreeMap<String, Capture>,
+    /// Whether the world connected and did not disconnect since then.
+    connected: bool,
     /// The rule of a capture is never off.
     matches: MatchGuard,
 }
@@ -487,16 +564,55 @@ impl Default for RuleState {
     fn default() -> Self {
         Self {
             captures: BTreeMap::new(),
+            connected: false,
             matches: MatchGuard::new("rule", UNTIL_CONNECT),
         }
     }
 }
 
 impl RuleState {
+    /// Takes the next event of the world, and gives the route of a line that the rules judge, as
+    /// [`Self::route`] does. A disconnect ends each capture. A connect does so only if no
+    /// disconnect came since the last connect, which means that a kill ended the server. No event
+    /// turns a rule on.
+    pub fn take(
+        &mut self,
+        rules: &Rules,
+        input: RuleInput<'_>,
+        match_kib: MatchKib,
+    ) -> Option<Route> {
+        self.take_with(&mut Watch, rules, input, match_kib)
+    }
+
+    pub(crate) fn take_with(
+        &mut self,
+        guard: &mut impl Guard,
+        rules: &Rules,
+        input: RuleInput<'_>,
+        match_kib: MatchKib,
+    ) -> Option<Route> {
+        match input {
+            RuleInput::Line(text) => return Some(self.route_with(guard, rules, text, match_kib)),
+            RuleInput::Connected => {
+                if self.connected {
+                    self.captures.clear();
+                }
+                self.connected = true;
+            }
+            RuleInput::Disconnected => {
+                self.captures.clear();
+                self.connected = false;
+            }
+            RuleInput::Other => {}
+        }
+        None
+    }
+
     /// The streams of the line `text` from the game, by `rules`. The rules see the first
     /// `match_kib` KiB of the text of the line without its colors.
     ///
-    /// Give the same `rules` at each call. Before other rules, call [`Self::reset`].
+    /// Give the same `rules` at each call. Rules with the same fingerprint can take the state
+    /// over with [`Self::follow`].
     pub fn route(&mut self, rules: &Rules, text: &str, match_kib: MatchKib) -> Route {
         self.route_with(&mut Watch, rules, text, match_kib)
     }
@@ -612,10 +728,23 @@ impl RuleState {
         }
     }
 
-    /// Ends each capture, forgets the errors already reported, and turns each rule on again.
-    pub fn reset(&mut self) {
-        self.captures.clear();
+    /// Forgets the errors already reported, and turns each rule on again. Each capture goes on.
+    pub fn turn_on(&mut self) {
         self.matches.reset();
+    }
+
+    /// Goes from the rules `old` to the rules `new`, which have the same fingerprint, and turns
+    /// each rule on again. Each capture goes on with the rule at the same place, which can have
+    /// another name.
+    pub(crate) fn follow(&mut self, old: &Rules, new: &Rules) {
+        let mut captures = std::mem::take(&mut self.captures);
+        self.captures = old
+            .routing()
+            .into_iter()
+            .zip(new.routing())
+            .filter_map(|(old, new)| Some((new.name.clone(), captures.remove(&old.name)?)))
+            .collect();
+        self.turn_on();
     }
 }
 
@@ -846,7 +975,7 @@ impl WorldTest {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::panic::UnwindSafe;
 
     use mu_config::pattern::{Ran, Timed};
@@ -870,7 +999,7 @@ mod tests {
         Rule::compile("r", &table(text))
     }
 
-    fn rules(texts: &[(&str, &str)]) -> Rules {
+    pub(crate) fn rules(texts: &[(&str, &str)]) -> Rules {
         let entries = texts
             .iter()
             .map(|(name, text)| Entry {
@@ -1134,11 +1263,11 @@ mod tests {
     }
 
     #[test]
-    fn reset_reports_a_bad_name_again() {
+    fn a_connect_reports_a_bad_name_again() {
         let rules = bad_name_rules();
         let mut state = RuleState::default();
         state.route(&rules, "[Role.Play] one", MatchKib::DEFAULT);
-        state.reset();
+        state.turn_on();
         assert_eq!(
             state
                 .route(&rules, "[Role.Play] two", MatchKib::DEFAULT)
@@ -1248,7 +1377,7 @@ mod tests {
         let mut guard = Fake::default();
         let rules = full_then_who();
         let first = walk_with(&mut state, &mut guard, &rules, &["WHO", "Aria"]);
-        state.reset();
+        state.turn_on();
         let again = walk_with(&mut state, &mut guard, &rules, &["WHO"]);
         assert_eq!(
             (first, again),
@@ -1384,15 +1513,92 @@ mod tests {
     }
 
     #[test]
-    fn reset_ends_each_capture() {
+    fn a_disconnect_ends_each_capture() {
         let rules = who_and_log();
         let mut state = RuleState::default();
         state.route(&rules, "WHO", MatchKib::DEFAULT);
         state.route(&rules, "LOG", MatchKib::DEFAULT);
-        state.reset();
+        state.take(&rules, RuleInput::Disconnected, MatchKib::DEFAULT);
         assert_eq!(
             names(&state.route(&rules, "Aria", MatchKib::DEFAULT)),
             "main"
+        );
+    }
+
+    // The fingerprint.
+
+    /// The fingerprint of `who` with `text`, and then the rule `chan` with a stream.
+    fn print_of(text: &str) -> Fingerprint {
+        rules(&[
+            ("who", text),
+            ("chan", "pattern = '^#'\nstream = 'chat'\nstop = true"),
+        ])
+        .fingerprint(MatchKib::DEFAULT)
+    }
+
+    #[test]
+    fn each_field_of_a_deciding_rule_changes_the_fingerprint() {
+        let texts = [
+            "pattern = '^W'\nstream = 'who'",
+            "pattern = '^V'\nstream = 'who'",
+            "pattern = '^W'\nstream = 'list'",
+            "pattern = '^W'\nstream = ['who', 'list']",
+            "pattern = '^W'\nstream = 'who'\nstop = true",
+            "pattern = '^W'\nstream = 'who'\nuntil = '^E'",
+            "pattern = '^W'\nstream = 'who'\nuntil = '^F'",
+            "pattern = '^W'\nstream = 'who'\nuntil = '^E'\nlines = 5",
+            "pattern = '^W'\nstop = true",
+        ];
+        let mut seen = Vec::new();
+        for text in texts {
+            let print = print_of(text);
+            assert!(!seen.contains(&print), "{text}");
+            seen.push(print);
+        }
+    }
+
+    #[test]
+    fn the_order_of_two_rules_changes_the_fingerprint() {
+        let who = ("who", "pattern = '^W'\nstream = 'who'");
+        let chan = ("chan", "pattern = '^#'\nstream = 'chat'");
+        assert_ne!(
+            rules(&[who, chan]).fingerprint(MatchKib::DEFAULT),
+            rules(&[chan, who]).fingerprint(MatchKib::DEFAULT)
+        );
+    }
+
+    /// The fingerprints of `rules` for the smallest and the largest `match_kib`.
+    fn prints_by_kib(rules: &Rules) -> [Fingerprint; 2] {
+        [MatchKib::MIN, MatchKib::MAX]
+            .map(|kib| rules.fingerprint(MatchKib::new(kib).expect("a good count")))
+    }
+
+    #[test]
+    fn another_match_kib_changes_the_fingerprint() {
+        let [small, large] = prints_by_kib(&rules(&[("a", "pattern = 'x'\nstream = 'a'")]));
+        assert_ne!(small, large);
+    }
+
+    #[test]
+    fn match_kib_with_no_stream_rule_keeps_the_fingerprint() {
+        let [small, large] = prints_by_kib(&rules(&[("a", "pattern = 'x'\nstop = true")]));
+        assert_eq!(small, large);
+    }
+
+    #[test]
+    fn a_color_and_a_name_keep_the_fingerprint() {
+        let before = rules(&[("who", "pattern = '^W'\nstream = 'who'")]);
+        let after = rules(&[
+            ("tint", "pattern = 'x'\nic = false"),
+            (
+                "list",
+                "pattern = '^W'\nstream = 'WHO'\nstyle = { fg = 'red' }",
+            ),
+            ("last", "pattern = 'x'\nstop = true"),
+        ]);
+        assert_eq!(
+            before.fingerprint(MatchKib::DEFAULT),
+            after.fingerprint(MatchKib::DEFAULT)
         );
     }
 
@@ -1403,11 +1609,11 @@ mod tests {
     }
 
     /// More than [`SLOW_CALL`].
-    const SLOWER: Duration = SLOW_CALL.saturating_add(Duration::from_nanos(1));
+    pub(crate) const SLOWER: Duration = SLOW_CALL.saturating_add(Duration::from_nanos(1));
 
     /// What the test guard makes of one match of a rule.
     #[derive(Clone, Copy, Debug)]
-    enum Act {
+    pub(crate) enum Act {
         /// Runs the match, and reports this time.
         Took(Duration),
         /// Fails with the backtrack limit, and reports this time.
@@ -1432,13 +1638,13 @@ mod tests {
     /// A guard that gives each rule the acts of its plan, in order, and then runs each match in
     /// no time. It counts the calls of each rule.
     #[derive(Default)]
-    struct Fake {
+    pub(crate) struct Fake {
         plan: BTreeMap<String, Vec<Act>>,
         calls: BTreeMap<String, usize>,
     }
 
     impl Fake {
-        fn plan(plan: &[(&str, &[Act])]) -> Self {
+        pub(crate) fn plan(plan: &[(&str, &[Act])]) -> Self {
             Self {
                 plan: plan
                     .iter()
@@ -1836,7 +2042,7 @@ mod tests {
         let mut guard = Fake::plan(&[("slow", &[Act::Took(SLOWER)])]);
         let mut state = RuleState::default();
         walk_with(&mut state, &mut guard, &rules, &["a1"]);
-        state.reset();
+        state.turn_on();
         let out = walk_with(&mut state, &mut guard, &rules, &["a3"]);
         assert_eq!(out, [line("slow,rest", &[])]);
     }
@@ -2182,7 +2388,7 @@ mod tests {
             let mut off = false;
             for step in steps {
                 let Some(act) = step else {
-                    state.reset();
+                    state.turn_on();
                     seen.clear();
                     off = false;
                     continue;

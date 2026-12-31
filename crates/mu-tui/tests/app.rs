@@ -9189,6 +9189,49 @@ fn a_hidden_line_gives_no_missing_output_notice() {
     );
 }
 
+/// The layout of the scenarios of a hidden reply, with the list `show` of the second output.
+fn with_second_output(app: &mut Client, name: &str, show: &str) {
+    with_layout(
+        app,
+        &[
+            "output",
+            "editor below main",
+            &format!("output as {name} right of main"),
+            &format!("[outputs.{name}]"),
+            &format!("show = [\"{show}\"]"),
+        ],
+    );
+}
+
+#[test]
+fn the_exact_name_shows_a_reply() {
+    let mut app = app(&["alpha/aria"]);
+    with_second_output(&mut app, "names", "__player_names");
+    on_event(
+        &mut app,
+        game_event("alpha/aria", "Ann   01:23   0s", &["__player_names"]),
+    );
+    let names = pane_lines(&mut app, "names");
+    assert!(
+        names.iter().any(|row| row.contains("Ann   01:23   0s")),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn a_hidden_line_matches_no_wildcard() {
+    let mut app = app(&["alpha/aria"]);
+    with_second_output(&mut app, "all", "*");
+    on_event(
+        &mut app,
+        game_event("alpha/aria", "Ann   01:23   0s", &["__player_names"]),
+    );
+    on_event(&mut app, game("alpha/aria", "A bell rings."));
+    let all = pane_texts(&mut app, "all");
+    assert_eq!(all.last().map(String::as_str), Some("A bell rings."));
+    assert!(!holds(&all, "Ann"), "{all:?}");
+}
+
 #[test]
 fn a_hidden_line_does_not_mark_its_world() {
     let mut app = two_worlds();

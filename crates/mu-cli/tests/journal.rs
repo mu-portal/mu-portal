@@ -972,11 +972,7 @@ async fn a_line_of_the_game_has_no_metadata() {
 
     let conn = Connection::open(dir.path().join("j.db")).unwrap();
     let mut statement = conn.prepare("SELECT * FROM events WHERE seq = ?1").unwrap();
-    let names: Vec<String> = statement
-        .column_names()
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
     let row: BTreeMap<String, rusqlite::types::Value> = statement
         .query_row([i64::try_from(said.seq).unwrap()], |row| {
             names

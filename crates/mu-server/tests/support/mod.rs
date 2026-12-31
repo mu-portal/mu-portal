@@ -119,7 +119,7 @@ pub fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
         anchor_hash: head.anchor_hash.to_vec(),
         last_seq: head.last_seq.0,
         last_hash: head.last_hash.to_vec(),
-        version: 2,
+        version: 3,
         ..Default::default()
     };
     let mut requests = vec![proto::RestoreJournalRequest {
@@ -139,7 +139,6 @@ pub fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
             text: row.event.text.clone(),
             time_ns: mu_core::journal::file::time_ns(row.event.time),
             depth: u32::from(row.event.depth),
-            streams: row.event.streams.to_wire(),
             hash: row.hash.to_vec(),
             world_id: row.world_id.unwrap().to_bytes().to_vec(),
             ..Default::default()

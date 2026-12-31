@@ -14,6 +14,7 @@ use crate::event::Seq;
 use crate::framer::{LineFramer, NewFramer};
 use crate::hold::{Hold, NoTurn, Owed, RestoreTurn};
 use crate::journal::{Journal, RETRY, StreamError, Subscription};
+use crate::judge::judge_older;
 use crate::player_names::NameSettings;
 use crate::registry::{Entry, Registry, Router};
 use crate::rules::IcSettings;
@@ -396,6 +397,65 @@ impl Portal {
         let (reply, answer) = oneshot::channel();
         // A session that left drops the request.
         sender.send(Request::Waits(reply)).is_ok() && answer.await == Ok(true)
+    }
+
+    /// Waits until the lines of each world in the journal have the streams of its line rules in use.
+    /// Then it gives each line of a world that is not in the configuration the stream `main`. Call
+    /// it after each change of the list or of the settings of the worlds, and before a client
+    /// reads. Gives each world for which the journal failed, with the cause.
+    pub async fn settle_streams(&self) -> Vec<(WorldName, String)> {
+        let asked: Vec<_> = self
+            .router
+            .read()
+            .iter()
+            .map(|(world, entry)| {
+                let (reply, answer) = oneshot::channel();
+                let left = entry.retired;
+                // A session that left drops the request.
+                let _ = entry.requests.send(Request::Streams { left, reply });
+                (world.clone(), answer)
+            })
+            .collect();
+        let mut failed = Vec::new();
+        for (world, answer) in asked {
+            if let Ok(Err(cause)) = answer.await {
+                failed.push((world, cause));
+            }
+        }
+        failed.extend(self.clear_streams().await);
+        failed
+    }
+
+    /// Gives each line of a world that is not listed the stream `main`.
+    async fn clear_streams(&self) -> Vec<(WorldName, String)> {
+        let worlds = match self.journal.worlds() {
+            Ok(worlds) => worlds,
+            Err(error) => {
+                tracing::error!("the journal cannot read its worlds: {}", error.cause());
+                return Vec::new();
+            }
+        };
+        let mut failed = Vec::new();
+        for world in worlds.into_values() {
+            if self.router.read().contains_key(&world) {
+                continue;
+            }
+            let cleared = match self.journal.stream_rules(&world) {
+                Ok(None) => continue,
+                Ok(Some(_)) => judge_older(&self.journal, &world, None, None)
+                    .await
+                    .map(drop),
+                Err(error) => Err(error.cause()),
+            };
+            if let Err(cause) = cleared {
+                tracing::error!(
+                    mu.world.name = %world,
+                    "the journal failed, so the lines keep the streams of the rules before: {cause}",
+                );
+                failed.push((world, cause));
+            }
+        }
+        failed
     }
 
     /// Gives `world` new hooks. Its session uses them from its next line on, with an open

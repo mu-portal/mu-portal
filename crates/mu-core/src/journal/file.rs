@@ -430,7 +430,8 @@ pub(super) fn event_in(chain: Chain, row: &Row<'_>) -> rusqlite::Result<Result<E
         time,
         depth,
         streams.as_deref(),
-        (chain == Chain::V3).then_some(metadata.as_deref()),
+        chain,
+        metadata.as_deref(),
     )
     .map_err(|reason| BadRow { seq, reason }))
 }
@@ -578,7 +579,8 @@ fn build(
     time: i64,
     depth: i64,
     streams: Option<&str>,
-    metadata: Option<Option<&str>>,
+    chain: Chain,
+    metadata: Option<&str>,
 ) -> Result<Event, String> {
     let kept = match streams {
         None => Streams::main(),
@@ -589,11 +591,11 @@ fn build(
                 .collect::<Result<Vec<_>, _>>()?,
         )?,
     };
-    let metadata = match metadata {
+    let metadata = match (chain, metadata) {
         // A file before the format 5 has no column for the metadata.
-        None => Metadata::of_old_streams(&kept),
-        Some(None) => Metadata::default(),
-        Some(Some(text)) => {
+        (Chain::V1 | Chain::V2, _) => Metadata::of_old_streams(&kept),
+        (Chain::V3, None) => Metadata::default(),
+        (Chain::V3, Some(text)) => {
             serde_json::from_str(text).map_err(|error| format!("the metadata: {error}"))?
         }
     };

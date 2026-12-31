@@ -251,7 +251,7 @@ fn four_ttype_requests() {
 #[test]
 fn ttype_request_while_ttype_is_off() {
     let request = subnegotiation(opt::TTYPE, &[ttype::SEND]);
-    assert!(reply_to(&mut framer(), &request).is_empty());
+    assert_eq!(reply_to(&mut framer(), &request), [] as [u8; 0]);
     let before_do = [&request[..], &[IAC, DO, opt::TTYPE]].concat();
     assert_eq!(reply_to(&mut framer(), &before_do), [IAC, WILL, opt::TTYPE]);
 }

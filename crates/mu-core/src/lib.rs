@@ -11,6 +11,7 @@ mod hold;
 mod ic;
 pub mod import;
 pub mod journal;
+mod judge;
 pub mod lua;
 pub mod metadata;
 pub mod player_names;

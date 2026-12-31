@@ -424,6 +424,8 @@ pub struct FlakyJournal {
     opens: AtomicUsize,
     /// The worlds whose id the journal does not give.
     no_id: Mutex<Vec<WorldName>>,
+    /// The changes of the streams that still fail.
+    changes: AtomicU32,
 }
 
 /// One try of an append to a [`FlakyJournal`].
@@ -444,6 +446,7 @@ impl FlakyJournal {
             tries: Mutex::new(Vec::new()),
             opens: AtomicUsize::new(0),
             no_id: Mutex::new(Vec::new()),
+            changes: AtomicU32::new(0),
         })
     }
 
@@ -484,6 +487,11 @@ impl FlakyJournal {
     /// The next `count` reads and opens fail.
     pub fn fail_reads(&self, count: u32) {
         self.reads.store(count, Ordering::SeqCst);
+    }
+
+    /// The next change of the streams fails.
+    pub fn fail_next_change(&self) {
+        self.changes.store(1, Ordering::SeqCst);
     }
 
     /// Each try of an append, in order.
@@ -605,6 +613,11 @@ impl Journal for FlakyJournal {
         world: &WorldName,
         change: &mu_core::StreamsChange,
     ) -> Result<(), JournalError> {
+        if self.changes.swap(0, Ordering::SeqCst) > 0 {
+            return Err(JournalError::Failed(Box::new(io::Error::other(
+                "the disk is full",
+            ))));
+        }
         self.inner.set_streams(world, change)
     }
 

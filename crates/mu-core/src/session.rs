@@ -27,11 +27,12 @@ use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::framer::{Framer, Inbound, NewFramer};
 use crate::hold::Hold;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
+use crate::judge::{Judge, judge_older};
 use crate::metadata::Metadata;
 use crate::player_names::{NameSettings, guarded_captures};
 use crate::registry::Router;
 use crate::rules::{
-    ErrorKind, IcSettings, MatchGuard, RuleError, RuleState, Rules, UNTIL_CONNECT, Watch,
+    ErrorKind, IcSettings, MatchGuard, RuleError, RuleInput, Rules, UNTIL_CONNECT, Watch,
     cut as cut_text,
 };
 use crate::script::{
@@ -153,6 +154,14 @@ pub(crate) enum Request {
     /// The cell of the world holds another id. The session records the gauge of its state under
     /// the new id, and then it answers.
     NewId(oneshot::Sender<()>),
+    /// Asks whether the lines of the world in the journal have the streams of its rules. For a
+    /// world that left the configuration, the session gives each line the stream `main` first.
+    Streams {
+        /// Whether the world left the configuration.
+        left: bool,
+        /// Gets the cause, if the journal failed.
+        reply: oneshot::Sender<Result<(), String>>,
+    },
 }
 
 impl Request {
@@ -323,8 +332,7 @@ pub(crate) struct Settings {
     pub(crate) hooks: Vec<Arc<dyn Hook>>,
     /// The notes of the load of the hooks. The session records them when it gets the settings.
     pub(crate) notes: Vec<Note>,
-    /// The line rules, which decide the streams of each line from the game that no hook gave
-    /// streams.
+    /// The line rules, which decide the streams of each line from the game.
     pub(crate) rules: Rules,
     /// The count of KiB of a line that the rules see.
     pub(crate) match_kib: MatchKib,
@@ -683,9 +691,13 @@ struct Session {
     in_row: Option<(FailureKind, u32)>,
     /// Whether the last connect was an attempt of the reconnect, not a `Connect` call.
     attempt: bool,
-    /// The open captures of the rules, the errors already reported and the rules that are off. A
-    /// connect and a disconnect reset it.
-    route: RuleState,
+    /// The rules that judge the next line, with their open captures. They are the rules that gave
+    /// the older lines their streams, so they can differ from the ones of the settings if the
+    /// journal failed.
+    judge: Judge,
+    /// The cause of the failure of the last pass over the older lines, until a
+    /// [`Request::Streams`] takes it.
+    failed_pass: Option<String>,
     /// Why the journal failed for too long. The step that sets it ends, and then the world
     /// disconnects.
     halted: Option<Halt>,
@@ -698,6 +710,7 @@ struct Session {
 /// Runs the session of one world until it leaves the registry or the `Portal` drops its
 /// channel.
 pub(crate) async fn run(parts: SessionParts, settings: Settings) {
+    let judge = Judge::new(settings.rules.clone(), settings.match_kib);
     let mut session = Session {
         password: settings.fixed_password(),
         settings,
@@ -708,7 +721,8 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
         failed: 0,
         in_row: None,
         attempt: false,
-        route: RuleState::default(),
+        judge,
+        failed_pass: None,
         halted: None,
         held_notes: Vec::new(),
         gauge_id: parts.id.get(),
@@ -716,6 +730,7 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
     };
     let start = session.parts.state.borrow().state;
     state_gauge(&session.parts.world, session.gauge_id, start, 1);
+    session.judge_older().await;
     let notes = std::mem::take(&mut session.settings.notes);
     session.load_notes(notes).await;
     let mut buffer = vec![0_u8; 4096];
@@ -744,6 +759,7 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
             }
             Step::Request(Some(Request::Hooks(new))) => session.on_hooks(new).await,
             Step::Request(Some(Request::Release(reply))) => {
+                session.judge_older().await;
                 let notes = std::mem::take(&mut session.held_notes);
                 session.load_notes(notes).await;
                 let _ = reply.send(session.settings.world.autoconnect);
@@ -751,6 +767,9 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
             Step::Request(Some(Request::NewId(reply))) => {
                 session.on_new_id();
                 let _ = reply.send(());
+            }
+            Step::Request(Some(Request::Streams { left, reply })) => {
+                let _ = reply.send(session.on_streams(left).await);
             }
             Step::Request(Some(Request::Retire(reply))) => {
                 session.on_retire();
@@ -1136,6 +1155,7 @@ impl Session {
                 self.on_attempt();
             }
         }
+        self.judge_older().await;
         self.load_notes(notes).await;
         if applied && self.halted.is_none() && !self.is_held() {
             // A journal that failed for too long set the halt, which the loop of `run` reads.
@@ -1148,9 +1168,6 @@ impl Session {
     /// Gives an open connection, or a connect, the settings that it can take, and keeps all of
     /// `new` for the next connect.
     async fn apply_open(&mut self, new: Box<Settings>) {
-        if !self.settings.rules.same_tables(&new.rules) {
-            self.route.reset();
-        }
         // A changed timer counts from now, so a long idle time does not make it due at once.
         let keepalive = self.settings.keepalive != new.keepalive;
         let anti_idle = self.settings.anti_idle != new.anti_idle;
@@ -1189,6 +1206,77 @@ impl Session {
             // A failed write already ended the connection through `down`.
             let _ = self.write_bytes(&bytes, 0).await;
         }
+    }
+
+    /// Judges the lines by the rules of the settings from now on. If the journal does not have
+    /// their streams, it first gives each older line of the world its streams. If the journal
+    /// fails, the session keeps the rules that it has. While the server waits for a restore, no
+    /// line comes and the journal is not touched.
+    async fn judge_older(&mut self) {
+        let (rules, match_kib) = (self.settings.rules.clone(), self.settings.match_kib);
+        let next = Judge::new(rules.clone(), match_kib);
+        if self.is_held() {
+            self.judge = next;
+            return;
+        }
+        let journal = &self.parts.journal;
+        let judged = match journal.stream_rules(self.world()) {
+            Ok(stored) => {
+                let fingerprint = next.fingerprint();
+                if stored.as_ref() == Some(&fingerprint) && self.judge.fingerprint() == fingerprint
+                {
+                    self.judge.follow(next);
+                    self.failed_pass = None;
+                    return;
+                }
+                let id = Some(Arc::clone(&self.parts.id));
+                judge_older(journal, self.world(), id, Some((rules, match_kib))).await
+            }
+            Err(error) => Err(error.cause()),
+        };
+        self.judged(judged);
+    }
+
+    /// Takes the result of a pass over the older lines.
+    fn judged(&mut self, judged: Result<Judge, String>) {
+        match judged {
+            Ok(judge) => {
+                self.judge = judge;
+                self.failed_pass = None;
+            }
+            Err(cause) => {
+                tracing::error!(
+                    mu.world.name = %self.parts.world,
+                    mu.world.id = %self.parts.id.get(),
+                    "the journal failed, so the lines keep the streams of the rules before: {cause}",
+                );
+                self.failed_pass = Some(cause);
+            }
+        }
+    }
+
+    /// Makes sure that each line of the journal has the streams of the rules in use, or `main` for
+    /// a world that `left` the configuration. Tells each failure of the journal one time, and then
+    /// tries again at the next call.
+    async fn on_streams(&mut self, left: bool) -> Result<(), String> {
+        if self.is_held() {
+            return Ok(());
+        }
+        if left {
+            match self.parts.journal.stream_rules(self.world()) {
+                Ok(None) => self.judged(Ok(Judge::default())),
+                Ok(Some(_)) => {
+                    let id = Some(Arc::clone(&self.parts.id));
+                    let judged = judge_older(&self.parts.journal, self.world(), id, None).await;
+                    self.judged(judged);
+                }
+                Err(error) => self.judged(Err(error.cause())),
+            }
+        } else if self.failed_pass.is_none() {
+            // A restore can replace the lines after the last pass.
+            self.judge_older().await;
+        }
+        self.failed_pass.take().map_or(Ok(()), Err)
     }
 
     /// Takes new hooks for the next line, in the settings that wait too, and records the notes
@@ -1335,7 +1423,7 @@ impl Session {
     /// of the connection and in the journal with one try, and answers each waiting frame. Then the
     /// world waits for its next attempt, or stays down.
     fn down(&mut self, cause: Cause, reason: &str, depth: u8) {
-        self.route.reset();
+        self.judge.take(RuleInput::Disconnected);
         if matches!(self.settings.secret, Some(SecretSource::Store(..))) {
             self.password = None;
         }
@@ -1689,7 +1777,7 @@ impl Session {
         if let Some(password) = password {
             self.password = Some(password);
         }
-        self.route.reset();
+        self.judge.turn_on();
         for hook in &self.settings.hooks {
             hook.on_connect();
         }
@@ -1963,6 +2051,7 @@ impl Session {
         self.set_state(WorldState::Connected);
         self.record(EventKind::Connected, Origin::System, "connected", depth)
             .await?;
+        self.judge.take(RuleInput::Connected);
         if let Some(masked) = masked {
             self.record(EventKind::Login, Origin::System, &masked, depth)
                 .await?;
@@ -2141,13 +2230,15 @@ impl Session {
                     // The rules see the masked line, so no stream name and no error holds the
                     // password.
                     let masked = self.masked(&line);
-                    let route =
-                        self.route
-                            .route(&self.settings.rules, &masked, self.settings.match_kib);
-                    for error in &route.errors {
-                        self.script_error(error.kind.name(), &error.text, 0).await?;
+                    let route = self.judge.take(RuleInput::Line(&masked));
+                    let mut streams = Streams::main();
+                    if let Some(route) = route {
+                        for error in &route.errors {
+                            self.script_error(error.kind.name(), &error.text, 0).await?;
+                        }
+                        streams = route.streams;
                     }
-                    self.record_line(&line, Metadata::default(), route.streams)
+                    self.record_line(&line, Metadata::default(), streams)
                         .await?;
                 }
                 Inbound::Prompt(prompt) if !has_visible_text(&prompt) => self.dropped_prompt(),

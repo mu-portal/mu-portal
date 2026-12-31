@@ -17,17 +17,6 @@ const ARIA: &str = "alpha/aria";
 const CHARACTER: &str = "characters/alpha/aria.toml";
 const ON: &str = "autoconnect = true\n";
 
-/// The rule `who`, which starts a capture at `WHO`, and the rule `news`.
-const CAPTURE: &str = "autoconnect = true
-[rules.who]
-pattern = '^WHO'
-until = '^End'
-stream = 'who'
-[rules.news]
-pattern = '^NEWS'
-stream = 'news'
-";
-
 /// A connected `alpha/aria` on a fake game of `script`, with the character file `character`.
 async fn aria_on(script: Script, character: &str) -> (ScriptedGame, Listening, ConfigDir, Session) {
     let game = ScriptedGame::new(script);
@@ -209,30 +198,6 @@ async fn a_new_line_rule() {
     drop(dir);
 }
 
-/// A connected world whose rule `who` captures, which then takes `character`. The streams of
-/// the next line of the list.
-async fn captured_line_after(character: &str) -> Vec<String> {
-    let script = Script::new()
-        .wait_for(b"go")
-        .send(b"WHO\r\n")
-        .wait_for(b"more")
-        .send(b"Alice\r\n");
-    let (_game, _listening, dir, mut session) = aria_on(script, CAPTURE).await;
-    session.client.send_text(ARIA, "go").await.unwrap();
-    assert_eq!(streams(&mut session, "WHO").await, ["who"]);
-    let dir = change(dir, &session, character).await;
-    session.client.send_text(ARIA, "more").await.unwrap();
-    let streams = streams(&mut session, "Alice").await;
-    drop(dir);
-    streams
-}
-
-#[tokio::test]
-async fn a_rule_change_during_a_capture() {
-    let changed = CAPTURE.replace("stream = 'news'", "stream = 'old-news'");
-    assert_eq!(captured_line_after(&changed).await, ["main"]);
-}
-
 #[tokio::test]
 async fn a_rule_change_reports_a_bad_name_again() {
     let chan =
@@ -257,12 +222,6 @@ async fn a_rule_change_reports_a_bad_name_again() {
         session.seen()
     );
     drop(dir);
-}
-
-#[tokio::test]
-async fn another_setting_during_a_capture() {
-    let changed = format!("line_break = \"%n\"\n{CAPTURE}");
-    assert_eq!(captured_line_after(&changed).await, ["who"]);
 }
 
 #[tokio::test]

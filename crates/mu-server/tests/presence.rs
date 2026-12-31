@@ -1904,7 +1904,8 @@ async fn the_metrics_of_the_presence() {
 async fn a_report_leaves_no_trace_in_the_log() {
     let log = Log::default();
     let guard = log.capture_from(tracing::Level::DEBUG);
-    let (home, journal) = (Home::new(), memory(4711));
+    // The log names the count of the lines, so it is another number than the position.
+    let (home, journal) = (Home::new(), memory(4800));
     let server = home.start(journal.clone());
     let otter = server.report(a_report(journal.as_ref(), "quiet-otter", &[]));
     otter.send(a_report(journal.as_ref(), "quiet-otter", &[("main", 4711)]));

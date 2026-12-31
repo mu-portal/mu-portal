@@ -94,6 +94,21 @@ A line with no row in `line_streams` is in the stream `main`. The metadata alone
 
 The hash chain does not cover the two tables, and a backup does not hold them. The server can build them again from the events and the rules.
 
+### What a change of the line rules costs
+
+If a change of the line rules or of `match_kib` can change the streams of a line, the server judges each line of the world again. The session of the world waits for the end. In that time it reads nothing from the game, and `mu config reload` gives no answer.
+
+The example `ic_search_cost` of `mu-core` measures such a change on a journal file with 1 million lines of 80 characters. These numbers come from a release build on a laptop with an Apple M4 Max. Each one is the longest of three changes.
+
+| Rules | Time to judge the lines | Time to write the streams |
+|---|---|---|
+| 3 | 1.3 seconds | 0.6 seconds |
+| 63 | 5.6 seconds | 0.5 seconds |
+
+Only the last rule matched, so each line went through every rule. Each line got another stream than `main`, so `line_streams` held 1 million rows. They made the file 9 megabytes larger, from 335 to 344 megabytes.
+
+A pattern can be much slower than these. A rule with one match above 250 milliseconds is off for the rest of the older lines.
+
 ## The index of the lines
 
 A search for a text in the lines of a journal reads the table `line_index`. It is an FTS5 table, and the format 3 added it. FTS5 is the full-text search of SQLite.
@@ -150,7 +165,7 @@ A search for IC lines reads the lines of `main` from the journal. For each line,
 
 Each read holds the lock of the journal. The matches and the decision run between the reads, without the lock.
 
-The example `ic_search_cost` of `mu-core` measures five calls. Each call reads from the newest line, with the step of 20,000 rows. These numbers come from a release build on a laptop with an Apple M4 Max. Each journal file held 1 million events of one world.
+The example `ic_search_cost` also measures five calls of a search. Each call reads from the newest line, with the step of 20,000 rows. These numbers come from a release build on a laptop with an Apple M4 Max. Each journal file held 1 million events of one world.
 
 | Call | Time | Rows examined |
 |---|---|---|
@@ -181,7 +196,7 @@ A second thread appended lines to the journal while the second and the fifth cal
 
 So a search makes an append wait no longer than the journal does by itself. The other direction has a limit: if a thread appends with no pause at all, it takes the lock again before the search can take it. The fifth call then took more than a minute. No game sends lines in that way.
 
-To measure again, run `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory> 30`. The program keeps its three journal files in the directory. The appended lines stay in the files, so delete the files before you measure the fourth call again.
+To measure again, run `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory> 30`. The program keeps its four journal files in the directory. The appended lines stay in the files, so delete the files before you measure the fourth call again.
 
 ## The hash chain
 

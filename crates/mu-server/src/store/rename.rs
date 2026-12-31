@@ -23,7 +23,7 @@ use super::worlds::{blocking, only_character, resolved, still_named, task_failed
 use super::{
     EditDone, LAYOUTS_DIR, LayoutStep, LayoutVersion, Notice, Served, Store, WorldChange,
     WorldEdit, WorldNotices, WriteError, keep_step, layer_dirs, layer_rule, layout_file,
-    layout_state, with_note,
+    layout_state, settled, with_note,
 };
 use crate::host::WorldRecipe;
 use crate::migrate;
@@ -239,6 +239,8 @@ impl Store {
                     // The next reload finds the world as new, and adds it again.
                     applied.remove(&old);
                 }
+                // The log holds a failure of the journal.
+                settled(&portal).await;
                 return Err(error);
             }
             let mut undo = vec![Undo::World(Box::new(world))];
@@ -250,6 +252,8 @@ impl Store {
                         // The next reload finds the world as new, and adds it again.
                         applied.remove(&old);
                     }
+                    // The log holds a failure of the journal.
+                    settled(&portal).await;
                     return Err(stopped(&old, step, &reason, &left));
                 }
             };
@@ -261,7 +265,8 @@ impl Store {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&old);
             store.keep_edits(&plan.clients.files);
-            let failures = rename.finish(&root, &mut applied, &plan, old_item).await;
+            let mut failures = rename.finish(&root, &mut applied, &plan, old_item).await;
+            failures.extend(settled(&portal).await);
             // The journal holds the id under the new name, and no other rename runs now.
             let id = portal.ids().held(&new);
             Ok(WorldRenamed {

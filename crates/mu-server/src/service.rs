@@ -2206,6 +2206,9 @@ impl proto::ServerService for PortalApi {
                 }
                 // The hold ends before the answer, and the worlds connect while it goes out.
                 tokio::spawn(portal.release(turn));
+                // A client that reads after the answer gets the streams of the rules in use. The log
+                // holds a failure of the journal.
+                portal.settle_streams().await;
                 Ok(())
             };
             tokio::spawn(after.in_current_span())

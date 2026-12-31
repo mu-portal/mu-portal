@@ -812,6 +812,21 @@ mod tests {
         format_1_of(anchor_seq, &lines, in_wal)
     }
 
+    /// Names `seq` with `hash` as the last event of a file.
+    fn set_last(conn: &Connection, seq: Seq, hash: &Hash) {
+        let seq = i64::try_from(seq.0).unwrap();
+        for (key, value) in [
+            ("last_seq", params![seq]),
+            ("last_hash", params![&hash[..]]),
+        ] {
+            conn.execute(
+                &format!("UPDATE meta SET value = ?1 WHERE key = '{key}'"),
+                value,
+            )
+            .unwrap();
+        }
+    }
+
     /// The file of [`format_1`] with events of any kind of the game.
     fn format_1_of(anchor_seq: u64, events: &[(&str, EventKind, &str)], in_wal: usize) -> Old {
         let dir = tempfile::tempdir().unwrap();
@@ -896,16 +911,7 @@ mod tests {
                 ],
             )
             .unwrap();
-            conn.execute(
-                "UPDATE meta SET value = ?1 WHERE key = 'last_seq'",
-                [i64::try_from(seq.0).unwrap()],
-            )
-            .unwrap();
-            conn.execute(
-                "UPDATE meta SET value = ?1 WHERE key = 'last_hash'",
-                params![&hash[..]],
-            )
-            .unwrap();
+            set_last(&conn, seq, &hash);
             written.push(event);
         }
         conn.close().unwrap();

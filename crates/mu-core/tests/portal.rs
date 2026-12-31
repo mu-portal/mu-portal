@@ -1158,3 +1158,43 @@ async fn a_cell_of_another_name_is_not_used() {
         id
     );
 }
+
+/// The rule `said`, which gives each echo of a sent line the stream `stream`.
+fn said(stream: &str) -> String {
+    format!("[rules.said]\npattern = '^You say'\nstream = '{stream}'")
+}
+
+/// Sends `text`, and gives the streams of each line of the game that has `You say`.
+async fn say(portal: &Portal, text: &str) -> Vec<String> {
+    portal.send(&world_name("alpha/aria"), text).await.unwrap();
+    let echo = format!("You say, \"{text}\"");
+    wait_event(portal, |event| event.text == echo).await;
+    said_streams(portal)
+}
+
+fn said_streams(portal: &Portal) -> Vec<String> {
+    events(portal)
+        .iter()
+        .filter(|event| event.text.starts_with("You say"))
+        .map(|event| event.streams.to_string())
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_journal_that_fails_in_a_pass_keeps_the_old_rules() {
+    let journal = FlakyJournal::new();
+    let (aria, _game) = world_with_rules("alpha/aria", PW, &said("old"));
+    let portal = started_on(Arc::clone(&journal) as Arc<dyn Journal>, vec![aria]).await;
+    assert_eq!(say(&portal, "one").await, ["old"]);
+    journal.fail_next_change();
+    let (changed, _) = world_with_rules("alpha/aria", PW, &said("new"));
+    portal.replace(changed).unwrap();
+    let failed = portal.settle_streams().await;
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].0, world_name("alpha/aria"));
+    assert!(failed[0].1.contains("the disk is full"), "{}", failed[0].1);
+    assert_eq!(say(&portal, "two").await, ["old", "old"]);
+    assert_eq!(portal.settle_streams().await, []);
+    assert_eq!(said_streams(&portal), ["new", "new"]);
+    assert_eq!(say(&portal, "three").await, ["new", "new", "new"]);
+}
