@@ -29,9 +29,10 @@ ic = false
 
 - The server applies the definition at each search. So it covers the lines that the journal holds already, and a changed rule or list also changes what a search gives for last week.
 - The name `IC lines` stays. The kind `game lines` still shows each line, so no line is lost.
-- `ic.answer_ms` is 1000 and `ic.login_ms` is 2000 by default. Each takes 0 to 10000. The value 0 turns its time off. A login screen is never IC, also with `login_ms = 0`.
+- `ic.answer_ms` is 1000 and `ic.login_ms` is 2000 by default. Each takes 0 to 10000. The value 0 turns its time off. If the world has a stored login, its login screen is never IC, also with `login_ms = 0`.
 - `ic.commands` adds up over the layers. A layer cannot remove a command of another layer.
-- A login screen counts up to 500 events before its connect. A longer screen can show its first lines as IC.
+- If a world has no stored login, mu records the connect before the login screen. So only `login_ms` takes that screen out, and the login line that the player types counts as each other command.
+- A login screen counts up to 500 events before the event that ends it. A longer screen can show its first lines as IC.
 - A world whose layers give no scene command has no rule for the answers, because mu cannot tell its poses from its commands.
 - An item of `ic.commands` with no letter and no digit, such as `:`, is a mark, and it matches the start of the sent line. Any other item is a word, and it matches the first word in any case, also with a switch such as `@emit/room`.
 - Only the last line that the player sent before a line decides. A line that mu sends by itself, such as the anti-idle command, does not count.
@@ -52,7 +53,7 @@ Not tested against a live game. The notices and the commands come from the sourc
 
 ## Compatibility
 
-No stored data changes its form, so no migration is needed. A rule with a field `ic` and no other action did nothing before, and mu did not check it. It is now a rule with an action, so a wrong field in it is an error at the load. A rule of the user with the name `mux-connect` or `mux-ooc` replaces the rule of the type.
+No stored data changes its form, so no migration is needed. An older build refuses the new fields, so a person who goes back to one first removes each table `ic` and each field `ic` of a rule. A rule with a field `ic` and no other action did nothing before, and mu did not check it. It is now a rule with an action, so a wrong field in it is an error at the load. A rule of the user with the name `mux-connect` or `mux-ooc` replaces the rule of the type.
 
 ## Not in this change
 

@@ -55,14 +55,14 @@ The scene commands of a world SHALL be the items of `ic.commands` of each of its
 - **THEN** under `ic`, `commands` is an empty list, with the source `default`
 
 ### Requirement: The scene commands of the built-in types
-Each built-in type SHALL set `ic.commands` to the commands of its server that talk, pose or emit in a room. The types `pennmush` and `rhostmush` SHALL add their items to the items of `tinymux`.
+Each built-in type SHALL set `ic.commands` to the commands of its server that talk, pose or emit in a room. The type `pennmush` SHALL add its items to the items of `tinymux`, and `rhostmush` SHALL have the items of `tinymux`.
 
 #### Scenario: The scene commands of each type
 - **GIVEN** the games `alpha`, `beta`, `gamma`, `delta` and `epsilon` extend `tinymux`, `pennmush`, `rhostmush`, `evennia` and `aresmush`, and set no `ic.commands`
 - **WHEN** the user runs `mu world show` for a character of each game with `--config <dir>`
-- **THEN** `ic.commands` of `alpha` is `"`, `:`, `;`, `\`, `say`, `pose`, `emit`, `@emit`, `@nemit`, `@fsay`, `@fpose` and `@femit`
-- **AND** `ic.commands` of `beta` is the list of `alpha`, and then `semipose`, `@nsemit`, `@remit`, `@lemit` and `@oemit`
-- **AND** `ic.commands` of `gamma` is the list of `alpha`, and then `@oemit`
+- **THEN** `ic.commands` of `alpha` is `"`, `:`, `;`, `\`, `say`, `pose`, `emit`, `@emit`, `@nemit`, `@fsay`, `@fpose`, `@femit` and `@oemit`
+- **AND** `ic.commands` of `beta` is the list of `alpha`, and then `semipose`, `@nsemit`, `@remit` and `@lemit`
+- **AND** `ic.commands` of `gamma` is the list of `alpha`
 - **AND** `ic.commands` of `delta` is `"`, `'`, `:`, `say`, `pose`, `emote`, `emit` and `@emit`
 - **AND** `ic.commands` of `epsilon` is `"`, `:`, `;`, `\`, `'`, `>`, `say`, `pose`, `emit`, `ooc` and `scene/emit`
 
@@ -82,6 +82,12 @@ The rule `mux-connect` SHALL have `ic = false` and match the whole line of a con
 - **GIVEN** the game `alpha` extends `tinymux`, `global.toml` sets `ic.login_ms = 0`, and the game sent `alpha/aria` the lines `Bob has connected. He waves.` and `Bob says, "Cat has connected."`
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds both lines
+
+#### Scenario: The edges of the name of a notice
+- **GIVEN** the game `alpha` extends `tinymux`, and `global.toml` sets `ic.login_ms = 0`
+- **AND** the game sent `alpha/aria` one line ` has connected.` for each of these names before it: `B`, 64 letters `é`, no name, 65 letters `é`, and `B` and then each of `,`, `:`, `=`, `"`, `“`, `”`, `[` and `]`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
+- **THEN** the reply leaves out the lines of the first two names, and holds each other line
 
 #### Scenario: A world that keeps the connect notices
 - **GIVEN** the game `alpha` extends `tinymux` and sets `disable.rules = ["mux-connect"]`, `global.toml` sets `ic.login_ms = 0`, and the game sent `alpha/aria` the line `Bob has connected.`

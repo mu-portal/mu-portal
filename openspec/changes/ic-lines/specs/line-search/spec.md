@@ -2,13 +2,26 @@
 
 ## ADDED Requirements
 
-### Requirement: The text of a login is not IC
-A line of the game SHALL NOT be an IC line if it came between a disconnect of its world, or the start of its journal, and the next connect. A line that came less than `ic.login_ms` milliseconds after the last connect, or after the last login line, SHALL NOT be an IC line either. A line with no connect and no disconnect of its world before it or after it SHALL be no text of a login.
+### Requirement: A login screen is not IC
+A line of the game SHALL NOT be an IC line if it came after a disconnect of its world and before the next connect, or before the first connect in the journal. A line with no connect and no disconnect of its world before it or after it SHALL be no part of a login screen.
 
 #### Scenario: A login screen
 - **GIVEN** `global.toml` sets `ic.login_ms = 0`, and the journal holds for `alpha/aria`, in this order, the line `Welcome to Alpha.` of the game, a connect, the line `Bob waves.`, a disconnect, the line `Welcome back.` and a connect
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds the line `Bob waves.` and no other event
+
+#### Scenario: An attempt that ends before the login
+- **GIVEN** `global.toml` sets `ic.login_ms = 0`, and the journal holds for `alpha/aria`, in this order, a connect, the line `Bob waves.` of the game, a disconnect, the line `Welcome back.`, a disconnect, and the line `Welcome again.`, with no event after it
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
+- **THEN** the reply holds the line `Bob waves.` and no other event
+
+#### Scenario: A line with no connect in the journal
+- **GIVEN** the journal holds only the line `Bob waves.` of the game of `alpha/aria`, with no connect and no disconnect
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
+- **THEN** the reply holds the line `Bob waves.`
+
+### Requirement: The first lines after a login are not IC
+A line of the game that came less than `ic.login_ms` milliseconds after the last connect of its world, or after the last login line, SHALL NOT be an IC line. If the clock of the line is before the clock of that connect or login line, the time between them SHALL count as 0.
 
 #### Scenario: The lines after the login
 - **GIVEN** no layer sets `ic.login_ms`, so it is 2000, and the journal holds for `alpha/aria` a connect, the line `You have no mail.` 1999 ms after it, and the line `Bob waves.` 2000 ms after it
@@ -20,13 +33,13 @@ A line of the game SHALL NOT be an IC line if it came between a disconnect of it
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds no event
 
+#### Scenario: A clock that goes back after the connect
+- **GIVEN** `global.toml` sets `ic.login_ms = 2000`, and the journal holds for `alpha/aria` a connect, and as the next event the line `You have no mail.` with a time 5 seconds before the time of the connect
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
+- **THEN** the reply holds no event
+
 #### Scenario: A time of zero
 - **GIVEN** `global.toml` sets `ic.login_ms = 0`, and the journal holds for `alpha/aria` a connect, and the line `Bob waves.` with the same time as the connect
-- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
-- **THEN** the reply holds the line `Bob waves.`
-
-#### Scenario: A line with no connect in the journal
-- **GIVEN** the journal holds only the line `Bob waves.` of the game of `alpha/aria`, with no connect and no disconnect
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds the line `Bob waves.`
 
@@ -56,6 +69,24 @@ WHERE a world has a scene command, a line of the game that came less than `ic.an
 - **AND** mu sent the anti-idle command `@@`, with no line of the player before it, and the game sent the line `Bob waves.` 100 ms after it
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds the line `Bob waves.`
+
+#### Scenario: Lines of mu and of a script after a command
+- **GIVEN** the one scene command of `alpha/aria` is `:`, `ic.answer_ms` is 1000 and `ic.login_ms` is 0
+- **AND** the player sent `who`, mu sent the anti-idle command `@@` 50 ms later, a script sent `:nods.` 50 ms after that, and the game sent the line `Bob  3m  0s` 100 ms after that
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
+- **THEN** the reply holds no event
+
+#### Scenario: An answer time of zero
+- **GIVEN** the one scene command of `alpha/aria` is `:`, and `ic.answer_ms` and `ic.login_ms` are 0
+- **AND** the player sent `who`, and the game sent the line `Bob  3m  0s` with the same time as `who`
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
+- **THEN** the reply holds the line `Bob  3m  0s`
+
+#### Scenario: A command to another world
+- **GIVEN** the one scene command of `alpha/aria` and of `beta/bryn` is `:`, `ic.answer_ms` is 1000 and `ic.login_ms` is 0
+- **AND** the player sent `who` to `beta/bryn`, and the game of `alpha/aria` sent the line `Bob waves.` 100 ms after it
+- **WHEN** a client calls `SearchLines` for each world with an empty query and `ic` set
+- **THEN** the reply holds the line `Bob waves.` of `alpha/aria`
 
 #### Scenario: A world with no scene command
 - **GIVEN** the game `alpha` extends no type, no layer sets `ic.commands`, `ic.answer_ms` is 1000 and `ic.login_ms` is 0

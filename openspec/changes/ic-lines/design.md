@@ -28,21 +28,23 @@ These facts shape the approach:
 
 ### D1: A search reads the events around a line through the search of the journal
 
-`LineKinds` gets the field `other`, which stands for each event that is no line of the three kinds, and the constant `EVERY`. `Journal::search` with `EVERY` and an empty query gives the events of one world, back or forward from a number, with a step. So the seam gets no new function, both journals work, and one contract test covers the new kind for each of them.
+The test for the one stream `main` in `SearchRequest::takes` becomes a function that the window calls too. `LineKinds` gets the field `other`, which stands for each event that is no line of the three kinds, and the constant `EVERY`. `Journal::search` with `EVERY` and an empty query gives the events of one world, back or forward from a number, with a step. So the seam gets no new function, both journals work, and one contract test covers the new kind for each of them.
 
 A new method `read_world_back` was the other option. It needs code in both journals and in each test double, and it does what `search` does.
 
 ### D2: A window holds the events around the line as small rows
 
-The new module `crates/mu-core/src/ic.rs` holds one window for each world of a call. A window is a run of events with no gap. A row has the number, the time and what the event is: a connect, a disconnect, a login line, a sent line that is a scene command, another sent line, a line of `main` with text, an empty line of `main`, or another event. A row holds no text.
+The new module `crates/mu-core/src/ic.rs` holds one window for each world of a call. A window is a run of events with no gap. A row has the number, the time and what the event is: a connect, a disconnect, a login line, a sent line that is a scene command, another sent line, a line of `main` with text, an empty line of `main`, or another event. A row holds no text. `LineKinds::holds` says whether an event is a line of the game or a sent line.
 
-The window grows in the direction of the search, in blocks of 256 rows. It holds at least 500 rows after the line that the search judges, or the rows up to the end of the journal. Before the line, it grows only while a question is open:
+The window grows in the direction of the search, in blocks of 1024 rows. It holds at least 500 rows of the world after the line that the search judges, or the rows up to the end of the journal. Before the line, it grows only while a question is open:
 
 - The answer and the time after a login need the rows back to the first one that is older than the longer of the two times.
-- If the next connect or disconnect within the 500 rows is a connect, the line can be part of a login screen. Then the last connect or disconnect before the line decides, and the window grows back to it.
+- If a connect, a disconnect or the end of the journal comes within the 500 rows, the line can be part of a login screen. Then the last connect or disconnect before the line decides, and the window grows back to it. After a disconnect, the line is text of a login, whatever comes after it. With no such event before the line, the next one decides: before a connect, the line is text of a login. If none of the three comes within the 500 rows, the line is no part of a login screen.
 - An empty line needs the nearest row of `main` with text on each side.
 
-The window grows by at most 20,000 rows on each side of a line, which is the step of a call today. If a line is not next to the window, the window starts again at that line. A question that is still open at the limit gives: no sent line, a world that connected long ago, or no neighbor.
+The window grows by at most 20,000 rows on each side of a line, which is the step of a call today. If a line is not next to the window, the window starts again at that line. The verdict uses only the rows inside the limits, also if the window holds more, so it is the same in both directions. The limits are values that a test can set. A question that is still open at the limit gives: no sent line, a world that connected long ago, or no neighbor.
+
+All windows of one call together read at most 100,000 rows. A call that passes this stops after its line and names it as the place of the next call, as a call that passes the time of the patterns does. So each call judges one line or more.
 
 The pure function `verdict` takes the rows, the place of the line and the values of the table `ic`. It says IC, not IC, or that the neighbors decide. A question to the journal for each fact was the other option. It reads the same rows several times, and it reads far back in a world with few connects.
 
@@ -54,13 +56,13 @@ All matches of a call share one guard for each world and one sum of the times, s
 
 ### D4: `Rules::ic` gives the rules that decide, as `Rules::styles` does
 
-`Rules::ic` gives each rule with `ic`, and each rule with `stop` before the last one of them, with the name, the pattern, `stop` and `ic`. The walk takes the first match with `ic`, or ends at a match with `stop`. If a rule has both, its `ic` decides. The name of the rule names the pattern in a warning in the log, as `rules.<name>`.
+`Rules::ic` and `Rules::styles` share one private function, whose parameter is the test for the action. `Rules::ic` gives each rule with `ic`, and each rule with `stop` before the last one of them, with the name, the pattern, `stop` and `ic`. The walk takes the first match with `ic`, or ends at a match with `stop`. If a rule has both, its `ic` decides. The name of the rule names the pattern in a warning in the log, as `rules.<name>`.
 
 `Rule::compile` refuses `ic` beside `until`. `only_styles` becomes true also for a rule with only `ic`, so such a rule does not run when a line comes.
 
 ### D5: The table `ic` is a type of its own, and its list stays out of the merge
 
-`IcFields` holds the three fields of a layer. `answer_ms` and `login_ms` merge as each other field. `commands` does not serialize into the merge. `accumulate_scene_commands` in `crates/mu-core/src/world/resolve.rs` joins the lists of the chain, from the most general layer to the character, and compares in lower case.
+`IcFields` holds the three fields of a layer. The check of `commands` calls `check_name_items`, and shares the check of the length of one command with `check_name_commands`. The check of the two times shares the loop over the ranges with `check_quote_numbers`. `answer_ms` and `login_ms` merge as each other field. `commands` does not serialize into the merge. `accumulate_scene_commands` in `crates/mu-core/src/world/resolve.rs` joins the lists of the chain, from the most general layer to the character, and compares in lower case.
 
 The value `Ic` of a resolved world holds the joined list and the two times, and `Ic::is_scene` says whether a sent line is a scene command. The merge library can join lists, but only for all fields of a layer at once, and `names.commands` must still be replaced.
 
@@ -72,7 +74,7 @@ The value `Ic` of a resolved world holds the joined list and the two times, and 
 
 ### D7: The built-in types hold the lists and the rules
 
-The tables in `crates/mu-core/src/world/types/` get `ic.commands`, the rule `mux-connect`, and `mux-ooc` for `aresmush`. `Quirks` gets a table with only `commands`, as `QuirkAntiIdle` has only `command`. `rhostmush` takes `mux-connect` from `tinymux`. `pennmush` has its own, with the hidden notice.
+The tables in `crates/mu-core/src/world/types/` get `ic.commands`, the rule `mux-connect`, and `mux-ooc` for `aresmush`. `Quirks` gets a table with only `commands`, as `QuirkAntiIdle` has only `command`. `rhostmush` takes `mux-connect` and the scene commands from `tinymux`. `pennmush` has its own, with the hidden notice.
 
 ### D8: What enforces each rule
 
@@ -85,18 +87,19 @@ The change adds no entry point, no exit point and no seam. The span of `SearchLi
 ## Risks / Trade-offs
 
 - [A call reads more rows, so it takes longer] → A dense search reads each row about one time more. The example `ic_search_cost` measures the calls again, and the decision page gets the new numbers.
-- [A search with a word finds lines far apart, and each one starts a new window] → A window starts with about 750 rows, so a page of 100 lines reads about 75,000 rows more in the worst case. The example measures this too.
+- [A search with a word finds lines far apart, and each one starts a new window] → A window starts with about 1,500 rows, and a line that the window drops starts one too. The limit of 100,000 rows for one call holds this, and a page can then have fewer lines than its limit. The example measures a word whose lines the window drops.
 - [Another thread appends while a search runs] → A window that reached the end of the journal does not see the new events. The next search does.
 
 ## Migration Plan
 
-No stored data changes, so no migration runs. An older build that reads the new configuration refuses the table `ic`, as it refuses each unknown field.
+No stored data changes, so no migration runs. An older build refuses the table `ic` and the field `ic` of a rule with another action, and its server then does not start. To go back, remove each table `ic` and each field `ic` of a rule from the files of the layers, and then start the older build.
 
 ## Requirement map
 
 | Requirement | Decision |
 |---|---|
-| The text of a login is not IC | D1, D2 |
+| A login screen is not IC | D1, D2 |
+| The first lines after a login are not IC | D1, D2 |
 | The answer to a command is not IC | D1, D2, D5 |
 | A sent line matches a scene command by its mark or its first word | D5 |
 | An empty line is IC only between two IC lines | D2, D3 |
@@ -125,7 +128,7 @@ No stored data changes, so no migration runs. An older build that reads the new 
 - The walk over the patterns extends the drop test of `crates/mu-core/src/rules.rs`, with `MatchGuard` of `crates/mu-config/src/pattern.rs`.
 - `Rules::ic` follows `Rules::styles` in `crates/mu-core/src/rules.rs`.
 - The value `Ic` in `crates/mu-core/src/world/ic.rs` (new) follows `crates/mu-core/src/world/quote.rs`.
-- The checks of the table follow `check_name_commands` and `check_quote_numbers` in `crates/mu-core/src/world/check.rs`.
+- The checks of the table call the shared parts of `check_name_items`, `check_name_commands` and `check_quote_numbers` in `crates/mu-core/src/world/check.rs`.
 - The join of the lists follows `accumulate_rules` in `crates/mu-core/src/world/resolve.rs`.
 - The table of a type follows `QuirkAntiIdle` in `crates/mu-core/src/world/layer.rs`.
 - The way of the values to a search follows the exclude patterns: `crates/mu-core/src/session.rs`, `crates/mu-core/src/portal.rs` and `crates/mu-server/src/service.rs`.
@@ -137,13 +140,14 @@ No stored data changes, so no migration runs. An older build that reads the new 
 - I1: A search for the IC lines gives only lines of the game whose one stream is `main`. Enforced: `crates/mu-core/src/journal.rs`. Test: `a_search_for_ic_lines_reads_only_main`.
 - I2: The IC lines of a journal are the same from the newest line and from the oldest line, and for each size of the page and of the step. Enforced: `crates/mu-core/src/ic.rs`. Test: `each_way_to_search_gives_the_same_lines`, a property test that compares the calls with a simple model over all events.
 - I3: No match and no verdict runs under the lock of the journal. Enforced: `crates/mu-core/src/journal.rs`. Test: `a_match_outside_the_lock`.
-- I4: A read for the window takes at most 20,000 rows on each side of a line. Enforced: `crates/mu-core/src/ic.rs`. Test: `a_window_has_a_limit`.
+- I4: A read for the window takes at most 20,000 rows on each side of a line, and a call at most 100,000 rows before its last line. Enforced: `crates/mu-core/src/ic.rs`. Test: `a_window_has_a_limit`, `a_call_has_a_limit_of_rows`.
 - I5: The rules with only `ic` change no stream. Enforced: `crates/mu-core/src/rules.rs`. Test: `a_rule_with_ic_changes_no_stream`.
 
 ## Not covered
 
-- A login screen of more than 500 events: its first lines have no connect in the window, so they can be IC. A screen in the journal of the owner has about 55 lines.
+- A login screen of more than 500 events: its first lines have no end of the screen in the window, so they can be IC. A screen in the journal of the owner has about 55 lines.
 - A server that ended with no disconnect in the journal: the next login screen follows a connect, so its lines can be IC. The owner accepted it.
+- A world with no stored login: its connect comes before its login screen, so only `ic.login_ms` takes the screen out. The typed login line is a sent line as each other.
 - A clock that goes back by some time while lines come: a sent line behind an event that is older than the two times does not count, although it can still be the last one.
 - A line of a scene farther than 20,000 events from an empty line: the empty line is not IC.
 - A connect notice with a mark before the name, such as `GAME: `, and a notice that a game changed. A player adds a rule.

@@ -45,6 +45,17 @@ A search for the IC lines SHALL check the rules of the world of a line in the or
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds the line `<OOC> Bob says hi` and no other event
 
+#### Scenario: A true value and the answer to a command
+- **GIVEN** the one scene command of `alpha/aria` is `:`, `ic.answer_ms` is 1000 and `ic.login_ms` is 0, and `global.toml` has the rule `keep` with `pattern = '^Bob'` and `ic = true`
+- **AND** the player sent `who`, and the game sent the line `Bob  3m  0s` 100 ms after it
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
+- **THEN** the reply holds no event
+
+#### Scenario: A true value and the text after a login
+- **GIVEN** `global.toml` sets `ic.login_ms = 2000` and has the rule `keep` with `pattern = '^You have'` and `ic = true`, and the journal holds for `alpha/aria` a connect and the line `You have no mail.` 100 ms after it
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
+- **THEN** the reply holds no event
+
 #### Scenario: A true value and an exclude pattern
 - **GIVEN** `global.toml` sets `ic.login_ms = 0` and `quote.exclude = ['^<OOC>']`, and has the rule `keep` with `pattern = '^<OOC>'` and `ic = true`
 - **AND** the game of `alpha/aria` sent the line `<OOC> hi`
