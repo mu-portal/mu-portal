@@ -64,7 +64,12 @@ WHILE an output is picked in arrange mode, its pane SHALL hold below the mark th
 - **THEN** the pane of `side` shows no row that contains `shows side`
 
 ### Requirement: Arrange mode names the streams that no pane shows
-WHILE arrange mode is on and a stream is unshown, the row above the last row SHALL hold `No pane shows:`, the names in the order of the alphabet joined by `, `, then ` · ` and the key of `arrange-list-unshown` with `list`. The panes SHALL get one row less. Names with no room SHALL be counted as `+N`. With no unshown stream, no such row SHALL show.
+WHILE arrange mode is on and a stream is unshown, the row above the last row SHALL hold `No pane shows:`, the names in the order of the alphabet joined by `, `, then ` · ` and the key of `arrange-list-unshown` with `list`. The panes SHALL get one row less. Names with no room SHALL be counted as `+N`. If the label and the count do not fit beside the key, the row SHALL leave out ` · `, the key and `list`. With no unshown stream, no such row SHALL show.
+
+#### Scenario: A long key name
+- **GIVEN** `clients/global.toml` binds `ctrl+alt+shift+backspace` to `arrange-list-unshown` and `'` to `none` in `[keys.arrange]`, the layout `default` is in use, the terminal has 40 columns and 24 rows, and the client got a line of the stream `chan-public` alone
+- **WHEN** the user presses Alt+L
+- **THEN** the row above the last row is ` No pane shows: chan-public`
 
 #### Scenario: A channel with no pane
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`, and the layout `default` is in use, the current world is the fake world `alpha/aria`, arrange mode is off, and the user sent `[Public] one`

@@ -694,15 +694,17 @@ fn unshown_row(scene: &Scene) -> Option<UnshownRow> {
         return None;
     }
     let names: Vec<&str> = unshown.iter().map(|each| each.name.as_str()).collect();
-    let key = first_key(scene.keymap, "arrange-list-unshown").map(shown_key);
-    let tail = key.as_ref().map_or(0, |key| {
-        columns_of(SEPARATOR) + columns_of(key) + columns_of(UNSHOWN_WORD)
-    });
-    let room = scene
-        .screen
-        .0
-        .saturating_sub(columns_of(UNSHOWN_LABEL))
-        .saturating_sub(tail);
+    let width = scene.screen.0.saturating_sub(columns_of(UNSHOWN_LABEL));
+    // The key goes first: the label and the count stay whole.
+    let count = columns_of(&format!("+{}", names.len()));
+    let (key, room) = first_key(scene.keymap, "arrange-list-unshown")
+        .map(shown_key)
+        .map(|key| {
+            let tail = columns_of(SEPARATOR) + columns_of(&key) + columns_of(UNSHOWN_WORD);
+            (key, width.saturating_sub(tail))
+        })
+        .filter(|(_, room)| *room >= count)
+        .map_or((None, width), |(key, room)| (Some(key), room));
     // The first `count` names, and the count of the others.
     let text = |count: usize| match (count, names.len() - count) {
         (_, 0) => names.join(", "),

@@ -4427,3 +4427,16 @@ fn the_unshown_row_has_the_style_of_the_last_row() {
     let grey = Color::Rgb(157, 165, 180);
     assert!(label.iter().all(|cell| cell.fg == grey), "{label:?}");
 }
+
+#[test]
+fn a_long_key_name_leaves_out_the_key() {
+    let bound = [
+        ("'", "none"),
+        ("ctrl+alt+shift+backspace", "arrange-list-unshown"),
+    ];
+    let mut app = laptop_set(None, &bound, &[]);
+    line_in(&mut app, &["chan-public"]);
+    let buffer = arrange_at(&mut app, 40, 24);
+    let row = text_at(&buffer, 23, 1..=40);
+    assert_eq!(row.trim_end(), " No pane shows: chan-public");
+}
