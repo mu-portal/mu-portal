@@ -42,7 +42,7 @@ The window grows in the direction of the search, in blocks of 1024 rows. It hold
 - If a connect, a disconnect or the end of the journal comes within the 500 rows, the line can be part of a login screen. Then the last connect or disconnect before the line decides, and the window grows back to it. After a disconnect, the line is text of a login, whatever comes after it. With no such event before the line, the line is text of a login if a connect comes within the 500 rows after it, also behind a disconnect. If none of the three comes within the 500 rows, the line is no part of a login screen.
 - An empty line needs the nearest row of `main` with text on each side.
 
-The window grows by at most 20,000 rows on each side of a line, which is the step of a call today. If a line is not next to the window, the window starts again at that line. The verdict uses only the rows inside the limits, also if the window holds more, so it is the same in both directions. The limits are values that a test can set. A question that is still open at the limit gives: no sent line, a world that connected long ago, or no neighbor.
+A question looks at most 20,000 rows away from its line on each side, which is the step of a call today. The window grows in whole blocks, so it can read up to 1,023 rows more on a side. If a line is not next to the window, the window starts again at that line. The verdict uses only the rows inside the limits, also if the window holds more, so it is the same in both directions. The limits are values that a test can set. A question that is still open at the limit gives: no sent line, a world that connected long ago, or no neighbor.
 
 All windows of one call together read at most 100,000 rows. A call that passes this stops after its line and names it as the place of the next call, as a call that passes the time of the patterns does. So each call judges one line or more.
 
@@ -141,9 +141,9 @@ No stored data changes, so no migration runs. An older build refuses the table `
 ## Invariants
 
 - I1: A search for the IC lines gives only lines of the game whose one stream is `main`. Enforced: `crates/mu-core/src/journal.rs`. Test: `a_search_for_ic_lines_reads_only_main`.
-- I2: The IC lines of a journal are the same from the newest line and from the oldest line, and for each size of the page and of the step. Enforced: `crates/mu-core/src/ic.rs`. Test: `each_way_to_search_gives_the_same_lines`, a property test that compares the calls with a simple model over all events.
+- I2: The IC lines of a journal are the same from the newest line and from the oldest line, and for each size of the page and of the step. A pattern that is off for the rest of a call is the one exception: the lines that it no longer judges depend on where the call starts. Enforced: `crates/mu-core/src/ic.rs`. Test: `each_way_to_search_gives_the_same_lines`, a property test that compares the calls with a simple model over all events.
 - I3: No match and no verdict runs under the lock of the journal. Enforced: `crates/mu-core/src/journal.rs`. Test: `a_match_outside_the_lock`.
-- I4: A read for the window takes at most 20,000 rows on each side of a line, and a call at most 100,000 rows before its last line. Enforced: `crates/mu-core/src/ic.rs`. Test: `a_window_has_a_limit`, `a_call_has_a_limit_of_rows`.
+- I4: A question about a line looks at most 20,000 rows away on each side, and its last block can read up to 1,023 rows more. The reads for a call take at most 100,000 rows before its last line. Enforced: `crates/mu-core/src/ic.rs`. Test: `a_window_has_a_limit`, `a_call_has_a_limit_of_rows`.
 - I5: The rules with only `ic` change no stream. Enforced: `crates/mu-core/src/rules.rs`. Test: `a_rule_with_ic_changes_no_stream`.
 
 ## Not covered
@@ -155,3 +155,4 @@ No stored data changes, so no migration runs. An older build refuses the table `
 - A line of a scene farther than 20,000 events from an empty line: the empty line is not IC.
 - A connect notice with a mark before the name, such as `GAME: `, and a notice that a game changed. A player adds a rule.
 - A line that comes while a search runs: the next search has it.
+- Many lines in one answer window: the test of each line walks over the lines before it again. A search over 20,000 lines in one window took 0.7 seconds on a laptop, and it holds no lock during the walk. A game does not send lines that fast.

@@ -74,7 +74,7 @@ If nothing is done: A player must write exclude patterns for each game, and no p
 | C7 | What are the names in the configuration? | `ic` with `true` or `false` on a line rule, and the table `ic` with `commands`, `answer_ms` and `login_ms` | operator | yes | yes | yes |
 | C8 | Which values do the times take? | 0 to 10000 milliseconds. The default of `answer_ms` is 1000 and of `login_ms` 2000, and 0 turns the rule off | operator | no | yes | yes |
 | C9 | How do the lists of `ic.commands` join? | They add up over the layers. Nothing removes a command of a type | operator | no | yes | yes |
-| C10 | Which commands does each built-in type list? | The table of the second round: the talk, the poses and the emits of each server, with the OOC marks of `aresmush`. After the plan review, `@oemit` is in the list of `tinymux` (F17) | operator | no | yes | yes |
+| C10 | Which commands does each built-in type list? | The table of the second round: the talk, the poses and the emits of each server, with the OOC marks of `aresmush`. After the plan review, `@oemit` is in the list of `tinymux` (F17). `emit` with no `@` stays in that list, because it does no harm. None of the three servers has it | operator | no | yes | yes |
 | C11 | What holds for a world with no scene command? | The rule of the answers is off | operator | no | yes | yes |
 | C12 | Which sent line decides? | The last line of the player before the line. A line that mu sends by itself does not count | agent | no | yes | yes |
 | C13 | What if several rules with `ic` match? | The first one in the order of the check decides, and `stop` ends the check as it does for `style` | agent | no | yes | yes |
