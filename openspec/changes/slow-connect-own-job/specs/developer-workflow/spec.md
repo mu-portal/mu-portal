@@ -20,9 +20,15 @@ Each command step of each workflow in `.github/workflows/` SHALL be one `mise` t
 - **THEN** the matrix of the job holds one entry for the slow connect beside the entry of each system, and that entry runs on `ubuntu-latest`
 - **AND** one step of the job runs `mise run test:slow-connect`, and only in that entry
 - **AND** that entry runs neither `mise run check` nor `mise run build`
+- **AND** no step of the job removes the build output, because no entry makes two builds
 - **AND** the entry of the slow connect sets another value for a key that the entry of each system holds, so it is a job of its own and not a part of the Linux entry
 - **AND** the task runs the tests of `mu-cli` with the feature `slow-connect` of `mu-server`
 - **AND** with that feature, each connect of the server to a game that succeeds takes 100 ms longer. The feature delays only the connect step, not the login and not a reload of the scripts
+
+#### Scenario: One entry saves the Rust cache of GitHub
+- **WHEN** a reader reads the step of `Swatinem/rust-cache` in the job `rust` in `.github/workflows/ci.yml`
+- **THEN** the step saves the cache only in the entry of a system
+- **AND** the entry of the slow connect reads that cache and does not save it
 
 ### Requirement: One task builds mu for use
 The repository SHALL provide one task, `build`, that builds the `mu` binary and puts a copy at `target/local/mu`, on Linux and on macOS. IF a step of the task fails, THEN the task SHALL fail and SHALL keep the older file at that path. IF the binary that cargo built, the resolved signing identity and `target/local/mu` are the same as at the last placement, THEN the task SHALL leave the file as it is and say so.
