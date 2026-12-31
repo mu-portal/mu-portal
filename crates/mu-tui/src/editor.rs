@@ -1,6 +1,7 @@
 //! The editor: a text of several lines that the player writes, wraps, pastes and sends. A layout
 //! holds one or more of them.
 
+use std::cell::OnceCell;
 use std::sync::Arc;
 
 use ratatui::buffer::Buffer;
@@ -10,6 +11,7 @@ use ratatui::widgets::{StatefulWidget, Widget};
 use ratatui_textarea::{CursorMove, TextArea, WrapMode};
 
 use crate::drafts::EditorDraft;
+use crate::editor_counts::Counts;
 use crate::pane::Caps;
 
 /// The state of one editor.
@@ -22,6 +24,8 @@ pub struct EditorState {
     area: Rect,
     /// What the client knows about the draft of the text.
     pub(crate) draft: EditorDraft,
+    /// The counts of the text, from the first read of them after the last change of the text.
+    counts: OnceCell<Counts>,
 }
 
 impl EditorState {
@@ -33,6 +37,7 @@ impl EditorState {
             caps,
             area: Rect::default(),
             draft: EditorDraft::default(),
+            counts: OnceCell::new(),
         }
     }
 
@@ -58,6 +63,7 @@ impl EditorState {
     /// the end. The history of the edits starts again, and a walk through the input history ends.
     pub(crate) fn set_text(&mut self, text: &str) {
         self.draft.set();
+        self.counts.take();
         let lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
         self.textarea = textarea(&lines, &self.caps);
     }
@@ -123,9 +129,20 @@ impl EditorState {
         buffer.set_stringn(x, cursor.y, cut, room, style);
     }
 
+    /// The counts of the text.
+    pub(crate) fn counts(&self) -> Counts {
+        *self.counts.get_or_init(|| Counts::of(&self.text()))
+    }
+
+    /// The text area, for a read of its lines and its cursor.
+    pub(crate) const fn read(&self) -> &TextArea<'static> {
+        &self.textarea
+    }
+
     /// The text area, for an edit.
     pub(crate) fn textarea(&mut self) -> &mut TextArea<'static> {
         self.draft.touch();
+        self.counts.take();
         &mut self.textarea
     }
 }

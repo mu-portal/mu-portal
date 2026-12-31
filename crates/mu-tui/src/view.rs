@@ -2,7 +2,7 @@
 //! layout, and one function draws each kind of block.
 
 use mu_config::KeyContext;
-use mu_config::layout::{Area, BLOCKS, BlockKind, Border, Dir, Placed, Solved};
+use mu_config::layout::{Area, BLOCKS, BlockKind, BlockName, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
 use ratatui::Frame;
 use ratatui::buffer::{Buffer, CellDiffOption, CellWidth};
@@ -15,7 +15,7 @@ use crate::arrange_view::{
     Form, FrameKind, KEY_GAP, Mark, PaneView, Row, SEPARATOR, UNSHOWN_WORD, UnshownRow,
 };
 use crate::draft_list::DraftList;
-use crate::editor::Editor;
+use crate::editor::{Editor, EditorState};
 use crate::entry_view::EntryView;
 use crate::entry_view::filter_line;
 use crate::geometry::{
@@ -77,6 +77,64 @@ fn draw_rules(model: &Model, solved: &Solved, frame: &mut Frame) {
                 .set_style(if lit { accent } else { style });
         }
     }
+}
+
+/// Draws the readout of each editor with text on the divider line below it, or else on the one
+/// above it, at the right end of the columns of the editor.
+fn draw_editor_counts(model: &Model, solved: &Solved, frame: &mut Frame) {
+    let settings = &model.seen.configuration.counts;
+    for (pane, name) in editor_panes(solved) {
+        let Some(counts) = model.editor(name).map(EditorState::counts) else {
+            continue;
+        };
+        if counts.is_empty() {
+            continue;
+        }
+        let Some(row) = counts_row(solved, pane) else {
+            continue;
+        };
+        let columns = usize::from(pane.width);
+        let Some(readout) = counts.readout(settings, columns, &model.caps.profile) else {
+            continue;
+        };
+        let style = if readout.over {
+            let warning = model.added(Part::NoticeWarning);
+            warning.patch(model.added(Part::EditorCountOver))
+        } else {
+            model.added(Part::EditorCount)
+        };
+        // The readout is narrower than the editor, and one cell of the line stays on its right.
+        let width = model.caps.profile.width_of(&readout.text);
+        let column = pane.x + u16::try_from(columns - 1 - width).unwrap_or_default();
+        frame
+            .buffer_mut()
+            .set_stringn(column, row, &readout.text, width, style);
+    }
+}
+
+/// The area and the name of each editor on the screen.
+fn editor_panes(solved: &Solved) -> impl Iterator<Item = (Area, &BlockName)> {
+    solved.panes.iter().filter_map(|pane| {
+        let block = pane.blocks.first()?;
+        (block.kind == BlockKind::Editor).then_some((pane.area, &block.name))
+    })
+}
+
+/// The row of the divider line below the editor of `area`, or else of the one above it. A line
+/// that is below another editor is the line of that editor.
+fn counts_row(solved: &Solved, area: Area) -> Option<u16> {
+    let holds = |row| solved.dividers.iter().any(|line| line.holds(area.x, row));
+    let below = area.y + area.height;
+    if holds(below) {
+        return Some(below);
+    }
+    let above = area.y.checked_sub(1).filter(|row| holds(*row))?;
+    let taken = editor_panes(solved).any(|(other, _)| {
+        other.y + other.height == above
+            && other.x < area.x + area.width
+            && area.x < other.x + other.width
+    });
+    (!taken).then_some(above)
 }
 
 /// The line of the active border of `solved`. During a drag, that is the border of the drag
@@ -149,6 +207,9 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
         if let Some((_, draw)) = DRAWS.iter().find(|(each, _)| *each == kind) {
             draw(model, pane, frame);
         }
+    }
+    if !model.arranges() {
+        draw_editor_counts(model, &solved, frame);
     }
     draw_alert_bar(model, &solved, frame);
     draw_scroll_title(model, &solved, frame);
