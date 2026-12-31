@@ -1,6 +1,7 @@
 //! The drafts of `mu client` on the built binary: each test has a data directory of its own, and
 //! its clients share it.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -32,11 +33,17 @@ impl Data {
 
     /// Starts a client on `server`, and waits until it shows `world` as the current world.
     async fn client(&self, server: &ServerProcess, world: &str) -> PtyClient {
+        self.client_of(server, world, "default").await
+    }
+
+    /// Starts a client of the surface `surface`, whose first current world is `world`.
+    async fn client_of(&self, server: &ServerProcess, world: &str, surface: &str) -> PtyClient {
+        let args = ["--surface", surface].map(OsStr::new);
         let client = PtyClient::start_args(
             server.socket(),
             server.dir().path(),
             Answers::Default,
-            &[],
+            &args,
             &[("XDG_DATA_HOME", Some(self.0.path().as_os_str()))],
         );
         let current = format!("[{world}]");
@@ -49,7 +56,12 @@ impl Data {
     /// Starts a client on `session`, whose worlds sent their greeting. A client drops each key
     /// during the load of the journal, so this waits until the load gave the greeting.
     async fn loaded_client(&self, session: &Session) -> PtyClient {
-        let client = self.client(&session.server, "alpha/aria").await;
+        self.loaded_client_of(session, "default").await
+    }
+
+    /// As [`Self::loaded_client`], for the surface `surface`.
+    async fn loaded_client_of(&self, session: &Session, surface: &str) -> PtyClient {
+        let client = self.client_of(&session.server, "alpha/aria", surface).await;
         client.wait_greeting().await;
         client
     }
@@ -191,7 +203,7 @@ async fn a_second_client_has_its_own_drafts() {
     let mut first = data.loaded_client(&session).await;
     first.send(b"one");
     data.wait_texts(&["one"]).await;
-    let mut second = data.loaded_client(&session).await;
+    let mut second = data.loaded_client_of(&session, "other").await;
     second.send(b"two");
     data.wait_texts(&["one", "two"]).await;
     editor_shows(&second, &["two"]).await;
@@ -200,7 +212,7 @@ async fn a_second_client_has_its_own_drafts() {
     // The newest draft comes first, and the next client gets the other one.
     let next = data.loaded_client(&session).await;
     editor_shows(&next, &["two"]).await;
-    let last = data.loaded_client(&session).await;
+    let last = data.loaded_client_of(&session, "other").await;
     editor_shows(&last, &["one"]).await;
 }
 
@@ -314,7 +326,8 @@ async fn wait_text(client: &PtyClient, text: &str) {
 
 /// Leaves the free draft `two` in the editor of `beta/bryn`.
 async fn leave_two(data: &Data, session: &Session) {
-    let mut client = data.loaded_client(session).await;
+    // A surface starts in its last world, and the clients of the tests start in the first one.
+    let mut client = data.loaded_client_of(session, "left").await;
     client.send(b"/world-switch beta/bryn\r");
     client
         .wait_top("the world of Bryn", |top| top.contains("[beta/bryn]"))
@@ -353,7 +366,7 @@ async fn two_clients_pull_one_draft() {
     let data = Data::new();
     leave_two(&data, &session).await;
     let mut first = data.loaded_client(&session).await;
-    let mut second = data.loaded_client(&session).await;
+    let mut second = data.loaded_client_of(&session, "other").await;
     open_list(&mut first).await;
     open_list(&mut second).await;
     first.send(b"\r");

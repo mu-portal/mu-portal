@@ -6421,7 +6421,7 @@ fn an_entry_with_no_key() {
     let mut app = two_worlds();
     let buffer = palette_on(&mut app, 80, 24, "layout-use");
     assert!(
-        detail_of(&app, &buffer).starts_with("no key · set the layout of this device"),
+        detail_of(&app, &buffer).starts_with("no key · set the layout of this surface"),
         "{}",
         detail_of(&app, &buffer)
     );

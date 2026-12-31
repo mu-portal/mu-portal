@@ -133,13 +133,13 @@ impl Store {
                     });
                 }
                 self.files.insert(name.clone(), plan.clone());
-                if let Some(choice) = then {
-                    self.choose(choice, Some(name));
+                if let Some(then) = then {
+                    self.choose(&then.choice, Some(name));
                 }
                 Ok(Some(version(plan)))
             }
             Effect::UseLayout { name, choice, .. } => self
-                .choose(choice, name.as_deref())
+                .choose(&choice.choice, name.as_deref())
                 .then_some(None)
                 .ok_or_else(|| LayoutError::Failed("no such layout".to_owned())),
             other => panic!("no write of a layout: {other:?}"),

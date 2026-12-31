@@ -31,7 +31,7 @@ use tokio::task::JoinHandle;
 use tracing::Dispatch;
 use tracing_subscriber::layer::SubscriberExt as _;
 
-use mu_client::SaveFrom;
+use mu_client::{SaveFrom, SettingsOf};
 use support::driven;
 use support::process::{
     BOUND, Relay, ServerBuilder, ServerProcess, private_tempdir, unlisted, wait_until,
@@ -726,13 +726,15 @@ fn a_layout_entry_of_a_world_marks_its_span() {
     let (memory, ()) = Memory::run(async {
         let server = server_with_config().await;
         let client = server.client();
-        let _ = client.use_layout("default", Some("alpha/aria")).await;
+        let _ = client
+            .use_layout("default", Some("alpha/aria"), SettingsOf::Device)
+            .await;
         let _ = client
             .save_layout(
                 "mine",
                 mu_proto::Plan::default(),
                 None,
-                true,
+                Some(SettingsOf::Device),
                 Some("alpha/aria"),
                 SaveFrom::default(),
             )
@@ -754,7 +756,10 @@ fn a_layout_entry_of_a_world_marks_its_span() {
 fn a_layout_entry_of_a_game_has_no_world_in_its_span() {
     let (memory, ()) = Memory::run(async {
         let server = server_with_config().await;
-        let _ = server.client().use_layout("default", Some("alpha")).await;
+        let _ = server
+            .client()
+            .use_layout("default", Some("alpha"), SettingsOf::Device)
+            .await;
     });
     let span = memory.span("mu.v1.LayoutService/UseLayout");
     assert_eq!(attribute(&span, "mu.world.name"), None);

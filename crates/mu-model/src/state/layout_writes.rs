@@ -4,9 +4,10 @@
 use std::collections::VecDeque;
 
 use mu_client::LayoutVersion;
+use mu_config::LayoutName;
 use mu_config::layout::Layout;
-use mu_config::{Choice, LayoutName};
 
+use crate::input::SurfaceChoice;
 use crate::state::renames::Rename;
 
 /// A write of a layout, in the order in which the user made it.
@@ -17,7 +18,7 @@ pub(crate) enum Write {
     /// A choice of a layout: the name, or none to remove the entry, and the choice that takes it.
     Use {
         name: Option<String>,
-        choice: Choice,
+        choice: SurfaceChoice,
     },
 }
 
@@ -54,7 +55,7 @@ impl SaveFrom {
 pub(crate) struct Save {
     name: LayoutName,
     layout: Layout,
-    then: Option<Choice>,
+    then: Option<SurfaceChoice>,
     start: Start,
     from: SaveFrom,
 }
@@ -71,7 +72,7 @@ impl Save {
     }
 
     /// The choice that then names the layout, or none if the layers stay as they are.
-    pub(crate) const fn then(&self) -> Option<&Choice> {
+    pub(crate) const fn then(&self) -> Option<&SurfaceChoice> {
         self.then.as_ref()
     }
 
@@ -102,7 +103,7 @@ pub(crate) enum Start {
 struct Refused {
     name: LayoutName,
     layout: Layout,
-    then: Option<Choice>,
+    then: Option<SurfaceChoice>,
     /// The version that the user was warned about.
     existing: LayoutVersion,
 }
@@ -132,7 +133,7 @@ impl LayoutWrites {
         &mut self,
         name: LayoutName,
         layout: Layout,
-        then: Option<Choice>,
+        then: Option<SurfaceChoice>,
         shown: bool,
         from: SaveFrom,
     ) {
@@ -170,7 +171,7 @@ impl LayoutWrites {
     }
 
     /// Adds a choice of a layout, behind the writes that wait.
-    pub(crate) fn choose(&mut self, name: Option<String>, choice: Choice) {
+    pub(crate) fn choose(&mut self, name: Option<String>, choice: SurfaceChoice) {
         self.refused = None;
         self.waiting.push_back(Write::Use { name, choice });
     }
@@ -251,6 +252,9 @@ impl LayoutWrites {
 
 #[cfg(test)]
 mod tests {
+    use mu_client::SurfaceId;
+    use mu_config::Choice;
+
     use super::*;
 
     /// A save of the layout `mine`, after it went to the server and its write ended.
@@ -281,7 +285,13 @@ mod tests {
     fn no_call_for_the_configuration_begins_while_an_older_one_is_out() {
         let mut writes = LayoutWrites::default();
         assert!(writes.ask());
-        writes.choose(None, Choice::Default);
+        writes.choose(
+            None,
+            SurfaceChoice {
+                surface: SurfaceId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("an id"),
+                choice: Choice::Default,
+            },
+        );
         writes.release();
         writes.ended();
 

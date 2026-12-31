@@ -1,7 +1,5 @@
 //! The verbs of `mu device`: the host and the paired devices of a server, and their settings.
 
-use std::fmt::Write as _;
-use std::io::{self, Write as _};
 use std::process::ExitCode;
 
 use clap::{Args, Subcommand};
@@ -13,17 +11,15 @@ use serde_json::{Value, json};
 
 use crate::bootstrap::{BootstrapArgs, Server};
 use crate::client::answered;
-use crate::editor;
-use crate::question::yes_from_stdin;
+use crate::editor::edit_settings;
+use crate::print::{NONE, columns, json_text, last_used, presence, settings_text};
+use crate::question::is_wanted;
 use crate::remote::{self, call};
 
 const VERB: &str = "device";
 
 /// How many characters of a key hash a list shows.
 const HASH_SHOWN: usize = 16;
-
-/// What a list shows for a value that a device does not have.
-const NONE: &str = "-";
 
 /// Arguments of `mu device`.
 #[derive(Clone, Debug, Args)]
@@ -112,7 +108,7 @@ fn list(is_json: bool, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let devices = call(&server, async |client| client.list_devices().await)?;
     if is_json {
         let entries = devices.iter().map(entry).collect::<Result<Vec<_>, _>>()?;
-        return json_text(&Value::Array(entries));
+        return json_text(&entries);
     }
     Ok(table(&devices, &TimeZone::system()))
 }
@@ -129,21 +125,12 @@ fn show(name: &str, is_json: bool, bootstrap: &BootstrapArgs) -> Result<String, 
         entry["settings"] = json!(settings);
         return json_text(&entry);
     }
-    let mut text = format!(
+    let text = format!(
         "name: {name}\nscope: {}\npresence: {}\n",
         scope(&device),
-        presence(&device, &TimeZone::system())
+        presence(device.attached, device.last_used_ms, &TimeZone::system())
     );
-    match settings {
-        None => text.push_str("no settings\n"),
-        Some(settings) => {
-            let _ = write!(text, "settings:\n{settings}");
-            if !text.ends_with('\n') {
-                text.push('\n');
-            }
-        }
-    }
-    Ok(text)
+    Ok(text + &settings_text(settings.as_deref()))
 }
 
 fn rename(old: &str, new: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
@@ -161,18 +148,11 @@ fn edit(name: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
         // The name can move to another device while the editor runs, and the id cannot.
         let (id, _) = Box::pin(named(&server, &client, name)).await?;
         let settings = Box::pin(answered(&server, client.device_settings(id))).await?;
-        let text = settings.text.unwrap_or_default();
-        // The editor of the person takes as long as it takes, and the tasks of the connection go
-        // on meanwhile.
-        let edited = tokio::task::block_in_place(|| editor::edit(&text))?;
-        let Some(changed) = edited else {
-            return Ok(format!("{name}: not changed\n"));
-        };
-        let save = client.save_device_settings(id, &changed.text, &settings.version);
-        match Box::pin(answered(&server, save)).await {
-            Ok(()) => Ok(format!("{name}: saved\n")),
-            Err(error) => Err(changed.kept(&error)),
-        }
+        edit_settings(name, settings.text.as_deref(), async |text| {
+            let save = client.save_device_settings(id, text, &settings.version);
+            Box::pin(answered(&server, save)).await
+        })
+        .await
     })
 }
 
@@ -185,7 +165,7 @@ fn revoke(name: &str, yes: bool, bootstrap: &BootstrapArgs) -> Result<String, St
                 "{name}: this is the host of the server, and it stays"
             ));
         }
-        if !yes && !is_wanted(&device).await {
+        if !yes && !is_wanted(VERB, "Revoke", name, device.has_settings).await {
             return Err(format!("{name}: not revoked"));
         }
         Box::pin(answered(&server, client.revoke_device(id))).await?;
@@ -209,41 +189,16 @@ async fn named(
     Ok((id, device))
 }
 
-/// Asks whether `device` goes.
-async fn is_wanted(device: &proto::Device) -> bool {
-    let name = &device.name;
-    let what = if device.has_settings {
-        format!("Revoke {name} and delete its settings?")
-    } else {
-        format!("Revoke {name}?")
-    };
-    // A closed stderr hides the question, and the read still works.
-    let _ = write!(io::stderr(), "{what} [y/N] ");
-    yes_from_stdin(VERB).await
-}
-
-/// `value` as text for a person and a program, with a line end.
-fn json_text(value: &Value) -> Result<String, String> {
-    let mut text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
-    text.push('\n');
-    Ok(text)
-}
-
 /// The JSON entry of `device`.
 fn entry(device: &proto::Device) -> Result<Value, String> {
     let name = &device.name;
-    let last_used = device
-        .last_used_ms
-        .map(Timestamp::from_millisecond)
-        .transpose()
-        .map_err(|error| format!("{name}: the server gave a bad time of the last use: {error}"))?;
     Ok(json!({
         "name": name,
         "id": device.id,
         "host": device.on_host,
         "scope": scope(device),
         "attached": device.attached,
-        "last_used": last_used.map(|time| time.to_string()),
+        "last_used": last_used(name, device.last_used_ms)?,
         "current_world": device.current_world,
     }))
 }
@@ -258,48 +213,13 @@ fn scope(device: &proto::Device) -> &'static str {
     }
 }
 
-/// The width of the longest of `texts`.
-fn width_of<'a>(texts: impl Iterator<Item = &'a str>) -> usize {
-    texts
-        .map(|text| text.chars().count())
-        .max()
-        .unwrap_or_default()
-}
-
-/// Whether a client of `device` is attached, or else its last use in the time of `zone`.
-fn presence(device: &proto::Device, zone: &TimeZone) -> String {
-    match device.last_used_ms {
-        _ if device.attached => "attached".to_owned(),
-        None => "not attached".to_owned(),
-        Some(last) => Timestamp::from_millisecond(last).map_or_else(
-            |_| "last used ?".to_owned(),
-            |time| {
-                format!(
-                    "last used {}",
-                    zone.to_datetime(time).strftime("%Y-%m-%d %H:%M")
-                )
-            },
-        ),
-    }
-}
-
 /// One line for each of `devices`, in their order, with the days and times of `zone`.
 fn table(devices: &[proto::Device], zone: &TimeZone) -> String {
     if devices.is_empty() {
         return "no devices\n".to_owned();
     }
     let rows: Vec<[String; 6]> = devices.iter().map(|device| row(device, zone)).collect();
-    let widths: [usize; 6] =
-        std::array::from_fn(|column| width_of(rows.iter().map(|row| row[column].as_str())));
-    let mut text = String::new();
-    for row in &rows {
-        let mut line = String::new();
-        for (cell, width) in row.iter().zip(widths) {
-            let _ = write!(line, "{cell:width$}  ");
-        }
-        let _ = writeln!(text, "{}", line.trim_end());
-    }
-    text
+    columns(&rows)
 }
 
 /// The name, the scope, the day of the pairing, the presence, the current world and the hash of
@@ -324,7 +244,7 @@ fn row(device: &proto::Device, zone: &TimeZone) -> [String; 6] {
         device.name.clone(),
         scope.to_owned(),
         day,
-        presence(device, zone),
+        presence(device.attached, device.last_used_ms, zone),
         device.current_world.clone().unwrap_or_else(none),
         if hash.is_empty() { none() } else { hash },
     ]

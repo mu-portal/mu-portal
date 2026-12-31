@@ -14,7 +14,9 @@ use mu_remote::store::{JoinedServer, PairingFile};
 use mu_remote::transport::RemoteTransport;
 use mu_server::devices::store::DeviceFile;
 use tempfile::TempDir;
-use tokio::io::{AsyncBufReadExt as _, AsyncRead, AsyncWriteExt as _, BufReader};
+use tokio::io::{
+    AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, AsyncWriteExt as _, BufReader,
+};
 use tokio::sync::watch;
 
 use super::process::{
@@ -342,6 +344,36 @@ impl Verb {
         assert_eq!(code, Some(1), "{text}");
         text
     }
+}
+
+/// Runs `mu <verb> <args>` on `server`, which asks a question. It runs `mu <verb>` with each of
+/// `renames` while the question waits, and then answers with a yes.
+pub async fn yes_after(server: &ServerProcess, verb: &str, args: &[&str], renames: &[[&str; 3]]) {
+    let url = server_url(server.socket());
+    let args = [&[verb], args, &["--server", &url]].concat();
+    let mut asking = tokio::process::Command::from(super::mu_command(&args, &[]))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    // No line end follows the question.
+    let mut asked = Vec::new();
+    let mut error = asking.stderr.take().unwrap();
+    let question = async {
+        while !asked.ends_with(b"[y/N] ") {
+            asked.push(error.read_u8().await.unwrap());
+        }
+    };
+    wait_until(BOUND, "the question", question).await;
+    for rename in renames {
+        succeeded(&on(server, &[&[verb], &rename[..]].concat()).await);
+    }
+    let mut answer = asking.stdin.take().unwrap();
+    answer.write_all(b"y\n").await.unwrap();
+    let status = wait_until(BOUND, "the end of the verb", asking.wait()).await;
+    assert_eq!(status.unwrap().code(), Some(0));
 }
 
 /// Starts `mu pair <args>` on `server`, and gives it with its link.

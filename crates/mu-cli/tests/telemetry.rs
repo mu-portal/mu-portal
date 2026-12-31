@@ -3,7 +3,7 @@
 use std::process::{Command, ExitStatus, Output};
 
 use connectrpc::ErrorCode;
-use mu_client::{ClientError, Refusal};
+use mu_client::{ClientError, ConfigScope, Refusal};
 use mu_fake_server::{Script, ScriptedGame};
 use mu_proto::__buffa::oneof::new_login::Password as LoginPassword;
 use mu_proto::{EventKind, LineKind, SearchLinesRequest};
@@ -19,7 +19,7 @@ use rustix::process::Signal;
 
 use collector::{Collector, METRICS_EXPORT, Mode, TRACE_EXPORT};
 use support::pairing::{Device, NO_RELAYS, host_with, paired_with};
-use support::presence::{attach, attach_host};
+use support::presence::{attach_host, attach_surface};
 use support::process::{
     BOUND, PW, Raw, SERVING, ServerBuilder, ServerProcess, Session, UNLISTED_ID, named, refusal,
     unlisted, wait_until,
@@ -1012,12 +1012,12 @@ async fn get_client_config_has_a_span() {
     let session = Setup::endpoint(&collector.url()).start().await;
     session
         .client
-        .client_config("tui", "linux", None)
+        .client_config("tui", "linux", ConfigScope::Own)
         .await
         .unwrap();
     session
         .client
-        .client_config("gui", "linux", None)
+        .client_config("gui", "linux", ConfigScope::Own)
         .await
         .unwrap_err();
     stop(session.server).await;
@@ -1887,7 +1887,7 @@ async fn a_report_leaves_no_trace_in_the_export() {
     let mut session = Session::start(builder).await;
     session.until("event 4800", |event| event.seq >= 4800).await;
     let client = &session.client;
-    let otter = attach(client.clone(), client, "quiet-otter").await;
+    let otter = attach_surface(client, "amber-den").await;
     assert!(
         otter.states.borrow().current_world.is_some(),
         "the client reports a current world"
@@ -1904,8 +1904,10 @@ async fn a_report_leaves_no_trace_in_the_export() {
         (None, None)
     );
     let export = format!("{:?}{:?}", collector.traces(), collector.metrics());
-    assert!(has_word(&export, "ReportPresence"));
-    for word in ["quiet-otter", "4711"] {
+    for call in ["OpenSurface", "ReportPresence"] {
+        assert!(has_word(&export, call), "the export holds no {call}");
+    }
+    for word in ["quiet-otter", "amber-den", "4711"] {
         assert!(!has_word(&export, word), "the export holds {word}");
         assert!(!has_word(&run.stderr.join("\n"), word), "{:?}", run.stderr);
     }

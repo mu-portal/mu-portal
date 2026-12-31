@@ -11,8 +11,10 @@ use std::time::Duration;
 
 use clap::Args;
 use jiff::tz::TimeZone;
-use mu_client::{ClientError, NamedWorld, PortalClient};
-use mu_config::{Kind, Os};
+use mu_client::{
+    ClientError, ConfigScope, NamedWorld, OpenSurface, PortalClient, Refusal, SurfaceAnswer,
+};
+use mu_config::{Kind, Os, SurfaceName};
 use mu_identity::private_file::{current_uid, private_dir};
 use mu_model::Setup;
 use tokio::net::UnixStream;
@@ -29,6 +31,10 @@ pub const SERVER_LOG: &str = "server.log";
 pub struct ClientArgs {
     #[command(flatten)]
     bootstrap: BootstrapArgs,
+    /// The surface of this device to run. The first start with a name makes the surface.
+    /// Without it, the client runs the surface `default`.
+    #[arg(long, value_name = "name")]
+    surface: Option<String>,
 }
 
 fn fail(error: &dyn std::fmt::Display) -> ExitCode {
@@ -116,13 +122,52 @@ pub(crate) async fn listener(socket: &Path) -> io::Result<Found> {
     }
 }
 
-/// Runs the terminal client. Only the read of the server URL runs before
-/// the check of the terminal, so a client with no terminal creates no directory and no
+/// The text for a surface that another client runs.
+fn in_use(name: &str) -> String {
+    format!(
+        "the surface {name} is in use on this device. Start another one with mu client --surface <name>"
+    )
+}
+
+/// The surface that a client runs, or the text of the refusal that leaves it with none.
+type Runs = Result<Box<OpenSurface>, String>;
+
+/// What a client runs after `answer` of `server` to its open. A client whose device cannot have a
+/// surface runs with none, unless the user named one, which `is_named` says.
+///
+/// # Errors
+///
+/// The text of a surface that another client runs, of a refusal for a named surface, or of
+/// another failure.
+fn surface_of(
+    answer: Result<SurfaceAnswer, ClientError>,
+    is_named: bool,
+    server: &str,
+) -> Result<Runs, String> {
+    match answer {
+        Ok(SurfaceAnswer::Opened(open)) => Ok(Ok(open)),
+        Ok(SurfaceAnswer::InUse(name)) => Err(in_use(&name)),
+        Err(
+            error @ ClientError::Refused {
+                refusal: Refusal::PermissionDenied | Refusal::FailedPrecondition,
+                ..
+            },
+        ) if !is_named => Ok(Err(error.reason())),
+        Err(error) => Err(format!("{server}: {error}")),
+    }
+}
+
+/// Runs the terminal client. Only the check of the surface name and the read of the server URL run
+/// before the check of the terminal, so a client with no terminal creates no directory and no
 /// file. If nothing listens on the socket, the
 /// client starts a server in the background. It makes the first list of the worlds, waits for
-/// the first store hash of `WatchConfig` and gets its client configuration, all within one wait
-/// of `connect_wait`, before the screen opens.
+/// the first store hash of `WatchConfig`, opens its surface and gets its client configuration, all
+/// within one wait of `connect_wait`, before the screen opens.
 pub fn run(args: &ClientArgs) -> ExitCode {
+    let surface = match args.surface.as_deref().map(SurfaceName::new).transpose() {
+        Ok(surface) => surface,
+        Err(error) => return fail(&error),
+    };
     let server = match args.bootstrap.server() {
         Ok(server) => server,
         Err(error) => return fail(&error),
@@ -139,7 +184,7 @@ pub fn run(args: &ClientArgs) -> ExitCode {
         Err(error) => return fail(&error),
     };
     runtime.block_on(async {
-        let result = screen(&server, &reach).await;
+        let result = screen(&server, &reach, surface.as_ref()).await;
         server.close().await;
         match result {
             Ok(warning) => {
@@ -153,9 +198,13 @@ pub fn run(args: &ClientArgs) -> ExitCode {
     })
 }
 
-/// Reaches the server, and runs the terminal client on it to its end. Gives the warning that came
-/// after the last frame.
-async fn screen(server: &Server, reach: &Reach) -> Result<Option<String>, String> {
+/// Reaches the server, and runs the terminal client on it to its end, with the surface `named` or
+/// else the surface `default`. Gives the warning that came after the last frame.
+async fn screen(
+    server: &Server,
+    reach: &Reach,
+    named: Option<&SurfaceName>,
+) -> Result<Option<String>, String> {
     let (client, steps) = terminal_clients(server);
     let name = server.shown();
     let failed = |error: ClientError| format!("{name}: {error}");
@@ -170,26 +219,44 @@ async fn screen(server: &Server, reach: &Reach) -> Result<Option<String>, String
             .map_err(failed)?
             .ok_or_else(|| format!("{name}: the watch of the configuration ended"))
     };
-    let config = async {
-        steps
-            .client_config(Kind::Tui.name(), Os::current().name(), None)
+    let start = async {
+        let surface = named.map_or(SurfaceName::DEFAULT, SurfaceName::as_str);
+        let answer = steps.open_surface(surface).await;
+        let surface = surface_of(answer, named.is_some(), &name)?;
+        let scope = surface.as_ref().map_or(ConfigScope::Own, |open| {
+            ConfigScope::Surface(open.opened().surface.id)
+        });
+        let config = steps
+            .client_config(Kind::Tui.name(), Os::current().name(), scope)
             .await
-            .map_err(failed)
+            .map_err(failed)?;
+        Ok((surface, config))
     };
     let late = || reach.late();
-    let config = Box::pin(in_one_wait(server.wait, list, hash, config, late)).await?;
+    let (surface, config) = Box::pin(in_one_wait(server.wait, list, hash, start, late)).await?;
     // The system gives no zone in a container with no zone data, so the times are in UTC there.
     let zone = TimeZone::try_system().unwrap_or(TimeZone::UTC);
     let (core, port) = mu_model::core(Setup {
         zone: zone.clone(),
         configuration: Some(config),
         drafts: data_dir(var_os("XDG_DATA_HOME"), var_os("HOME")),
+        surface: surface
+            .as_ref()
+            .map(|open| open.opened().clone())
+            .map_err(Clone::clone),
         ..Setup::new(Kind::Tui)
     });
-    let drive = |listener| mu_model::drive(port, client, listener);
-    mu_tui::run(core, mu_model::system_ms, zone, drive)
+    let drive = |listener| mu_model::drive(port, client, surface.ok(), listener);
+    let warning = mu_tui::run(core.clone(), mu_model::system_ms, zone, drive)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    let Some(name) = core.snapshot().lost_surface else {
+        return Ok(warning);
+    };
+    if let Some(warning) = warning {
+        crate::warn("client", &warning);
+    }
+    Err(in_use(&name))
 }
 
 /// The way to one server: its address and its wait, its log, the last error of a start, and
@@ -365,6 +432,8 @@ async fn answers<T>(
 
 #[cfg(test)]
 mod tests {
+    use mu_client::Code;
+
     use super::*;
 
     #[tokio::test]
@@ -380,6 +449,19 @@ mod tests {
             (client.limit(), steps.limit()),
             (Some(mu_client::CALL_LIMIT), None)
         );
+    }
+
+    #[test]
+    fn another_failure_of_the_open_ends_the_start() {
+        for is_named in [false, true] {
+            let answer = Err(ClientError::Failed {
+                code: Code::Internal,
+                message: "no answer".to_owned(),
+            });
+            let result = surface_of(answer, is_named, "the server").map(|_| ());
+            let expected = "the server: internal: no answer";
+            assert_eq!(result, Err(expected.to_owned()));
+        }
     }
 
     #[test]

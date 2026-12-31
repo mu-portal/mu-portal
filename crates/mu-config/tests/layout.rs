@@ -1638,7 +1638,7 @@ fn a_save_from_the_field_takes_the_device_name() {
 fn a_surface_gives_a_name_with_the_device() {
     let name = |surface: &str| {
         let surface = SurfaceName::new(surface).expect("a surface name");
-        let base = mu_config::base_name("laptop", &surface);
+        let base = mu_config::base_name("laptop", surface.as_str());
         let target = mu_config::save_target(&entry("alpha/aria"), "default", &base);
         target.expect("good").name().to_string()
     };
@@ -1650,7 +1650,7 @@ fn a_surface_gives_a_name_with_the_device() {
 fn a_base_name_of_64_and_of_65_characters() {
     let saved = |device: usize| {
         let surface = SurfaceName::new("chat").expect("a surface name");
-        let base = mu_config::base_name(&"a".repeat(device), &surface);
+        let base = mu_config::base_name(&"a".repeat(device), surface.as_str());
         mu_config::save_target(&Choice::Default, "default", &base)
     };
     assert!(saved(59).is_ok());

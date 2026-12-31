@@ -212,7 +212,7 @@ impl SettingsOf {
         let device = device.ok_or(WriteError::UnknownDevice)?;
         let surface = existing.surfaces.get(&key);
         let surface = surface.ok_or(WriteError::UnknownSurface)?;
-        Ok(base_name(device.as_str(), surface))
+        Ok(base_name(device.as_str(), surface.as_str()))
     }
 
     /// The other surfaces that `keeps` accepts by the text of their settings, in the order of the

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use mu_client::{
     Answered, ClientError, ClientEvent, LayoutVersion, LostCause, NotAccepted, Refusal, SendAnswer,
-    SendId, WorldId,
+    SendId, SurfaceNews, WorldId,
 };
 use mu_config::Echo;
 use mu_config::ansi::has_visible_text;
@@ -60,6 +60,7 @@ impl State {
             } => self.on_control_error(world, error),
             Input::Config(reply) => self.on_config(reply),
             Input::Presence(presence) => self.on_presence(*presence),
+            Input::Surface(news) => self.on_surface(news),
             Input::Picture(answer) => self.pictures.answered(answer),
             Input::Draft(answer) => self.draft_answered(answer),
             Input::Searched(result) => self.on_searched(result),
@@ -160,6 +161,31 @@ impl State {
                 }
                 self.move_load(|load| load.read(event.seq));
             }
+        }
+    }
+
+    /// Gives the focus to the last current world of the surface if it shows, else to the world at
+    /// `first`.
+    pub(crate) fn first_focus(&mut self, first: usize) {
+        let last = self.last_world.take();
+        let last = last.and_then(|world| self.session.find_shown(world));
+        self.set_focus(last.unwrap_or(first));
+    }
+
+    /// Takes the surface that this client runs now, or its loss. After a restart of a server with
+    /// its journal in memory, the surface is another one with settings of its own.
+    fn on_surface(&mut self, news: SurfaceNews) {
+        match news {
+            SurfaceNews::Runs(surface) => {
+                let own = self.surface.as_ref().ok().map(|own| own.id);
+                let is_other = own != Some(surface.id);
+                self.surface = Ok(surface);
+                if is_other {
+                    self.follow.forget_applied();
+                    self.fetch_config();
+                }
+            }
+            SurfaceNews::Lost(name) => self.lost_surface = Some(name),
         }
     }
 
@@ -490,7 +516,7 @@ impl State {
             // The reply can be of the server before the change, so it does not end the first list.
             self.list_worlds();
         } else if let Some(first) = self.session.end_first_list() {
-            self.set_focus(first);
+            self.first_focus(first);
         }
         self.fill_listed(&ids);
     }
@@ -669,8 +695,12 @@ impl State {
         };
         match (write, result) {
             (Write::Save(save), Ok(version)) => {
-                self.layouts
-                    .confirm(save.name(), save.layout(), save.then(), version);
+                self.layouts.confirm(
+                    save.name(),
+                    save.layout(),
+                    save.then().map(|then| &then.choice),
+                    version,
+                );
                 self.follow_save(save.name());
                 self.layouts
                     .took_renames(save.from().started_from(), save.from().renames().len());
@@ -779,7 +809,8 @@ impl State {
     /// A fetch of the configuration, unless a write of a layout holds it.
     fn fetch_config(&mut self) {
         if self.writes.ask() {
-            self.outbox.effect(Effect::FetchConfig);
+            let surface = self.surface.as_ref().ok().map(|surface| surface.id);
+            self.outbox.effect(Effect::FetchConfig { surface });
         }
     }
 
@@ -1018,7 +1049,13 @@ mod tests {
     fn a_client_that_is_not_accepted_shows_the_repair() {
         let text = "the server desk does not accept this device: run mu pair on its host, and then mu join here";
         let refused = NotAccepted(text.to_owned());
-        let mut state = State::new(jiff::tz::TimeZone::UTC, None, Some(Vec::new()), 0);
+        let mut state = State::new(
+            jiff::tz::TimeZone::UTC,
+            None,
+            Some(Vec::new()),
+            Err(String::new()),
+            0,
+        );
         let line = Event {
             seq: 1,
             world: "alpha/aria".to_owned(),

@@ -4,7 +4,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
-use std::process::Stdio;
 use std::sync::Arc;
 
 use data_encoding::{BASE32_NOPAD, BASE64_NOPAD, BASE64URL_NOPAD, HEXLOWER, HEXUPPER};
@@ -23,13 +22,13 @@ use mu_remote::store::{JoinedServer, PairingFile};
 use mu_server::devices::store::DeviceFile;
 use rustix::process::Signal;
 use serde_json::json;
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, Join};
+use tokio::io::Join;
 
 use collector::{Collector, Mode};
 use support::pairing::{
     Device, NO_RELAYS, Verb, agree, config_in, desk, desk_and_laptop, device_file, devices, digits,
     entries, give_settings, has_mode, host, host_with, iroh_becomes, iroh_of, join, joined_host,
-    on, on_host_dir, open_pairing, paired_with,
+    on, on_host_dir, open_pairing, paired_with, yes_after,
 };
 use support::presence::{attach, left};
 use support::process::{
@@ -791,30 +790,11 @@ async fn a_rename_during_the_question_of_a_revoke() {
     let (server, _laptop) = joined_host(&[]).await;
     paired_with(&server, &Device::new(), "tablet", &[]).await;
     let tablet = shown_id(&server, "tablet").await;
-    let url = server_url(server.socket());
-    let args = ["device", "revoke", "laptop", "--server", &url];
-    let mut verb = tokio::process::Command::from(support::mu_command(&args, &[]))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let mut asked = Vec::new();
-    let mut error = verb.stderr.take().unwrap();
-    let question = async {
-        while !asked.ends_with(b"[y/N] ") {
-            asked.push(error.read_u8().await.unwrap());
-        }
-    };
-    wait_until(BOUND, "the question", question).await;
-    for (old, new) in [("laptop", "phone"), ("tablet", "laptop")] {
-        support::succeeded(&on(&server, &["device", "rename", old, new]).await);
-    }
-    let mut answer = verb.stdin.take().unwrap();
-    answer.write_all(b"y\n").await.unwrap();
-    let status = wait_until(BOUND, "the end of the revoke", verb.wait()).await;
-    assert_eq!(status.unwrap().code(), Some(0));
+    let renames = [
+        ["rename", "laptop", "phone"],
+        ["rename", "tablet", "laptop"],
+    ];
+    yes_after(&server, "device", &["revoke", "laptop"], &renames).await;
     assert_eq!(shown_id(&server, "phone").await, None);
     assert_eq!(shown_id(&server, "laptop").await, tablet);
 }

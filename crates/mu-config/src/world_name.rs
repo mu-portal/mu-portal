@@ -418,11 +418,11 @@ impl SaveTarget {
     }
 }
 
-/// The first part of the name of a layout that a surface of the device named `device` makes from a
-/// built-in one. It can be longer than the name of a layout.
+/// The first part of the name of a layout that the surface named `surface` of the device named
+/// `device` makes from a built-in one. It can be longer than the name of a layout.
 #[must_use]
-pub fn base_name(device: &str, surface: &SurfaceName) -> String {
-    if surface.as_str() == SurfaceName::DEFAULT {
+pub fn base_name(device: &str, surface: &str) -> String {
+    if surface == SurfaceName::DEFAULT {
         device.to_owned()
     } else {
         format!("{device}-{surface}")

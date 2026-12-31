@@ -10,7 +10,8 @@ use mu_model::{
 };
 use mu_proto::{GetClientConfigResponse, NamedLayout};
 use support::{
-    ARIA, BRYN, Rig, block, id, listed, listed_as, named, notice, parts, plan, reply, world_layout,
+    ARIA, BRYN, Rig, block, chosen, id, listed, listed_as, named, notice, parts, plan, reply,
+    world_layout,
 };
 
 const GIL: &str = "gamma/gil";
@@ -639,7 +640,7 @@ fn a_stack_steps_with_the_shown_layout() {
 fn use_of(name: &str, choice: Choice) -> Effect {
     Effect::UseLayout {
         name: Some(name.to_owned()),
-        choice,
+        choice: chosen(choice),
     }
 }
 

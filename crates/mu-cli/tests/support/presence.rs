@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use futures::StreamExt as _;
-use mu_client::{PortalClient, PresenceState, ReadPositions};
+use mu_client::{PortalClient, PresenceState, ReadPositions, SurfaceAnswer};
 use mu_proto::Device;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -82,16 +82,22 @@ impl Drop for Attached {
     }
 }
 
-/// `client` as an attached client of the device with the name `device`, which a person uses now. Its
+/// `client` as an attached client of the device with the name `device`, which a person uses now. It
+/// runs the surface `default`. Its
 /// current world is `alpha/aria` if the server lists that world, and none if not. `list` is a
 /// client on the host of the server.
 pub async fn attach(client: PortalClient, list: &PortalClient, device: &str) -> Attached {
-    attach_as(client, list, |record| record.name == device).await
+    attach_as(client, list, "default", |record| record.name == device).await
 }
 
 /// `client` as an attached client of the host, as [`attach`] says.
 pub async fn attach_host(client: &PortalClient) -> Attached {
-    attach_as(client.clone(), client, |record| record.on_host).await
+    attach_surface(client, "default").await
+}
+
+/// `client` as an attached client of the host that runs the surface `surface`.
+pub async fn attach_surface(client: &PortalClient, surface: &str) -> Attached {
+    attach_as(client.clone(), client, surface, |record| record.on_host).await
 }
 
 /// Attaches a client of the host, which then leaves.
@@ -103,6 +109,7 @@ pub async fn left(client: &PortalClient) {
 async fn attach_as(
     client: PortalClient,
     list: &PortalClient,
+    surface: &str,
     is_device: impl Fn(&Device) -> bool,
 ) -> Attached {
     let current = list.world_named("alpha/aria").await.unwrap();
@@ -110,7 +117,11 @@ async fn attach_as(
         current_world: current.map(|world| world.id()),
         ..Default::default()
     });
-    let task = tokio::spawn(async move { client.report_presence(|| 0, watched).await });
+    let answer = client.open_surface(surface).await.unwrap();
+    let SurfaceAnswer::Opened(open) = answer else {
+        panic!("the surface {surface} is in use");
+    };
+    let task = tokio::spawn(async move { client.keep_surface(open, || 0, watched, drop).await });
     wait_attached(list, is_device, true).await;
     Attached { task, states }
 }

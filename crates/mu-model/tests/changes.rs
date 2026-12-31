@@ -338,6 +338,7 @@ impl Follower {
                 (mine.search, mine.search_failed) = (now.search, now.search_failed);
             }
             StatePart::Around => mine.around = now.around,
+            StatePart::Surface => mine.lost_surface.clone_from(&now.lost_surface),
             StatePart::Streams => mine.streams.clone_from(&now.streams),
             // The snapshot holds no history.
             StatePart::History => {}
@@ -885,7 +886,7 @@ impl Run {
                         asked.old = true;
                     }
                 }
-                Effect::FetchConfig => self.asked.push(Asked {
+                Effect::FetchConfig { .. } => self.asked.push(Asked {
                     then: self.store.config(),
                     old: false,
                 }),
@@ -1051,7 +1052,7 @@ proptest! {
             let holds = run.holds();
             for effect in run.take().0 {
                 match effect {
-                    Effect::FetchConfig => {
+                    Effect::FetchConfig { .. } => {
                         prop_assert!(!holds, "a call while a write is out");
                         owes = false;
                     }

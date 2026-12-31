@@ -5459,6 +5459,13 @@ fn the_drop_of_the_last_change_takes_a_new_snapshot() {
 }
 
 #[test]
+fn a_lost_surface_ends_the_client_with_no_question() {
+    let mut model = model();
+    type_text(&mut model, "hi");
+    assert_eq!(model.lose_surface(), [Effect::Quit]);
+}
+
+#[test]
 fn a_returned_text_fills_the_editor() {
     let mut model = model();
     type_text(&mut model, "hi");
