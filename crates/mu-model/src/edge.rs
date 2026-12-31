@@ -787,6 +787,9 @@ pub enum StatePart {
     /// The lines around a line of the journal: they opened or closed, they got lines, or their
     /// read started or ended. The change holds none of the lines.
     Around,
+    /// The sets of streams that the lines of the current world had: a line that reached no pane
+    /// gave a new one.
+    Streams,
     /// The entries of a history: the fill of a history added texts, a text of another client
     /// joined one, or a Reset cleared a history that held entries. A send and a command give no
     /// such change.

@@ -131,6 +131,7 @@ fn a_hint_about_a_line_of_the_journal_waits_for_the_end() {
     let end = [
         StatePart::Notices,
         StatePart::Load,
+        StatePart::Streams,
         StatePart::Pane(rig.main(ARIA)),
     ];
     assert_eq!((during, rig.changed()), (vec![], vec![parts(&end)]));

@@ -991,7 +991,7 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Search => a.search != b.search || a.search_failed != b.search_failed,
         StatePart::Around => a.around != b.around,
         // The snapshot holds no history, so a mark is a change.
-        StatePart::History | StatePart::Pane(_) => true,
+        StatePart::Streams | StatePart::History | StatePart::Pane(_) => true,
     }
 }
 

@@ -3,7 +3,8 @@
 mod support;
 
 use mu_config::stream::StreamName;
-use support::{ARIA, BRYN, Rig};
+use mu_model::StatePart;
+use support::{ARIA, BRYN, Rig, parts};
 
 #[test]
 fn the_snapshot_names_each_stream_seen_with_no_internal_one() {
@@ -77,4 +78,22 @@ fn an_internal_stream_is_in_no_set() {
     rig.line_in(ARIA, "Alice, Bob", &["__player_names"]);
     rig.line_in(ARIA, "x", &["pages", "__player_names"]);
     assert_eq!(sets(&rig), ["pages"]);
+}
+
+#[test]
+fn a_new_set_of_the_current_world_is_a_change() {
+    let rig = Rig::new();
+    rig.list(&[ARIA]);
+    rig.focus(ARIA);
+    rig.line_in(ARIA, "x", &["a"]);
+    rig.line_in(ARIA, "x", &["b"]);
+    rig.changed();
+    // No pane shows the line, and each of its warnings was given before.
+    rig.line_in(ARIA, "x", &["a", "b"]);
+    let new = rig.changed();
+    rig.line_in(ARIA, "x", &["b", "a"]);
+    assert_eq!(
+        (new, rig.changed()),
+        (vec![parts(&[StatePart::Streams])], vec![])
+    );
 }

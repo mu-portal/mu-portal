@@ -40,8 +40,8 @@ where
 }
 
 impl SeenStreams {
-    /// Takes the streams of a line of `world`.
-    pub(crate) fn see(&mut self, world: WorldId, streams: &[StreamName]) {
+    /// Takes the streams of a line of `world`. Says whether their set is new for `world`.
+    pub(crate) fn see(&mut self, world: WorldId, streams: &[StreamName]) -> bool {
         let mut set: Vec<StreamName> = streams
             .iter()
             .filter(|name| !name.is_internal())
@@ -51,10 +51,13 @@ impl SeenStreams {
             keep(&mut self.names, name.as_str(), SEEN_MAX);
         }
         if set.is_empty() {
-            return;
+            return false;
         }
         set.sort();
-        keep(&mut self.sets, &(world, set), SETS_MAX);
+        let seen = (world, set);
+        let new = !self.sets.contains(&seen);
+        keep(&mut self.sets, &seen, SETS_MAX);
+        new
     }
 
     /// Gives the sets of the world `from` to the world `to`. A set that `to` has too stays one
