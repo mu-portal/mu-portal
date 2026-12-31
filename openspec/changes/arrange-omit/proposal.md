@@ -48,6 +48,7 @@ None.
 
 - `layout-editing`: arrange mode sets what a pane leaves out, and lists the streams that no pane shows.
 - `client-overlay`: after a box of arrange mode closes, keys go to arrange mode again.
+- `client-theme`: the row of the unshown streams and the rows `shows` and `omits` take parts of arrange mode.
 
 ## Impact
 

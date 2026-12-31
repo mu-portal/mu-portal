@@ -4415,3 +4415,15 @@ fn a_click_stays_a_click_when_the_row_appears() {
     let row = last_row(&mut app);
     assert!(row.starts_with(" A main "), "{row}");
 }
+
+#[test]
+fn the_unshown_row_has_the_style_of_the_last_row() {
+    let mut app = laptop_set(None, &[], &[]);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let label = cells(&buffer, 23..=23, 2..=14);
+    assert_eq!(text_at(&buffer, 23, 2..=14), "No pane shows");
+    let grey = Color::Rgb(157, 165, 180);
+    assert!(label.iter().all(|cell| cell.fg == grey), "{label:?}");
+}

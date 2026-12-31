@@ -54,12 +54,12 @@ WHILE an output is picked in arrange mode, its pane SHALL hold below the mark th
 - **THEN** no pane shows a row that contains `shows main`
 
 #### Scenario: A list wider than the pane
-- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as side right of main, 20 columns`, with `[outputs.side]` `show = ["chan-public", "chan-newbie"]`, in a terminal of 80 columns and 24 rows, and arrange mode is on
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as side right of main, 20`, with `[outputs.side]` `show = ["chan-public", "chan-newbie"]`, in a terminal of 80 columns and 24 rows, and arrange mode is on
 - **WHEN** the user picks `side`
 - **THEN** the pane of `side` shows a row that starts with `shows chan-public` and ends with `…`
 
 #### Scenario: A pane with no room
-- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as side below main, 2 rows`, in a terminal of 80 columns and 24 rows, and arrange mode is on
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as side below main, 2`, in a terminal of 80 columns and 24 rows, and arrange mode is on
 - **WHEN** the user picks `side`
 - **THEN** the pane of `side` shows no row that contains `shows side`
 
