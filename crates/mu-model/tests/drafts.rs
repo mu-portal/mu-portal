@@ -67,7 +67,7 @@ fn setup(drafts: Option<&Path>) -> Setup {
         configuration: Some(reply("1")),
         worlds: Some(vec![named(ARIA), named(BRYN)]),
         drafts: drafts.map(Path::to_owned),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     }
 }
 

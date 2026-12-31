@@ -435,7 +435,7 @@ The command `/block-place output as sent right of main` adds the same pane to th
 
 ## A second screen
 
-A second client of the same person can show other streams than the first one. For example, a laptop shows the game, and a second terminal beside it shows only the pages and the channels. Give that terminal a device name and a layout with no `main`:
+A second client of the same person can show other streams than the first one. For example, a desktop shows the game, and a laptop beside it shows only the pages and the channels. The second screen must be another [device](/guides/devices/), because all clients on one device share one layout. Write a layout with no `main`:
 
 ```toml
 # clients/layouts/side.toml
@@ -446,18 +446,13 @@ quiet = ["*"]
 show = ["pages", "chan-*", "notices"]
 ```
 
-```toml
-# clients/devices/side.toml
-layout = "side"
-```
-
-Then start the client with `mu client --device side`. The output `side` shows the pages, the channels and the notices of the current world. The table `[outputs.side]` is necessary, because the output `main` is not there to show the notices.
+Then run `mu config reload`, and run `mu layout use side` on the laptop. The output `side` shows the pages, the channels and the notices of the current world. The table `[outputs.side]` is necessary, because the output `main` is not there to show the notices.
 
 The lines of the stream `main` show in no pane of this layout. So each world gives the notice of a stream with no output for `main`, one time, as for any other stream. The field `quiet = ["*"]` makes each stream quiet and stops that notice. If you want the notice for other streams, write `quiet = ["main"]`.
 
 The pane of a world is the pane that the scroll keys move by default, that the alert bar covers, and that returns to the bottom after you send a line. With no world, it also shows the hint. In a layout with `main`, it is the pane of `main`. In a layout with no `main`, it is the pane of the output on the lowest-numbered output line of the plan, here `side`. If that output is in a stack, it is the pane of the block in front of the stack. Alt+S gives the scroll keys to the next output pane, as the part [The scroll of a pane](/guides/client/#the-scroll-of-a-pane) describes. The alert bar and the return to the bottom stay with the pane of the world.
 
-An entry of `[world-layouts]` in `clients/global.toml` beats the field `layout` of the device, on each device. So if `global.toml` gives the world `alpha/aria` or the game `alpha` its own layout, the second screen shows that layout for that world, and not `side`. To keep `side` on the second screen, switch to that world there and run `/layout-use-world side`. The command writes the entry into `clients/devices/side.toml`, and an entry of the device beats an entry of `global.toml`. Do it for each game or world that has an entry in `global.toml`.
+An entry of `[world-layouts]` in `clients/global.toml` beats the field `layout` of the device, on each device. So if `global.toml` gives the world `alpha/aria` or the game `alpha` its own layout, the second screen shows that layout for that world, and not `side`. To keep `side` on the second screen, switch to that world there and run `/layout-use-world side`. The command writes the entry into the settings of the laptop, and an entry of the device beats an entry of `global.toml`. Do it for each game or world that has an entry in `global.toml`.
 
 ## Change the layout in the client
 
@@ -677,7 +672,7 @@ The verb `mu layout` changes a layout on a running server. A script or an agent 
 
 For example, `mu layout output-set sidebar comms --show 'chan-*,pages'` sets the streams of the output `comms`.
 
-Each command takes `--server` and `--device` as `mu client` does. No command starts a server.
+Each command takes `--server` as `mu client` does. No command starts a server. A command that sets a choice of a device sets it for the device where you run it.
 
 You cannot change a built-in layout. A change of one saves a new layout with the name of the device, and the layer of that device then names it. With `--world`, the new layout has the name `<device>.<game>.<character>`, and only the entry of that world names it.
 

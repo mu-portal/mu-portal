@@ -12,7 +12,7 @@ use std::time::Duration;
 use clap::Args;
 use jiff::tz::TimeZone;
 use mu_client::{ClientError, NamedWorld, PortalClient};
-use mu_config::{DeviceName, Kind, Os};
+use mu_config::{Kind, Os};
 use mu_identity::private_file::{current_uid, private_dir};
 use mu_model::Setup;
 use tokio::net::UnixStream;
@@ -116,18 +116,15 @@ pub(crate) async fn listener(socket: &Path) -> io::Result<Found> {
     }
 }
 
-/// Runs the terminal client. Only the read of the server URL and of the device name runs
-/// before the check of the terminal, so a client with no terminal creates no directory and no
+/// Runs the terminal client. Only the read of the server URL runs before
+/// the check of the terminal, so a client with no terminal creates no directory and no
 /// file. If nothing listens on the socket, the
 /// client starts a server in the background. It makes the first list of the worlds, waits for
 /// the first store hash of `WatchConfig` and gets its client configuration, all within one wait
 /// of `connect_wait`, before the screen opens.
 pub fn run(args: &ClientArgs) -> ExitCode {
-    let (server, device) = match args.bootstrap.server().and_then(|server| {
-        let device = args.bootstrap.device()?;
-        Ok((server, device))
-    }) {
-        Ok(values) => values,
+    let server = match args.bootstrap.server() {
+        Ok(server) => server,
         Err(error) => return fail(&error),
     };
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -142,7 +139,7 @@ pub fn run(args: &ClientArgs) -> ExitCode {
         Err(error) => return fail(&error),
     };
     runtime.block_on(async {
-        let result = screen(&server, &reach, &device).await;
+        let result = screen(&server, &reach).await;
         server.close().await;
         match result {
             Ok(warning) => {
@@ -158,11 +155,7 @@ pub fn run(args: &ClientArgs) -> ExitCode {
 
 /// Reaches the server, and runs the terminal client on it to its end. Gives the warning that came
 /// after the last frame.
-async fn screen(
-    server: &Server,
-    reach: &Reach,
-    device: &DeviceName,
-) -> Result<Option<String>, String> {
+async fn screen(server: &Server, reach: &Reach) -> Result<Option<String>, String> {
     let (client, steps) = terminal_clients(server);
     let name = server.shown();
     let failed = |error: ClientError| format!("{name}: {error}");
@@ -179,7 +172,7 @@ async fn screen(
     };
     let config = async {
         steps
-            .client_config(Kind::Tui.name(), Os::current().name(), device.as_str())
+            .client_config(Kind::Tui.name(), Os::current().name(), None)
             .await
             .map_err(failed)
     };
@@ -191,7 +184,7 @@ async fn screen(
         zone: zone.clone(),
         configuration: Some(config),
         drafts: data_dir(var_os("XDG_DATA_HOME"), var_os("HOME")),
-        ..Setup::new(Kind::Tui, device.as_str().to_owned())
+        ..Setup::new(Kind::Tui)
     });
     let drive = |listener| mu_model::drive(port, client, listener);
     mu_tui::run(core, mu_model::system_ms, zone, drive)

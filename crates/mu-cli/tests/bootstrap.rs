@@ -6,9 +6,14 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Output;
 
-use support::pairing::{Device, config_in, joined_host};
-use support::process::{PtyVerb, ServerBuilder, ServerProcess, private_tempdir, server_url};
-use support::{ConfigDir, fails_naming, mu_async, stderr, stdout};
+use support::pairing::{
+    Device, NO_RELAYS, config_in, devices, give_settings, joined_host, on, on_host_dir, settings_of,
+};
+use support::process::{
+    Answers, BOUND, PtyClient, PtyVerb, ServerBuilder, ServerProcess, private_tempdir, server_url,
+    wait_until,
+};
+use support::{ConfigDir, HOST_FILE, fails_naming, mu_async, stderr, stdout};
 use tokio::net::UnixListener;
 
 mod support;
@@ -20,20 +25,11 @@ async fn show(args: &[&str], env: &[(&str, Option<&str>)]) -> Output {
     mu_async(&all, env).await
 }
 
-/// A server over `dir` on its own socket.
-async fn serve(dir: &ConfigDir) -> ServerProcess {
-    ServerBuilder::new()
-        .arg("--config")
-        .arg(dir.path())
-        .start()
-        .await
-}
-
-/// Asserts that `mu config show --server <url> --device laptop` is refused with the text that
+/// Asserts that `mu config show --server <url>` is refused with the text that
 /// names `url` and `reason`.
 async fn refused_url(url: &str, reason: &str) {
     fails_naming(
-        &show(&["--server", url, "--device", "laptop"], &[]).await,
+        &show(&["--server", url], &[]).await,
         &[&format!("{url}: {reason}")],
     );
 }
@@ -49,27 +45,9 @@ fn succeeds(output: &Output) {
     );
 }
 
-/// The host name of the test machine in lowercase.
-fn host() -> String {
-    rustix::system::uname()
-        .nodename()
-        .to_string_lossy()
-        .to_lowercase()
-}
-
-/// Asserts that the command took the host name `host` as its device: the echo of its device
-/// file, or, for a host name that is not a device name, a refusal that says to set `--device`.
-fn uses_the_host(output: &Output, host: &str) {
-    if mu_config::DeviceName::new(host).is_ok() {
-        hides_for(output, host);
-    } else {
-        fails_naming(output, &[host, "set --device"]);
-    }
-}
-
-/// Asserts that stdout holds the echo `hide` of the device file of `device`.
-fn hides_for(output: &Output, device: &str) {
-    let line = format!("echo = \"hide\" # clients/devices/{device}.toml");
+/// Asserts that stdout holds the echo `hide` of the settings `file`.
+fn hides_by(output: &Output, file: &str) {
+    let line = format!("echo = \"hide\" # {file}");
     assert!(
         stdout(output).lines().any(|each| each == line),
         "{}{}",
@@ -83,12 +61,7 @@ async fn the_server_flag_wins() {
     let server = ServerBuilder::new().start().await;
     let other = server.dir().path().join("env.sock");
     let output = show(
-        &[
-            "--server",
-            &server_url(server.socket()),
-            "--device",
-            "laptop",
-        ],
+        &["--server", &server_url(server.socket())],
         &[("MU_SERVER", Some(&server_url(&other)))],
     )
     .await;
@@ -98,11 +71,7 @@ async fn the_server_flag_wins() {
 #[tokio::test]
 async fn the_server_variable() {
     let server = ServerBuilder::new().start().await;
-    let output = show(
-        &["--device", "laptop"],
-        &[("MU_SERVER", Some(&server_url(server.socket())))],
-    )
-    .await;
+    let output = show(&[], &[("MU_SERVER", Some(&server_url(server.socket())))]).await;
     succeeds(&output);
 }
 
@@ -121,7 +90,7 @@ async fn an_empty_server_variable() {
     let _server = default_server(run.path()).await;
     let run = run.path().to_str().unwrap();
     let output = show(
-        &["--device", "laptop"],
+        &[],
         &[("XDG_RUNTIME_DIR", Some(run)), ("MU_SERVER", Some(""))],
     )
     .await;
@@ -133,7 +102,7 @@ async fn the_default() {
     let run = private_tempdir();
     let _server = default_server(run.path()).await;
     let run = run.path().to_str().unwrap();
-    let output = show(&["--device", "laptop"], &[("XDG_RUNTIME_DIR", Some(run))]).await;
+    let output = show(&[], &[("XDG_RUNTIME_DIR", Some(run))]).await;
     succeeds(&output);
 }
 
@@ -142,7 +111,7 @@ async fn mu_socket_does_not_count() {
     let server = ServerBuilder::new().start().await;
     let run = server.dir().path().join("run");
     let output = show(
-        &["--device", "laptop"],
+        &[],
         &[
             ("XDG_RUNTIME_DIR", Some(run.to_str().unwrap())),
             ("MU_SOCKET", Some(server.socket().to_str().unwrap())),
@@ -161,18 +130,7 @@ async fn a_path_with_a_space() {
         .socket_flag(Some(socket.clone()))
         .start()
         .await;
-    succeeds(
-        &show(
-            &[
-                "--server",
-                &server_url(server.socket()),
-                "--device",
-                "laptop",
-            ],
-            &[],
-        )
-        .await,
-    );
+    succeeds(&show(&["--server", &server_url(server.socket())], &[]).await);
 }
 
 #[tokio::test]
@@ -292,8 +250,6 @@ async fn a_short_wait() {
         &[
             "--server",
             &format!("{}?connect_wait=0.2", server_url(&socket)),
-            "--device",
-            "laptop",
         ],
         &[],
     )
@@ -302,59 +258,204 @@ async fn a_short_wait() {
     fails_naming(&output, &[socket.to_str().unwrap(), "0.2"]);
 }
 
-#[tokio::test]
-async fn the_device_variable() {
-    let dir = ConfigDir::empty().file("clients/devices/laptop.toml", "echo = \"hide\"\n");
-    let server = serve(&dir).await;
-    let output = show(
-        &["--server", &server_url(server.socket())],
-        &[("MU_DEVICE", Some("laptop"))],
-    )
-    .await;
-    hides_for(&output, "laptop");
+/// A server over `config` whose host is `desk`.
+async fn serve_desk(config: &ConfigDir) -> ServerProcess {
+    let builder = ServerBuilder::new().host_device("desk");
+    builder.arg("--config").arg(config.path()).start().await
+}
+
+/// `mu config show` with `args` on `server`.
+async fn show_of(server: &ServerProcess, args: &[&str]) -> Output {
+    let url = server_url(server.socket());
+    show(&[args, &["--server", &url]].concat(), &[]).await
+}
+
+/// Asserts that stdout of `output` holds the echo `value` from `source`.
+fn has_echo(output: &Output, value: &str, source: &str) {
+    let line = format!("echo = \"{value}\" # {source}");
+    let text = stdout(output);
+    assert!(text.lines().any(|each| each == line), "{text}");
+}
+
+/// The lines of the stderr of `server` that hold `text`.
+fn lines_with(server: &ServerProcess, text: &str) -> Vec<String> {
+    let lines = server.stderr().into_iter();
+    lines.filter(|line| line.contains(text)).collect()
 }
 
 #[tokio::test]
-async fn the_device_flag_wins() {
-    let dir = ConfigDir::empty().file("clients/devices/laptop.toml", "echo = \"hide\"\n");
-    let server = serve(&dir).await;
-    let output = show(
-        &[
-            "--server",
-            &server_url(server.socket()),
-            "--device",
-            "laptop",
-        ],
-        &[("MU_DEVICE", Some("desk"))],
-    )
-    .await;
-    hides_for(&output, "laptop");
+async fn the_settings_of_the_host() {
+    let config = ConfigDir::empty()
+        .file("clients/global.toml", "echo = \"show\"\n")
+        .file(HOST_FILE, "echo = \"hide\"\n");
+    let server = serve_desk(&config).await;
+    hides_by(&show_of(&server, &[]).await, HOST_FILE);
 }
 
 #[tokio::test]
-async fn an_empty_device_variable() {
-    let host = host();
-    let dir = ConfigDir::empty().file(&format!("clients/devices/{host}.toml"), "echo = \"hide\"\n");
-    let server = serve(&dir).await;
-    let output = show(
-        &["--server", &server_url(server.socket())],
-        &[("MU_DEVICE", Some(""))],
-    )
-    .await;
-    uses_the_host(&output, &host);
+async fn the_settings_of_a_paired_device() {
+    let (server, device) = joined_host(&[]).await;
+    give_settings(&server, "laptop", "echo = \"hide\"\n").await;
+    let file = settings_of(&server, "laptop").await;
+    hides_by(&show_on(&device, &[]).await, &file);
+}
+
+/// Asserts that `mu config show --device <name>` on `server` gives one notice about `file`, which
+/// holds `name` and `cause`.
+async fn notice_names(server: &ServerProcess, name: &str, file: &str, cause: &str) {
+    let output = on(server, &["config", "show", "--device", name]).await;
+    let text = stderr(&output);
+    let lines: Vec<&str> = text.lines().filter(|line| line.contains(file)).collect();
+    assert!(
+        lines.len() == 1 && lines[0].contains(name) && lines[0].contains(cause),
+        "{text}"
+    );
 }
 
 #[tokio::test]
-async fn the_host_name() {
-    let host = host();
-    let dir = ConfigDir::empty().file(&format!("clients/devices/{host}.toml"), "echo = \"hide\"\n");
-    let server = serve(&dir).await;
-    let output = show(
-        &["--server", &server_url(server.socket())],
-        &[("MU_DEVICE", None)],
-    )
-    .await;
-    uses_the_host(&output, &host);
+async fn a_missing_layout_in_the_settings_names_the_device() {
+    let (server, _device) = joined_host(&[]).await;
+    let file = settings_of(&server, "laptop").await;
+    give_settings(&server, "laptop", "layout = \"gone\"\n").await;
+    notice_names(&server, "laptop", &file, "gone").await;
+}
+
+#[tokio::test]
+async fn bad_settings_name_the_device_after_a_rename() {
+    let (server, _device) = joined_host(&[]).await;
+    let file = settings_of(&server, "laptop").await;
+    config_in(server.dir().path()).file(&file, "echo = \"loud\"\n");
+    let reloaded = stderr(&support::reload(server.socket()).await);
+    assert!(
+        reloaded.contains(&file) && reloaded.contains("laptop"),
+        "{reloaded}"
+    );
+    support::succeeded(&on(&server, &["device", "rename", "laptop", "tablet"]).await);
+    notice_names(&server, "tablet", &file, "echo").await;
+}
+
+#[tokio::test]
+async fn bad_settings_name_the_device() {
+    let (mut server, _device) = joined_host(&[]).await;
+    let file = settings_of(&server, "laptop").await;
+    config_in(server.dir().path()).file(&file, "echo = \"loud\"\n");
+    server.signal(rustix::process::Signal::TERM);
+    server.wait_exit().await;
+    let next = ServerBuilder::new().in_dir(server.dir());
+    let next = on_host_dir(next, NO_RELAYS).start().await;
+    let lines = lines_with(&next, &file);
+    assert!(
+        lines.len() == 1 && lines[0].contains("laptop") && lines[0].contains("echo"),
+        "{lines:?}"
+    );
+}
+
+/// The settings file of the device `desk` from an older build.
+const OLD_FILE: &str = "clients/devices/desk.toml";
+
+#[tokio::test]
+async fn a_settings_file_with_a_name() {
+    let config = ConfigDir::empty().file(OLD_FILE, "echo = \"hide\"\n");
+    let server = serve_desk(&config).await;
+    let lines = lines_with(&server, OLD_FILE);
+    assert!(
+        lines.len() == 1 && lines[0].contains(HOST_FILE),
+        "{lines:?}"
+    );
+    has_echo(&show_of(&server, &[]).await, "dim", "default");
+}
+
+#[tokio::test]
+async fn a_reload_names_the_devices_that_the_server_has_then() {
+    let unknown = "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JZ.toml";
+    let (server, _device) = joined_host(&[]).await;
+    let new = settings_of(&server, "laptop").await;
+    config_in(server.dir().path())
+        .file("clients/devices/laptop.toml", "echo = \"hide\"\n")
+        .file(unknown, "echo = \"hide\"\n");
+    let text = stderr(&support::reload(server.socket()).await);
+    let has = |file: &str, part: &str| {
+        let mut lines = text.lines();
+        lines.any(|line| line.contains(file) && line.contains(part))
+    };
+    assert!(has("clients/devices/laptop.toml", &new), "{text}");
+    assert!(has(unknown, "no device has this id"), "{text}");
+}
+
+#[tokio::test]
+async fn a_moved_settings_file_applies() {
+    let config = ConfigDir::empty().file(OLD_FILE, "echo = \"hide\"\n");
+    let server = serve_desk(&config).await;
+    fs::rename(config.path().join(OLD_FILE), config.path().join(HOST_FILE)).unwrap();
+    let reloaded = support::reload(server.socket()).await;
+    succeeds(&reloaded);
+    assert_eq!(stderr(&reloaded), "");
+    hides_by(&show_of(&server, &[]).await, HOST_FILE);
+}
+
+#[tokio::test]
+async fn a_settings_file_with_an_unknown_id() {
+    let file = "clients/devices/01ARZ3NDEKTSV4RRFFQ69G5FAV.toml";
+    let config = ConfigDir::empty().file(file, "echo = \"hide\"\n");
+    let server = serve_desk(&config).await;
+    assert_eq!(lines_with(&server, file).len(), 1, "{:?}", server.stderr());
+    has_echo(&show_of(&server, &[]).await, "dim", "default");
+}
+
+#[tokio::test]
+async fn config_show_of_another_device() {
+    let (server, _device) = joined_host(&[]).await;
+    give_settings(&server, "laptop", "echo = \"hide\"\n").await;
+    let file = settings_of(&server, "laptop").await;
+    hides_by(&show_of(&server, &["--device", "laptop"]).await, &file);
+}
+
+#[tokio::test]
+async fn config_show_of_an_unknown_name() {
+    let config = ConfigDir::empty().file("clients/global.toml", "echo = \"show\"\n");
+    let server = serve_desk(&config).await;
+    let output = show_of(&server, &["--device", "attic"]).await;
+    succeeds(&output);
+    has_echo(&output, "show", "clients/global.toml");
+    let error = stderr(&output);
+    assert!(
+        error.lines().count() == 1 && error.contains("attic"),
+        "{error}"
+    );
+}
+
+#[test]
+fn client_has_no_device_flag() {
+    let output = support::mu(&["client", "--device", "side"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("--device"), "{}", stderr(&output));
+}
+
+#[tokio::test]
+async fn the_old_device_variable_does_nothing() {
+    let builder = ServerBuilder::new().host_device("desk");
+    let server = builder.fake_worlds(&["alpha/aria"]).start().await;
+    let client = PtyClient::start_args(
+        server.socket(),
+        server.dir().path(),
+        Answers::Default,
+        &[],
+        &[("MU_DEVICE", Some("side".as_ref()))],
+    );
+    client.wait_greeting().await;
+    let list = async {
+        loop {
+            let text = devices(&server).await;
+            if text.contains("attached") && !text.contains("not attached") {
+                return text;
+            }
+        }
+    };
+    let text = wait_until(BOUND, "the client in the list", list).await;
+    assert!(
+        text.lines().count() == 1 && text.starts_with("desk "),
+        "{text}"
+    );
 }
 
 #[tokio::test]
@@ -371,19 +472,6 @@ async fn a_bad_name() {
     )
     .await;
     fails_naming(&output, &["my laptop"]);
-}
-
-#[tokio::test]
-async fn a_name_of_64_characters() {
-    let server = serve(&ConfigDir::empty()).await;
-    let name = "a".repeat(64);
-    succeeds(
-        &show(
-            &["--server", &server_url(server.socket()), "--device", &name],
-            &[],
-        )
-        .await,
-    );
 }
 
 #[tokio::test]
@@ -419,16 +507,9 @@ async fn an_empty_device_flag() {
     fails_naming(&output, &["device"]);
 }
 
-/// Runs `mu config show --device laptop` and `args` on `machine`.
+/// Runs `mu config show` and `args` on `machine`.
 async fn show_on(machine: &Device, args: &[&str]) -> Output {
-    machine
-        .mu(&[&["config", "show", "--device", "laptop"], args].concat())
-        .await
-}
-
-/// A configuration directory whose file of the device `laptop` hides the echo.
-fn hiding(dir: ConfigDir) -> ConfigDir {
-    dir.file("clients/devices/laptop.toml", "echo = \"hide\"\n")
+    machine.mu(&[&["config", "show"], args].concat()).await
 }
 
 #[tokio::test]
@@ -464,10 +545,11 @@ async fn a_link_as_the_server() {
 #[tokio::test]
 async fn one_joined_server_is_the_default() {
     let (server, device) = joined_host(&[]).await;
-    hiding(config_in(server.dir().path()));
+    let file = settings_of(&server, "laptop").await;
+    config_in(server.dir().path()).file(&file, "echo = \"hide\"\n");
     succeeds(&support::reload(server.socket()).await);
     let _local = default_server(device.run.path()).await;
-    hides_for(&show_on(&device, &[]).await, "laptop");
+    hides_by(&show_on(&device, &[]).await, &file);
 }
 
 #[tokio::test]
@@ -484,10 +566,15 @@ async fn two_joined_servers_need_the_flag() {
 #[tokio::test]
 async fn the_local_server_of_a_joined_device() {
     let device = Device::joined(&["desk"]);
-    let config = hiding(ConfigDir::empty());
-    let server = serve(&config).await;
+    let config = ConfigDir::empty().file(HOST_FILE, "echo = \"hide\"\n");
+    let server = ServerBuilder::new()
+        .host_device("attic")
+        .arg("--config")
+        .arg(config.path())
+        .start()
+        .await;
     let url = server_url(server.socket());
-    hides_for(&show_on(&device, &["--server", &url]).await, "laptop");
+    hides_by(&show_on(&device, &["--server", &url]).await, HOST_FILE);
 }
 
 #[tokio::test]

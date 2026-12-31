@@ -10,7 +10,7 @@ use crate::password::{self, is_yes};
 const TRIES: usize = 16;
 
 /// The name of the host `host`, or the answer of the user of `input` to an offer if it is no
-/// device name. The second value says whether the user answered. `flag` sets the name.
+/// device name. `flag` sets the name.
 ///
 /// # Errors
 ///
@@ -20,12 +20,12 @@ pub fn host_or_offer(
     flag: &str,
     input: &mut impl BufRead,
     say: &mut impl FnMut(&str),
-) -> Result<(DeviceName, bool), String> {
+) -> Result<DeviceName, String> {
     match DeviceName::new(host) {
-        Ok(name) => Ok((name, false)),
+        Ok(name) => Ok(name),
         Err(error) => {
             let why = format!("the host name {host:?} does not fit: {}", error.reason);
-            offer(&why, flag, input, say).map(|name| (name, true))
+            offer(&why, flag, input, say)
         }
     }
 }
@@ -134,12 +134,11 @@ mod tests {
         let mut said = Vec::new();
         let mut say = |line: &str| said.push(line.to_owned());
         let found = host_or_offer("my desk!", "--device", &mut "\n".as_bytes(), &mut say);
-        assert!(found.unwrap().1);
+        assert!(found.is_ok());
         assert!(said[0].contains("my desk!"), "{said:?}");
         let found = host_or_offer("laptop", "--device", &mut "".as_bytes(), &mut |line| {
             panic!("no question for a good name: {line}")
         });
-        let (name, is_offered) = found.unwrap();
-        assert_eq!((name.as_str(), is_offered), ("laptop", false));
+        assert_eq!(found.unwrap().as_str(), "laptop");
     }
 }

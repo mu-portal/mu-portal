@@ -1,13 +1,11 @@
 //! The values that a client needs before a server answers: the URL of the server, with the
-//! longest wait for an answer, and the name of the device.
+//! longest wait for an answer.
 
-use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::Args;
 use mu_client::PortalClient;
-use mu_config::DeviceName;
 use mu_identity::link;
 use mu_remote::transport::RemoteTransport;
 use url::Url;
@@ -18,8 +16,6 @@ use crate::socket::SocketArgs;
 
 /// The variable that names the server URL.
 pub const SERVER_ENV: &str = "MU_SERVER";
-/// The variable that names the device.
-pub const DEVICE_ENV: &str = "MU_DEVICE";
 
 /// The query option of the longest wait for an answer.
 const CONNECT_WAIT: &str = "connect_wait";
@@ -35,7 +31,7 @@ pub(crate) const JOINED_WAIT: Duration = Duration::from_secs(15);
 /// The longest wait for the end of the connection to a joined server.
 const GOODBYE_MAX: Duration = Duration::from_secs(1);
 
-/// The flags of the server URL and of the device name.
+/// The flag of the server URL.
 #[derive(Clone, Debug, Default, Args)]
 pub struct BootstrapArgs {
     #[arg(
@@ -47,13 +43,6 @@ pub struct BootstrapArgs {
                 answer"
     )]
     server: Option<String>,
-    /// The name of this device: `--device`, then `MU_DEVICE`, then the host name in lowercase.
-    #[arg(
-        long,
-        value_name = "NAME",
-        help = "The name of this device. The default is MU_DEVICE, then the host name in lowercase"
-    )]
-    device: Option<String>,
 }
 
 /// The server that a client calls.
@@ -170,19 +159,6 @@ impl BootstrapArgs {
     pub fn host_server(&self) -> Result<HostServer, String> {
         Ok(host_server_of(self.server.as_deref())?)
     }
-
-    /// The device of `--device`, then of `MU_DEVICE`, then the host name in lowercase.
-    ///
-    /// # Errors
-    ///
-    /// The text that names the bad name.
-    pub fn device(&self) -> Result<DeviceName, String> {
-        device_name(
-            self.device.as_deref(),
-            std::env::var_os(DEVICE_ENV),
-            host_name,
-        )
-    }
 }
 
 /// The host name of the machine in lowercase.
@@ -191,50 +167,6 @@ pub(crate) fn host_name() -> String {
         .nodename()
         .to_string_lossy()
         .to_lowercase()
-}
-
-/// The device of `flag`, then of the variable `var`, then of `host`. An empty variable counts
-/// as unset, and an empty flag is a bad name.
-///
-/// # Errors
-///
-/// The text that names the bad name. A bad host name also names `--device`.
-pub fn device_name(
-    flag: Option<&str>,
-    var: Option<OsString>,
-    host: impl FnOnce() -> String,
-) -> Result<DeviceName, String> {
-    if let Some(name) = user_name(flag, var)? {
-        return Ok(name);
-    }
-    let host = host();
-    DeviceName::new(&host).map_err(|error| {
-        format!(
-            "the host name {host:?} is not a device name, so set --device or {DEVICE_ENV}: {}",
-            error.reason
-        )
-    })
-}
-
-/// The device of `flag`, then of the variable `MU_DEVICE`, or none if the user named none.
-///
-/// # Errors
-///
-/// The text that names the bad name.
-pub fn given_device(flag: Option<&str>) -> Result<Option<DeviceName>, String> {
-    user_name(flag, std::env::var_os(DEVICE_ENV))
-}
-
-fn user_name(flag: Option<&str>, var: Option<OsString>) -> Result<Option<DeviceName>, String> {
-    if let Some(name) = flag {
-        return DeviceName::new(name)
-            .map(Some)
-            .map_err(|error| error.to_string());
-    }
-    var.filter(|name| !name.is_empty())
-        .map(|name| DeviceName::new(&name.to_string_lossy()))
-        .transpose()
-        .map_err(|error| format!("{DEVICE_ENV}: {error}"))
 }
 
 /// The server of the URL `url` for a client verb. For none, it is the only joined server, or the
@@ -408,15 +340,6 @@ fn name_of(url: &Url) -> Result<String, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_bad_host_name_names_the_device_flag() {
-        let error = device_name(None, None, || "my mac".to_owned()).unwrap_err();
-        assert!(
-            error.contains("\"my mac\"") && error.contains("--device"),
-            "{error}"
-        );
-    }
 
     #[test]
     fn a_decoded_path() {

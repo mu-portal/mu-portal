@@ -26,6 +26,7 @@ use tokio::sync::watch;
 use tracing_subscriber::util::SubscriberInitExt as _;
 use waitpid_any::WaitHandle;
 
+use crate::bootstrap::host_name;
 use crate::build_info::{binary_mark, version_line};
 use crate::config::{ConfigArgs, shown_dir};
 use crate::journal::{
@@ -446,9 +447,10 @@ fn load_worlds(
                     Some(beside(&path, ".devices")),
                     relays,
                     sockets,
+                    &host_name(),
                 ));
         }
-        None => {}
+        None => builder = builder.devices(Devices::new(None, relays, sockets, &host_name())),
     }
     let mut host = builder
         .wait_for_restore(wait_for_restore)

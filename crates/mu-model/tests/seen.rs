@@ -20,7 +20,7 @@ fn with_worlds(worlds: &[&str]) -> Rig {
     Rig::of(Setup {
         configuration: Some(reply("1")),
         worlds: Some(worlds.iter().map(|name| named(name)).collect()),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     })
 }
 
@@ -638,7 +638,6 @@ fn a_stack_steps_with_the_shown_layout() {
 /// The call that sets `name` for `choice`.
 fn use_of(name: &str, choice: Choice) -> Effect {
     Effect::UseLayout {
-        device: "laptop".to_owned(),
         name: Some(name.to_owned()),
         choice,
     }

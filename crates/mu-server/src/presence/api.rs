@@ -1,6 +1,6 @@
 //! The calls about the presence. No span, metric or log line of them holds a position, a current
-//! world, a time of the last use or the name of a client on the host: they would show when and
-//! where a person plays.
+//! world, a time of the last use or the name of the host: they would show when and where a person
+//! plays.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,7 +12,6 @@ use connectrpc::{
     ConnectError, InboundStream, RequestContext, Response, ServiceResult, ServiceStream,
 };
 use futures::StreamExt as _;
-use mu_config::DeviceName;
 use mu_config::stream::StreamName;
 use mu_core::{Journal, Ulid, WorldName};
 use mu_proto as proto;
@@ -20,10 +19,11 @@ use proto::__buffa::oneof::report_presence_request::Current;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use super::{Attached, Change, Key, Known, Presence, Report, Seen};
+use super::{Attached, Change, Known, Presence, Report, Seen};
 use crate::access::Caller;
 use crate::convert;
 use crate::devices::Devices;
+use crate::devices::id::DeviceId;
 use crate::serve::stopped;
 use crate::service::{PortalApi, checked, listed_names, traced};
 
@@ -101,19 +101,14 @@ fn attach(
     caller: Option<&Caller>,
     first: proto::ReportPresenceRequest,
 ) -> Result<Attached, ConnectError> {
-    let paired = caller.and_then(Caller::key).copied();
-    let key = match paired {
-        Some(hash) => Key::Paired(hash),
-        None => DeviceName::new(&first.device)
-            .map(Key::Host)
-            .map_err(|error| ConnectError::invalid_argument(error.to_string()))?,
-    };
+    let paired = caller.and_then(Caller::id);
+    let device = paired.unwrap_or_else(|| api.devices().host_in_use());
     // A revoke removes the device from the file first and its record later. So no report between
-    // the two makes a record that stays.
-    let is_allowed = || paired.is_none_or(|hash| api.devices().is_paired(&hash));
+    // the two makes a record that stays. A file that fails names no device that is gone.
+    let is_allowed = || paired.is_none_or(|id| api.devices().has(id).unwrap_or(true));
     let first = report_of(first, &listed_names(api.portal()));
     with_known(api, |known| {
-        api.presence().attach(key, first, known, is_allowed)
+        api.presence().attach(device, first, known, is_allowed)
     })
     .ok_or_else(|| ConnectError::permission_denied("the device is not paired"))
 }
@@ -155,18 +150,18 @@ pub(super) fn report_of(
 }
 
 /// The stream of one reader. It waits on the revision of the state and not on each change, so a
-/// slow reader gets the last state. A pairing also starts a message, because it can give a record
-/// another name. Each message names a world as `journal` does at that time.
+/// slow reader gets the last state. A change of the devices also starts a message, because it can
+/// give a record another name. Each message names a world as `journal` does at that time.
 pub(crate) fn watch_stream(
     presence: Arc<Presence>,
     devices: Arc<Devices>,
     journal: Arc<dyn Journal>,
     stopping: watch::Receiver<bool>,
 ) -> ServiceStream<proto::WatchPresenceResponse> {
-    let changed = (presence.changed.subscribe(), devices.pairings());
+    let changed = (presence.changed.subscribe(), devices.changes());
     let messages = futures::stream::unfold(
         (changed, None::<(u64, Instant)>),
-        move |((mut changed, mut paired), last)| {
+        move |((mut changed, mut renamed), last)| {
             let (presence, devices) = (Arc::clone(&presence), Arc::clone(&devices));
             let journal = Arc::clone(&journal);
             async move {
@@ -176,7 +171,7 @@ pub(crate) fn watch_stream(
                         change = changed.wait_for(is_new) => {
                             change.ok()?;
                         }
-                        pairing = paired.changed() => pairing.ok()?,
+                        change = renamed.changed() => change.ok()?,
                     }
                     tokio::select! {
                         () = tokio::time::sleep_until(sent + MESSAGE_WAIT) => {}
@@ -185,7 +180,7 @@ pub(crate) fn watch_stream(
                         }
                     }
                 }
-                paired.mark_unchanged();
+                renamed.mark_unchanged();
                 let seen = last.map(|(seen, _)| seen);
                 let snapshot = presence.snapshot(seen, journal.as_ref());
                 let next = (snapshot.revision, Instant::now());
@@ -194,11 +189,18 @@ pub(crate) fn watch_stream(
                     whole: snapshot.is_whole,
                     records: named(&devices, snapshot.records)
                         .into_iter()
-                        .map(|(name, is_paired, seen)| {
+                        .map(|record| {
+                            let Named {
+                                id,
+                                name,
+                                is_host,
+                                seen,
+                            } = record;
                             let world = seen.current_world.as_ref();
                             proto::PresenceRecord {
-                                name: name.to_string(),
-                                paired: is_paired,
+                                id: id.to_string(),
+                                name,
+                                paired: !is_host,
                                 attached: seen.is_attached,
                                 last_used_ms: seen.last_used_ms,
                                 current_world: world.map(|world| world.name.to_string()),
@@ -220,44 +222,36 @@ pub(crate) fn watch_stream(
                         .collect(),
                     ..Default::default()
                 };
-                Some((Ok(message), ((changed, paired), Some(next))))
+                Some((Ok(message), ((changed, renamed), Some(next))))
             }
         },
     );
     Box::pin(messages.take_until(stopped(stopping)))
 }
 
-/// Each of `records` with its name and whether it is a paired device, in the order of the names.
-/// The name of a paired device is its name in the device file now, so a record of a device that
-/// is not in there has none.
-fn named(devices: &Devices, records: Vec<(Key, Seen)>) -> Vec<(DeviceName, bool, Seen)> {
-    let paired = devices.names();
-    let mut named: Vec<_> = records
-        .into_iter()
-        .filter_map(|(key, seen)| match key {
-            Key::Host(name) => Some((name, false, seen)),
-            Key::Paired(hash) => Some((paired.get(&hash)?.clone(), true, seen)),
-        })
-        .collect();
-    named.sort_by(|(a, a_paired, _), (b, b_paired, _)| {
-        (a.as_str(), !a_paired).cmp(&(b.as_str(), !b_paired))
-    });
-    named
+/// The record of one device with its name.
+struct Named {
+    id: DeviceId,
+    name: String,
+    is_host: bool,
+    seen: Seen,
 }
 
-/// Removes the record of each client on the host in `names` that is not attached.
-pub(crate) fn forget(presence: &Presence, names: &[&str]) -> proto::ForgetDevicesResponse {
-    let mut answer = proto::ForgetDevicesResponse::default();
-    for name in names {
-        // A bad name has no record.
-        let is_gone = DeviceName::new(name)
-            .ok()
-            .and_then(|name| presence.forget(&name));
-        match is_gone {
-            Some(true) => answer.forgotten.push((*name).to_owned()),
-            Some(false) => answer.attached.push((*name).to_owned()),
-            None => {}
-        }
-    }
-    answer
+/// Each of `records` with its name in the device file now, in the order of the names. A record of a
+/// device that is not in there has no name, so it is left out. A file that fails gives no record.
+fn named(devices: &Devices, records: Vec<(DeviceId, Seen)>) -> Vec<Named> {
+    let (names, host) = devices.names_and_host().unwrap_or_default();
+    let mut found: Vec<_> = records
+        .into_iter()
+        .filter_map(|(id, seen)| {
+            Some(Named {
+                id,
+                name: names.get(&id)?.to_string(),
+                is_host: host == Some(id),
+                seen,
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    found
 }

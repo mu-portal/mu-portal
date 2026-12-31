@@ -26,8 +26,9 @@ use crate::access::{Access, Caller};
 use crate::backup;
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
-use crate::devices::Devices;
 use crate::devices::api::iroh_state;
+use crate::devices::id::DeviceId;
+use crate::devices::{self, Devices};
 use crate::host::WorldRecipe;
 use crate::images::Images;
 use crate::migrate::Outcome;
@@ -39,8 +40,8 @@ use crate::secrets::{
     self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter, check_secret_name, store_name_of,
 };
 use crate::store::{
-    AddWorld, ClientPart, ConflictKind, LayoutStep, LayoutVersion, NamedLayout, Notice, Reloaded,
-    SaveFrom, Store, WorldAdded, WorldChange, WriteError,
+    AddWorld, ClientPart, ConflictKind, FileVersion, LayoutStep, NamedLayout, Notice, Reloaded,
+    SaveFrom, SettingsOf, Store, WorldAdded, WorldChange, WriteError, of_device, settings_path,
 };
 use mu_config::WorldPatterns;
 use mu_config::layout::{
@@ -114,7 +115,7 @@ impl PortalApi {
             secrets: Arc::new(SecretRouter::env_only()),
             images: Arc::new(Images::new(None).with_ids(Arc::clone(portal.ids()))),
             portal,
-            devices: Arc::new(Devices::new(None, None, Sockets::default())),
+            devices: Arc::new(Devices::new(None, None, Sockets::default(), "")),
         }
     }
 
@@ -126,7 +127,12 @@ impl PortalApi {
         self
     }
 
-    /// The devices on other machines.
+    /// The configuration store.
+    pub(crate) const fn store(&self) -> &Arc<Store> {
+        &self.store
+    }
+
+    /// The host and the devices on other machines.
     pub(crate) const fn devices(&self) -> &Arc<Devices> {
         &self.devices
     }
@@ -237,6 +243,14 @@ impl PortalApi {
             }))
     }
 
+    /// The settings of the device that makes the call with `ctx`.
+    fn settings_of(&self, ctx: &RequestContext) -> SettingsOf {
+        match Caller::of(ctx.extensions()).and_then(Caller::id) {
+            Some(id) => SettingsOf::device(&self.devices, id),
+            None => SettingsOf::host(&self.devices),
+        }
+    }
+
     /// The calls of the services.
     pub(crate) fn calls(self: Arc<Self>) -> Router {
         let router = proto::ViewServiceExt::register(Arc::clone(&self), Router::new());
@@ -245,7 +259,8 @@ impl PortalApi {
         let router = proto::WorldServiceExt::register(Arc::clone(&self), router);
         let router = proto::SecretServiceExt::register(Arc::clone(&self), router);
         let router = proto::ServerServiceExt::register(Arc::clone(&self), router);
-        proto::DeviceServiceExt::register(self, router)
+        let router = proto::DeviceServiceExt::register(Arc::clone(&self), router);
+        proto::PairingServiceExt::register(self, router)
     }
 }
 
@@ -358,24 +373,34 @@ pub fn event_stream(
     Box::pin(head.chain(events))
 }
 
-/// The configuration of the client of `kind`, `os` and `device` in `part`. A bad name is
-/// `invalid_argument`, and its message names it.
+/// The configuration of the client of `kind` and `os` in `part`, with the settings of `device`. A
+/// notice about these settings holds the name of `device`. A bad kind or OS is `invalid_argument`,
+/// and its message names it. `device_name` is the name of the device of the caller.
 ///
 /// # Errors
 ///
-/// A [`ConnectError`] that names the bad kind, OS or device name.
+/// A [`ConnectError`] that names the bad kind or OS.
 pub fn client_config(
     part: &ClientPart,
     kind: &str,
     os: &str,
-    device: &str,
+    device: Option<&(DeviceId, DeviceName)>,
+    device_name: String,
 ) -> Result<proto::GetClientConfigResponse, ConnectError> {
     let refused = |error: NameError| ConnectError::invalid_argument(error.to_string());
     let kind = Kind::parse(kind).map_err(refused)?;
     let os = Os::parse(os).map_err(refused)?;
-    let device = DeviceName::new(device).map_err(refused)?;
-    let config = part.resolve(kind, os, &device);
+    let mut config = part.resolve(kind, os, device.map(|(id, _)| *id));
+    if let Some((id, name)) = device {
+        let settings = settings_path(*id);
+        for notice in &mut config.notices {
+            if notice.path == settings {
+                *notice = of_device(notice.clone(), name);
+            }
+        }
+    }
     Ok(proto::GetClientConfigResponse {
+        device_name,
         store_hash: config.store_hash,
         revision: config.revision,
         echo: config.echo.name().to_owned(),
@@ -464,7 +489,7 @@ fn rename_of(rename: &proto::Rename) -> Result<(BlockName, BlockName), ConnectEr
 }
 
 /// The text of `version` in a message: an empty text for no file.
-fn version_text(version: Option<&LayoutVersion>) -> String {
+fn version_text(version: Option<&FileVersion>) -> String {
     version.map_or_else(String::new, |version| version.as_str().to_owned())
 }
 
@@ -607,33 +632,40 @@ fn world_change(world: &WorldName, id: Option<Ulid>, change: WorldChange) -> pro
     }
 }
 
-/// The stream of one watcher: the current store hash and the count of the changes of the list of
-/// the worlds, each with `instance_id`, then a message for each new one of either. `stopping` ends
-/// it with no error, and so does the end of the store.
+/// The stream of one watcher: the current store hash, the count of the changes of the list of the
+/// worlds and the name of its device, each with `instance_id`, then a message after a change of
+/// each. `name` gives the name, and `devices` tells of its changes. `stopping` ends it with no
+/// error, and so does the end of the store.
 pub fn watch_stream(
     instance_id: String,
     mut parts: watch::Receiver<Arc<ClientPart>>,
     lists: watch::Receiver<u64>,
+    devices: watch::Receiver<()>,
+    name: impl Fn() -> String + Send + 'static,
     stopping: watch::Receiver<bool>,
 ) -> ServiceStream<proto::WatchConfigResponse> {
     parts.mark_changed();
     Box::pin(futures::stream::unfold(
-        (instance_id, parts, lists, stopping),
-        |(instance_id, mut parts, mut lists, mut stopping)| async move {
+        (instance_id, parts, lists, devices, name, stopping),
+        |(instance_id, mut parts, mut lists, mut devices, name, mut stopping)| async move {
             tokio::select! {
                 biased;
                 // A dropped sender also means stop.
                 _ = stopping.wait_for(|stop| *stop) => return None,
                 changed = parts.changed() => changed.ok()?,
                 changed = lists.changed() => changed.ok()?,
+                changed = devices.changed() => changed.ok()?,
             }
+            devices.mark_unchanged();
             let message = proto::WatchConfigResponse {
                 store_hash: parts.borrow_and_update().store_hash().to_owned(),
                 list_changes: *lists.borrow_and_update(),
                 instance_id: instance_id.clone(),
+                device_name: name(),
                 ..Default::default()
             };
-            Some((Ok(message), (instance_id, parts, lists, stopping)))
+            let state = (instance_id, parts, lists, devices, name, stopping);
+            Some((Ok(message), state))
         },
     ))
 }
@@ -669,7 +701,7 @@ pub(crate) fn call_span(spec: Spec, caller: Option<&Caller>) -> Span {
         rpc.method = method,
         mu.listener = caller.map(Caller::listener),
         mu.scope = caller.map(Caller::scope),
-        mu.device = caller.and_then(Caller::device),
+        mu.device = caller.and_then(Caller::device).map(|name| name.to_string()),
         mu.world.name = tracing::field::Empty,
         mu.world.id = tracing::field::Empty,
         mu.search.examined = tracing::field::Empty,
@@ -713,12 +745,15 @@ pub(crate) async fn traced<T>(
 
 /// The status of a write that did not happen. A conflict of a layout has its name and the version
 /// of the file that exists as a detail.
-fn write_status(error: &WriteError) -> ConnectError {
+pub(crate) fn write_status(error: &WriteError) -> ConnectError {
     match error {
         WriteError::Refused(reason) => ConnectError::invalid_argument(reason.clone()),
         WriteError::Exists(reason) => ConnectError::already_exists(reason.clone()),
         WriteError::OnlyOnHost(reason) => ConnectError::permission_denied(reason.clone()),
-        WriteError::OtherWorld(_) => ConnectError::not_found(error.to_string()),
+        WriteError::OtherWorld(_) | WriteError::UnknownDevice => {
+            ConnectError::not_found(error.to_string())
+        }
+        WriteError::State(reason) => ConnectError::failed_precondition(reason.clone()),
         WriteError::Conflict(conflict) => {
             let text = conflict.to_string();
             let status = match conflict.kind {
@@ -1435,12 +1470,34 @@ impl proto::ViewService for PortalApi {
         request: ServiceRequest<'_, proto::GetClientConfigRequest>,
     ) -> ServiceResult<proto::GetClientConfigResponse> {
         traced(&ctx, async {
-            let reply = client_config(
+            let caller = Caller::of(ctx.extensions());
+            // The named device, or the one of the caller. The connection of a paired caller holds
+            // its id. With a device file that fails, the host gets no settings, and a named device
+            // is an error.
+            let (device, is_unknown) = if request.device.is_empty() {
+                let host = || Some(self.devices.host().ok()??.id);
+                let id = caller.and_then(Caller::id).or_else(host);
+                (id.map(|id| (id, self.devices.name_of(caller))), false)
+            } else {
+                let name = devices::api::device_name(request.device)?;
+                let id = self
+                    .devices
+                    .id_of(name.as_str())
+                    .map_err(|error| ConnectError::failed_precondition(error.to_string()))?;
+                (id.map(|id| (id, name)), id.is_none())
+            };
+            let mut reply = client_config(
                 &self.store.client(),
                 request.kind,
                 request.os,
-                request.device,
+                device.as_ref(),
+                self.devices.name_of(caller).to_string(),
             )?;
+            if is_unknown {
+                reply
+                    .notices
+                    .push(notice(&Notice::no_device(request.device)));
+            }
             Response::ok(reply)
         })
         .await
@@ -1458,6 +1515,12 @@ impl proto::ViewService for PortalApi {
             self.instance_id.clone(),
             self.store.watch(),
             self.portal.list_changes(),
+            self.devices.changes(),
+            {
+                let devices = Arc::clone(&self.devices);
+                let caller = Caller::of(ctx.extensions()).cloned();
+                move || devices.name_of(caller.as_ref()).to_string()
+            },
             self.stopping.clone(),
         )))
     }
@@ -1686,7 +1749,7 @@ impl proto::LayoutService for PortalApi {
         traced(&ctx, async {
             let request = request.to_owned_message();
             self.mark_world(&request.key);
-            let device = (!request.device.is_empty()).then_some(request.device.as_str());
+            let device = request.for_device.then(|| self.settings_of(&ctx));
             let key = (!request.key.is_empty()).then_some(request.key.as_str());
             let from = SaveFrom {
                 started_from: request.started_from,
@@ -1701,7 +1764,7 @@ impl proto::LayoutService for PortalApi {
                 .save_layout(
                     &request.name,
                     layout_file(&request.plan.into_option().unwrap_or_default()),
-                    LayoutVersion::named(&request.base_version),
+                    FileVersion::named(&request.base_version),
                     device,
                     key,
                     from,
@@ -1725,14 +1788,13 @@ impl proto::LayoutService for PortalApi {
             let request = request.to_owned_message();
             self.mark_world(&request.world);
             let change = change_of(request.change)?;
-            let device = (!request.device.is_empty()).then_some(request.device.as_str());
             let world = (!request.world.is_empty()).then_some(request.world.as_str());
             let edited = self
                 .store
                 .edit_layout(
                     &request.name,
                     change,
-                    device,
+                    self.settings_of(&ctx),
                     world,
                     request.replace_existing,
                 )
@@ -1768,7 +1830,7 @@ impl proto::LayoutService for PortalApi {
             self.mark_world(request.key);
             let key = (!request.key.is_empty()).then_some(request.key);
             self.store
-                .use_layout(request.device, request.name, key)
+                .use_layout(self.settings_of(&ctx), request.name, key)
                 .await
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::UseLayoutResponse::default())
@@ -2903,7 +2965,6 @@ mod tests {
         async fn report(&self, journal: &dyn Journal) {
             let id = journal.world_id(&aria()).unwrap().to_string();
             let report = proto::ReportPresenceRequest {
-                device: "desk".to_owned(),
                 journal_id: journal.journal_id().to_string(),
                 positions: vec![proto::ReadPosition {
                     world_id: id.clone(),

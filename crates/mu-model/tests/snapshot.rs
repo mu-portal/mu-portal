@@ -36,7 +36,7 @@ fn a_world_with_lines() {
 
 #[test]
 fn no_world() {
-    let rig = Rig::of(Setup::new(Kind::Tui, "laptop".to_owned()));
+    let rig = Rig::of(Setup::new(Kind::Tui));
     rig.port.feed(Input::Listed(Ok(Vec::new())));
     let snapshot = rig.snapshot();
     assert_eq!((snapshot.worlds, snapshot.focus), (Vec::new(), None));
@@ -247,7 +247,7 @@ fn a_layout_with_no_main() {
 fn no_world_and_a_layout_with_no_main() {
     let rig = Rig::of(Setup {
         configuration: Some(layout_reply(NO_MAIN, &[SIDE])),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     });
     // Before its first list of the worlds, the core already names a pane that exists.
     assert_eq!(world_pane(&rig), key(None, "side"));
@@ -343,7 +343,7 @@ fn the_first_output_shows_all_the_worlds() {
 fn the_pane_of_no_world() {
     let rig = Rig::of(Setup {
         configuration: Some(layout_reply(NO_MAIN, &[SIDE])),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     });
     rig.list(&[]);
     assert_eq!(world_pane(&rig), key(None, "side"));

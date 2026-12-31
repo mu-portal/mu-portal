@@ -18,10 +18,7 @@ impl WorldId {
     /// writes for a ULID.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        let id = Ulid::from_string(text).ok()?;
-        let mut written = [0; ulid::ULID_LEN];
-        // The crate also reads lower case and a first character above `7`, and writes neither.
-        (*id.array_to_str(&mut written) == *text).then_some(Self(id))
+        mu_proto::written_ulid(text).map(Self)
     }
 
     /// The id with the number `number`, for a test of this crate.

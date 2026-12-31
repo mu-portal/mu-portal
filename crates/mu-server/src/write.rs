@@ -19,29 +19,44 @@ pub enum DirError {
     Failed(String),
 }
 
+/// Whether the directory `dir` exists. This makes nothing.
+///
+/// # Errors
+///
+/// A [`DirError`] for a path that exists and is no directory, for a link to nothing, and for a
+/// path that the server cannot read. Its text names `shown`, the path relative to the
+/// configuration directory.
+pub fn is_dir(dir: &Path, shown: &str) -> Result<bool, DirError> {
+    let failed = |error: &dyn std::fmt::Display| DirError::Failed(format!("{shown}: {error}"));
+    // A link to a directory is a directory here, as it is for the reader of the layers.
+    match fs::metadata(dir) {
+        Ok(found) if found.is_dir() => Ok(true),
+        Ok(_) => Err(DirError::NotADirectory(format!(
+            "{shown} is not a directory"
+        ))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => match fs::symlink_metadata(dir) {
+            Ok(_) => Err(failed(&"is a link to nothing")),
+            Err(_) => Ok(false),
+        },
+        Err(error) => Err(failed(&error)),
+    }
+}
+
 /// Makes `dir` if it is missing. Only its owner can write it, whatever the umask is, because the
 /// watcher of the scripts refuses another directory.
 ///
 /// # Errors
 ///
-/// A [`DirError`] for a path that exists and is no directory, and for a directory that the
-/// server cannot read or make. Its text names `shown`, the path relative to the configuration
-/// directory.
+/// The errors of [`is_dir`], and a [`DirError`] for a directory that the server cannot make.
 pub fn ensure_dir(dir: &Path, shown: &str) -> Result<(), DirError> {
-    let failed = |error: io::Error| DirError::Failed(format!("{shown}: {error}"));
-    // A link to a directory is a directory here, as it is for the reader of the layers.
-    match fs::metadata(dir) {
-        Ok(found) if found.is_dir() => Ok(()),
-        Ok(_) => Err(DirError::NotADirectory(format!(
-            "{shown} is not a directory"
-        ))),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o755)
-            .create(dir)
-            .map_err(failed),
-        Err(error) => Err(failed(error)),
+    if is_dir(dir, shown)? {
+        return Ok(());
     }
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o755)
+        .create(dir)
+        .map_err(|error| DirError::Failed(format!("{shown}: {error}")))
 }
 
 /// The file that a write to `target` replaces: the file that a link names, or `target`. The

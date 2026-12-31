@@ -1,4 +1,4 @@
-//! The file of the server for its keys and its paired devices: `<journal>.devices`.
+//! The file of the server for its keys and its devices, the host included: `<journal>.devices`.
 
 use std::path::{Path, PathBuf};
 
@@ -6,9 +6,10 @@ use iroh::SecretKey;
 use mu_config::DeviceName;
 use mu_identity::key::{KeyHash, KeyKind, PrivateKey, PublicKey};
 use mu_identity::private_file::{self, CopiesStay, Kind, PrivateFileError};
-use rusqlite::{Connection, OptionalExtension as _, Row, params};
-use rusqlite_migration::M;
+use rusqlite::{Connection, OptionalExtension as _, Row, Transaction, params};
+use rusqlite_migration::{HookResult, M, Migrations};
 
+use super::id::DeviceId;
 use crate::access::Scope;
 
 /// The schema of the format 1.
@@ -31,19 +32,69 @@ CREATE TABLE IF NOT EXISTS devices (
 ) STRICT;
 ";
 
-/// The kind of the file. Its `application_id` is the bytes `mudv`.
-const KIND: Kind = Kind {
-    application_id: 0x6d75_6476,
-    migrations: &[M::up(FORMAT_1)],
-    busy_time: private_file::BUSY_TIME,
-};
+/// The format 2, which gives each device an id and holds the host. A row is the host, or it has a
+/// key. [`to_ids`] moves the rows.
+const FORMAT_2: &str = "
+ALTER TABLE devices RENAME TO devices_1;
+CREATE TABLE devices (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL UNIQUE,
+    host INTEGER UNIQUE CHECK (host = 1),
+    key_hash BLOB UNIQUE,
+    kind TEXT,
+    public_key BLOB,
+    scope TEXT,
+    paired_ms INTEGER,
+    CHECK ((host IS NULL) = (key_hash IS NOT NULL)),
+    CHECK ((host IS NULL) = (kind IS NOT NULL)),
+    CHECK ((host IS NULL) = (public_key IS NOT NULL)),
+    CHECK ((host IS NULL) = (scope IS NOT NULL)),
+    CHECK ((host IS NULL) = (paired_ms IS NOT NULL))
+) STRICT;
+";
 
-/// The columns of a device, in the order of [`DeviceFile::device_of`].
-const COLUMNS: &str = "kind, public_key, name, scope, paired_ms, key_hash";
+/// Moves the rows of the format 1 to the format 2, in the transaction of the migration. Each device
+/// gets a new id.
+fn to_ids(tx: &Transaction<'_>) -> HookResult {
+    let hashes: Vec<Vec<u8>> = tx
+        .prepare("SELECT key_hash FROM devices_1 ORDER BY paired_ms, name")?
+        .query_map([], |row| row.get("key_hash"))?
+        .collect::<Result<_, _>>()?;
+    for hash in hashes {
+        tx.execute(
+            "INSERT INTO devices (id, name, key_hash, kind, public_key, scope, paired_ms)
+             SELECT ?1, name, key_hash, kind, public_key, scope, paired_ms
+             FROM devices_1 WHERE key_hash = ?2",
+            params![DeviceId::generate().to_string(), hash],
+        )?;
+    }
+    tx.execute_batch("DROP TABLE devices_1;")?;
+    Ok(())
+}
 
-/// A paired device.
+/// The `application_id` of the file: the bytes `mudv`.
+const APPLICATION_ID: i32 = 0x6d75_6476;
+
+/// One migration for each format.
+fn migrations() -> [M<'static>; 2] {
+    [M::up(FORMAT_1), M::up_with_hook(FORMAT_2, to_ids)]
+}
+
+/// The kind of the file, with `migrations`.
+const fn kind<'m>(migrations: &'m [M<'m>]) -> Kind<'m> {
+    Kind {
+        application_id: APPLICATION_ID,
+        migrations,
+        busy_time: private_file::BUSY_TIME,
+    }
+}
+
+/// The columns of a paired device, which [`DeviceFile::device_of`] reads.
+const COLUMNS: &str = "id, kind, public_key, name, scope, paired_ms, key_hash";
+
+/// A device at its pairing. The file gives it an id.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Device {
+pub struct NewDevice {
     /// The name, which no other device of the server has.
     pub name: DeviceName,
     /// The public key, which proves the device.
@@ -52,6 +103,30 @@ pub struct Device {
     pub scope: Scope,
     /// The time of the pairing, in milliseconds since the Unix epoch.
     pub paired_ms: i64,
+}
+
+/// A paired device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Device {
+    /// The id, which stays for the life of the device.
+    pub id: DeviceId,
+    /// The name, which no other device of the server has.
+    pub name: DeviceName,
+    /// The public key, which proves the device.
+    pub key: PublicKey,
+    /// What the device can do.
+    pub scope: Scope,
+    /// The time of the pairing, in milliseconds since the Unix epoch.
+    pub paired_ms: i64,
+}
+
+/// The host of the server: the device of each client on the Unix socket.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Host {
+    /// The id, which stays for the life of the file.
+    pub id: DeviceId,
+    /// The name, which no other device of the server has.
+    pub name: DeviceName,
 }
 
 /// The keys of the server.
@@ -78,7 +153,7 @@ impl DeviceFile {
     ///
     /// A [`PrivateFileError`] that names `path`. The file keeps its bytes.
     pub fn open(path: &Path) -> Result<Option<Self>, PrivateFileError> {
-        let Some(conn) = private_file::open(path, &KIND)? else {
+        let Some(conn) = private_file::open(path, &kind(&migrations()))? else {
             return Ok(None);
         };
         Ok(read_keys(path, &conn)?.map(|keys| Self {
@@ -97,7 +172,25 @@ impl DeviceFile {
         if let Some(file) = Self::open(path)? {
             return Ok(file);
         }
-        let conn = private_file::open_or_create(path, &KIND)?;
+        let conn = private_file::open_or_create(path, &kind(&migrations()))?;
+        Self::with_new_keys(path, conn)
+    }
+
+    /// The same tables in memory, for a server with its journal in memory.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] if SQLite or the new key fails.
+    pub(crate) fn in_memory() -> Result<Self, PrivateFileError> {
+        let path = Path::new(":memory:");
+        let mut conn = Connection::open_in_memory().map_err(at(path))?;
+        Migrations::from_slice(&migrations())
+            .to_latest(&mut conn)
+            .map_err(|_| PrivateFileError::OtherKind(path.to_owned()))?;
+        Self::with_new_keys(path, conn)
+    }
+
+    fn with_new_keys(path: &Path, conn: Connection) -> Result<Self, PrivateFileError> {
         let key = PrivateKey::generate().map_err(|_| PrivateFileError::NoKey(path.to_owned()))?;
         let iroh = SecretKey::generate();
         conn.execute(
@@ -141,7 +234,7 @@ impl DeviceFile {
             .map_err(at(&self.path))
     }
 
-    /// The name of the server that the user took from an offer.
+    /// The name for the links of the server that a person gave before the host was a device.
     ///
     /// # Errors
     ///
@@ -155,7 +248,7 @@ impl DeviceFile {
             .transpose()
     }
 
-    /// Stores the name of the server for the next pairings.
+    /// Stores the name for the links of the server, for the time before the host is a device.
     ///
     /// # Errors
     ///
@@ -164,6 +257,76 @@ impl DeviceFile {
         self.conn
             .execute("UPDATE server SET name = ?1", [name.as_str()])
             .map(drop)
+            .map_err(at(&self.path))
+    }
+
+    /// The host, or none before its first use.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file.
+    pub fn host(&self) -> Result<Option<Host>, PrivateFileError> {
+        let row: Option<(String, String)> = self
+            .conn
+            .query_row("SELECT id, name FROM devices WHERE host = 1", [], |row| {
+                Ok((row.get("id")?, row.get("name")?))
+            })
+            .optional()
+            .map_err(at(&self.path))?;
+        row.map(|(id, name)| {
+            DeviceId::parse(&id)
+                .zip(DeviceName::new(&name).ok())
+                .map(|(id, name)| Host { id, name })
+                .ok_or_else(|| self.damaged())
+        })
+        .transpose()
+    }
+
+    /// Makes `host` the host of the server. Its id is a new one, which no other device had.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file, also if the host is a device already or another
+    /// device has the name.
+    pub fn add_host(&self, host: &Host) -> Result<(), PrivateFileError> {
+        self.conn
+            .execute(
+                "INSERT INTO devices (id, name, host) VALUES (?1, ?2, 1)",
+                [host.id.to_string().as_str(), host.name.as_str()],
+            )
+            .map_err(at(&self.path))?;
+        Ok(())
+    }
+
+    /// The id of the device with the name `name`, the host included.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file.
+    pub fn id_of(&self, name: &str) -> Result<Option<DeviceId>, PrivateFileError> {
+        let id: Option<String> = self
+            .conn
+            .query_row("SELECT id FROM devices WHERE name = ?1", [name], |row| {
+                row.get("id")
+            })
+            .optional()
+            .map_err(at(&self.path))?;
+        id.map(|id| DeviceId::parse(&id).ok_or_else(|| self.damaged()))
+            .transpose()
+    }
+
+    /// Gives the device `id` the name `name`. It gives false if no device has the id.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file, also if another device has the name.
+    pub fn rename(&self, id: DeviceId, name: &DeviceName) -> Result<bool, PrivateFileError> {
+        self.conn
+            .execute(
+                "UPDATE devices SET name = ?1 WHERE id = ?2",
+                [name.as_str(), id.to_string().as_str()],
+            )
+            .map(|count| count > 0)
             .map_err(at(&self.path))
     }
 
@@ -176,13 +339,13 @@ impl DeviceFile {
         self.one("key_hash = ?1", params![hash.as_bytes()])
     }
 
-    /// The device with the name `name`.
+    /// The paired device `id`.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
-    pub fn device_named(&self, name: &str) -> Result<Option<Device>, PrivateFileError> {
-        self.one("name = ?1", params![name])
+    pub fn paired(&self, id: DeviceId) -> Result<Option<Device>, PrivateFileError> {
+        self.one("id = ?1 AND host IS NULL", params![id.to_string()])
     }
 
     fn one(
@@ -198,13 +361,13 @@ impl DeviceFile {
             .transpose()
     }
 
-    /// Each device, in the order of the names.
+    /// Each paired device, in the order of the names.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
     pub fn devices(&self) -> Result<Vec<Device>, PrivateFileError> {
-        let query = format!("SELECT {COLUMNS} FROM devices ORDER BY name");
+        let query = format!("SELECT {COLUMNS} FROM devices WHERE host IS NULL ORDER BY name");
         let mut statement = self.conn.prepare(&query).map_err(at(&self.path))?;
         let rows = statement
             .query_map([], |row| self.device_of(row))
@@ -212,29 +375,37 @@ impl DeviceFile {
         rows.map(|row| row.map_err(at(&self.path))?).collect()
     }
 
-    /// Stores `device`. A device with the same key loses its old name, scope and time.
+    /// Stores `device`. A device with the same key keeps its id, and loses its old name, scope and
+    /// time.
     ///
     /// # Errors
     ///
-    /// A [`PrivateFileError`] that names the file, also if another key has the name.
-    pub fn put(&self, device: &Device) -> Result<(), PrivateFileError> {
-        self.conn
-            .execute(
-                "INSERT INTO devices (key_hash, kind, public_key, name, scope, paired_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT (key_hash) DO UPDATE
-                 SET name = excluded.name, scope = excluded.scope, paired_ms = excluded.paired_ms",
-                params![
-                    device.key.hash().as_bytes(),
-                    KeyKind::MlDsa65.name(),
-                    device.key.der(),
-                    device.name.as_str(),
-                    device.scope.as_str(),
-                    device.paired_ms,
-                ],
-            )
-            .map(drop)
-            .map_err(at(&self.path))
+    /// A [`PrivateFileError`] that names the file, also if another device has the name.
+    pub fn put(&self, device: &NewDevice) -> Result<Device, PrivateFileError> {
+        let query = format!(
+            "INSERT INTO devices (id, key_hash, kind, public_key, name, scope, paired_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT (key_hash) DO UPDATE
+             SET name = excluded.name, scope = excluded.scope, paired_ms = excluded.paired_ms
+             RETURNING {COLUMNS}"
+        );
+        let (id, hash) = (DeviceId::generate().to_string(), device.key.hash());
+        let values = params![
+            id,
+            hash.as_bytes(),
+            KeyKind::MlDsa65.name(),
+            device.key.der(),
+            device.name.as_str(),
+            device.scope.as_str(),
+            device.paired_ms,
+        ];
+        // `query_row` drops the error of a commit, so the commit is a step of its own.
+        let change = self.conn.unchecked_transaction().map_err(at(&self.path))?;
+        let device = change
+            .query_row(&query, values, |row| self.device_of(row))
+            .map_err(at(&self.path))??;
+        change.commit().map_err(at(&self.path))?;
+        Ok(device)
     }
 
     /// Removes the device with the key hash `hash`.
@@ -255,12 +426,13 @@ impl DeviceFile {
     ///
     /// [`CopiesStay`] names each copy that stays.
     pub fn delete_copies(&self) -> Result<(), CopiesStay> {
-        private_file::delete_copies(&self.path, KIND.application_id)
+        private_file::delete_copies(&self.path, APPLICATION_ID)
     }
 
     /// The device in `row`, or the error of a value that this build does not write.
     fn device_of(&self, row: &Row<'_>) -> rusqlite::Result<Result<Device, PrivateFileError>> {
-        let (kind, key): (String, Vec<u8>) = (row.get("kind")?, row.get("public_key")?);
+        let (id, kind): (String, String) = (row.get("id")?, row.get("kind")?);
+        let key: Vec<u8> = row.get("public_key")?;
         let (name, scope): (String, String) = (row.get("name")?, row.get("scope")?);
         let paired_ms = row.get("paired_ms")?;
         let key = PublicKey::new(&key);
@@ -270,7 +442,9 @@ impl DeviceFile {
             .filter(|_| is_whole)
             .zip(DeviceName::new(&name).ok())
             .zip(Scope::of_name(&scope))
-            .map(|((_, name), scope)| Device {
+            .zip(DeviceId::parse(&id))
+            .map(|(((_, name), scope), id)| Device {
+                id,
                 name,
                 key,
                 scope,
@@ -321,13 +495,20 @@ fn at(path: &Path) -> impl Fn(rusqlite::Error) -> PrivateFileError + '_ {
 
 #[cfg(test)]
 mod tests {
+    fn new_host(name: &str) -> Host {
+        Host {
+            id: DeviceId::generate(),
+            name: DeviceName::new(name).unwrap(),
+        }
+    }
+
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
 
     use super::*;
 
-    fn device(name: &str, scope: Scope) -> Device {
-        Device {
+    fn device(name: &str, scope: Scope) -> NewDevice {
+        NewDevice {
             name: DeviceName::new(name).unwrap(),
             key: PrivateKey::generate().unwrap().public().clone(),
             scope,
@@ -344,8 +525,10 @@ mod tests {
 
         let file = DeviceFile::open_or_create(&path).unwrap();
         let (laptop, tablet) = (device("laptop", Scope::Play), device("tablet", Scope::Read));
-        file.put(&tablet).unwrap();
-        file.put(&laptop).unwrap();
+        let tablet = file.put(&tablet).unwrap();
+        let laptop = file.put(&laptop).unwrap();
+        let desk = new_host("desk");
+        file.add_host(&desk).unwrap();
         file.set_port(4711).unwrap();
         file.set_name(&laptop.name).unwrap();
         let keys = file.keys().clone();
@@ -357,6 +540,7 @@ mod tests {
             file.device(&laptop.key.hash()).unwrap().as_ref(),
             Some(&laptop)
         );
+        assert_eq!(file.host().unwrap(), Some(desk));
         assert_eq!(file.port().unwrap(), Some(4711));
         assert_eq!(file.name().unwrap(), Some(laptop.name));
         assert_eq!(file.keys().key.public(), keys.key.public());
@@ -364,32 +548,67 @@ mod tests {
     }
 
     #[test]
-    fn a_name_belongs_to_one_key() {
+    fn the_file_refuses_a_second_host_and_a_second_name() {
         let dir = tempfile::tempdir().unwrap();
         let file = DeviceFile::open_or_create(&dir.path().join("d")).unwrap();
-        let (first, second) = (
-            device("laptop", Scope::Play),
-            device("laptop", Scope::Owner),
-        );
-        file.put(&first).unwrap();
-        file.put(&second).unwrap_err();
-        assert_eq!(file.devices().unwrap(), [first]);
+        let laptop = file.put(&device("laptop", Scope::Play)).unwrap();
+        file.add_host(&new_host("laptop")).unwrap_err();
+        let desk = new_host("desk");
+        file.add_host(&desk).unwrap();
+        file.add_host(&new_host("attic")).unwrap_err();
+        file.put(&device("laptop", Scope::Owner)).unwrap_err();
+        file.put(&device("desk", Scope::Owner)).unwrap_err();
+        file.rename(laptop.id, &desk.name).unwrap_err();
+        assert_eq!(file.devices().unwrap(), [laptop]);
+        assert_eq!(file.host().unwrap(), Some(desk));
     }
 
     #[test]
-    fn the_same_key_replaces_its_row() {
+    fn the_same_key_keeps_its_id() {
         let dir = tempfile::tempdir().unwrap();
         let file = DeviceFile::open_or_create(&dir.path().join("d")).unwrap();
-        let old = device("laptop", Scope::Play);
-        file.put(&old).unwrap();
-        let new = Device {
+        let pairing = device("laptop", Scope::Play);
+        let old = file.put(&pairing).unwrap();
+        let new = NewDevice {
             name: DeviceName::new("notebook").unwrap(),
             scope: Scope::Read,
             paired_ms: old.paired_ms + 1,
-            ..old
+            ..pairing
         };
-        file.put(&new).unwrap();
-        assert_eq!(file.devices().unwrap(), [new]);
+        let stored = file.put(&new).unwrap();
+        assert_eq!(
+            (stored.id, &stored.name, stored.scope, stored.paired_ms),
+            (old.id, &new.name, new.scope, new.paired_ms)
+        );
+        assert_eq!(file.devices().unwrap(), [stored]);
+    }
+
+    #[test]
+    fn a_device_that_the_file_cannot_take_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("j.devices");
+        let file = DeviceFile::open_or_create(&path).unwrap();
+        file.conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+        // A read of another connection stops the commit, and not the statement before it.
+        let reader = Connection::open(&path).unwrap();
+        reader
+            .execute_batch("BEGIN; SELECT count(*) FROM devices")
+            .unwrap();
+        let put = file.put(&device("laptop", Scope::Play));
+        reader.execute_batch("COMMIT").unwrap();
+        assert_eq!(file.devices().unwrap(), []);
+        let error = put.unwrap_err().to_string();
+        assert!(error.contains("j.devices"), "{error}");
+    }
+
+    #[test]
+    fn a_pairing_after_a_removal_gives_a_new_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = DeviceFile::open_or_create(&dir.path().join("d")).unwrap();
+        let laptop = device("laptop", Scope::Play);
+        let old = file.put(&laptop).unwrap();
+        file.remove(&laptop.key.hash()).unwrap();
+        assert_ne!(file.put(&laptop).unwrap().id, old.id);
     }
 
     #[test]
@@ -406,7 +625,7 @@ mod tests {
 
     /// The file is of the first build with this format. It holds keys that only this test uses.
     #[test]
-    fn a_device_file_of_format_1_opens() {
+    fn a_device_file_of_format_1_gets_ids() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("journal.db.devices");
         fs::write(
@@ -417,7 +636,14 @@ mod tests {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
 
         let file = DeviceFile::open(&path).unwrap().unwrap();
+        assert_eq!(file.host().unwrap(), None);
         let devices = file.devices().unwrap();
+        assert_ne!(devices[0].id, devices[1].id);
+        let again = DeviceFile::open(&path).unwrap().unwrap();
+        assert_eq!(again.devices().unwrap(), devices);
+        let copy = dir.path().join("journal.db.devices.format-1");
+        let mode = fs::metadata(copy).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
         let shown: Vec<_> = devices
             .iter()
             .map(|device| (device.name.as_str(), device.scope, device.paired_ms))
@@ -435,6 +661,21 @@ mod tests {
         assert_eq!(
             hash,
             "2d7e4e9c177cd260236d567c2d83d50416ca48e3452525f8f9b69a74b8c3ffd5"
+        );
+        assert_eq!(
+            file.keys().iroh.public().to_string(),
+            "8539078fde8c8a33f9cdef86273278299f419b0714a475d14611e459352fdd47"
+        );
+        let hashes: Vec<String> = devices
+            .iter()
+            .map(|device| device.key.hash().to_string())
+            .collect();
+        assert_eq!(
+            hashes,
+            [
+                "b3377a910e417e50674824e31cf188618dce63f001115a12a115594500cb4df9",
+                "a7d7c3d7d6083d4ce27f2266ce8b0c4c916b8fdb1f23e54ab51718a6f863f3a9"
+            ]
         );
     }
 }

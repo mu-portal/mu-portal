@@ -23,9 +23,9 @@ The client takes the URL in this order:
 3. The joined server, if this device joined one server. If it joined more than one, the client exits with status 1, and the error names each of them. Then give `--server`.
 4. `unix://` and the default socket of `mu server`. That socket is `mu/server.sock` under `XDG_RUNTIME_DIR`. If `XDG_RUNTIME_DIR` is not set, the socket is in the directory `mu-<uid>` under the temporary directory.
 
-The verbs `mu config`, `mu layout`, `mu world`, `mu secret` and `mu journal` take the URL in the same order. The [scope](/guides/devices/#choose-what-a-device-can-do) of the device decides what they can do on a joined server.
+The verbs `mu config`, `mu layout`, `mu world`, `mu secret`, `mu journal` and `mu device` take the URL in the same order. The [scope](/guides/devices/#choose-what-a-device-can-do) of the device decides what they can do on a joined server.
 
-The verbs `mu server`, `mu pair`, `mu device`, `mu doctor` and `mu migrate` work only on a server of this machine. They skip step 3, and a URL with `mu://` stops them with status 1.
+The verbs `mu server`, `mu pair`, `mu doctor` and `mu migrate` work only on a server of this machine. They skip step 3, and a URL with `mu://` stops them with status 1.
 
 If this device joined a server and you want the server on this machine, name its socket with `--server`. This example names a socket and a wait of two seconds:
 
@@ -148,13 +148,14 @@ The client does its work in separate tasks, such as each call to the server and 
 
 ## The device name
 
-The device name tells the server which machine the client runs on. The server uses it to pick the device layer of the client. The client takes the name in this order:
+The device is the machine that the client runs on. The client does not say which device it is, because the server knows it from the connection:
 
-1. The flag `--device <name>`.
-2. The variable `MU_DEVICE`. An empty value counts as unset.
-3. The host name of the machine, in lowercase.
+- A client on the socket of the server is a client of the host. Two clients there are the same device.
+- A client on another machine is the device that proved its key at the [pairing](/guides/devices/).
 
-A device name has 1 to 64 characters. Each character is `a` to `z`, `0` to `9`, `-`, `_` or `.`. Any other name stops the client with status 1, and the error names it. If the host name is not a valid device name, the client stops, and the error names `--device`. In that case, set `--device` or `MU_DEVICE`.
+The server gives each device an id that never changes, and uses it to find the settings of the device. The name is for you, and `mu device rename` changes it. The guide [Devices on other machines](/guides/devices/#the-names) tells where the first name comes from.
+
+A device name has 1 to 64 characters. Each character is `a` to `z`, `0` to `9`, `-`, `_` or `.`. If a verb gets another name, it exits with status 1, and the error names it.
 
 ## The client layers
 
@@ -165,7 +166,9 @@ The client configuration is in the directory `clients/` in the configuration dir
 | `clients/global.toml` | Every client |
 | `clients/kinds/<kind>.toml` | Each client of one kind. The only kind is `tui`, the terminal client |
 | `clients/os/<os>.toml` | Each client on one OS: `macos` or `linux` |
-| `clients/devices/<device>.toml` | Each client with that device name |
+| `clients/devices/<id>.toml` | Each client on the device with that id |
+
+The last layer is the settings of one device. `mu device edit <name>` opens them in your editor, so you do not need the id. The guide [Devices on other machines](/guides/devices/#change-the-settings-of-a-device) describes the verb.
 
 The layers merge in this order, from first to last: the defaults, the global layer, the kind, the OS and the device. A field takes its value from the last layer that sets it. The tables `[keys]`, `[keys.modal]`, `[keys.completion]`, `[keys.arrange]` and `[keys.confirm]` merge key by key. So a later layer replaces the binding of each key that it names, and keeps the other bindings.
 
@@ -178,7 +181,7 @@ echo = "show"
 ```
 
 ```toml
-# clients/devices/laptop.toml
+# the settings of the device laptop
 [keys]
 "alt+n" = "none"
 ```
@@ -362,7 +365,7 @@ So a line in the current world can give `*` on your other clients, because you w
 The table `[seen]` changes the last two rules:
 
 ```toml
-# clients/devices/tablet.toml
+# the settings of the device tablet
 [seen]
 idle-minutes = 30
 terminal-focus = true
@@ -1380,20 +1383,23 @@ These layers are bad:
 - An `echo` value that is not `show`, `dim` or `hide`.
 - A layer with a bad binding. The notice names the file and the binding. These bindings are bad: a bad key name, an unknown entry, and a value that the part [A binding with an argument](#a-binding-with-an-argument) lists. A modal entry in `[keys]` is bad, and so is an entry other than a modal entry, `help-toggle`, `commands-toggle` and `client-quit` in `[keys.modal]`. An entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `client-quit` in `[keys.completion]` is bad. An arrange entry in `[keys]`, `[keys.modal]` or `[keys.completion]` is bad, and so is an entry other than an arrange entry, `editor-undo` and `client-quit` in `[keys.arrange]`. An entry other than `modal-run` and `modal-close` in `[keys.confirm]` is bad, and so is a step of the mouse wheel there. A table in `[keys]` other than `modal`, `completion`, `arrange` and `confirm`, such as `[keys.editor]`, is also bad. Two names of the same key in one layer are also bad, such as `ctrl+shift+z` and `shift+ctrl+z`. The part [Key sequences](#key-sequences) lists the bad key sequences.
 - A file under `clients/` that is not one of the layer files, such as `clients/extra.toml` or `clients/os/windows.toml`.
+- A file in `clients/devices/` whose name is not the id of a device, such as `clients/devices/laptop.toml`. The guide [Devices on other machines](/guides/devices/#move-an-old-settings-file) tells how to move an old file.
 
 A layer that binds a key to an old name of an entry, such as `focus-next` or `quit`, is bad too. The notice of such a layer ends with `old form, step command-names: run mu migrate --apply`. A layer with the value `tab-next`, `tab-send` or `world-switch-1` to `world-switch-9` is bad in the same way, and its notice names the step `key-arguments`. Run `mu migrate --apply` once, and each step writes the new values into the layer. It keeps each key and each comment. The page [Command names](/decisions/command-names/) lists the old names with their new names.
 
 ## See the configuration of a client
 
-To see the configuration that one client gets, run:
+To see the configuration that a client on this machine gets, run:
 
 ```bash
-mu config show --device laptop
+mu config show
 ```
+
+To see the one of another device, add its name, such as `--device laptop`.
 
 The first line is `# revision <text>`. A change to a layer of that client gives a new revision. The output is TOML. A comment after each field and each binding names the layer that set it, or `default`. The notices of the bad layers of that client go to stderr.
 
-`mu config show` takes the flags `--server` and `--device` with the same rules as `mu client`. It also takes `--kind`, with the default `tui`, and `--os`, with the default of the machine. It never starts a server. If no server answers, it exits with status 1, and the error names the URL.
+`mu config show` takes the flag `--server` with the same rules as `mu client`. If no device has the name of `--device`, it shows the configuration with no settings of a device, and stderr says so. The verb also takes `--kind`, with the default `tui`, and `--os`, with the default of the machine. It never starts a server. If no server answers, it exits with status 1, and the error names the URL.
 
 ## Reload the configuration
 

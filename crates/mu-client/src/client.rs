@@ -60,6 +60,7 @@ pub(crate) struct Services {
     world: proto::WorldServiceClient<Transport>,
     secret: proto::SecretServiceClient<Transport>,
     server: proto::ServerServiceClient<Transport>,
+    pairing: proto::PairingServiceClient<Transport>,
     device: proto::DeviceServiceClient<Transport>,
 }
 
@@ -99,6 +100,7 @@ impl PortalClient {
             world: proto::WorldServiceClient::new(connection.clone(), config.clone()),
             secret: proto::SecretServiceClient::new(connection.clone(), config.clone()),
             server: proto::ServerServiceClient::new(connection.clone(), config.clone()),
+            pairing: proto::PairingServiceClient::new(connection.clone(), config.clone()),
             device: proto::DeviceServiceClient::new(connection, config),
         };
         Self {
@@ -422,7 +424,8 @@ impl PortalClient {
         Ok(())
     }
 
-    /// The configuration of the client of `kind`, `os` and `device`.
+    /// The configuration of the client of `kind` and `os` on the device with the name `device`, or
+    /// on the device of this client.
     ///
     /// # Errors
     ///
@@ -431,12 +434,12 @@ impl PortalClient {
         &self,
         kind: &str,
         os: &str,
-        device: &str,
+        device: Option<&str>,
     ) -> Result<proto::GetClientConfigResponse, ClientError> {
         let request = proto::GetClientConfigRequest {
             kind: kind.to_owned(),
             os: os.to_owned(),
-            device: device.to_owned(),
+            device: device.unwrap_or_default().to_owned(),
             ..Default::default()
         };
         Ok(self
@@ -747,9 +750,9 @@ impl PortalClient {
     }
 
     /// Writes the layout file `name` with `plan`, which started from the version `base` of the
-    /// file, or from no file. With `device`, the layer of that device then
-    /// names the layout, for the entry `key` if one is given. It gives the version of the file
-    /// that the server wrote.
+    /// file, or from no file. With `for_device`, the settings of the device of this client then
+    /// name the layout, for the entry `key` if one is given. It gives the version of the file that
+    /// the server wrote.
     ///
     /// # Errors
     ///
@@ -760,14 +763,14 @@ impl PortalClient {
         name: &str,
         plan: proto::Plan,
         base: Option<&LayoutVersion>,
-        device: Option<&str>,
+        for_device: bool,
         key: Option<&str>,
         from: SaveFrom,
     ) -> Result<LayoutVersion, SaveError> {
         let request = proto::SaveLayoutRequest {
             name: name.to_owned(),
             plan: plan.into(),
-            device: device.unwrap_or_default().to_owned(),
+            for_device,
             key: key.unwrap_or_default().to_owned(),
             base_version: base.map_or_else(String::new, |base| base.as_str().to_owned()),
             started_from: from.started_from,
@@ -796,20 +799,14 @@ impl PortalClient {
         }
     }
 
-    /// Sets the layout of `device` to `name`. With `key`, a world name or the name of a game, it
-    /// sets that entry, and an empty `name` removes the entry.
+    /// Sets the layout of the device of this client to `name`. With `key`, a world name or the name
+    /// of a game, it sets that entry, and an empty `name` removes the entry.
     ///
     /// # Errors
     ///
     /// A [`ClientError`] if the call fails.
-    pub async fn use_layout(
-        &self,
-        device: &str,
-        name: &str,
-        key: Option<&str>,
-    ) -> Result<(), ClientError> {
+    pub async fn use_layout(&self, name: &str, key: Option<&str>) -> Result<(), ClientError> {
         let request = proto::UseLayoutRequest {
-            device: device.to_owned(),
             name: name.to_owned(),
             key: key.unwrap_or_default().to_owned(),
             ..Default::default()
@@ -844,8 +841,9 @@ impl PortalClient {
             .into_owned())
     }
 
-    /// One watch of the configuration, with no resume: the current store hash and count of the
-    /// changes of the list, then both again after a change of either.
+    /// One watch of the configuration, with no resume: the current store hash, the count of the
+    /// changes of the list and the name of the device of this client, then each of them again after
+    /// a change of one.
     ///
     /// # Errors
     ///
@@ -904,9 +902,9 @@ impl PortalClient {
         &self,
         request: proto::OpenPairingRequest,
     ) -> Result<(proto::PairingLink, PairingStream), ClientError> {
-        let open = self.services.device.open_pairing(request);
+        let open = self.services.pairing.open_pairing(request);
         let mut stream =
-            PairingStream(opened(proto::DEVICE_SERVICE_OPEN_PAIRING_SPEC, open).await?);
+            PairingStream(opened(proto::PAIRING_SERVICE_OPEN_PAIRING_SPEC, open).await?);
         match stream.next().await? {
             Some(PairingMessage::Link(link)) => Ok((*link, stream)),
             _ => Err(ClientError::Failed {
@@ -928,16 +926,15 @@ impl PortalClient {
             ..Default::default()
         };
         self.call(
-            proto::DEVICE_SERVICE_ANSWER_PAIRING_SPEC,
+            proto::PAIRING_SERVICE_ANSWER_PAIRING_SPEC,
             None,
-            self.services.device.answer_pairing(request),
+            self.services.pairing.answer_pairing(request),
         )
         .await?;
         Ok(())
     }
 
-    /// The paired devices and the records of the clients on the host, in the order of their names.
-    /// Of two equal names, the paired device comes first.
+    /// The host, if it is a device, and the paired devices, in the order of their names.
     ///
     /// # Errors
     ///
@@ -955,15 +952,90 @@ impl PortalClient {
             .devices)
     }
 
-    /// Removes the paired device `name`, and ends its connections.
+    /// Gives the device `id` the name `new_name`. Its connections stay.
     ///
     /// # Errors
     ///
-    /// A [`ClientError`] if no device has the name or the call fails. If a copy of the device file
-    /// stays on the server, the device is revoked, and the error says so and names the copy.
-    pub async fn revoke_device(&self, name: &str) -> Result<(), ClientError> {
+    /// A [`ClientError`] if no device has the id, if the server refuses the new name, or if the
+    /// call fails.
+    pub async fn rename_device(&self, id: &str, new_name: &str) -> Result<(), ClientError> {
+        let request = proto::RenameDeviceRequest {
+            id: id.to_owned(),
+            new_name: new_name.to_owned(),
+            ..Default::default()
+        };
+        self.call(
+            proto::DEVICE_SERVICE_RENAME_DEVICE_SPEC,
+            None,
+            self.services.device.rename_device(request),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// The text of the settings of the device `id`, or none, and its version for
+    /// [`Self::save_device_settings`].
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if no device has the id, if the server cannot read the settings, or if
+    /// the call fails.
+    pub async fn device_settings(
+        &self,
+        id: &str,
+    ) -> Result<proto::GetDeviceSettingsResponse, ClientError> {
+        let request = proto::GetDeviceSettingsRequest {
+            id: id.to_owned(),
+            ..Default::default()
+        };
+        Ok(self
+            .call(
+                proto::DEVICE_SERVICE_GET_DEVICE_SETTINGS_SPEC,
+                None,
+                self.services.device.get_device_settings(request),
+            )
+            .await?
+            .into_owned())
+    }
+
+    /// Writes `text` as the settings of the device `id`, which had the version `base_version`.
+    /// The version is empty for a device with no settings.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if no device has the id, if the server refuses the text, if the settings
+    /// changed since that version, or if the call fails.
+    pub async fn save_device_settings(
+        &self,
+        id: &str,
+        text: &str,
+        base_version: &str,
+    ) -> Result<(), ClientError> {
+        let request = proto::SaveDeviceSettingsRequest {
+            id: id.to_owned(),
+            text: text.to_owned(),
+            base_version: base_version.to_owned(),
+            ..Default::default()
+        };
+        self.call(
+            proto::DEVICE_SERVICE_SAVE_DEVICE_SETTINGS_SPEC,
+            None,
+            self.services.device.save_device_settings(request),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Removes the paired device `id` with its settings, and ends its connections.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if no device has the id, if the device is the host or the device of this
+    /// client, or if the call fails. If a copy of the device file or the settings stay on the
+    /// server, the device is revoked, and the error says so and names the file.
+    pub async fn revoke_device(&self, id: &str) -> Result<(), ClientError> {
         let request = proto::RevokeDeviceRequest {
-            name: name.to_owned(),
+            id: id.to_owned(),
             ..Default::default()
         };
         self.call(
@@ -973,31 +1045,6 @@ impl PortalClient {
         )
         .await?;
         Ok(())
-    }
-
-    /// Removes the presence records of the clients on the host with the exact device names `names`.
-    /// Gives the names whose records are gone, and the names whose records stay because a client
-    /// is attached.
-    ///
-    /// # Errors
-    ///
-    /// A [`ClientError`] if the call fails.
-    pub async fn forget_devices(
-        &self,
-        names: Vec<String>,
-    ) -> Result<proto::ForgetDevicesResponse, ClientError> {
-        let request = proto::ForgetDevicesRequest {
-            names,
-            ..Default::default()
-        };
-        Ok(self
-            .call(
-                proto::DEVICE_SERVICE_FORGET_DEVICES_SPEC,
-                None,
-                self.services.device.forget_devices(request),
-            )
-            .await?
-            .into_owned())
     }
 
     /// One stream from `from_seq`, with no resume: the `Hello`, then each event.

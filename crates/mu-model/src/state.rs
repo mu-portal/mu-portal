@@ -121,7 +121,7 @@ pub(crate) struct State {
     pub(crate) loads: u64,
     /// The entries of the client.
     pub(crate) entries: Vec<EntryInfo>,
-    /// The name of this device, which a save of the layout needs.
+    /// The name of this device, which a new layout takes. Empty until the server gives it.
     pub(crate) device: String,
     /// The time of the clock at this step, in milliseconds since the Unix epoch.
     pub(crate) now: i64,
@@ -135,7 +135,6 @@ impl State {
     /// where the first one is the current world. With no `known`, the state waits for its first
     /// list of the worlds, and asks for it. The dates of the lines are in `zone`.
     pub(crate) fn new(
-        device: String,
         zone: TimeZone,
         configuration: Option<GetClientConfigResponse>,
         known: Option<Vec<NamedWorld>>,
@@ -201,7 +200,7 @@ impl State {
             load: None,
             loads: 0,
             entries: Vec::new(),
-            device,
+            device: String::new(),
             now,
             outbox: Outbox::default(),
             seen,

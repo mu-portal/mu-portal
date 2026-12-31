@@ -3,6 +3,7 @@
 mod support;
 
 use std::io;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -26,7 +27,7 @@ use mu_identity::message::{self, FromDevice, FromServer, Hello};
 use mu_identity::relays::{Reach, Relays};
 use mu_identity::tls::{self, DeviceStream, Protocol, client_config};
 use mu_proto as proto;
-use mu_server::devices::store::{Device, DeviceFile};
+use mu_server::devices::store::{DeviceFile, NewDevice};
 use mu_server::devices::{Bind, Devices};
 use mu_server::secrets::keychain::{Keychain, MemoryKeychain};
 use mu_server::secrets::{OnePasswordSettings, SecretRouter, StoreKind};
@@ -47,6 +48,8 @@ type IrohStream = DeviceStream<Join<RecvStream, SendStream>>;
 /// A server before its start, in directories of the test.
 struct Setup {
     dir: TempDir,
+    /// The host name of the machine.
+    host_name: &'static str,
     relays: Relays,
     journal: Arc<MemoryJournal>,
     keychain: Arc<MemoryKeychain>,
@@ -60,6 +63,7 @@ impl Setup {
         let dir = tempfile::Builder::new().permissions(mode).tempdir();
         Self {
             dir: dir.unwrap(),
+            host_name: "desk",
             relays: Relays::Named(Vec::new()),
             journal: Arc::new(MemoryJournal::new(16).unwrap()),
             keychain: Arc::new(MemoryKeychain::new()),
@@ -74,7 +78,7 @@ impl Setup {
     /// Stores a device with a new key.
     fn paired(&self, name: &str, scope: Scope) -> PrivateKey {
         let key = PrivateKey::generate().unwrap();
-        let device = Device {
+        let device = NewDevice {
             name: DeviceName::new(name).unwrap(),
             key: key.public().clone(),
             scope,
@@ -116,6 +120,7 @@ impl Setup {
             Some(self.file()),
             Some(self.relays.clone()),
             Sockets::Loopback,
+            self.host_name,
         )
         .with_bind(bind);
         if let Some(states) = self.relay_states.take() {
@@ -210,6 +215,28 @@ impl Server {
         (state, status.paired_devices, status.connected_devices)
     }
 
+    /// The entries of `ListDevices` on the host.
+    async fn list(&self) -> Vec<proto::Device> {
+        let host = self.host(proto::DeviceServiceClient::new);
+        let list = host.list_devices(proto::ListDevicesRequest::default());
+        let list = bounded("the list of the devices", list).await;
+        list.unwrap().into_owned().devices
+    }
+
+    /// The name of each device, and whether it is the host.
+    async fn names(&self) -> Vec<(String, bool)> {
+        let list = self.list().await.into_iter();
+        list.map(|device| (device.name, device.on_host)).collect()
+    }
+
+    /// The path of the settings of the device `name`.
+    async fn settings(&self, name: &str) -> PathBuf {
+        let list = self.list().await;
+        let device = list.iter().find(|device| device.name == name).unwrap();
+        let config = self.setup.dir.path().join("config");
+        config.join(format!("clients/devices/{}.toml", device.id))
+    }
+
     async fn running(&self) -> Endpoint {
         let mut endpoint = self.endpoint.clone();
         let running = endpoint.wait_for(Option::is_some);
@@ -273,17 +300,15 @@ impl Server {
 
     /// Opens a pairing over the Unix socket, and gives its link and its messages.
     async fn pair(&self) -> (Link, PairingStream) {
-        self.pair_as(Some("desk"), false).await
+        self.pair_as(None).await
     }
 
-    /// Opens a pairing with the name `name` for the server, which keeps it if `keep_name` is
-    /// true.
-    async fn pair_as(&self, name: Option<&str>, keep_name: bool) -> (Link, PairingStream) {
-        let client = self.host(proto::DeviceServiceClient::new);
+    /// Opens a pairing, which gives the host the name `name` first.
+    async fn pair_as(&self, name: Option<&str>) -> (Link, PairingStream) {
+        let client = self.host(proto::PairingServiceClient::new);
         let request = proto::OpenPairingRequest {
             scope: proto::DeviceScope::Play.into(),
             server_name: name.map(str::to_owned),
-            keep_name,
             ..Default::default()
         };
         let stream = bounded("the pairing", client.open_pairing(request)).await;
@@ -405,14 +430,7 @@ async fn a_revoke_ends_an_open_stream() {
     let mut going = other.events().await;
     assert_eq!(server.status().await, (proto::IrohState::On, 2, 2));
 
-    let request = proto::RevokeDeviceRequest {
-        name: "laptop".to_owned(),
-        ..Default::default()
-    };
-    let host = server.host(proto::DeviceServiceClient::new);
-    bounded("the revoke", host.revoke_device(request))
-        .await
-        .unwrap();
+    revoke_laptop(&server).await;
     server.record("after the revoke");
     let end = bounded("the end of the stream", stream.message()).await;
     assert!(!matches!(end, Ok(Some(_))));
@@ -659,7 +677,7 @@ async fn a_lost_relay_does_not_stop_the_server() {
     assert_eq!(log.count(relay.as_str()), 2);
 }
 
-const NO_FILE: &str = "the server takes no device";
+const NO_FILE: &str = "the server cannot use the file of its devices";
 
 #[tokio::test]
 async fn a_bad_row_at_the_start_is_looked_at_again() {
@@ -708,7 +726,7 @@ async fn a_stop_ends_the_wait_for_a_relay() {
     // Nothing listens at the discard port of this machine.
     setup.relays = Relays::Named(vec!["https://127.0.0.1:9".parse().unwrap()]);
     let mut server = setup.start();
-    let client = server.host(proto::DeviceServiceClient::new);
+    let client = server.host(proto::PairingServiceClient::new);
     let request = proto::OpenPairingRequest {
         scope: proto::DeviceScope::Play.into(),
         server_name: Some("desk".to_owned()),
@@ -767,13 +785,54 @@ async fn a_call_over_a_pairing_connection() {
 #[tokio::test]
 async fn an_accepted_server_name_is_in_each_later_link() {
     let server = Setup::new().start();
-    let (link, pairing) = server.pair_as(Some("brave-otter"), true).await;
+    let (link, pairing) = server.pair_as(Some("brave-otter")).await;
     assert_eq!(link.name.as_str(), "brave-otter");
     let endpoint = server.running().await;
     drop(pairing);
     bounded("the end of iroh", endpoint.closed()).await;
-    let (link, _pairing) = server.pair_as(None, false).await;
+    let (link, _pairing) = server.pair_as(None).await;
     assert_eq!(link.name.as_str(), "brave-otter");
+}
+
+#[tokio::test]
+async fn a_pairing_that_does_not_open_leaves_the_name_of_the_host() {
+    let server = Setup::new().start_with(|| Box::pin(async { Err(StartError) }));
+    use_layout(&server).await;
+    let client = server.host(proto::PairingServiceClient::new);
+    let request = proto::OpenPairingRequest {
+        scope: proto::DeviceScope::Play.into(),
+        server_name: Some("brave-otter".to_owned()),
+        ..Default::default()
+    };
+    let mut stream = bounded("the pairing", client.open_pairing(request))
+        .await
+        .unwrap();
+    bounded("the failure", stream.message()).await.unwrap_err();
+    assert_eq!(server.names().await, devices_of(&[("desk", true)]));
+}
+
+#[tokio::test]
+async fn a_host_name_that_is_no_device_name_needs_a_name() {
+    let setup = Setup {
+        host_name: "my desk!",
+        ..Setup::new()
+    };
+    let server = setup.start();
+    let client = server.host(proto::PairingServiceClient::new);
+    let request = proto::OpenPairingRequest {
+        scope: proto::DeviceScope::Play.into(),
+        ..Default::default()
+    };
+    let mut stream = bounded("the pairing", client.open_pairing(request))
+        .await
+        .unwrap();
+    let error = bounded("the refusal", stream.message()).await.err();
+    assert_eq!(
+        error.map(|error| error.code),
+        Some(ErrorCode::InvalidArgument)
+    );
+    let (_link, pairing) = server.pair_as(Some("brave-otter")).await;
+    drop(pairing);
 }
 
 /// Pairs the device with `key` as `name` up to the end of `pairing`, and gives its connection.
@@ -804,7 +863,7 @@ async fn pair_as(
         accept: true,
         ..Default::default()
     };
-    let host = server.host(proto::DeviceServiceClient::new);
+    let host = server.host(proto::PairingServiceClient::new);
     host.answer_pairing(answer).await.unwrap();
     let last = bounded("the yes", message::read::<FromServer, _>(device)).await;
     assert_eq!(last.unwrap(), FromServer::Paired);
@@ -911,7 +970,7 @@ async fn the_metric_of_a_refused_pairing() {
         accept: false,
         ..Default::default()
     };
-    let host = server.host(proto::DeviceServiceClient::new);
+    let host = server.host(proto::PairingServiceClient::new);
     host.answer_pairing(answer).await.unwrap();
     assert!(matches!(messages.next().await, Message::End(_)));
     let count = "mu.pairing.outcome=\"refused\" monotonic_counter.mu.pairings=1";
@@ -930,13 +989,12 @@ fn with_world(setup: &Setup) {
     std::fs::write(world, "autoconnect = false\n").unwrap();
 }
 
-/// A report as `device`, with the position 10 of the stream `main` of `alpha/aria`.
-fn a_report(server: &Server, device: &str) -> proto::ReportPresenceRequest {
+/// A report with the position 10 of the stream `main` of `alpha/aria`.
+fn a_report(server: &Server) -> proto::ReportPresenceRequest {
     let journal = &server.setup.journal;
     let aria = journal.world_id(&"alpha/aria".parse().unwrap()).unwrap();
     let aria = aria.to_string();
     proto::ReportPresenceRequest {
-        device: device.to_owned(),
         journal_id: journal.journal_id().to_string(),
         positions: vec![position_by_id(&aria, "main", 10)],
         current: Some(Current::CurrentWorldId(aria)),
@@ -950,18 +1008,18 @@ impl Server {
         Reader::open(&self.host(proto::ViewServiceClient::new)).await
     }
 
-    /// Reports as the client `device` on the host.
-    fn report(&self, device: &str) -> Reporter {
+    /// Reports as a client on the host.
+    fn report(&self) -> Reporter {
         let play = self.host(proto::PlayServiceClient::new);
-        Reporter::open(play, a_report(self, device))
+        Reporter::open(play, a_report(self))
     }
 }
 
 impl Paired {
-    /// Reports over iroh with the device name `device`.
-    fn report(&self, server: &Server, device: &str) -> Reporter {
+    /// Reports over iroh.
+    fn report(&self, server: &Server) -> Reporter {
         let play = self.client(proto::PlayServiceClient::new);
-        Reporter::open(play, a_report(server, device))
+        Reporter::open(play, a_report(server))
     }
 }
 
@@ -978,24 +1036,11 @@ fn with_laptop(scope: Scope) -> (Server, PrivateKey) {
 }
 
 #[tokio::test]
-async fn a_paired_device_cannot_name_another_one() {
+async fn the_host_and_a_paired_device_have_two_records() {
     let (server, laptop) = with_laptop(Scope::Play);
     let device = server.connect(&laptop).await;
-    let _client = device.report(&server, "desk");
-    let mut reader = server.watch().await;
-    let is_there = |message: &proto::WatchPresenceResponse| holds(message, "laptop", true);
-    reader.until(is_there).await;
-    let message = server.watch().await.next().await;
-    assert_eq!(message.records.len(), 1);
-    assert!(message.records[0].paired);
-}
-
-#[tokio::test]
-async fn one_name_on_the_host_and_on_a_device() {
-    let (server, laptop) = with_laptop(Scope::Play);
-    let device = server.connect(&laptop).await;
-    let _paired = device.report(&server, "laptop");
-    let _host = server.report("laptop");
+    let _paired = device.report(&server);
+    let _host = server.report();
     let mut reader = server.watch().await;
     reader.until(|message| message.records.len() == 2).await;
     let records = server.watch().await.next().await.records;
@@ -1003,17 +1048,25 @@ async fn one_name_on_the_host_and_on_a_device() {
         .iter()
         .map(|record| (record.name.as_str(), record.paired, record.attached))
         .collect();
-    assert_eq!(shown, [("laptop", true, true), ("laptop", false, true)]);
+    assert_eq!(shown, [("desk", false, true), ("laptop", true, true)]);
+    let ids: Vec<_> = server
+        .list()
+        .await
+        .into_iter()
+        .map(|each| each.id)
+        .collect();
+    assert_eq!(ids, [records[0].id.as_str(), &records[1].id]);
 }
 
 #[tokio::test]
-async fn a_pairing_with_a_new_name_keeps_the_record() {
+async fn a_new_name_of_the_same_key() {
     let (server, laptop) = with_laptop(Scope::Play);
     let device = server.connect(&laptop).await;
-    let client = device.report(&server, "laptop");
+    let client = device.report(&server);
     let mut reader = server.watch().await;
     reader.until(|message| holds(message, "laptop", true)).await;
     client.leave().await.unwrap();
+    let before = server.watch().await.next().await.records;
     let (link, mut pairing) = server.pair().await;
     pair_as(&server, link, &mut pairing, &laptop, "tablet").await;
     let records = server.watch().await.next().await.records;
@@ -1022,13 +1075,14 @@ async fn a_pairing_with_a_new_name_keeps_the_record() {
         .map(|record| (record.name.as_str(), record.current_world.as_deref()))
         .collect();
     assert_eq!(shown, [("tablet", Some("alpha/aria"))]);
+    assert_eq!(records[0].id, before[0].id);
 }
 
 #[tokio::test]
 async fn a_new_name_reaches_an_open_reader() {
     let (server, laptop) = with_laptop(Scope::Play);
     let device = server.connect(&laptop).await;
-    let client = device.report(&server, "laptop");
+    let client = device.report(&server);
     let mut reader = server.watch().await;
     reader.until(|message| holds(message, "laptop", true)).await;
     client.leave().await.unwrap();
@@ -1045,7 +1099,7 @@ async fn a_new_name_reaches_an_open_reader() {
 #[tokio::test]
 async fn a_device_with_the_scope_read_reports_nothing() {
     let (server, laptop) = with_laptop(Scope::Read);
-    let _desk = server.report("desk");
+    let _desk = server.report();
     let mut host = server.watch().await;
     host.until(|message| holds(message, "desk", true)).await;
     let device = server.connect(&laptop).await;
@@ -1053,7 +1107,7 @@ async fn a_device_with_the_scope_read_reports_nothing() {
     let first = reader.next().await;
     assert!(holds(&first, "desk", true));
     assert_eq!(named(&first), [position("alpha/aria", "main", 10)]);
-    let refused = bounded("the refusal", device.report(&server, "laptop").call).await;
+    let refused = bounded("the refusal", device.report(&server).call).await;
     let (code, _) = refused.unwrap().unwrap_err();
     assert_eq!(code, ErrorCode::PermissionDenied);
     let message = server.watch().await.next().await;
@@ -1061,34 +1115,46 @@ async fn a_device_with_the_scope_read_reports_nothing() {
     assert_eq!(message.records.len(), 1);
 }
 
-/// Stores the device `laptop` with `key` again, so a record that a revoke left has a name.
-fn pair_again(server: &Server, key: &PrivateKey) {
-    let device = Device {
+/// Stores the device `laptop` with `key` and its old id again, so a record that a revoke left has a
+/// name.
+fn pair_again(server: &Server, key: &PrivateKey, id: &str) {
+    let device = NewDevice {
         name: DeviceName::new("laptop").unwrap(),
         key: key.public().clone(),
         scope: Scope::Play,
         paired_ms: 2,
     };
-    let file = DeviceFile::open(&server.setup.file()).unwrap().unwrap();
+    let path = server.setup.file();
+    let file = DeviceFile::open(&path).unwrap().unwrap();
     file.put(&device).unwrap();
+    let conn = rusqlite::Connection::open(path).unwrap();
+    conn.execute("UPDATE devices SET id = ?1", [id]).unwrap();
 }
 
-fn a_revoke() -> proto::RevokeDeviceRequest {
-    proto::RevokeDeviceRequest {
-        name: "laptop".to_owned(),
+/// Revokes the device `laptop` of `server`.
+async fn revoke_laptop(server: &Server) {
+    let list = server.list().await;
+    let laptop = list.iter().find(|device| device.name == "laptop").unwrap();
+    let request = proto::RevokeDeviceRequest {
+        id: laptop.id.clone(),
         ..Default::default()
-    }
+    };
+    let host = server.host(proto::DeviceServiceClient::new);
+    bounded("the revoke", host.revoke_device(request))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn a_revoke_removes_the_record() {
     let (server, laptop) = with_laptop(Scope::Play);
     let device = server.connect(&laptop).await;
-    let client = device.report(&server, "laptop");
+    let client = device.report(&server);
     let mut reader = server.watch().await;
     reader.until(|message| holds(message, "laptop", true)).await;
+    let id = server.list().await[0].id.clone();
     // The reports go on until the connection ends.
-    let report = a_report(&server, "laptop");
+    let report = a_report(&server);
     let first = proto::ReportPresenceRequest {
         positions: Vec::new(),
         ..report.clone()
@@ -1100,15 +1166,182 @@ async fn a_revoke_removes_the_record() {
             tokio::task::yield_now().await;
         }
     });
-    let host = server.host(proto::DeviceServiceClient::new);
-    bounded("the revoke", host.revoke_device(a_revoke()))
-        .await
-        .unwrap();
+    revoke_laptop(&server).await;
     assert_eq!(closed(&device.connection).await, Some(Close::NotAccepted));
     bounded("the end of the reports", reports).await.unwrap();
 
-    pair_again(&server, &laptop);
+    pair_again(&server, &laptop, &id);
     let message = server.watch().await.next().await;
     assert_eq!(message.records, []);
     assert_eq!(named(&message), [position("alpha/aria", "main", 10)]);
+}
+
+/// The names of `list` as [`Server::names`] gives them.
+fn devices_of(list: &[(&str, bool)]) -> Vec<(String, bool)> {
+    let list = list.iter();
+    list.map(|(name, is_host)| ((*name).to_owned(), *is_host))
+        .collect()
+}
+
+#[tokio::test]
+async fn the_first_client_makes_the_device_file() {
+    let setup = Setup::new();
+    with_world(&setup);
+    let server = setup.start();
+    server.the_socket_answers().await;
+    assert!(!server.setup.file().exists());
+    let _client = server.report();
+    let mut reader = server.watch().await;
+    reader.until(|message| holds(message, "desk", true)).await;
+    let mode = std::fs::metadata(server.setup.file())
+        .unwrap()
+        .permissions();
+    assert_eq!(mode.mode() & 0o777, 0o600);
+    // The host alone needs no iroh.
+    assert_eq!(server.starts.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn two_clients_on_the_host_are_one_device() {
+    let setup = Setup::new();
+    with_world(&setup);
+    let server = setup.start();
+    for _ in 0..50 {
+        server.record("a line");
+    }
+    let mut reader = server.watch().await;
+    let first = server.report();
+    reader.until(|message| holds(message, "desk", true)).await;
+    // The position 20 shows that the server has the report of the second client.
+    let mut report = a_report(&server);
+    report.positions[0].seq = 20;
+    let _second = Reporter::open(server.host(proto::PlayServiceClient::new), report);
+    let read = [position("alpha/aria", "main", 20)];
+    reader.until(|message| named(message) == read).await;
+    first.leave().await.unwrap();
+    assert_eq!(server.names().await, devices_of(&[("desk", true)]));
+    assert!(server.list().await[0].attached);
+}
+
+/// Chooses the layout `default` on the host, which becomes a device.
+async fn use_layout(server: &Server) {
+    let layouts = server.host(proto::LayoutServiceClient::new);
+    let request = proto::UseLayoutRequest {
+        name: "default".to_owned(),
+        ..Default::default()
+    };
+    bounded("the layout", layouts.use_layout(request))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_layout_makes_the_host_a_device() {
+    let server = Setup::new().start();
+    use_layout(&server).await;
+    assert_eq!(server.names().await, devices_of(&[("desk", true)]));
+    let text = std::fs::read_to_string(server.settings("desk").await).unwrap();
+    assert_eq!(text, "layout = \"default\"\n");
+}
+
+#[tokio::test]
+async fn another_verb_makes_no_device() {
+    let setup = Setup::new();
+    setup.paired("laptop", Scope::Play);
+    let server = setup.start();
+    server.the_socket_answers().await;
+    assert_eq!(server.names().await, devices_of(&[("laptop", false)]));
+}
+
+#[tokio::test]
+async fn the_first_name_of_the_host() {
+    let mut setup = Setup::new();
+    setup.host_name = "Desk";
+    with_world(&setup);
+    let server = setup.start();
+    let _client = server.report();
+    let mut reader = server.watch().await;
+    reader.until(|message| holds(message, "desk", true)).await;
+    assert_eq!(server.names().await, devices_of(&[("desk", true)]));
+}
+
+#[tokio::test]
+async fn the_host_gets_the_next_free_name() {
+    let setup = Setup::new();
+    with_world(&setup);
+    setup.paired("desk", Scope::Play);
+    let server = setup.start();
+    let _client = server.report();
+    let mut reader = server.watch().await;
+    reader.until(|message| holds(message, "desk-2", true)).await;
+    let expected = devices_of(&[("desk", false), ("desk-2", true)]);
+    assert_eq!(server.names().await, expected);
+}
+
+#[tokio::test]
+async fn a_pairing_after_a_revoke_gives_a_new_id() {
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Play);
+    let server = setup.start();
+    let before = server.list().await[0].id.clone();
+    revoke_laptop(&server).await;
+    let (link, mut pairing) = server.pair().await;
+    pair_as(&server, link, &mut pairing, &laptop, "laptop").await;
+    let list = server.list().await;
+    let laptop = list.iter().find(|device| device.name == "laptop").unwrap();
+    assert_ne!(laptop.id, before);
+}
+
+#[tokio::test]
+async fn the_host_opens_a_pairing() {
+    let server = Setup::new().start();
+    let (link, _pairing) = server.pair().await;
+    assert_eq!(link.name.as_str(), "desk");
+}
+
+/// The configuration that `view` gives for the device `name`, or for its own with an empty name.
+async fn config_of(
+    view: &proto::ViewServiceClient<SharedHttp2Connection>,
+    name: &str,
+) -> Result<proto::GetClientConfigResponse, connectrpc::ConnectError> {
+    let request = proto::GetClientConfigRequest {
+        kind: "tui".to_owned(),
+        os: "linux".to_owned(),
+        device: name.to_owned(),
+        ..Default::default()
+    };
+    let answer = bounded("the configuration", view.get_client_config(request)).await;
+    answer.map(connectrpc::client::UnaryResponse::into_owned)
+}
+
+#[tokio::test]
+async fn each_client_gets_the_settings_of_its_device() {
+    let (server, laptop) = with_laptop(Scope::Play);
+    let settings = server.settings("laptop").await;
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(settings, "echo = \"hide\"\n").unwrap();
+    let play = server.host(proto::PlayServiceClient::new);
+    let reload = play.reload_config(proto::ReloadConfigRequest::default());
+    bounded("the reload", reload).await.unwrap();
+    let device = server.connect(&laptop).await;
+    let (host, laptop) = (
+        server.host(proto::ViewServiceClient::new),
+        device.client(proto::ViewServiceClient::new),
+    );
+    let shown = |config: proto::GetClientConfigResponse| (config.device_name, config.echo);
+    let expected = |name: &str, echo: &str| (name.to_owned(), echo.to_owned());
+    let own = config_of(&laptop, "").await.unwrap();
+    assert_eq!(shown(own), expected("laptop", "hide"));
+    let own = config_of(&host, "").await.unwrap();
+    assert_eq!(shown(own), expected("desk", "dim"));
+    let other = config_of(&host, "laptop").await.unwrap();
+    assert_eq!(shown(other), expected("desk", "hide"));
+
+    let unknown = config_of(&host, "attic").await.unwrap();
+    assert_eq!(unknown.echo, "dim");
+    assert_eq!(unknown.notices.len(), 1);
+    assert!(unknown.notices[0].text.contains("attic"));
+    let bad = config_of(&host, "My Laptop").await.unwrap_err();
+    assert_eq!(bad.code, ErrorCode::InvalidArgument);
+    assert!(bad.message.unwrap().contains("My Laptop"));
 }

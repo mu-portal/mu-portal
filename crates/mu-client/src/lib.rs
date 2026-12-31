@@ -18,6 +18,7 @@ pub use config::{ConfigFollow, Failure, LayoutVersion, StoreHash};
 pub use error::{ClientError, Code, Refusal, SaveError};
 pub use events::{ClientEvent, InstanceId, JournalId, LostCause, Position, backoff};
 pub use limit::{CALL_LIMIT, within};
+pub use mu_proto::written_ulid;
 pub use presence::{PresenceState, ReadPositions};
 pub use sends::{Answered, Send, SendAnswer, SendId, Sends};
 pub use telemetry::METRICS_TARGET;

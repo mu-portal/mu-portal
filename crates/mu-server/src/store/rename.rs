@@ -2,12 +2,13 @@
 //! order, and undoes each finished step when a later step fails. The rename of the journal is
 //! the last step that can fail with an undo.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
+use mu_config::DeviceName;
 use mu_config::layout::{BlockKind, Layout};
 use mu_core::secret::SecretRef;
 use mu_core::tls::Fingerprint;
@@ -18,13 +19,15 @@ use mu_core::{
     Portal, PortalError, ResolvedWorld, Secret, Seq, Ulid, WorldName, WorldState, load_password,
 };
 
+use super::device::is_of_no_device;
 use super::edit::FileEdit;
 use super::worlds::{blocking, only_character, resolved, still_named, task_failed};
 use super::{
-    EditDone, LAYOUTS_DIR, LayoutStep, LayoutVersion, Notice, Served, Store, WorldChange,
-    WorldEdit, WorldNotices, WriteError, keep_step, layer_dirs, layer_rule, layout_file,
-    layout_state, with_note,
+    EditDone, FileVersion, LAYOUTS_DIR, LayoutStep, Notice, Served, Store, WorldChange, WorldEdit,
+    WorldNotices, WriteError, keep_step, layer_dirs, layer_rule, layout_file, layout_state,
+    with_note,
 };
+use crate::devices::id::DeviceId;
 use crate::host::WorldRecipe;
 use crate::migrate;
 use crate::secrets::{self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter};
@@ -286,8 +289,8 @@ impl Store {
             };
             let step = LayoutStep {
                 started_from: name.to_owned(),
-                before: Some(LayoutVersion::of(edit.old.as_bytes())),
-                after: LayoutVersion::of(edit.new.as_bytes()),
+                before: Some(FileVersion::of(edit.old.as_bytes())),
+                after: FileVersion::of(edit.new.as_bytes()),
                 renames: Vec::new(),
             };
             keep_step(&self.layout_steps, name, step);
@@ -374,10 +377,12 @@ impl Rename<'_> {
     async fn plan(&self, root: &Path, world: ResolvedWorld, up: bool) -> Result<Plan, WriteError> {
         let (checked, new) = (root.to_owned(), self.new.clone());
         let (is_from_device, steps) = (self.is_from_device, self.store.steps);
+        let devices = (self.store.device_names)();
         let plan = blocking(move || {
             let snapshot = DirSnapshot::take(&checked)
                 .map_err(|error| WriteError::Failed(error.to_string()))?;
-            let plan = plan_rename(&checked, &snapshot, steps, &world, &new, up)?;
+            let devices = devices.as_ref();
+            let plan = plan_rename(&checked, &snapshot, steps, devices, &world, &new, up)?;
             if is_from_device && plan.game.is_some() {
                 only_character(&snapshot, &new)?;
             }
@@ -912,16 +917,22 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
 /// `worlds` of a layout file. In a layer, the layout entry of `old` replaces an entry of `new`.
 ///
 /// It refuses a layer file that does not read as TOML, a layout file that does not load, and a
-/// directory of the layers or of the layout files that the server cannot read. `steps` are the steps of the
-/// migration, whose old forms the refusal of a layout file names.
+/// directory of the layers or of the layout files that the server cannot read. `steps` are the
+/// steps of the migration, whose old forms the refusal of a layout file names. It skips each
+/// settings file with an id that no device of `devices` has. Without `devices`, the server cannot
+/// read its device file, and it skips no file.
 fn client_edits(
     snapshot: &DirSnapshot,
     steps: &[migrate::Step],
+    devices: Option<&HashMap<DeviceId, DeviceName>>,
     old: &WorldName,
     new: &WorldName,
 ) -> Result<ClientEdits, WriteError> {
     let mut edits = ClientEdits::default();
     for (path, entry) in snapshot.clients() {
+        if devices.is_some_and(|devices| is_of_no_device(path, devices)) {
+            continue;
+        }
         let refused = |reason: String| WriteError::Refused(format!("{path}: {reason}"));
         let edited = if let Some(name) = layout_file(path) {
             let layout = layout_state(path, name, entry)
@@ -999,6 +1010,7 @@ fn plan_rename(
     root: &Path,
     snapshot: &DirSnapshot,
     steps: &[migrate::Step],
+    devices: Option<&HashMap<DeviceId, DeviceName>>,
     world: &ResolvedWorld,
     new: &WorldName,
     up: bool,
@@ -1048,7 +1060,7 @@ fn plan_rename(
     if places.joins_game {
         same_connection(&game, world, &resolved)?;
     }
-    let clients = client_edits(snapshot, steps, old, new)?;
+    let clients = client_edits(snapshot, steps, devices, old, new)?;
     let secret = write::secret_of(&text)
         .map_err(|reason| WriteError::Refused(format!("{old_character}: {reason}")))?
         .and_then(|secret| secret.parse().ok());

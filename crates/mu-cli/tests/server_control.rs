@@ -1144,9 +1144,6 @@ const HOST_VERBS: &[&[&str]] = &[
     &["doctor"],
     &["migrate"],
     &["pair"],
-    &["device", "list"],
-    &["device", "revoke", "laptop"],
-    &["device", "forget", "laptop"],
 ];
 
 #[tokio::test]
@@ -1189,7 +1186,6 @@ async fn a_joined_server_does_not_change_the_host_verbs() {
         (&["server", "status"][..], &*socket_text),
         (&["server", "start"], &socket_text),
         (&["doctor"], &socket_text),
-        (&["device", "list"], "no devices"),
         (&["server", "restart"], &socket_text),
         (&["migrate"], ""),
         (&["server", "stop"], ""),
@@ -1200,11 +1196,4 @@ async fn a_joined_server_does_not_change_the_host_verbs() {
         assert!(shown.contains(text), "{verb:?}: {shown}");
     }
     assert!(!socket.exists());
-    let revoke = device.mu(&["device", "revoke", "laptop"]).await;
-    exits(&revoke, 1);
-    assert!(
-        stderr(&revoke).contains(&socket_text),
-        "{}",
-        stderr(&revoke)
-    );
 }

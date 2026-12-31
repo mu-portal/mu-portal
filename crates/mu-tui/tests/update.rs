@@ -1230,7 +1230,6 @@ fn a_save_from_a_built_in_layout_takes_the_device_name() {
                 r#"quiet = ["sent"]"#,
             ]),
             base: None,
-            device: "laptop".to_owned(),
             then: Some(Choice::Default),
         }]
     );
@@ -1256,7 +1255,6 @@ fn a_save_from_the_built_in_layout_of_a_world_sets_its_entry() {
                 r#"quiet = ["sent"]"#,
             ]),
             base: None,
-            device: "laptop".to_owned(),
             then: Some(aria_entry()),
         }]
     );
@@ -1278,7 +1276,6 @@ fn a_save_to_a_player_layout_keeps_its_name() {
             name: "mine".to_owned(),
             plan: support::layout_file(&["output", "editor below main", "tabs at top"]),
             base: None,
-            device: "laptop".to_owned(),
             then: None,
         }]
     );
@@ -1392,7 +1389,6 @@ fn the_next_layout_wraps() {
         )
     };
     let use_of = |name: &str| Effect::UseLayout {
-        device: "laptop".to_owned(),
         name: Some(name.to_owned()),
         choice: Choice::Default,
     };
@@ -1410,7 +1406,6 @@ fn layout_use_world_sets_the_entry_of_the_current_world() {
     assert_eq!(
         run_command(&mut model, "/layout-use-world focus"),
         [Effect::UseLayout {
-            device: "laptop".to_owned(),
             name: Some("focus".to_owned()),
             choice: aria_entry(),
         }]
@@ -1423,7 +1418,6 @@ fn layout_forget_removes_the_entry_of_the_current_world() {
     assert_eq!(
         run_command(&mut model, "/layout-forget"),
         [Effect::UseLayout {
-            device: "laptop".to_owned(),
             name: None,
             choice: aria_entry(),
         }]

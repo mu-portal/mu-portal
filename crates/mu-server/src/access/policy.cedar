@@ -24,16 +24,17 @@ permit (
   action in [
     Action::"mu.v1.WorldService",
     Action::"mu.v1.SecretService",
+    Action::"mu.v1.DeviceService",
     Action::"mu.v1.ServerService"
   ],
   resource
 );
 
-// Only the host manages the devices, so no device can pair or remove another one.
+// Only the host opens a pairing, so no device can let another one in.
 @id("host")
 permit (
   principal in Scope::"owner",
-  action == Action::"mu.v1.DeviceService",
+  action == Action::"mu.v1.PairingService",
   resource
 ) when {
   principal.listener == "unix"

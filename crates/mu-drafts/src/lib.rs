@@ -10,7 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use mu_client::WorldId;
+use mu_client::{WorldId, written_ulid};
 use mu_config::layout::BlockName;
 use mu_config::lock::{FileLock, LockError, lock_file};
 use mu_identity::private_file::{self, Kind, PrivateFileError, PrivatePathError};
@@ -486,13 +486,12 @@ fn check_holder(
 }
 
 fn parse_id(id: &str, path: &Path) -> Result<DraftId, DraftsError> {
-    // The crate also reads forms that it does not write, such as lower case.
-    let written = Ulid::from_string(id).ok();
-    let written = written.filter(|written| written.to_string() == id);
-    written.map(DraftId).ok_or_else(|| DraftsError::WrongId {
-        path: path.to_owned(),
-        id: id.to_owned(),
-    })
+    written_ulid(id)
+        .map(DraftId)
+        .ok_or_else(|| DraftsError::WrongId {
+            path: path.to_owned(),
+            id: id.to_owned(),
+        })
 }
 
 fn exclusive<'a>(conn: &'a mut Connection, path: &Path) -> Result<Transaction<'a>, DraftsError> {

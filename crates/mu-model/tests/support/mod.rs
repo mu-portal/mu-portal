@@ -140,7 +140,7 @@ impl Rig {
         Self::of(Setup {
             configuration: Some(reply("1")),
             worlds: Some(Vec::new()),
-            ..Setup::new(Kind::Tui, "laptop".to_owned())
+            ..Setup::new(Kind::Tui)
         })
     }
 
@@ -149,7 +149,7 @@ impl Rig {
         Self::of(Setup {
             configuration: Some(reply),
             worlds: Some(vec![named(ARIA), named(BRYN)]),
-            ..Setup::new(Kind::Tui, "laptop".to_owned())
+            ..Setup::new(Kind::Tui)
         })
     }
 
@@ -175,13 +175,14 @@ impl Rig {
         rig
     }
 
-    /// A core of `setup` at the time 0.
+    /// A core of `setup` on the device `laptop` at the time 0.
     pub fn of(setup: Setup) -> Self {
         NOW.set(0);
         let (core, port) = core(Setup {
             clock: || NOW.get(),
             ..setup
         });
+        port.feed(Input::Event(ClientEvent::DeviceName("laptop".to_owned())));
         Self {
             core,
             port,

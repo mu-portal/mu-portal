@@ -24,6 +24,17 @@ use std::fmt;
 pub use generated::mu::v1::*;
 /// The rules of a message of the schema.
 pub use protovalidate_buffa::Validate as Rules;
+use ulid::Ulid;
+
+/// The id of `text`, or none for each text that is not the 26 upper-case characters that mu writes
+/// for a ULID.
+#[must_use]
+pub fn written_ulid(text: &str) -> Option<Ulid> {
+    let id = Ulid::from_string(text).ok()?;
+    let mut written = [0; ulid::ULID_LEN];
+    // The crate also reads lower case and a first character above `7`, and writes neither.
+    (*id.array_to_str(&mut written) == *text).then_some(id)
+}
 
 /// A rule of the schema that a message breaks. It holds no value of the message.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -258,6 +258,14 @@ impl ServerBuilder {
             .env("MU_JOURNAL_KIND", None::<OsString>)
     }
 
+    /// Keeps the journal in the directory of the server, and makes the host a device with the name
+    /// `name` and the settings [`super::HOST_FILE`].
+    pub fn host_device(self, name: &str) -> Self {
+        let dir = self.dir().to_owned();
+        super::host_device(&dir.join("j.db"), name);
+        self.journal_in(&dir)
+    }
+
     /// The temporary directory of the server.
     pub fn dir(&self) -> &Path {
         self.dir.path()
@@ -602,7 +610,7 @@ impl Relay {
     }
 
     /// Stalls as [`Relay::stall`] does, at the first `text` that the server sends. The client
-    /// gets each byte before `text`, and no byte of it.
+    /// gets each byte before `text`, and never the whole `text`.
     pub fn stall_at(&self, text: &str) {
         *self.stall_text.lock().unwrap() = Some(text.as_bytes().to_vec());
     }
@@ -612,8 +620,7 @@ impl Relay {
         self.stalled.send_replace(false);
     }
 
-    /// Copies `from` to `to` until either one closes. Each write waits for the end of a stall,
-    /// except the last one: when `from` closes, the bytes that the relay holds go out at once.
+    /// Copies `from` to `to` until either one closes. Each write waits for the end of a stall.
     /// With `from_server`, the text of [`Relay::stall_at`] starts one.
     async fn forward(
         &self,
@@ -624,51 +631,55 @@ impl Relay {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
         let mut stalled = self.stalled.subscribe();
         let mut buffer = vec![0; 8192];
-        // The bytes that the relay did not write yet. After a read, they can end with the start
-        // of the text of a stall, and the next read can hold the rest.
-        let mut waiting = Vec::new();
+        // The last bytes that the relay wrote. They can end with the start of the text of a
+        // stall, and the next read can hold the rest.
+        let mut sent = Vec::new();
         loop {
             let read = match from.read(&mut buffer).await {
                 Ok(0) | Err(_) => break,
                 Ok(read) => read,
             };
-            waiting.extend_from_slice(&buffer[..read]);
+            let mut waiting = &buffer[..read];
             loop {
                 if stalled.wait_for(|stalled| !*stalled).await.is_err() {
                     return;
                 }
                 let (ready, stalls) = if from_server {
-                    self.before_stall(&waiting)
+                    self.before_stall(&sent, waiting)
                 } else {
                     (waiting.len(), false)
                 };
                 if to.write_all(&waiting[..ready]).await.is_err() {
                     return;
                 }
-                waiting.drain(..ready);
+                sent.extend_from_slice(&waiting[..ready]);
+                sent.drain(..sent.len().saturating_sub(buffer.len()));
+                waiting = &waiting[ready..];
                 if !stalls {
                     break;
                 }
             }
         }
-        let _ = to.write_all(&waiting).await;
         let _ = to.shutdown().await;
     }
 
-    /// The count of the bytes of `bytes` before the text of a stall or before a start of it at
-    /// the end, and whether `bytes` holds the whole text. The whole text starts the stall.
-    fn before_stall(&self, bytes: &[u8]) -> (usize, bool) {
+    /// The count of the bytes of `bytes` to write before a stall, and whether the text of a stall
+    /// ends in `bytes`. The text can start in `sent`, the bytes before `bytes`. The whole text
+    /// starts the stall.
+    fn before_stall(&self, sent: &[u8], bytes: &[u8]) -> (usize, bool) {
         let mut stall_text = self.stall_text.lock().unwrap();
         let Some(text) = stall_text.as_deref() else {
             return (bytes.len(), false);
         };
-        if let Some(at) = bytes.windows(text.len()).position(|part| part == text) {
-            *stall_text = None;
-            self.stall();
-            return (at, true);
-        }
-        let start = (0..bytes.len()).find(|&at| text.starts_with(&bytes[at..]));
-        (start.unwrap_or(bytes.len()), false)
+        let sent = &sent[(sent.len() + 1).saturating_sub(text.len())..];
+        let all = [sent, bytes].concat();
+        let Some(at) = all.windows(text.len()).position(|part| part == text) else {
+            return (bytes.len(), false);
+        };
+        let ready = at.saturating_sub(sent.len());
+        *stall_text = None;
+        self.stall();
+        (ready, true)
     }
 }
 

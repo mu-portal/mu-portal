@@ -289,7 +289,7 @@ fn a_typed_text_of_an_unheld_world() {
     let rig = Rig::of(Setup {
         configuration: Some(reply("1")),
         worlds: Some(vec![named(ARIA)]),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     });
     rig.take();
     rig.typed(BRYN, "look");

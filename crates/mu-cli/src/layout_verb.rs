@@ -464,12 +464,9 @@ fn show(bootstrap: &BootstrapArgs, name: &str) -> Result<ExitCode, String> {
 
 fn choose(bootstrap: &BootstrapArgs, name: &str, key: Option<&str>) -> Result<ExitCode, String> {
     let server = bootstrap.server()?;
-    let device = bootstrap.device()?;
     let (name, key) = (name.to_owned(), key.map(str::to_owned));
     call(&server, |client| async move {
-        client
-            .use_layout(device.as_str(), &name, key.as_deref())
-            .await
+        client.use_layout(&name, key.as_deref()).await
     })?;
     Ok(ExitCode::SUCCESS)
 }
@@ -491,10 +488,8 @@ fn name_the_flag(error: ClientError) -> ClientError {
 
 fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode, String> {
     let server = edit.bootstrap.server()?;
-    let device = edit.bootstrap.device()?;
     let request = proto::EditLayoutRequest {
         name: layout.to_owned(),
-        device: device.as_str().to_owned(),
         world: edit.world.clone().unwrap_or_default(),
         change: Some(change),
         replace_existing: edit.replace,

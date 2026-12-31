@@ -1617,8 +1617,7 @@ use mu_config::{Choice, DeviceName, LayoutName, SaveTarget, WorldKey};
 
 /// The name that a save of a change of the built-in layout `default` writes.
 fn save_target(choice: &Choice, device: &DeviceName) -> Result<LayoutName, mu_config::NameError> {
-    mu_config::save_target(choice, "default", Some(device.as_str()))
-        .map(|target| target.name().clone())
+    mu_config::save_target(choice, "default", device.as_str()).map(|target| target.name().clone())
 }
 
 fn device(name: &str) -> DeviceName {
@@ -1710,7 +1709,7 @@ proptest! {
 
 #[test]
 fn a_save_to_a_layout_of_the_player_keeps_its_name() {
-    let target = mu_config::save_target(&entry("alpha/aria"), "mine", None);
+    let target = mu_config::save_target(&entry("alpha/aria"), "mine", "laptop");
     assert_eq!(
         target,
         Ok(SaveTarget::Same(LayoutName::new("mine").expect("a name")))
@@ -1719,7 +1718,7 @@ fn a_save_to_a_layout_of_the_player_keeps_its_name() {
 
 #[test]
 fn a_save_from_a_built_in_layout_gives_a_new_layout() {
-    let target = mu_config::save_target(&Choice::Default, "default", Some("laptop"));
+    let target = mu_config::save_target(&Choice::Default, "default", "laptop");
     assert_eq!(
         target,
         Ok(SaveTarget::New(LayoutName::new("laptop").expect("a name")))
@@ -1956,11 +1955,6 @@ fn a_step_with_no_anchor_is_an_error() {
         .expect_err("no anchor")
         .to_string();
     assert!(text.contains("line 2") && text.contains("anchor"), "{text}");
-}
-
-#[test]
-fn a_save_from_a_built_in_layout_with_no_device_is_an_error() {
-    assert!(mu_config::save_target(&Choice::Default, "default", None).is_err());
 }
 
 /// A plan of `main`, the editor, six outputs with names of 32 characters above the editor, and

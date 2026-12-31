@@ -194,7 +194,6 @@ def test_each_mu_gets_only_the_variables_of_the_runner(task: Task) -> None:
         assert run.names == {
             "COLORTERM",
             "HOME",
-            "MU_DEVICE",
             "MU_IROH_SOCKETS",
             "MU_KEYCHAIN",
             "MU_STOP_WITH_PID",
@@ -227,13 +226,20 @@ def test_each_mu_uses_the_files_of_its_own_machine(task: Task, servers: dict[Pat
         if "--server" in run.args:
             assert run.flag("--server") == f"unix://{server.flag('--socket')}"
             assert run.home == server.home
-            assert run.env["MU_DEVICE"] == "desk"
             verbs.add(("host", run.verb))
         else:
             assert run.home != server.home
-            assert run.env["MU_DEVICE"] == "laptop"
             verbs.add(("device", run.verb))
     assert verbs >= {("host", "client"), ("host", "pair"), ("device", "join"), ("device", "")}
+
+
+def test_each_pairing_names_its_machine(task: Task) -> None:
+    names = {"pair": "desk", "join": "laptop"}
+    runs = [run for run in task.runs("mu") if run.verb in names]
+    assert {run.verb for run in runs} == set(names)
+    for run in runs:
+        assert "--device" in run.args, run.args
+        assert run.flag("--device") == names[run.verb]
 
 
 def test_each_join_gets_the_link_of_the_host(task: Task) -> None:

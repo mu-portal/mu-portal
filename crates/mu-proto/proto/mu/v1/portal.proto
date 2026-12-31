@@ -28,11 +28,13 @@ service ViewService {
   // the player sent and the texts that the player typed. The call changes nothing.
   rpc SearchLines(SearchLinesRequest) returns (SearchLinesResponse);
 
-  // Returns the configuration of one client: its layers merged from the defaults to the device.
+  // Returns the configuration of one client: its layers merged from the defaults to the device. It
+  // is the configuration of the device of the caller, or of the device that the request names.
   rpc GetClientConfig(GetClientConfigRequest) returns (GetClientConfigResponse);
 
-  // Streams the current store hash and count of the changes of the list of the worlds, then
-  // both again after a change of either. A value can repeat.
+  // Streams the current store hash, the count of the changes of the list of the worlds and the
+  // name of the device of the caller, then each of them again after a change of one. A value can
+  // repeat.
   rpc WatchConfig(WatchConfigRequest) returns (stream WatchConfigResponse);
 
   // Returns each built-in layout and each good layout file, and the notice of each bad one.
@@ -70,23 +72,25 @@ service PlayService {
   rpc ReloadConfig(ReloadConfigRequest) returns (ReloadConfigResponse);
 
   // Reports the use of one client. The device of the client is attached from the first report to
-  // the end of the call. The server ends the call when it stops. For a caller on the host with a
-  // bad device name, the code is `invalid_argument`. For a report that breaks a rule of the
-  // schema, the code is `invalid_argument` too, and the call ends. The server ignores each other
+  // the end of the call. The server ends the call when it stops. The connection says which device
+  // it is, and for a caller on the Unix socket it is the host. For a report that breaks a rule of
+  // the schema, the code is `invalid_argument`, and the call ends. The server ignores each other
   // value that it cannot use, such as the id of a world that it does not list, and takes the rest
   // of the report.
   rpc ReportPresence(stream ReportPresenceRequest) returns (ReportPresenceResponse);
 }
 
-// The calls that write a layout or choose one. They need the scope `play`.
+// The calls that write a layout or choose one. They need the scope `play`. Each of them can write
+// the settings of the device of the caller, and it writes the settings of no other device. More than
+// one device can use the same layout file.
 service LayoutService {
-  // Writes a layout file. With a device, the layer of that device then names the layout.
+  // Writes a layout file. The settings of the device of the caller then can name the layout.
   rpc SaveLayout(SaveLayoutRequest) returns (SaveLayoutResponse);
 
   // Applies one change to a layout, and saves the result.
   rpc EditLayout(EditLayoutRequest) returns (EditLayoutResponse);
 
-  // Sets the layout of a device, or of one world or one game for that device.
+  // Sets the layout of the device of the caller, or of one world or one game for that device.
   rpc UseLayout(UseLayoutRequest) returns (UseLayoutResponse);
 }
 
@@ -161,34 +165,47 @@ service ServerService {
   rpc RestoreJournal(stream RestoreJournalRequest) returns (RestoreJournalResponse);
 }
 
-// The calls about the devices on other machines. They work only on the host of the server, and
-// they need the scope `owner`.
-service DeviceService {
-  // Opens a pairing: first its link, then a question when a device brought the token, and then
-  // the end. The end of the stream closes the pairing. While another pairing is open, the
-  // server refuses the call with `already_exists`. It refuses a call with no scope, with a bad
-  // name, or with no name for a server that keeps none, with `invalid_argument`. If iroh is off,
-  // or if the server cannot use a file for the devices, it refuses the call with
-  // `failed_precondition`. If iroh does not start, or if the server stops, the code is
+// The calls that let a new device in. They work only on the host of the server, and they need the
+// scope `owner`.
+service PairingService {
+  // Opens a pairing: first its link, then a question when a device brought the token, and then the
+  // end. The end of the stream closes the pairing. While another pairing is open, the server
+  // refuses the call with `already_exists`. It refuses a call with no scope, with a bad name, or
+  // with no name for a server whose host has none, with `invalid_argument`. If iroh is off, if a
+  // paired device has the name, or if the server cannot use a file for the devices, it refuses the
+  // call with `failed_precondition`. If iroh does not start, or if the server stops, the code is
   // `unavailable`.
   rpc OpenPairing(OpenPairingRequest) returns (stream OpenPairingResponse);
 
   // Answers the question of the open pairing. An answer to an older question counts for
   // nothing.
   rpc AnswerPairing(AnswerPairingRequest) returns (AnswerPairingResponse);
+}
 
-  // Names each paired device and each record of a client on the host, in the order of the names.
-  // For equal names, the paired device comes first.
+// The calls about the devices: the host and each paired device. They need the scope `owner`. If the
+// server cannot read its device file, each call is refused with `failed_precondition` and a text
+// that names the file. A call names a device by its id, because its name can move to another device
+// between two calls. An unknown id is `not_found`, and a text that is no id is `invalid_argument`.
+service DeviceService {
+  // Returns the host, if it is a device, and each paired device, in the order of the names.
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
 
-  // Removes a paired device and ends its connections. If no device has the name, the answer is
-  // `not_found`. If a copy of the device file from an older format stays, the device is revoked, and
-  // the answer is `failed_precondition` with a text that says so and names the copy.
-  rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
+  // Gives a device another name. Its connections stay. A name in use is `already_exists`, and a bad
+  // name is `invalid_argument`.
+  rpc RenameDevice(RenameDeviceRequest) returns (RenameDeviceResponse);
 
-  // Removes the presence records of clients on the host. The server keeps the record of an
-  // attached client, and it changes no paired device. What the person saw stays.
-  rpc ForgetDevices(ForgetDevicesRequest) returns (ForgetDevicesResponse);
+  // Returns the text of the settings of a device, also of settings that the server does not use.
+  rpc GetDeviceSettings(GetDeviceSettingsRequest) returns (GetDeviceSettingsResponse);
+
+  // Writes the settings of a device and applies them. Bad settings are `invalid_argument`. Settings
+  // that changed since `base_version` are `failed_precondition`. Both write nothing.
+  rpc SaveDeviceSettings(SaveDeviceSettingsRequest) returns (SaveDeviceSettingsResponse);
+
+  // Removes a paired device with its settings, and ends its connections. The host and the device of
+  // the caller are `failed_precondition`, and they stay. If a copy of the device file from an older
+  // format or the settings stay, the device is revoked, and the answer is `failed_precondition`
+  // with a text that says so and names the file.
+  rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
 }
 
 // `from_seq` is the first sequence number that the client wants. 0 and 1
@@ -405,10 +422,12 @@ message RefreshPlayerNamesRequest {
 
 message RefreshPlayerNamesResponse {}
 
-// One client: its kind, such as `tui`, its OS, `macos` or `linux`, and its device name.
+// One client: its kind, such as `tui`, and its OS, `macos` or `linux`.
 message GetClientConfigRequest {
   string kind = 1;
   string os = 2;
+  // The name of the device to show. Empty for the device of the caller. For a name that no device
+  // has, the answer holds no settings of a device, and one more notice says so.
   string device = 3;
 }
 
@@ -465,6 +484,8 @@ message GetClientConfigResponse {
   repeated Binding confirm_bindings = 23;
   // The readout that each editor shows about its text.
   EditorCounts editor_counts = 24;
+  // The name of the device of the caller, also in an answer about another device.
+  string device_name = 25;
 }
 
 // The table `[editor-counts]` of a client: the readout of the text of an editor.
@@ -620,6 +641,8 @@ message WatchConfigResponse {
   // The instance id of the server, as in `Hello`. The count of `list_changes` starts at 0 at
   // each start of the server, so a count means a list only together with this id.
   string instance_id = 3;
+  // The name of the device of the caller.
+  string device_name = 4;
 }
 
 message ListLayoutsRequest {}
@@ -669,10 +692,10 @@ message SaveLayoutRequest {
   string name = 1;
   // The plan of the layout.
   Plan plan = 2;
-  // The device whose layer then names the layout. Empty for no device.
-  string device = 3;
-  // A world name or the name of a game. With a device, the entry of this key of `[world-layouts]`
-  // then names the layout. Empty for the field `layout`.
+  reserved 3;
+  reserved "device";
+  // A world name or the name of a game. With `for_device`, the entry of this key of
+  // `[world-layouts]` then names the layout. Empty for the field `layout`.
   string key = 4;
   // The version of the layout file that the save started from. Empty for a new layout: no file
   // with this name may exist then.
@@ -681,6 +704,8 @@ message SaveLayoutRequest {
   repeated Rename renames = 6;
   // The name of the layout that the player changed. Empty for `name`.
   string started_from = 7;
+  // Whether the settings of the device of the caller then name the layout.
+  bool for_device = 8;
 }
 
 message SaveLayoutResponse {
@@ -698,7 +723,8 @@ message LayoutConflict {
 }
 
 message UseLayoutRequest {
-  string device = 1;
+  reserved 1;
+  reserved "device";
   // The name of the layout. Empty with a key removes the entry of that key.
   string name = 2;
   // A world name or the name of a game, for an entry of `[world-layouts]`. Empty for the field
@@ -711,8 +737,8 @@ message UseLayoutResponse {}
 message EditLayoutRequest {
   // The name of the layout to change.
   string name = 1;
-  // The device, which a change of a built-in layout needs. Empty for no device.
-  string device = 2;
+  reserved 2;
+  reserved "device";
   // A world name. A change of a built-in layout then sets the choice that gives the layout of
   // that world. Empty for the field `layout`.
   string world = 3;
@@ -901,10 +927,11 @@ enum DeviceScope {
 
 message OpenPairingRequest {
   DeviceScope scope = 1;
-  // The name of the server for the device. With none, the server uses the name that it keeps.
+  // The name of the server for the device, which is then the name of the host. With none, the server
+  // uses the name of the host.
   optional string server_name = 2;
-  // The server keeps `server_name` for each later pairing with no name.
-  bool keep_name = 3;
+  reserved 3;
+  reserved "keep_name";
 }
 
 message OpenPairingResponse {
@@ -968,18 +995,18 @@ message ListDevicesResponse {
   repeated Device devices = 1;
 }
 
-// A paired device, or the record of a client on the host.
+// The host or a paired device.
 message Device {
   reserved 4;
   reserved "connected";
   string name = 1;
-  // `DEVICE_SCOPE_OWNER` for a client on the host.
+  // `DEVICE_SCOPE_OWNER` for the host.
   DeviceScope scope = 2;
-  // The time of the pairing, in milliseconds since the Unix epoch. 0 for a client on the host.
+  // The time of the pairing, in milliseconds since the Unix epoch. 0 for the host.
   int64 paired_ms = 3;
-  // The SHA-256 of the public key of the device, in hex. Empty for a client on the host.
+  // The SHA-256 of the public key of the device, in hex. Empty for the host.
   string key_hash = 5;
-  // Whether this is a client on the host, which is no paired device.
+  // Whether this is the host, which is no paired device.
   bool on_host = 6;
   // Whether a client of the device reports now.
   bool attached = 7;
@@ -990,25 +1017,54 @@ message Device {
   optional string current_world = 9;
   // The id of `current_world`: a ULID as text. Empty for no current world.
   string current_world_id = 10;
+  // The id of the device: a ULID as text. It never changes.
+  string id = 11;
+  // Whether the device has settings of its own.
+  bool has_settings = 12;
+}
+
+message RenameDeviceRequest {
+  // The id of the device, as `Device.id`.
+  string id = 1;
+  string new_name = 2;
+}
+
+message RenameDeviceResponse {}
+
+message GetDeviceSettingsRequest {
+  // The id of the device, as `Device.id`.
+  string id = 1;
+}
+
+message GetDeviceSettingsResponse {
+  // The text of the settings. None for a device with no settings.
+  optional string text = 1;
+  // The version of the settings, for `SaveDeviceSettings`. Empty for a device with no settings.
+  string version = 2;
+}
+
+message SaveDeviceSettingsRequest {
+  // The id of the device, as `Device.id`.
+  string id = 1;
+  // The whole text of the new settings.
+  string text = 2;
+  // The version that the change started from. Empty for a device with no settings.
+  string base_version = 3;
+}
+
+message SaveDeviceSettingsResponse {
+  // The version of the settings that the save wrote. Never empty.
+  string version = 1;
 }
 
 message RevokeDeviceRequest {
-  string name = 1;
+  reserved 1;
+  reserved "name";
+  // The id of the device, as `Device.id`.
+  string id = 2;
 }
 
 message RevokeDeviceResponse {}
-
-message ForgetDevicesRequest {
-  // The exact device names of the records. The server ignores a name with no record.
-  repeated string names = 1;
-}
-
-message ForgetDevicesResponse {
-  // The names whose records are gone, in the order of the request.
-  repeated string forgotten = 1;
-  // The names whose records stay, because a client is attached.
-  repeated string attached = 2;
-}
 
 message WatchPresenceRequest {}
 
@@ -1018,8 +1074,8 @@ message WatchPresenceResponse {
   // The positions of this message are all positions of the person, so the reader drops each one
   // that it had.
   bool whole = 2;
-  // Each record with a name, in the order of the names. A reader drops a record that is missing
-  // here. The records of the paired devices are missing while the server cannot read their file.
+  // Each record of a device, in the order of the names. A reader drops a record that is missing
+  // here. Each record is missing while the server cannot read the file of the devices.
   repeated PresenceRecord records = 3;
   // The read positions of the person that changed since the message before.
   repeated ReadPosition positions = 4;
@@ -1028,7 +1084,7 @@ message WatchPresenceResponse {
 // What the server keeps about the use of one device.
 message PresenceRecord {
   string name = 1;
-  // Whether this is a paired device. A client on the host is none.
+  // Whether this is a paired device. The host is none.
   bool paired = 2;
   // Whether a client of the device reports now.
   bool attached = 3;
@@ -1038,6 +1094,8 @@ message PresenceRecord {
   optional string current_world = 5;
   // The id of `current_world`: a ULID as text. Empty for no current world.
   string current_world_id = 6;
+  // The id of the device: a ULID as text. It never changes.
+  string id = 7;
 }
 
 // The person saw each event of one stream of one world up to the event `seq`.
@@ -1052,9 +1110,8 @@ message ReadPosition {
 }
 
 message ReportPresenceRequest {
-  // The device name of a client on the host. The server reads it in the first report only. It
-  // ignores the name for a paired device, which its connection identifies.
-  string device = 1;
+  reserved 1;
+  reserved "device";
   // The id of the journal that the numbers of `positions` belong to.
   string journal_id = 2;
   // How long ago a person used the client, in milliseconds.

@@ -102,7 +102,7 @@ pub(crate) struct Parts {
     pub picture_file: Option<PathBuf>,
     /// The file of the presence, or none to keep it in memory alone.
     pub presence_file: Option<PathBuf>,
-    /// The devices on other machines.
+    /// The host and the devices on other machines.
     pub devices: Arc<Devices>,
 }
 
@@ -146,8 +146,9 @@ pub(crate) async fn serve(
     } = parts;
     // A session can record an event at its start. So the check of the positions against the last
     // event of the journal comes first.
-    let paired = devices.keys().ok();
-    let (presence, saver) = Presence::open(presence_file, ids.journal().as_ref(), paired.as_ref());
+    let known = devices.names().ok();
+    let known = known.map(|names| names.into_keys().collect());
+    let (presence, saver) = Presence::open(presence_file, ids.journal().as_ref(), known.as_ref());
     let presence = Arc::new(presence);
     let portal = Portal::start_with_ids(ids, worlds, handlers, wait_for_restore);
     // With a wait, nothing connects here: the release after the restore connects the worlds of
