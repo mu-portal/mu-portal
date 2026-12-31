@@ -711,14 +711,34 @@ fn unshown_row(scene: &Scene) -> Option<UnshownRow> {
         (0, rest) => format!("+{rest}"),
         (_, rest) => format!("{} +{rest}", names[..count].join(", ")),
     };
-    let fits = (1..=names.len())
-        .rev()
-        .map(text)
-        .find(|text| columns_of(text) <= room);
     Some(UnshownRow {
-        names: format!("{UNSHOWN_LABEL}{}", fits.unwrap_or_else(|| text(0))),
+        names: format!("{UNSHOWN_LABEL}{}", text(fitting(&names, room))),
         key,
     })
+}
+
+/// The most of the first `names` that fit in `room` columns with the count of the others. It adds
+/// each width one time, so a long list costs no text for each shorter start.
+fn fitting(names: &[&str], room: u16) -> usize {
+    let mut used = 0_u16;
+    let mut fits = 0;
+    for (at, name) in names.iter().enumerate() {
+        let gap = if at == 0 { 0 } else { columns_of(", ") };
+        used = used.saturating_add(gap).saturating_add(columns_of(name));
+        if used > room {
+            break;
+        }
+        let rest = names.len() - at - 1;
+        let count = if rest == 0 {
+            0
+        } else {
+            columns_of(&format!(" +{rest}"))
+        };
+        if used.saturating_add(count) <= room {
+            fits = at + 1;
+        }
+    }
+    fits
 }
 
 /// Each element of arrange mode on the screen.

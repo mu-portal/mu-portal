@@ -68,6 +68,9 @@ fn the_oldest_set_of_streams_goes() {
     assert!(held("old"), "254 newer sets and one seen again");
     see("new");
     assert_eq!((held("old"), held("again")), (false, true));
+    // The next oldest set goes, and not the one that was seen again.
+    see("newer");
+    assert_eq!((held("again"), held("s0")), (true, false));
 }
 
 #[test]
