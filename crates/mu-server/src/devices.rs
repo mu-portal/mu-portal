@@ -298,7 +298,7 @@ impl Devices {
     ///
     /// # Errors
     ///
-    /// The errors of [`Self::names`].
+    /// A [`PrivateFileError`] that names the file.
     pub fn host(&self) -> Result<Option<Host>, PrivateFileError> {
         self.warned(self.registry.host())
     }
