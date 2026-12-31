@@ -10,9 +10,9 @@ The stored streams are a result, and not a fact. The server can find them again 
 
 - The rules in use decide the streams of each line, also of each older line. After a change of the rules, the server judges the lines of the world again.
 - An open client reads its lines again at once after such a change, and each pane goes to its newest line.
-- The journal gets the format 5. An event no longer holds its streams. It holds metadata, which is a small table of texts for a fact that mu cannot find out again.
+- BREAKING: The journal gets the format 5, and a backup gets the version 3. An older build cannot read them. An event no longer holds its streams. It holds metadata, which is a small table of texts for a fact that mu cannot find out again.
 - A table beside the events holds the streams under the rules in use. It is no part of the hash chain and of a backup, because the server can build it again.
-- A script can no longer change, drop or move a line from the game before the journal records it. The Lua scripts of a user never had this function. The hooks for the lines of the player stay.
+- BREAKING: A script can no longer change, drop or move a line from the game before the journal records it. This changes only the Rust interface, because the Lua scripts of a user never had this function. The hooks for the lines of the player stay.
 - The new decision page "The path of a line" says where each kind of work on a line belongs: before the game, in the record, in the view, or in a reaction.
 
 This is a rule that a player adds today. The pages of last week then leave the pane of the scene and go to the pane of the pages:
