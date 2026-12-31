@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-31T01:56:42+00:00
-head: 6448d361c56db97bc941d793b7988849c5024f96
-round: 4
+reviewed_at: 2026-12-31T02:07:45+00:00
+head: cba8222944cafc5daa817bfef7f50d533b366c04
+round: 5
 next_id: 25
 lenses:
   spec-lint: not-applicable
@@ -19,13 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-18 | verify | blocker | in-change | The rule `mux-connect` of `aresmush` also matches a line that starts with `<FS3> ` or `<FS3Combat> `, because its name class allows `<`, `>` and spaces. For `<FS3> Bob has connected.` it sets `ic = false`, so the search drops the line. The requirement says that no rule of the type sets `ic` for such a line. | crates/mu-core/src/world/types/aresmush.toml:49 — "pattern = '''^[^,:="“”\\[\\]]{1,64} has (?:dis)?connected(?: here)?\\.$'''" | Start the pattern of `mux-connect` in `aresmush.toml` with `^(?!<FS3(?:Combat)?> )`, and add the lines `<FS3> Bob has connected.` and `<FS3Combat> Bob has disconnected.` to the kept lines of `the_marks_of_a_room`. If the owner wants the rule to stay as it is, limit the sentence of the requirement to the rule `mux-ooc`. |  | severity? should-fix 0.68 | unmet-requirement |
-| R-24 | verify | blocker | in-change | the requirement 'A default rule finds the OOC talk of AresMUSH' is PARTIAL: The code breaks the sentence "No rule of the type SHALL set `ic` for a line that starts with `<FS3> ` or `<FS3Combat> `." For the line `<FS3> Bob has connected.` the rule `mux-connect` of the type matches with the name `<FS3> Bob` and sets `ic = false`, so the line is no IC line. The rule `mux-ooc` and the scenario hold. See ver-1. | review > requirement — "A default rule finds the OOC talk of AresMUSH" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-19 | verify | should-fix | in-change | The configuration guide says that the login screen is not IC with login_ms = 0. For a world with no stored login, the session records the connect before the screen, so its login screen is IC with that value. | docs/src/content/docs/guides/configuration.md:690 — "With 0, no time counts, but the login screen is still not IC" | In the row of login_ms, limit the sentence to a world with a stored login, and say that only login_ms takes the login screen out for a world with no stored login. |  |  | wrong-behaviour |
-| R-20 | verify | should-fix | in-change | D2 says that with no connect or disconnect before a line, the next one of them decides. The code reads past a disconnect and takes the line out if any connect follows within the 500 rows. For a line, a disconnect and a connect at the start of a journal, D2 gives no login screen and the code gives one. The code follows the requirement (before the first connect in the journal), so the sentence of D2 is wrong. | design.md > D2: A window holds the events around the line as small rows — "With no such event before the line, the next one decides: before a connect, the line is text of a login." | Change the sentence of D2: with no connect and no disconnect before the line, the line is text of a login if a connect comes within the 500 rows after it, also behind a disconnect. Keep the code and the test the_first_attempts_of_a_world. |  |  | drift |
-| R-21 | verify | should-fix | in-change | covered row 'A match outside the lock' has no verification run | review > not-run — "A match outside the lock" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
-| R-22 | verify | should-fix | in-change | covered row 'A rule of global.toml with the id of a built-in rule' has no verification run | review > not-run — "A rule of global.toml with the id of a built-in rule" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
-| R-23 | verify | should-fix | in-change | covered row 'A game disables a rule that two layers hold' has no verification run | review > not-run — "A game disables a rule that two layers hold" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -43,10 +36,11 @@ None.
 | 2 | plan | check | 6a09cb3a882262d25a22dabbadd4d41aa467592a | ce6b4ea5b0a334ba172a9a5706838f4ab7918dba7d5962511088f3a9da719627 | 2adc99bc6ca4 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | plan | check | 34411732d8cb0e9c9048afc10194c9e6f2b23ec8 | 1fe8596209f9506ad6011834ee928bfa7601f74f43cdde5655dc07d83f225f53 | 23407a563391 | approve | 0 | 0 | 0 | 0 |  |
 | 4 | implementation | pass | 6448d361c56db97bc941d793b7988849c5024f96 | 97e2a9ac9b65408e901b88752badbcbabf85b26d88af104caf29f841ee5c6b54 | 23407a563391 | changes-requested | 7 | 0 | 0 | 17 |  |
+| 5 | implementation | retry | cba8222944cafc5daa817bfef7f50d533b366c04 | a7ca72176ae6f9f771b90b17327e386e3781cda6ed74ba0ffd5f6adb5dd8a185 | 23407a563391 | approve | 0 | 0 | 0 | 7 |  |
 
 ## Judge
 
-judge: 6 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -72,7 +66,7 @@ judge: 6 questions, 0.000 USD
 | The scene commands of the layers add up | MET | crates/mu-core/src/world/resolve.rs:515 — "if seen.insert(command.to_lowercase()) {"; crates/mu-core/src/world/resolve.rs:526 — "_ => LayerOrigin::Several(origins),"; crates/mu-cli/tests/world_config.rs:1303 — "let line = r#"commands = [":", "say", "+spose"] # types/mine.toml, games/alpha.toml"#;"; crates/mu-cli/tests/world_config.rs:1312 — "let line = r#"commands = [":"] # types/mine.toml"#;"; crates/mu-cli/tests/world_config.rs:1325 — "let line = "commands = [] # default";" |  | 4 |
 | The scene commands of the built-in types | MET | crates/mu-core/src/world/types/tinymux.toml:67 — "commands = ["; crates/mu-core/src/world/types/pennmush.toml:37 — ""semipose", "@nsemit", "@remit", "@lemit","; crates/mu-core/src/world/types/rhostmush.toml:1 — "extends = "tinymux""; crates/mu-cli/tests/world_config.rs:1367 — "table["ic"]["commands"]," |  | 4 |
 | A default rule finds each connect notice | MET | crates/mu-core/src/world/types/tinymux.toml:74 — "{1,64} has (?:(?:re\|dis)?connected\|partially disconnected)\\.$'''"; crates/mu-core/src/world/types/evennia.toml:58 — "{1,64} has (?:entered the game\|left the game(?: \\([^)]*\\))?)\\.$'''"; crates/mu-core/src/rules.rs:522 — "if rule.keeps_streams() \|\| self.matches.is_off(&rule.name) {"; crates/mu-cli/tests/search.rs:1301 — "without(&[0, 1, 2, 3, 4]),"; crates/mu-cli/tests/search.rs:1326 — "assert_eq!(found, [lines[2..].to_vec()]);"; crates/mu-cli/tests/search.rs:1333 — "assert_eq!(ic_lines_of_types(&["tinymux"], keep, &lines).await, [lines]);" |  | 4 |
-| A default rule finds the OOC talk of AresMUSH | PARTIAL | crates/mu-core/src/world/types/aresmush.toml:54 — "pattern = '^<OOC> '"; crates/mu-core/src/world/types/aresmush.toml:49 — "pattern = '''^[^,:="“”\\[\\]]{1,64} has (?:dis)?connected(?: here)?\\.$'''"; crates/mu-cli/tests/search.rs:1345 — "assert_eq!(found, [lines[1..].to_vec()]);" | The code breaks the sentence "No rule of the type SHALL set `ic` for a line that starts with `<FS3> ` or `<FS3Combat> `." For the line `<FS3> Bob has connected.` the rule `mux-connect` of the type matches with the name `<FS3> Bob` and sets `ic = false`, so the line is no IC line. The rule `mux-ooc` and the scenario hold. See ver-1. | 4 |
+| A default rule finds the OOC talk of AresMUSH | MET | crates/mu-core/src/world/types/aresmush.toml:54 — "pattern = '^<OOC> '"; crates/mu-core/src/world/types/aresmush.toml:49 — "^(?!<FS3(?:Combat)?> )"; crates/mu-core/src/rules.rs:881 — ".is_some_and(\|rule\| rule.ic == Some(false));"; crates/mu-cli/tests/search.rs:1347 — "assert_eq!(found, [lines[1..].to_vec()]);"; crates/mu-core/tests/world_config.rs:478 — "streams.contains(&"main") && rule.get("stop").is_none()," |  | 5 |
 | Built-in types set only quirks and line rules | MET | crates/mu-core/src/world/layer.rs:535 — "struct QuirkIc {"; crates/mu-core/src/world/resolve.rs:140 — "format!("{name} is the name of a built-in type"),"; crates/mu-core/tests/world_config.rs:455 — "assert_eq!(rest, LayerFields::default(), "{}", layer.origin);"; crates/mu-core/tests/world_config.rs:517 — "let error = parse_quirks("tinymux", &format!("[ic]\\n{field} = 5\\n"))"; crates/mu-cli/tests/world_config.rs:2270 — "fails_naming(&config.list(), &["types/tinymux.toml", "tinymux"]);"; crates/mu-cli/tests/world_config.rs:2264 — "has_line(&succeeds(&config.show("alpha/aria")), "columns = 100");" |  | 4 |
 | The tables of a layer | MET | crates/mu-core/src/world/layer.rs:448 — "ic: Option<IcFields>,"; crates/mu-cli/tests/world_config.rs:496 — "has_line(tls, "enabled = true # global.toml");"; crates/mu-cli/tests/world_config.rs:497 — "has_line(tls, &format!("pin = \\"{pin}\\" # games/alpha.toml"));" |  | 4 |
 | The line rules of the built-in types | MET | crates/mu-core/src/world/types/aresmush.toml:53 — "[rules.mux-ooc]"; crates/mu-core/src/world/resolve.rs:561 — "if let Some(old) = rules.iter().position(\|(_, old)\| old.name == entry.name) {"; crates/mu-cli/tests/world_config.rs:3475 — "assert_eq!(listed, expected, "{text}");"; crates/mu-cli/tests/world_config.rs:3504 — "assert_eq!(first_fields(&out), ["main", "chan-public,main"]);"; crates/mu-cli/tests/world_config.rs:3521 — ""chan-public\\t[Public] hi\\n""; crates/mu-cli/tests/world_config.rs:3539 — ""public\\t[Public] hi\\n""; crates/mu-core/tests/world_config.rs:944 — "prop_assert!(names.contains(&"main"), "{type_}: {names:?}");" |  | 4 |
@@ -137,7 +131,7 @@ judge: 6 questions, 0.000 USD
 | A search through dropped lines | [{"file":"crates/mu-cli/tests/search.rs","test":"a_search_through_dropped_lines"}] | covered | pass | 4 |
 | A call that passes the limit | [{"file":"crates/mu-core/src/rules.rs","test":"rules::tests::a_call_that_passes_the_limit"}] | covered | pass | 4 |
 | A slow pattern is off for the rest of the call | [{"file":"crates/mu-core/src/rules.rs","test":"rules::tests::a_slow_pattern_is_off_for_the_rest_of_the_call"}] | covered | pass | 4 |
-| A match outside the lock | [{"file":"crates/mu-core/src/journal/contract.rs","test":"a_match_outside_the_lock"}] | covered | not-run | 4 |
+| A match outside the lock | [{"file":"crates/mu-core/src/journal/contract.rs","test":"a_match_outside_the_lock"}] | covered | pass | 4 |
 | A pattern of a rule counts too | [{"file":"crates/mu-core/src/rules.rs","test":"rules::tests::a_pattern_of_a_rule_counts_too"}] | covered | pass | 4 |
 | The edges of the times | [{"file":"crates/mu-cli/tests/world_config.rs","test":"the_edges_of_the_ic_times"}] | covered | pass | 4 |
 | The default times | [{"file":"crates/mu-cli/tests/world_config.rs","test":"the_default_ic_times"}] | covered | pass | 4 |
@@ -152,7 +146,6 @@ judge: 6 questions, 0.000 USD
 | A pose with the words of a notice | [{"file":"crates/mu-cli/tests/search.rs","test":"a_pose_with_the_words_of_a_notice"}] | covered | pass | 4 |
 | The edges of the name of a notice | [{"file":"crates/mu-cli/tests/search.rs","test":"the_edges_of_the_name_of_a_notice"}] | covered | pass | 4 |
 | A world that keeps the connect notices | [{"file":"crates/mu-cli/tests/search.rs","test":"a_world_that_keeps_the_connect_notices"}] | covered | pass | 4 |
-| The marks of a room | [{"file":"crates/mu-cli/tests/search.rs","test":"the_marks_of_a_room"}] | covered | pass | 4 |
 | Each built-in type reads as quirks | [{"file":"crates/mu-core/tests/world_config.rs","test":"built_in_types_hold_only_quirks_rules_and_scripts"},{"file":"crates/mu-core/tests/world_config.rs","test":"quirks_refuse_other_fields"}] | covered | pass | 4 |
 | A global preference is not hidden by a type | [{"file":"crates/mu-cli/tests/world_config.rs","test":"global_preference_is_not_hidden_by_a_type"}] | covered | pass | 4 |
 | A user type with a built-in name | [{"file":"crates/mu-cli/tests/world_config.rs","test":"user_type_with_a_built_in_name"}] | covered | pass | 4 |
@@ -169,129 +162,131 @@ judge: 6 questions, 0.000 USD
 | A disable with no target | [{"file":"crates/mu-cli/tests/world_config.rs","test":"disable_with_no_target"}] | covered | pass | 4 |
 | A layer disables an inherited script | [{"file":"crates/mu-cli/tests/world_input.rs","test":"a_layer_disables_an_inherited_script"}] | covered | pass | 4 |
 | A layer replaces an inherited script | [{"file":"crates/mu-cli/tests/world_input.rs","test":"a_layer_replaces_an_inherited_script"}] | covered | pass | 4 |
-| A rule of global.toml with the id of a built-in rule | [{"file":"crates/mu-core/src/world/resolve.rs","test":"a_global_rule_replaces_a_built_in_rule"}] | covered | not-run | 4 |
-| A game disables a rule that two layers hold | [{"file":"crates/mu-core/src/world/resolve.rs","test":"a_game_disables_a_rule_of_two_layers"}] | covered | not-run | 4 |
+| A rule of global.toml with the id of a built-in rule | [{"file":"crates/mu-core/src/world/resolve.rs","test":"a_global_rule_replaces_a_built_in_rule"}] | covered | pass | 4 |
+| A game disables a rule that two layers hold | [{"file":"crates/mu-core/src/world/resolve.rs","test":"a_game_disables_a_rule_of_two_layers"}] | covered | pass | 4 |
 | A disable of the rule keeps the script | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_disable_of_the_rule_keeps_the_script"}] | covered | pass | 4 |
 | An id of the other kind | [{"file":"crates/mu-cli/tests/world_config.rs","test":"an_id_of_the_other_kind"}] | covered | pass | 4 |
+| The marks of a room | [{"file":"crates/mu-cli/tests/search.rs","test":"the_marks_of_a_room"}] | covered | pass | 5 |
 
 ### Not run
 
-- A match outside the lock: no verification run proves a_match_outside_the_lock
-- A rule of global.toml with the id of a built-in rule: no verification run proves a_global_rule_replaces_a_built_in_rule
-- A game disables a rule that two layers hold: no verification run proves a_game_disables_a_rule_of_two_layers
+None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/ic_times|ic_does_not_have|scene_command/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/scene_command/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/marks_and_words/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world::tests::a_change_of_each_ic_field_is_live)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/only_ic|an_ic_|with_ic/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/rules::tests/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/a_search_for_every_event/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/^ic::tests/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/each_way_to_search|has_a_limit/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(/a_rule_|a_stop_before|a_true_value/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_scene_command_that_comes_after_the_line)'` (round 4)
-- exit 0: `cargo run -p mu-core --release --locked --example ic_search_cost -- target/ic-search-cost` (round 4)
-- exit 0: `cargo nextest run -p mu-cli -p mu-core --test world_config --locked -E 'test(/scene_commands_of_each|sets_no_ic_time/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli -p mu-core --test search --test world_config --locked` (round 4)
-- exit 0: `mise run lint:changes` (round 4)
-- exit 0: `mise run check` (round 4)
-- exit 0: `mise run docs:check` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_ic_that_is_no_truth_value)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_ic_changes_no_stream)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_ic_on_a_capture)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_rule_that_comes_after_the_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_rule_of_the_character_before_a_rule_of_the_game)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_stop_before_a_rule_with_ic)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_true_value_and_the_answer_to_a_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_true_value_and_the_text_after_a_login)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_true_value_and_an_exclude_pattern)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_a_stream_loads)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_an_unknown_field)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_no_action)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_action_with_no_pattern)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_field_id_in_a_rule)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_only_ic_loads)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_an_unknown_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_with_no_rules)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_bad_name_on_stderr)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_login_screen)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::an_attempt_that_ends_before_the_login)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_line_with_no_connect_in_the_journal)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::the_lines_after_the_login)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_second_login_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_clock_that_goes_back_after_the_connect)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_login_time_of_zero)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::the_answer_to_who)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::the_answer_to_a_pose)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_pose_after_a_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_line_that_mu_sends_by_itself)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::lines_of_mu_and_of_a_script_after_a_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::an_answer_time_of_zero)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_command_to_another_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_world_with_no_scene_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_clock_that_goes_back)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_scene_command_that_comes_after_the_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::marks_and_words_of_sent_lines)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world::ic::tests::marks_and_words_of_a_scene_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::an_empty_line_in_a_pose)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_page_between_two_paragraphs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::an_empty_line_at_the_end)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_another_stream)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_the_stream_main_and_another_stream)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_request_with_no_field)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_query_still_applies)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_drops_a_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_a_color)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_that_comes_after_the_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=each_world_has_its_own_patterns)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_world_that_the_configuration_no_longer_has)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_sees_only_the_first_kib)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_that_backtracks_too_much)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_rule_that_backtracks_too_much)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_search_through_dropped_lines)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=rules::tests::a_call_that_passes_the_limit)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=rules::tests::a_slow_pattern_is_off_for_the_rest_of_the_call)'` (round 4)
 - exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::a_match_outside_the_lock$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=rules::tests::a_pattern_of_a_rule_counts_too)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_ic_times)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_default_ic_times)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_field_that_ic_does_not_have)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_a_scene_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_scene_commands)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_game_adds_a_scene_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_empty_list_removes_no_scene_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=no_layer_sets_a_scene_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_scene_commands_of_each_built_in_type)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_connect_notices_of_each_server)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pose_with_the_words_of_a_notice)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_edges_of_the_name_of_a_notice)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_world_that_keeps_the_connect_notices)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_marks_of_a_room)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=built_in_types_hold_only_quirks_rules_and_scripts)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=quirks_refuse_other_fields)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=global_preference_is_not_hidden_by_a_type)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=user_type_with_a_built_in_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=a_built_in_type_sets_no_ic_time)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pin_from_the_game_and_tls_from_the_global_layer)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_rules_of_each_type)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_off_for_each_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_of_the_user_with_the_id_of_a_default)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_of_the_user_with_stop)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=entries_from_each_layer)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=layer_disables_an_inherited_rule)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=layer_replaces_an_inherited_rule)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=entry_with_no_id)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=disable_with_no_target)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_layer_disables_an_inherited_script)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_layer_replaces_an_inherited_script)'` (round 4)
 - exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::a_global_rule_replaces_a_built_in_rule$/)'` (round 4)
 - exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::a_game_disables_a_rule_of_two_layers$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_disable_of_the_rule_keeps_the_script)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_id_of_the_other_kind)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/ic_times|ic_does_not_have|scene_command/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/scene_command/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/marks_and_words/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world::tests::a_change_of_each_ic_field_is_live)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/only_ic|an_ic_|with_ic/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/rules::tests/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/a_search_for_every_event/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/^ic::tests/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/each_way_to_search|has_a_limit/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(/a_rule_|a_stop_before|a_true_value/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_scene_command_that_comes_after_the_line)'` (round 5)
+- exit 0: `cargo run -p mu-core --release --locked --example ic_search_cost -- target/ic-search-cost` (round 5)
+- exit 0: `cargo nextest run -p mu-cli -p mu-core --test world_config --locked -E 'test(/scene_commands_of_each|sets_no_ic_time/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli -p mu-core --test search --test world_config --locked` (round 5)
+- exit 0: `mise run lint:changes` (round 5)
+- exit 0: `mise run check` (round 5)
+- exit 0: `mise run docs:check` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_ic_that_is_no_truth_value)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_ic_changes_no_stream)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_ic_on_a_capture)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_rule_that_comes_after_the_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_rule_of_the_character_before_a_rule_of_the_game)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_stop_before_a_rule_with_ic)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_true_value_and_the_answer_to_a_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_true_value_and_the_text_after_a_login)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_true_value_and_an_exclude_pattern)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_a_stream_loads)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_an_unknown_field)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_no_action)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_action_with_no_pattern)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_field_id_in_a_rule)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_only_ic_loads)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_an_unknown_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_with_no_rules)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_bad_name_on_stderr)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_login_screen)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::an_attempt_that_ends_before_the_login)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_line_with_no_connect_in_the_journal)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::the_lines_after_the_login)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_second_login_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_clock_that_goes_back_after_the_connect)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_login_time_of_zero)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::the_answer_to_who)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::the_answer_to_a_pose)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_pose_after_a_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_line_that_mu_sends_by_itself)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::lines_of_mu_and_of_a_script_after_a_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::an_answer_time_of_zero)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_command_to_another_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_world_with_no_scene_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_clock_that_goes_back)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_scene_command_that_comes_after_the_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::marks_and_words_of_sent_lines)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world::ic::tests::marks_and_words_of_a_scene_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::an_empty_line_in_a_pose)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::a_page_between_two_paragraphs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=ic::tests::an_empty_line_at_the_end)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_another_stream)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_the_stream_main_and_another_stream)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_request_with_no_field)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_query_still_applies)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_drops_a_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_a_color)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_that_comes_after_the_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=each_world_has_its_own_patterns)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_world_that_the_configuration_no_longer_has)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_sees_only_the_first_kib)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pattern_that_backtracks_too_much)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_rule_that_backtracks_too_much)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_search_through_dropped_lines)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=rules::tests::a_call_that_passes_the_limit)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=rules::tests::a_slow_pattern_is_off_for_the_rest_of_the_call)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::a_match_outside_the_lock) + test(=journal::tests::a_match_outside_the_lock)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=rules::tests::a_pattern_of_a_rule_counts_too)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_ic_times)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_default_ic_times)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_field_that_ic_does_not_have)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_a_scene_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_scene_commands)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_game_adds_a_scene_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_empty_list_removes_no_scene_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=no_layer_sets_a_scene_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_scene_commands_of_each_built_in_type)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_connect_notices_of_each_server)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_pose_with_the_words_of_a_notice)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_edges_of_the_name_of_a_notice)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_world_that_keeps_the_connect_notices)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=the_marks_of_a_room)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=built_in_types_hold_only_quirks_rules_and_scripts)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=quirks_refuse_other_fields)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=global_preference_is_not_hidden_by_a_type)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=user_type_with_a_built_in_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=a_built_in_type_sets_no_ic_time)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pin_from_the_game_and_tls_from_the_global_layer)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_rules_of_each_type)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_off_for_each_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_of_the_user_with_the_id_of_a_default)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_of_the_user_with_stop)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=entries_from_each_layer)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=layer_disables_an_inherited_rule)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=layer_replaces_an_inherited_rule)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=entry_with_no_id)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=disable_with_no_target)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_layer_disables_an_inherited_script)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_layer_replaces_an_inherited_script)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world::resolve::tests::a_global_rule_replaces_a_built_in_rule)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world::resolve::tests::a_game_disables_a_rule_of_two_layers)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_disable_of_the_rule_keeps_the_script)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_id_of_the_other_kind)'` (round 5)
 
 ## Dropped
 
@@ -299,14 +294,10 @@ None.
 
 ## Lens notes
 
-- verify: Task 3.1 asks that a rule with only `ic` runs no match when a line comes. `Rule::keeps_streams` does this, but no test counts the matches, because `a_rule_with_ic_changes_no_stream` also passes if the rule runs and adds no stream. No requirement states it.
-- verify: Each read check of tasks.md holds at head: the documents make the statements.
-- verify: I4 says that a read takes at most 20,000 rows on each side of a line. The window grows in whole blocks of 1024 rows, so it can read up to 1,023 rows more. The verdict uses only the rows inside the limit, so no result changes.
-- verify: Run 17, mise run check, ran the whole workspace, so it also ran each contract test for the journal in memory and for the journal file.
-- verify: ver-1: I know of no stock AresMUSH code that sends a line such as `<FS3> Bob has connected.`, but a channel with the name `FS3` can. The item of Not covered about a notice with a mark before the name says that the rule does not find such a line. Here the rule does find it, so the item does not excuse the result.
-- verify: the_edges_of_a_scene_command: its one control character is a tab, which the check for a space also refuses. So the test does not prove the check for other control characters. The scenario names only the tab, so the scenario is covered.
-- verify: the_rules_of_each_type checks the source of `mux-page`, `mux-channel` and `mux-connect`, but not of `mux-ooc`. The type `aresmush` extends no type and one function prints each source, so no separate fault can hide there.
-- verify: This batch reads no read check of tasks.md. Batch 1 does.
+- verify: R-18 and R-24: the pattern of mux-connect in aresmush.toml line 49 now starts with a negative lookahead for `<FS3> ` and `<FS3Combat> `, and the_marks_of_a_room holds a notice line behind each mark. The defect is gone.
+- verify: R-19: the guide of the configuration, line 690, now limits the statement for login_ms = 0 to a world with a stored login. The defect is gone.
+- verify: R-20: D2 now says that a connect within the 500 rows also counts behind a disconnect, as is_login_screen in ic.rs does. The defect is gone.
+- verify: R-21, R-22 and R-23: verification-runs.txt lines 74, 107 and 108 run the tests of the three rows, and each passed.
 
 ## Ledger
 
@@ -329,13 +320,13 @@ None.
 | R-15 | 1 | 4 | suggestion | in-change |  | ["artifact",["specs/line-search/spec.md","Requirement: The text of a login is not IC"],"A line that came less than `ic.login_ms` milliseconds after the last connect, or after the last login line, SHALL NOT be an IC line either."] | resolved | resolved in round 4 from fixed ba6b082a2398e418414ba5ab9985d60473e2f897 | 1 |  |  | No scenario and no item of Not covered says what holds for a line whose clock is before the clock of the last connect or login line. The requirement for a sent line gives that time as 0, and the one for a login does not. |
 | R-16 | 1 | 4 | suggestion | in-change |  | ["artifact",["design.md","D4: `Rules::ic` gives the rules that decide, as `Rules::styles` does"],"`Rules::ic` gives each rule with `ic`, and each rule with `stop` before the last one of them"] | resolved | resolved in round 4 from fixed ba6b082a2398e418414ba5ab9985d60473e2f897 | 1 |  |  | Rules::ic repeats the cut and filter of Rules::styles; only the test for the action differs. |
 | R-17 | 1 | 4 | suggestion | in-change |  | ["artifact",["design.md","Reuse"],"The checks of the table follow `check_name_commands` and `check_quote_numbers`"] | resolved | resolved in round 4 from fixed ba6b082a2398e418414ba5ab9985d60473e2f897 | 1 |  |  | The 0 to 10000 checks of ic.answer_ms and ic.login_ms would repeat the range loop of check_quote_numbers. |
-| R-18 | 4 | 4 | blocker | in-change | unmet-requirement | ["path","crates/mu-core/src/world/types/aresmush.toml",49] | fixed | ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  | severity? should-fix 0.68 | The rule `mux-connect` of `aresmush` also matches a line that starts with `<FS3> ` or `<FS3Combat> `, because its name class allows `<`, `>` and spaces. For `<FS3> Bob has connected.` it sets `ic = false`, so the search drops the line. The requirement says that no rule of the type sets `ic` for such a line. |
-| R-19 | 4 | 4 | should-fix | in-change | wrong-behaviour | ["path","docs/src/content/docs/guides/configuration.md",690] | fixed | ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | The configuration guide says that the login screen is not IC with login_ms = 0. For a world with no stored login, the session records the connect before the screen, so its login screen is IC with that value. |
-| R-20 | 4 | 4 | should-fix | in-change | drift | ["artifact",["design.md","D2: A window holds the events around the line as small rows"],"With no such event before the line, the next one decides: before a connect, the line is text of a login."] | fixed | ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | D2 says that with no connect or disconnect before a line, the next one of them decides. The code reads past a disconnect and takes the line out if any connect follows within the 500 rows. For a line, a disconnect and a connect at the start of a journal, D2 gives no login screen and the code gives one. The code follows the requirement (before the first connect in the journal), so the sentence of D2 is wrong. |
-| R-21 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A match outside the lock"] | fixed | ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | covered row 'A match outside the lock' has no verification run |
-| R-22 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A rule of global.toml with the id of a built-in rule"] | fixed | ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | covered row 'A rule of global.toml with the id of a built-in rule' has no verification run |
-| R-23 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A game disables a rule that two layers hold"] | fixed | ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | covered row 'A game disables a rule that two layers hold' has no verification run |
-| R-24 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A default rule finds the OOC talk of AresMUSH"] | fixed | ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | the requirement 'A default rule finds the OOC talk of AresMUSH' is PARTIAL: The code breaks the sentence "No rule of the type SHALL set `ic` for a line that starts with `<FS3> ` or `<FS3Combat> `." For the line `<FS3> Bob has connected.` the rule `mux-connect` of the type matches with the name `<FS3> Bob` and sets `ic = false`, so the line is no IC line. The rule `mux-ooc` and the scenario hold. See ver-1. |
+| R-18 | 4 | 5 | blocker | in-change | unmet-requirement | ["path","crates/mu-core/src/world/types/aresmush.toml",49] | resolved | resolved in round 5 from fixed ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  | severity? should-fix 0.68 | The rule `mux-connect` of `aresmush` also matches a line that starts with `<FS3> ` or `<FS3Combat> `, because its name class allows `<`, `>` and spaces. For `<FS3> Bob has connected.` it sets `ic = false`, so the search drops the line. The requirement says that no rule of the type sets `ic` for such a line. |
+| R-19 | 4 | 5 | should-fix | in-change | wrong-behaviour | ["path","docs/src/content/docs/guides/configuration.md",690] | resolved | resolved in round 5 from fixed ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | The configuration guide says that the login screen is not IC with login_ms = 0. For a world with no stored login, the session records the connect before the screen, so its login screen is IC with that value. |
+| R-20 | 4 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D2: A window holds the events around the line as small rows"],"With no such event before the line, the next one decides: before a connect, the line is text of a login."] | resolved | resolved in round 5 from fixed ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | D2 says that with no connect or disconnect before a line, the next one of them decides. The code reads past a disconnect and takes the line out if any connect follows within the 500 rows. For a line, a disconnect and a connect at the start of a journal, D2 gives no login screen and the code gives one. The code follows the requirement (before the first connect in the journal), so the sentence of D2 is wrong. |
+| R-21 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A match outside the lock"] | resolved | resolved in round 5 from fixed ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | covered row 'A match outside the lock' has no verification run |
+| R-22 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A rule of global.toml with the id of a built-in rule"] | resolved | resolved in round 5 from fixed ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | covered row 'A rule of global.toml with the id of a built-in rule' has no verification run |
+| R-23 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A game disables a rule that two layers hold"] | resolved | resolved in round 5 from fixed ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | covered row 'A game disables a rule that two layers hold' has no verification run |
+| R-24 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A default rule finds the OOC talk of AresMUSH"] | resolved | resolved in round 5 from fixed ac95e5d5bce2e2a2091fa990663a99ae6716395b | 4 |  |  | the requirement 'A default rule finds the OOC talk of AresMUSH' is PARTIAL: The code breaks the sentence "No rule of the type SHALL set `ic` for a line that starts with `<FS3> ` or `<FS3Combat> `." For the line `<FS3> Bob has connected.` the rule `mux-connect` of the type matches with the name `<FS3> Bob` and sets `ic = false`, so the line is no IC line. The rule `mux-ooc` and the scenario hold. See ver-1. |
 
 ## Reviewed files
 
@@ -343,7 +334,7 @@ None.
 |---|---|---|
 | .changes/unreleased/Changed-20261230-194112.939.yaml | fdd349ae5917138f31c3c09bd6b56efb04e38a67 | sha256:19094b5fd60345c5b99c7003c248a36448316bd5b24e31d38b318db39d76c65d |
 | crates/mu-cli/src/world.rs | e6bb5e2f9c1d3dddf379331030e90daf45565eba | sha256:4ffad68d741df0ac347e43ea91c8932a7294e83f8c54f6967efef0571a3fb1a9 |
-| crates/mu-cli/tests/search.rs | ac41f431055ebaf9a46609dbfb53d475c53a9f79 | sha256:78d3cab79589e3a94f0f17e0c799dbf7bc4074cfea16cb72e4db70893eaa4afb |
+| crates/mu-cli/tests/search.rs | a3de5bf925dfaefd26ae6c3fc7f68c2c9f64d684 | sha256:4f14bb9b91b772e5a6f3889335ece7d2f915e48b533eeb4b22723f4ebe2676b9 |
 | crates/mu-cli/tests/world_config.rs | 4c69e4420f32ac44712db816c42a8559a5819ed5 | sha256:faaaac9a9c58645e879016decfdcf2509bda8b5830c1324c5782f18a7115ba58 |
 | crates/mu-core/examples/ic_search_cost.rs | aa531f213e20fe023940e71da6ef6fb8b9b16d35 | sha256:f4cdd2511613bab846dd04d53470fdd10376b843a493aaa8141ecff93ee635f7 |
 | crates/mu-core/src/ic.rs | bdf830cf67f1370fad6695618fc9e287e5683c70 | sha256:705bdd36acf17e1721bd8f046417aa7b540d4ec939ce8cc98447e01dbc3aa721 |
@@ -358,7 +349,7 @@ None.
 | crates/mu-core/src/world/layer.rs | ec4e267c4fee60a8bd11cfc55bbfd12caf7c68ae | sha256:4d6aff77354a1a6d6d6a88fbd2fe9b4afd94f17b002a1895d74e3daae8c4c375 |
 | crates/mu-core/src/world/mod.rs | 1c18e66301dd1b3a2e8cc77b61a72c13e5110a03 | sha256:8c82f3604cac5e8b579430a24c4c2fff632f26ec69160077f6a3fcc8f61979fc |
 | crates/mu-core/src/world/resolve.rs | df44d452e0b08985cd25f5c43fe1344b69be2f8b | sha256:7f0e99e0ba263454937c1ab59caf1c482a2b7bb748eb64a3d1bc72fe4cf20e45 |
-| crates/mu-core/src/world/types/aresmush.toml | 73304ae042ff8323627228b810e03fa22e7d8d3f | sha256:b9268daecb4e259976c493a55b37a21dd7b1501263a9b5356c20a6668dcc5665 |
+| crates/mu-core/src/world/types/aresmush.toml | 4868cf250d555b5e46b0051b4c415a7cfc108092 | sha256:bc791cbed37956b0519759a7d7f740f79fe9dc551b931cb091d7bea7293fa7f6 |
 | crates/mu-core/src/world/types/evennia.toml | e215387f8f4e36380996eb1e0da5c3c02bc9897a | sha256:2d6b974ede438e39415a85205b67c7b9bd2ac9cb62233f19bd2e540402cf5630 |
 | crates/mu-core/src/world/types/pennmush.toml | 90e8c28b0c86bd36c5ea184e73cd5e1384583608 | sha256:474a41b8e1f5f5a59aa4e03af20d4734fcaa81508620adb1fa984816b6124313 |
 | crates/mu-core/src/world/types/tinymux.toml | c1cf312a39179080745e69408dbf60c1eea6e95b | sha256:16219ac81cb445bcdf8382aa4aa1433867d72aff0d656ba29cfc24a0c878e366 |
@@ -374,10 +365,10 @@ None.
 | docs/src/content/docs/games/tinymux.md | a962f4b0034a5d14262f4032b19dcfaa8ee69485 | sha256:060ddafb993d425e9d4060d39b2336e547a67b4d92336c00eb35a3bf48f2e5ec |
 | docs/src/content/docs/glossary.md | 87289b573374dc7fa35aaa9683f910213b5b6f1d | sha256:f306527c748f4e384c1d8f52ef0a1e8ea7dc5f06f1e9485b1d4135631c54bbce |
 | docs/src/content/docs/guides/client.md | 93d7f5ed8484ce6d7af04e8daf29d8230b200fe2 | sha256:de0a412b0b39c48dd0be733233e1dfdc5ec3c349aaffcb51aadd2b07f50151e0 |
-| docs/src/content/docs/guides/configuration.md | d29c0f62a1e5515ad35b75b8784329bc91064a70 | sha256:3b5154a0a2c7f3bda8470cb2e1ccfe0c759c5a2468845e6b8e58e9eb2edcb0c5 |
+| docs/src/content/docs/guides/configuration.md | 161dc714aabcb924a7793baeef583483ca4a8c49 | sha256:dd6c70c223fae9cce62a2ad62d55dbc0bdcbbccf35d38814bbade1afba6d2c8a |
 | openspec/changes/ic-lines/.openspec.yaml | 8e6b5c131a343fcb2783a83c5e2e777ab7b08f17 |  |
 | openspec/changes/ic-lines/clarify.md | c3828e2cc57e7e029acc58512bbbd7dafec03399 |  |
-| openspec/changes/ic-lines/design.md | b734f468132005c4e0401eee66fc2b8131513cfd |  |
+| openspec/changes/ic-lines/design.md | 8197d567a54d16f4c094bd2264c78d73e31c35ba |  |
 | openspec/changes/ic-lines/explore.md | c96ed70fec604de2eccf2be2b2685ef4df65a901 |  |
 | openspec/changes/ic-lines/proposal.md | f0e23214eef36a706cd4b7637baa6fec8a9dd606 |  |
 | openspec/changes/ic-lines/specs/line-rules/spec.md | 1b42226ee44e33beef0ca566a5065df5672289cd |  |
