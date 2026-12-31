@@ -351,6 +351,15 @@ impl Sight {
         self.cover();
     }
 
+    /// Forgets the events of each world, because their streams changed, and a replay gives them
+    /// again. The numbers still name the same events, so the visits, the marks that stay and the
+    /// positions stay.
+    pub(crate) fn forget_streams(&mut self) {
+        for world in self.worlds.values_mut() {
+            world.entries.clear();
+        }
+    }
+
     /// Takes positions of the person in `journal`: each one with `whole`, else the ones that
     /// changed.
     pub(crate) fn learn(&mut self, journal: JournalId, whole: bool, positions: ReadPositions) {

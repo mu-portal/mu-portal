@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use mu_client::{ClientError, ClientEvent, Refusal, Send, SendAnswer};
+use mu_client::{ClientError, ClientEvent, Refusal, ResetCause, Send, SendAnswer, StreamsVersion};
 use mu_model::history::HISTORY_LIMIT;
 use mu_proto::{Event, EventKind, Source, World};
 use mu_tui::{Level, MIN_COLUMNS, MIN_ROWS, view};
@@ -330,6 +330,8 @@ fn notice_shows_once_after_a_reset_that_follows_the_first_world_event() {
     on_event(
         &mut app,
         ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
@@ -843,6 +845,8 @@ fn reset_clears_each_pane() {
     on_event(
         &mut app,
         ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
@@ -977,6 +981,40 @@ fn mouse_wheel_scrolls_three_rows() {
     assert_eq!((rows[0].as_str(), rows[17].as_str()), ("20", "37"));
 }
 
+/// The streams of the lines 1 to 40 changed, and the journal gives them again.
+fn read_40_again(app: &mut Client) {
+    let changed = ClientEvent::Reset {
+        cause: ResetCause::Streams,
+        streams_version: StreamsVersion::default(),
+        journal_id: "i".to_owned().into(),
+        first_seq: 1,
+        last_seq: 40,
+    };
+    let lines = (1..=40).map(|seq| support::numbered("alpha/aria", seq));
+    stream(app, std::iter::once(changed).chain(lines));
+}
+
+#[test]
+fn a_change_of_the_streams_while_scrolled_back() {
+    let mut app = numbered(40);
+    let newest = pane_rows(&mut app);
+    press(&mut app, key(KeyCode::PageUp));
+    assert_ne!(pane_rows(&mut app), newest);
+    read_40_again(&mut app);
+    assert_eq!(pane_rows(&mut app).len(), newest.len());
+    assert!(app.pane(app.focused_pane()).unwrap().anchor().is_none());
+}
+
+#[test]
+fn a_change_of_the_streams_in_arrange_mode() {
+    let mut app = numbered(40);
+    press(&mut app, alt(KeyCode::Char('l')));
+    assert!(app.arranges());
+    read_40_again(&mut app);
+    draw(&mut app);
+    assert!(app.arranges());
+}
+
 #[test]
 fn back_to_a_scrolled_world() {
     let mut app = two_worlds();
@@ -1101,7 +1139,7 @@ proptest! {
                 Step::Up => { press(&mut app, alt(KeyCode::Up)); }
                 Step::Enter => { press(&mut app, key(KeyCode::Enter)); }
                 Step::Line(n) => on_event(&mut app, game(WORLD_NAMES[n], "line")),
-                Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned().into(), first_seq: 0, last_seq: 0 }),
+                Step::Reset => on_event(&mut app, ClientEvent::Reset { cause: ResetCause::Journal, streams_version: StreamsVersion::default(), journal_id: "i".to_owned().into(), first_seq: 0, last_seq: 0 }),
                 Step::Lost => on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended)),
             }
             let names = app.world_names();
@@ -1415,6 +1453,8 @@ fn the_sends_stay_apart() {
 fn hint_does_not_come_back_after_a_reset() {
     let mut app = listed();
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -1537,6 +1577,8 @@ fn the_server_resets_while_lines_wait() {
     on_event(
         &mut app,
         ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
@@ -1699,6 +1741,8 @@ fn one_list_at_a_time() {
 fn reset_asks_for_the_list() {
     let mut app = listed();
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -1762,6 +1806,8 @@ fn notice_of_the_returned_lines_does_not_come_back_after_a_reset() {
     support::dismiss(&mut app);
     assert!(has_line(&mut app, support::ERROR, "lines that waited"));
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -1777,6 +1823,8 @@ fn reset_during_a_list_asks_again_after_its_reply() {
     // The new world asked for a list, and its reply did not come yet.
     let mut app = unlisted_world();
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -3165,6 +3213,8 @@ fn the_first_list_fails() {
 fn a_reset_during_the_first_list() {
     let mut app = starting();
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -4911,6 +4961,8 @@ fn the_first_reset_keeps_a_warning_of_no_world() {
     on_event(
         &mut app,
         ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
@@ -7908,6 +7960,8 @@ fn a_reset_forgets_the_names() {
     on_event(
         &mut app,
         ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "other".to_owned().into(),
             first_seq: 0,
             last_seq: 0,

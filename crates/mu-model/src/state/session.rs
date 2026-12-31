@@ -737,12 +737,20 @@ impl Session {
     /// its name another id. `true` if the panes can hold lines of a journal, so the caller clears
     /// them.
     pub(crate) fn reset(&mut self) -> bool {
-        self.lost = None;
+        self.replay();
         for world in &mut self.worlds {
-            world.reset();
             world.open = true;
         }
         std::mem::replace(&mut self.journal, JournalLines::Possible) == JournalLines::Possible
+    }
+
+    /// Clears the state of each world for a replay of the journal that the client read before. The
+    /// journal is the same one, so each world keeps its id.
+    pub(crate) fn replay(&mut self) {
+        self.lost = None;
+        for world in &mut self.worlds {
+            world.reset();
+        }
     }
 
     /// Notes that an event came, so the stream runs and a pane can hold a line of a journal.

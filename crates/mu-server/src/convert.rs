@@ -219,6 +219,7 @@ mod tests {
                     from: Seq(8),
                     first: Seq(1),
                     last: Seq(6),
+                    streams_version: mu_core::Ulid::nil(),
                 },
                 ErrorCode::OutOfRange,
             ),

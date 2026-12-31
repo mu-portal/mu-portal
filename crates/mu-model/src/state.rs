@@ -117,7 +117,7 @@ pub(crate) struct State {
     pub(crate) game_blink: bool,
     /// The load of the journal that runs.
     pub(crate) load: Option<Load>,
-    /// The count of the loads that started.
+    /// The count of the loads that ended the edits of the client.
     pub(crate) loads: u64,
     /// The entries of the client.
     pub(crate) entries: Vec<EntryInfo>,

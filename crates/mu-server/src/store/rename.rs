@@ -221,6 +221,8 @@ impl Store {
         let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
+            // One change of many worlds resets each client one time.
+            let _versions = portal.journal().stream_versions().hold();
             still_named(&portal, &old, id)?;
             let rename = Rename {
                 store: &store,

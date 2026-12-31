@@ -626,6 +626,7 @@ pub fn subscribe_from_the_next_number(make: Make<'_>) {
 /// A number past the next one fails, and the error carries the bounds.
 pub fn subscribe_past_end(make: Make<'_>) {
     let journal = journal_of(make, 6);
+    let streams_version = journal.open(Seq(1), 1).unwrap().streams_version;
     let error = Subscription::open(&journal, Seq(8)).unwrap_err();
     assert_eq!(
         error,
@@ -633,6 +634,7 @@ pub fn subscribe_past_end(make: Make<'_>) {
             from: Seq(8),
             first: Seq(1),
             last: Seq(6),
+            streams_version,
         }
     );
 }

@@ -7,6 +7,8 @@ use std::sync::Arc;
 use futures::{FutureExt as _, Stream};
 use thiserror::Error;
 use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::watch;
+use ulid::Ulid;
 
 use super::{Journal, JournalError};
 use crate::error::PortalError;
@@ -47,6 +49,9 @@ pub struct Subscription {
     expected: Seq,
     backlog: VecDeque<Event>,
     live: broadcast::Receiver<Event>,
+    /// The version of the streams of the first page.
+    streams_version: Ulid,
+    versions: watch::Receiver<Ulid>,
 }
 
 impl std::fmt::Debug for Subscription {
@@ -83,6 +88,8 @@ impl Subscription {
         page: NonZeroUsize,
     ) -> Result<Self, PortalError> {
         let from = from.max(Seq(1));
+        // Before the read, so no announcement after the first page is lost.
+        let versions = journal.stream_versions().subscribe();
         let opened = journal
             .open(from, page.get())
             .map_err(|error| PortalError::Journal(error.cause()))?;
@@ -91,6 +98,7 @@ impl Subscription {
                 from,
                 first: opened.first,
                 last: opened.last,
+                streams_version: opened.streams_version,
             });
         }
         let expected = if from > opened.last {
@@ -111,6 +119,8 @@ impl Subscription {
             expected,
             backlog,
             live: opened.live,
+            streams_version: opened.streams_version,
+            versions,
         })
     }
 
@@ -125,6 +135,30 @@ impl Subscription {
     #[must_use]
     pub fn last(&self) -> Seq {
         self.last
+    }
+
+    /// The version of the streams of the events when the subscription started.
+    #[must_use]
+    pub fn streams_version(&self) -> Ulid {
+        self.streams_version
+    }
+
+    /// Waits for an announcement of another version than [`Subscription::streams_version`], and
+    /// gives it. An announcement before the start does not count: while a guard holds the newest
+    /// version back, the first page can be newer than the version of the channel.
+    pub fn other_version(&self) -> impl Future<Output = Ulid> + Send + use<> {
+        let mut versions = self.versions.clone();
+        let own = self.streams_version;
+        async move {
+            while versions.changed().await.is_ok() {
+                let version = *versions.borrow_and_update();
+                if version != own {
+                    return version;
+                }
+            }
+            // The journal is gone, so nobody announces a version.
+            std::future::pending().await
+        }
     }
 
     /// The next event. `None` means the journal closed.

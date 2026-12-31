@@ -249,13 +249,29 @@ impl PortalApi {
     }
 }
 
-fn hello(instance_id: &str, journal_id: Ulid, first: Seq, last: Seq) -> proto::SubscribeResponse {
+fn hello(
+    instance_id: &str,
+    journal_id: Ulid,
+    (first, last): (Seq, Seq),
+    streams_version: Ulid,
+) -> proto::SubscribeResponse {
     proto::SubscribeResponse {
         message: Some(Message::Hello(Box::new(proto::Hello {
             instance_id: instance_id.to_owned(),
             last_seq: last.0,
             first_seq: first.0,
             journal_id: journal_id.to_string(),
+            streams_version: streams_version.to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn streams_changed(version: Ulid) -> proto::SubscribeResponse {
+    proto::SubscribeResponse {
+        message: Some(Message::StreamsChanged(Box::new(proto::StreamsChanged {
+            streams_version: version.to_string(),
             ..Default::default()
         }))),
         ..Default::default()
@@ -276,7 +292,8 @@ fn event_message(
 }
 
 /// The stream of one subscriber: the `Hello` of `journal`, then each event of `subscription`, with
-/// the id of its world that the event holds. A lag or a gap ends it with
+/// the id of its world that the event holds. After another version of the streams, a message that
+/// names it ends the stream. A lag or a gap ends it with
 /// `resource_exhausted`, a journal failure ends it with `unavailable`, and `stopping` ends it with
 /// no error. For each event, it records the
 /// gap to the last event of the journal in `mu.subscriber.lag`, and it counts each lag in
@@ -295,9 +312,10 @@ pub fn event_stream(
     let head = futures::stream::once(ready(Ok(hello(
         instance_id,
         journal.journal_id(),
-        subscription.first(),
-        subscription.last(),
+        (subscription.first(), subscription.last()),
+        subscription.streams_version(),
     ))));
+    let other_version = Box::pin(subscription.other_version());
     let events = subscription.into_stream().map(move |item| match item {
         Ok(event) => {
             if tracing::enabled!(target: mu_core::METRICS_TARGET, tracing::Level::INFO) {
@@ -344,15 +362,17 @@ pub fn event_stream(
     // The stop ends the stream only when no event is ready, so the events that the server
     // recorded before the stop, for example the disconnect of each world, still go out.
     let events = futures::stream::unfold(
-        (Box::pin(events), stopping),
-        |(mut events, mut stopping)| async move {
+        Some((Box::pin(events), other_version, stopping)),
+        |state| async move {
+            let (mut events, mut other_version, mut stopping) = state?;
             let item = tokio::select! {
                 biased;
+                version = &mut other_version => return Some((Ok(streams_changed(version)), None)),
                 item = events.next() => item?,
                 // A dropped sender also means stop.
                 _ = stopping.wait_for(|stop| *stop) => return None,
             };
-            Some((item, (events, stopping)))
+            Some((item, Some((events, other_version, stopping))))
         },
     );
     Box::pin(head.chain(events))
@@ -1257,12 +1277,24 @@ impl proto::ViewService for PortalApi {
                         },
                     ))
                 }
-                Err(error @ PortalError::PastEnd { first, last, .. }) => {
+                Err(
+                    error @ PortalError::PastEnd {
+                        first,
+                        last,
+                        streams_version,
+                        ..
+                    },
+                ) => {
                     let status = convert::status(&error);
                     failed(&span, &status);
                     let journal_id = self.portal.journal().journal_id();
                     let items = [
-                        Ok(hello(&self.instance_id, journal_id, first, last)),
+                        Ok(hello(
+                            &self.instance_id,
+                            journal_id,
+                            (first, last),
+                            streams_version,
+                        )),
                         Err(status),
                     ];
                     Response::stream_ok(Box::pin(futures::stream::iter(items)))
@@ -2179,6 +2211,7 @@ impl proto::ServerService for PortalApi {
                 events,
                 turn,
                 reports,
+                versions,
             } = swapped;
             if restored.dropped_prompts > 0 {
                 tracing::warn!(
@@ -2209,6 +2242,7 @@ impl proto::ServerService for PortalApi {
                 // A client that reads after the answer gets the streams of the rules in use. The log
                 // holds a failure of the journal.
                 portal.settle_streams().await;
+                drop(versions);
                 Ok(())
             };
             tokio::spawn(after.in_current_span())

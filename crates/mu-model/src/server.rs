@@ -4,8 +4,8 @@
 use std::collections::HashSet;
 
 use mu_client::{
-    Answered, ClientError, ClientEvent, LayoutVersion, LostCause, NotAccepted, Refusal, SendAnswer,
-    SendId, WorldId,
+    Answered, ClientError, ClientEvent, LayoutVersion, LostCause, NotAccepted, Refusal, ResetCause,
+    SendAnswer, SendId, WorldId,
 };
 use mu_config::Echo;
 use mu_config::ansi::has_visible_text;
@@ -87,9 +87,17 @@ impl State {
     fn on_client(&mut self, item: ClientEvent) {
         match item {
             ClientEvent::Reset {
+                cause: ResetCause::Streams,
+                first_seq,
+                last_seq,
+                ..
+            } => self.fill_again(first_seq, last_seq),
+            ClientEvent::Reset {
+                cause: ResetCause::Journal,
                 journal_id,
                 first_seq,
                 last_seq,
+                ..
             } => {
                 self.searches.journal(journal_id.as_str());
                 self.links.clear();
@@ -101,15 +109,11 @@ impl State {
                 // world keep their lines, so their notices are still there. Before the first Reset
                 // no pane holds a line of a journal, and a command can come before that Reset.
                 if self.session.reset() {
-                    for pane in self.panes.clear_where(|key| key.owner != Owner::Client) {
-                        self.outbox.mark(StatePart::Pane(pane));
-                    }
-                    self.notices.clear_worlds();
-                    self.replay_notices();
+                    self.empty_panes();
                 }
                 // With no event to replay, this writes the notice of an ended edit, so it comes
                 // after the panes are empty.
-                self.start_load(first_seq, last_seq);
+                self.start_load(ResetCause::Journal, first_seq, last_seq);
                 // The replay of the journal sends the lines of each stream with no output again,
                 // and their hints with them.
                 self.notices.forget_no_output();
@@ -162,6 +166,33 @@ impl State {
         }
     }
 
+    /// Fills the panes of the worlds again from the events `first` to `last` of the same journal,
+    /// because the streams of its lines changed. The numbers still name the same events, so all
+    /// that does not hang on the streams stays: the histories, the search, an edit of the layout
+    /// and the texts that wait.
+    fn fill_again(&mut self, first: u64, last: u64) {
+        self.links.clear();
+        self.sight.forget_streams();
+        self.session.replay();
+        self.empty_panes();
+        self.start_load(ResetCause::Streams, first, last);
+        // The worlds lost their state, so the list gives it again.
+        let goes = self.session.ask_again();
+        self.list_if(goes);
+        // The stream is back, so a fill that failed starts again, as after a resume.
+        self.fill_resume();
+    }
+
+    /// Empties the panes of the worlds before a replay. The panes of no world keep their lines, and
+    /// the kept notices come back.
+    fn empty_panes(&mut self) {
+        for pane in self.panes.clear_where(|key| key.owner != Owner::Client) {
+            self.outbox.mark(StatePart::Pane(pane));
+        }
+        self.notices.clear_worlds();
+        self.replay_notices();
+    }
+
     /// Takes the read positions of the person, which each client reports.
     fn on_presence(&mut self, presence: WatchPresenceResponse) {
         let positions = presence.positions.into_iter();
@@ -180,18 +211,24 @@ impl State {
         self.look(None);
     }
 
-    /// Starts the load of a journal with the events `first` to `last`, and ends the edit that
-    /// runs. A load that replaces another one keeps the edit that the other one ended, unless it
-    /// ends one itself. A journal with no event starts none, and ends a load that runs.
-    fn start_load(&mut self, first: u64, last: u64) {
+    /// Starts the load of a journal with the events `first` to `last`. Another journal ends the edit
+    /// that runs. A load that replaces another one keeps the edit that the other one ended, unless
+    /// it ends one itself. A journal with no event starts none, and ends a load that runs.
+    fn start_load(&mut self, cause: ResetCause, first: u64, last: u64) {
         let Some(mut load) = Load::new(first, last) else {
             self.end_load();
             return;
         };
         let before = self.load.and_then(|load| load.ended);
-        load.ended = self.drop_edit().or(before);
+        let ended = match cause {
+            ResetCause::Journal => {
+                self.loads += 1;
+                self.drop_edit()
+            }
+            ResetCause::Streams => None,
+        };
+        load.ended = ended.or(before);
         self.load = Some(load);
-        self.loads += 1;
     }
 
     /// Ends the load that runs, and says which edit a Reset ended.

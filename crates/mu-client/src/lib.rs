@@ -16,7 +16,9 @@ mod world_id;
 pub use client::{BackupStream, EventStream, HashStream, PairingStream, PortalClient, SaveFrom};
 pub use config::{ConfigFollow, Failure, LayoutVersion, StoreHash};
 pub use error::{ClientError, Code, Refusal, SaveError};
-pub use events::{ClientEvent, InstanceId, JournalId, LostCause, Position, backoff};
+pub use events::{
+    ClientEvent, InstanceId, JournalId, LostCause, Position, ResetCause, StreamsVersion, backoff,
+};
 pub use limit::{CALL_LIMIT, within};
 pub use presence::{PresenceState, ReadPositions};
 pub use sends::{Answered, Send, SendAnswer, SendId, Sends};

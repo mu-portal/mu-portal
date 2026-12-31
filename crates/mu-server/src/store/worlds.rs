@@ -226,6 +226,8 @@ impl Store {
         let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
+            // One change of many worlds resets each client one time.
+            let _versions = portal.journal().stream_versions().hold();
             let root = store.world_root(&request.name)?;
             let world = request.name.clone();
             let password = request.password.take();
@@ -311,6 +313,8 @@ impl Store {
         let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
+            // One change of many worlds resets each client one time.
+            let _versions = portal.journal().stream_versions().hold();
             if let Some(id) = id {
                 still_named(&portal, &name, id)?;
             }

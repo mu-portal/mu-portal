@@ -1619,6 +1619,8 @@ impl Store {
         let store = Arc::clone(self);
         let task = tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
+            // One change of many worlds resets each client one time.
+            let _versions = portal.journal().stream_versions().hold();
             let (mut reloaded, snapshot) = store.reload_locked(WorldNotices::Read).await;
             let Some(snapshot) = snapshot else {
                 return reloaded;

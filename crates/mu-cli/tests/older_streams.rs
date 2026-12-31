@@ -4,17 +4,21 @@
 use std::process::Output;
 use std::sync::Arc;
 
-use mu_core::{FileJournal, Journal as _, Seq};
+use mu_client::PortalClient;
+use mu_config::stream::{StreamName, Streams};
+use mu_core::world::DirSnapshot;
+use mu_core::{FileJournal, Journal as _, MemoryJournal, NewEvent, Seq, StreamsChange, WorldName};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::{Event, EventKind, Hello};
+use mu_server::HostBuilder;
 use rustix::process::Signal;
 use tempfile::TempDir;
 
 use support::process::{
     BOUND, ServerBuilder, ServerProcess, named, private_tempdir, server_url, wait_until,
 };
-use support::{ConfigDir, mu_async, reload, rule, succeeded};
+use support::{ConfigDir, InTest, mu_async, reload, rule, succeeded};
 
 mod support;
 
@@ -120,26 +124,62 @@ async fn mu(server: &ServerProcess, args: &[&str]) -> Output {
     mu_async(&[args, &["--server", &url]].concat(), &[]).await
 }
 
-/// The first message of a new stream from `from`, and the events up to the last one at its start.
-async fn read(server: &ServerProcess, from: u64) -> (Hello, Vec<Event>) {
-    let mut stream = server.client().subscribe(from).await.unwrap();
-    let mut next = async || {
-        wait_until(BOUND, "a message of the stream", stream.next())
+/// An open stream of a server.
+struct Reader(mu_client::EventStream);
+
+impl Reader {
+    /// Opens a stream from the event `from`, and gives its first message.
+    async fn open(client: &PortalClient, from: u64) -> (Self, Hello) {
+        let mut reader = Self(client.subscribe(from).await.unwrap());
+        match reader.next().await {
+            Some(Message::Hello(hello)) => (reader, *hello),
+            other => panic!("not a Hello: {other:?}"),
+        }
+    }
+
+    /// The next message, or none after the end of the stream.
+    async fn next(&mut self) -> Option<Message> {
+        wait_until(BOUND, "a message of the stream", self.0.next())
             .await
             .unwrap()
             .and_then(|message| message.message)
-    };
-    let Some(Message::Hello(hello)) = next().await else {
-        panic!("no Hello");
-    };
-    let mut events = Vec::new();
-    for _ in from..=hello.last_seq {
-        match next().await {
-            Some(Message::Event(event)) => events.push(*event),
+    }
+
+    async fn event(&mut self) -> Event {
+        match self.next().await {
+            Some(Message::Event(event)) => *event,
             other => panic!("not an event: {other:?}"),
         }
     }
-    (*hello, events)
+
+    /// The version that ends the stream, after any count of events.
+    async fn last_version(&mut self) -> String {
+        loop {
+            match self.next().await {
+                Some(Message::Event(_)) => {}
+                Some(Message::StreamsChanged(changed)) => {
+                    assert_eq!(self.next().await, None, "the end of the stream");
+                    return changed.streams_version;
+                }
+                other => panic!("no version: {other:?}"),
+            }
+        }
+    }
+}
+
+/// The version of the streams of `server`.
+async fn version(server: &ServerProcess) -> String {
+    Reader::open(&server.client(), 1).await.1.streams_version
+}
+
+/// The first message of a new stream from `from`, and the events up to the last one at its start.
+async fn read(server: &ServerProcess, from: u64) -> (Hello, Vec<Event>) {
+    let (mut reader, hello) = Reader::open(&server.client(), from).await;
+    let mut events = Vec::new();
+    for _ in from..=hello.last_seq {
+        events.push(reader.event().await);
+    }
+    (hello, events)
 }
 
 /// Waits until the journal of `server` holds the line `text`.
@@ -213,6 +253,149 @@ async fn a_world_that_left_while_the_server_is_stopped() {
     std::fs::remove_file(rig.config.path().join(CHARACTER)).unwrap();
     rig.start().await;
     assert_eq!(rig.streams(BEEP).await, "main");
+}
+
+#[tokio::test]
+async fn a_rename_judges_no_line() {
+    const BRYN: &str = "alpha/bryn";
+    let rig = Rig::new(&[BEEP], &beep("'pages'")).await;
+    rig.says(BEEP).await;
+    let client = rig.server.client();
+    client
+        .disconnect(&named(&client, ARIA).await)
+        .await
+        .unwrap();
+    let before = version(&rig.server).await;
+    succeeded(&rig.mu(&["world", "rename", ARIA, BRYN]).await);
+    // Each pass over the lines of a world gives a new version.
+    assert_eq!(
+        (rig.streams(BEEP).await, version(&rig.server).await),
+        ("pages".to_owned(), before)
+    );
+}
+
+#[tokio::test]
+async fn a_rule_that_changes_the_streams() {
+    let rig = Rig::new(&[BEEP], "").await;
+    rig.says(BEEP).await;
+    let (mut reader, hello) = Reader::open(&rig.server.client(), 1).await;
+    rig.change(&beep("'pages'")).await;
+    let new = reader.last_version().await;
+    assert_ne!(new, hello.streams_version);
+    assert_eq!(version(&rig.server).await, new);
+}
+
+#[tokio::test]
+async fn a_rule_that_changes_only_a_color() {
+    let rig = Rig::new(&["Aria waves.", BEEP], "").await;
+    rig.says("Aria waves.").await;
+    let (mut reader, hello) = Reader::open(&rig.server.client(), 1).await;
+    let color = "[rules.me]\npattern = 'Aria'\nstyle = { fg = 'cyan' }\n";
+    rig.change(color).await;
+    assert_eq!(version(&rig.server).await, hello.streams_version);
+    rig.says(BEEP).await;
+    while reader.event().await.text != BEEP {}
+}
+
+#[tokio::test]
+async fn a_restart_with_the_same_rules() {
+    let mut rig = Rig::new(&[BEEP], &beep("'pages'")).await;
+    rig.says(BEEP).await;
+    let before = version(&rig.server).await;
+    rig.stop().await;
+    rig.start().await;
+    assert_eq!(version(&rig.server).await, before);
+}
+
+#[tokio::test]
+async fn a_new_version_ends_each_open_stream() {
+    let rig = Rig::new(&[BEEP], "").await;
+    rig.says(BEEP).await;
+    let client = rig.server.client();
+    let (mut first, hello) = Reader::open(&client, 1).await;
+    let (mut second, _) = Reader::open(&client, hello.last_seq + 1).await;
+    rig.change(&beep("'pages'")).await;
+    let new = version(&rig.server).await;
+    assert_eq!(
+        [first.last_version().await, second.last_version().await],
+        [new.clone(), new]
+    );
+}
+
+#[tokio::test]
+async fn a_stream_that_opens_during_a_held_change() {
+    let journal = Arc::new(MemoryJournal::new(64).unwrap());
+    let world: WorldName = ARIA.parse().unwrap();
+    let say = |text: &str| {
+        let line = NewEvent {
+            world: world.clone(),
+            kind: mu_core::EventKind::Line,
+            source: mu_core::Source::Game,
+            text: text.to_owned(),
+            depth: 0,
+            metadata: mu_core::Metadata::default(),
+            streams: Streams::main(),
+        };
+        journal.append(&line).unwrap().seq
+    };
+    let seq = say("one");
+    let empty = ConfigDir::empty();
+    let server = InTest::start(
+        HostBuilder::new(None, DirSnapshot::take(empty.path()).unwrap()).journal(journal.clone()),
+    );
+    let client = server.client();
+    let (mut before, _) = Reader::open(&client, 1).await;
+    let hold = journal.stream_versions().hold();
+    let pages = Streams::new(vec![StreamName::new("pages").unwrap()]).unwrap();
+    let change = StreamsChange {
+        lines: vec![(seq, pages)],
+        rules: None,
+    };
+    journal.set_streams(&world, &change).unwrap();
+    let (mut during, hello) = Reader::open(&client, 1).await;
+    drop(hold);
+    assert_eq!(before.last_version().await, hello.streams_version);
+    say("two");
+    let one = during.event().await;
+    assert_eq!(
+        (one.streams, during.event().await.text),
+        (vec!["pages".to_owned()], "two".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn a_world_that_leaves_the_configuration() {
+    let rig = Rig::new(&[BEEP], "").await;
+    rig.says(BEEP).await;
+    std::fs::create_dir(rig.config.path().join("characters/beta")).unwrap();
+    rig.write("games/beta.toml", support::BASE_GAME);
+    rig.write("characters/beta/bryn.toml", "");
+    succeeded(&reload(rig.server.socket()).await);
+    let before = version(&rig.server).await;
+    succeeded(&rig.mu(&["world", "remove", "beta/bryn"]).await);
+    assert_eq!(version(&rig.server).await, before);
+    succeeded(&rig.mu(&["world", "remove", ARIA]).await);
+    assert_ne!(version(&rig.server).await, before);
+}
+
+#[tokio::test]
+async fn a_reload_of_two_worlds_gives_one_version() {
+    const BRYN: &str = "alpha/bryn";
+    let rig = Rig::new(&[BEEP], "").await;
+    rig.says(BEEP).await;
+    rig.write("characters/alpha/bryn.toml", ON);
+    succeeded(&reload(rig.server.socket()).await);
+    rig.server.up(BRYN).await;
+    let client = rig.server.client();
+    let (mut reader, hello) = Reader::open(&client, 1).await;
+    client.send_text(BRYN, "go").await.unwrap();
+    let is_beep = |event: &Event| event.world == BRYN && event.text == BEEP;
+    while !is_beep(&reader.event().await) {}
+    rig.change(&beep("'pages'")).await;
+    let new = reader.last_version().await;
+    assert_ne!(new, hello.streams_version);
+    // A version for each world gives another one after the first message.
+    assert_eq!(version(&rig.server).await, new);
 }
 
 /// A reply to the command `WHO` that the type `tinymux` reads.
