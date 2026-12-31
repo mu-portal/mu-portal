@@ -747,7 +747,8 @@ impl Inner {
         is_changed
     }
 
-    /// Removes the record of `device` with its positions and its clients. The positions of the person stay, and so do the copies of the file.
+    /// Removes the record of `device` with its positions and its clients. The positions of the
+    /// person stay, and so do the copies of the file.
     fn remove(&mut self, device: DeviceId) {
         let attached = self.clients.len();
         self.clients.retain(|_, client| client.device != device);

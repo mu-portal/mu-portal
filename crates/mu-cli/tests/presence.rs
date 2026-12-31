@@ -156,8 +156,9 @@ async fn a_terminal_that_reports_nothing() {
     wait_tabs(&laptop, "alpha/aria [beta/bryn]").await;
 }
 
-/// The layout of the device `laptop` for a server of [`with_chat`]: the world tabs on the top row, and an
-/// output of `chat`. A client marks a world only for a line that an output of its own layout shows.
+/// The layout of the device `laptop` for a server of [`with_chat`]: the world tabs on the top row,
+/// and an output of `chat`. A client marks a world only for a line that an output of its own layout
+/// shows.
 const LAPTOP: &[&str] = &[
     "output",
     "tabs above main",

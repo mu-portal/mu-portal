@@ -799,8 +799,8 @@ impl PortalClient {
         }
     }
 
-    /// Sets the layout of the device of this client to `name`. With `key`, a world name or the name of a game, it
-    /// sets that entry, and an empty `name` removes the entry.
+    /// Sets the layout of the device of this client to `name`. With `key`, a world name or the name
+    /// of a game, it sets that entry, and an empty `name` removes the entry.
     ///
     /// # Errors
     ///

@@ -2245,10 +2245,10 @@ impl Store {
     }
 
     /// Applies `change` to the layout `name`, as its file is now, and saves the result. A change of
-    /// a built-in layout saves a new layout with the name that [`save_target`] gives for `device`, and
-    /// the choice of that device then names it. If a layout file has the name of the new layout, only `replace` writes over it.
-    /// With `world`, the choice is the one that gives the layout of that world. A rename to the
-    /// same name writes nothing.
+    /// a built-in layout saves a new layout with the name that [`save_target`] gives for `device`,
+    /// and the choice of that device then names it. If a layout file has the name of the new
+    /// layout, only `replace` writes over it. With `world`, the choice is the one that gives the
+    /// layout of that world. A rename to the same name writes nothing.
     ///
     /// # Errors
     ///

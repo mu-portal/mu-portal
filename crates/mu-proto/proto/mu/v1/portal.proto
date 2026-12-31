@@ -168,12 +168,12 @@ service ServerService {
 // The calls that let a new device in. They work only on the host of the server, and they need the
 // scope `owner`.
 service PairingService {
-  // Opens a pairing: first its link, then a question when a device brought the token, and then
-  // the end. The end of the stream closes the pairing. While another pairing is open, the
-  // server refuses the call with `already_exists`. It refuses a call with no scope, with a bad
-  // name, or with no name for a server whose host has none, with `invalid_argument`. If iroh is
-  // off, if a paired device has the name, or if the server cannot use a file for the devices, it
-  // refuses the call with `failed_precondition`. If iroh does not start, or if the server stops, the code is
+  // Opens a pairing: first its link, then a question when a device brought the token, and then the
+  // end. The end of the stream closes the pairing. While another pairing is open, the server
+  // refuses the call with `already_exists`. It refuses a call with no scope, with a bad name, or
+  // with no name for a server whose host has none, with `invalid_argument`. If iroh is off, if a
+  // paired device has the name, or if the server cannot use a file for the devices, it refuses the
+  // call with `failed_precondition`. If iroh does not start, or if the server stops, the code is
   // `unavailable`.
   rpc OpenPairing(OpenPairingRequest) returns (stream OpenPairingResponse);
 
