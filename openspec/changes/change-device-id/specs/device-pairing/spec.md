@@ -42,6 +42,24 @@ The name of the server in the link SHALL be the name of its host. `mu pair --dev
 - **THEN** the device that joins knows the server by the offered name
 - **AND** the next `mu pair` uses that name and asks no question about it
 
+### Requirement: The server keeps its keys and its devices in one private file
+The server SHALL keep its ML-DSA-65 key, its iroh key, the host and its paired devices in the file `<journal>.devices`, with the mode 0600. It SHALL make the file at the first pairing or when the host becomes a device, whichever comes first. For each device it SHALL store the id and the name. For a paired device it SHALL also store the public key, the kind of the key, the scope and the time of the pairing. The file SHALL hold a format version.
+
+#### Scenario: The file of the first pairing
+- **GIVEN** a server with the journal `<dir>/journal.db`, and no file `<dir>/journal.db.devices`
+- **WHEN** the user runs `mu pair`
+- **THEN** the file `<dir>/journal.db.devices` exists with the mode 0600
+
+#### Scenario: The file of the first client
+- **GIVEN** a server with the journal `<dir>/journal.db`, and no file `<dir>/journal.db.devices`
+- **WHEN** the user starts `mu client` on the Unix socket
+- **THEN** the file `<dir>/journal.db.devices` exists with the mode 0600
+
+#### Scenario: The devices after a restart
+- **GIVEN** the device `laptop` is paired
+- **WHEN** the user runs `mu server restart`, and `laptop` runs `mu config show`
+- **THEN** the exit status of `mu config show` is 0
+
 ### Requirement: A device file that the server cannot use
 IF `<journal>.devices` has a later format, is damaged, is of another kind, or gives access to the group or to others, THEN the server SHALL leave it as it is, log one warning that names it, and take no device. `mu pair` and each verb of `mu device` SHALL then exit with status 1 and name the file.
 

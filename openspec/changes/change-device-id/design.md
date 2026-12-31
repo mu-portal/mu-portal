@@ -40,15 +40,19 @@ A `CHECK` makes sure that a row is either the host or has a key. SQLite then ref
 
 `DeviceId` is a new type around `mu_core::Ulid`, so that no code takes the id of a world for the id of a device. Its text form is the only form of the API, of the presence file and of the path of the settings. It takes only the 26 upper-case characters that it writes, because `Ulid` also reads lower case.
 
+`WorldId::parse` and the drafts each hold that strict check today. It moves to one function, `written_ulid` in `crates/mu-proto/src/lib.rs`, because the text of an id is a rule of the API. `mu-server` and `mu-client` already depend on `mu-proto`, and `mu-client` gives the function to `mu-drafts`. So no crate of the workspace gets a new edge. Only `mu-proto` gets the crate `ulid`, which the workspace already has, and its row in `workspace_boundary.rs`.
+
 The alternative was a column `host_id` beside `server.name`. Two tables would then hold names, and only code would keep them apart.
 
 A pairing with a known key keeps the row and its id, as the `ON CONFLICT (key_hash)` of today does.
 
 ### D2: The host becomes a device at its first use
 
-`Registry::host_or_new` gives the row of the host, and makes it if it is missing. Only these callers use it: the first report of `ReportPresence` on the Unix socket, and a call of `SaveLayout`, `EditLayout` or `UseLayout` on the socket that writes the settings of its device. Each other call uses `Registry::host`, which makes nothing.
+`Registry::host_or_new` gives the row of the host, and makes it if it is missing. Only these callers use it: the first report of `ReportPresence` on the Unix socket, and a call of `SaveLayout`, `EditLayout` or `UseLayout` on the socket that writes the settings of its device. A layout call makes the row only after each check of the write passed, so a refused call and a call that writes no settings make no device. Each other call uses `Registry::host`, which makes nothing.
 
-The first name comes from one function, `first_name`. It takes `server.name`, else the host name in lowercase, else `host`. While a device has that name, it adds `-2`, `-3` and so on. A name of 64 characters loses its end, so that the number fits. The link of `mu pair` uses the same function before the host is a device, so the link and the later name agree.
+The first name comes from one function, `first_name`. It takes `server.name`, else the host name in lowercase, else `host`. While a device has that name, it adds `-2`, `-3` and so on. A name of 64 characters loses its end, so that the number fits. The importer of worlds counts in the same way, so both use one function `free_name` in `crates/mu-config/src/names.rs`.
+
+The link of `mu pair` uses the same name before the host is a device, so the link and the later name agree. It does not use the last step, `host`. If the server has no `server.name` and the host name is no valid device name, `OpenPairing` with no name is refused with `invalid_argument`, as today. `mu pair` then offers a name, and the server keeps the accepted name in `server.name`.
 
 `mu-cli` gives the host name to `Devices` at the start of the server, because `mu-server` reads nothing of the machine for it. A test gives another name in the same way.
 
@@ -112,8 +116,10 @@ A caller with an unknown name in `GetClientConfig` gets the configuration with n
 All three run in the write queue of the store, `Store::write`, so no two of them overlap.
 
 - `GetDeviceSettings` reads the file from the disk, also a bad layer, so that a person can repair it. It gives the text and its version, or neither for no file. A file that is not regular or not UTF-8 is an error that names it.
-- `SaveDeviceSettings` holds the text and the version that it started from, with an empty version for no file. It refuses another version, and a text that is no good layer. It asks the registry whether the device still exists, and then writes with `write::write_whole`, which keeps a link and the permissions. The reload that follows each write applies it.
+- `SaveDeviceSettings` holds the text and the version that it started from, with an empty version for no file. It refuses another version, and a text that is no good layer. It writes with `write::write_whole`, which keeps a link and the permissions. The reload that follows each write applies it.
 - The delete is a part of the revoke. It removes the file or the link, and never the target of a link.
+
+Each write of a settings file asks the registry in the write queue whether the device still exists, and it does so before it writes any file. This covers `SaveDeviceSettings`, `SaveLayout`, `EditLayout` and `UseLayout`. An unknown id is refused with `not_found`. The row goes before the delete enters the queue. So a write that waits behind the delete is refused, and a write before it is deleted.
 
 `LayoutVersion` becomes `FileVersion`, because the version of the settings is the same hash of the bytes.
 
@@ -125,7 +131,7 @@ A revoke refuses the host and the device of the caller before it changes anythin
 
 The whole revoke runs in a task of its own, so a caller that goes away does not stop the delete.
 
-The lock of the registry is never held while a call waits for the write queue. A holder of the queue can take the lock of the registry for one read. So the two cannot wait for each other.
+The lock of the registry is never held while a call waits for the write queue. A holder of the queue can take the lock of the registry for one read, or to make the row of the host. So the two cannot wait for each other.
 
 ### D9: The verbs of `mu device` follow the verbs of `mu world`
 
@@ -170,7 +176,7 @@ The two files each move at the first start of the new build. No downgrade is sup
 4. `private_file` keeps the copies `<journal>.devices.format-1` and `<journal>.presence.format-<n>` with no new code. The journal does not change, so it needs no copy.
 5. Tests open `devices-format-1.db`, `presence-format-1.db` and a new `presence-format-2.db`, which the build of `origin/main` writes.
 
-The settings files have no migration. A notice names the new path, and the person moves the file. The owner accepted this exception on 2026-12-30.
+The settings files have no migration. A notice names the new path, and the person moves the file. At the first start of the new build the host is no device yet, so the notice about its old file names no new path. The person runs `mu client` one time and then `mu config reload`, which gives the new path. The owner accepted this exception on 2026-12-30.
 
 ## Risks / Trade-offs
 
@@ -263,6 +269,7 @@ The settings files have no migration. A notice names the new path, and the perso
 | mu device list shows the devices | D4, D9 |
 | The name of a paired device | D1, D11 |
 | The name of the server in the link | D2 |
+| The server keeps its keys and its devices in one private file | D1, D2 |
 | A device file that the server cannot use | D2, D8, D9 |
 | mu device revoke removes a device | D2, D8, D9 |
 | A line of mu device list shows the presence | D9 |
@@ -293,7 +300,8 @@ The settings files have no migration. A notice names the new path, and the perso
 
 ## Reuse
 
-- `DeviceId` in `crates/mu-server/src/devices/id.rs` (new) follows the use of `mu_core::Ulid` in `crates/mu-server/src/presence/store.rs`.
+- `DeviceId` in `crates/mu-server/src/devices/id.rs` (new) follows `WorldId` in `crates/mu-client/src/world_id.rs`. The strict check of the text moves from there and from `parse_id` in `crates/mu-drafts/src/lib.rs` to `crates/mu-proto/src/lib.rs`, and all three use it.
+- `free_name` in `crates/mu-config/src/names.rs` is the loop of `part` in `crates/mu-core/src/import/beipmu.rs`. The importer and `first_name` both use it.
 - The migration of the device file follows `to_ids` and `open_with` in `crates/mu-server/src/presence/store.rs`.
 - The copies of both files come from `crates/mu-identity/src/private_file.rs`.
 - The settings calls use `Store::write` and the conflict check of `put_layout` in `crates/mu-server/src/store.rs`, and `read_whole` and `write_whole` in `crates/mu-server/src/write.rs`.
@@ -311,12 +319,12 @@ The change adds no trait and no seam. The new calls get their span from `call_sp
 - I1: No two devices have one name, and at most one row is the host. Enforced: `crates/mu-server/src/devices/store.rs`. Test: `the_file_refuses_a_second_host_and_a_second_name`.
 - I2: An id never changes and no other device gets it. Enforced: `crates/mu-server/src/devices/store.rs`. Test: `the_same_key_keeps_its_id`.
 - I3: The device of a call comes from the connection, and no field of a request changes it. Enforced: `crates/mu-server/src/access.rs`. Test: `each_layout_call_acts_on_the_device_of_the_caller`.
-- I4: No settings file of a revoked device stays, unless its delete failed and the answer names it. Enforced: `crates/mu-server/src/store.rs`. Test: `a_save_after_a_revoke_writes_nothing`.
+- I4: No settings file of a revoked device stays, unless its delete failed and the answer names it. Enforced: `crates/mu-server/src/store.rs`. Test: `a_save_after_a_revoke_writes_nothing`, `a_layout_call_after_a_revoke_writes_nothing`.
 - I5: A refused save of settings changes no byte. Enforced: `crates/mu-server/src/store.rs`. Test: `a_refused_save_of_settings_writes_nothing`.
 - I6: A rename changes no file of the configuration and closes no connection. Enforced: `crates/mu-server/src/devices/registry.rs`. Test: `a_rename_keeps_the_connection_and_the_files`.
 - I7: Each migration keeps the values that Migration Plan names. Enforced: `crates/mu-server/src/devices/store.rs`, `crates/mu-server/src/presence/store.rs`. Test: `a_device_file_of_format_1_gets_ids`, `a_presence_file_of_format_2_keeps_the_positions_of_the_person`.
 - I8: A paired device with a lower scope than `owner` makes no call about the devices, and no paired device makes a pairing call. Enforced: `crates/mu-server/src/access/policy.cedar`. Test: `each_call_is_in_one_table` and the tests beside it in `crates/mu-server/src/access/tests.rs`.
-- I9: `mu device edit` deletes no text of the person that the server did not store. Enforced: `crates/mu-cli/src/editor.rs` (new). Test: `a_refused_text_stays_in_a_file`.
+- I9: `mu device edit` deletes no text of the person that the server did not store. Enforced: `crates/mu-cli/src/editor.rs` (new). Test: `device_edit_keeps_a_refused_text`.
 
 ## Not covered
 

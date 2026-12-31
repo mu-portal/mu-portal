@@ -55,6 +55,11 @@ Each client on the Unix socket of the server SHALL be a client of one device, th
 - **WHEN** the user runs `mu world list --json` and then `mu device list --json` on the host
 - **THEN** the array of the second command holds one entry, `laptop`
 
+#### Scenario: The old verb
+- **GIVEN** the host is a device with the name `desk`
+- **WHEN** the user runs `mu device forget desk`
+- **THEN** the exit status is 2, stderr contains `forget`, and `mu device list` still shows `desk`
+
 ### Requirement: The name of the host
 The first name of the host SHALL be the host name of the machine in lowercase. IF that is no valid device name, THEN it SHALL be `host`. IF a paired device has the name, THEN the host SHALL get the name with `-2`, or with the next free number. A later change of the host name of the machine SHALL NOT change the name of the device. The link of `mu pair` SHALL give the name of the host as the name of the server. `mu pair --device <name>` SHALL set the name of the host.
 
@@ -75,6 +80,11 @@ No two devices of a server SHALL have the same name, the host included. IF the n
 - **GIVEN** the host is a device with the name `desk`
 - **WHEN** another machine runs `mu join --device desk` with a link of the server
 - **THEN** stderr of `mu join` says that `desk` is in use and offers another name, and no command shows a code before the answer
+
+#### Scenario: A name of a paired device for the host
+- **GIVEN** the host is a device with the name `desk`, and the device `laptop` is paired
+- **WHEN** the user runs `mu pair --device laptop` on the host
+- **THEN** the exit status is 1, stderr contains `laptop`, stdout holds no link, and `mu device list` still shows `desk`
 
 ### Requirement: The settings of a device are found by its id
 The settings of a device SHALL be the file `clients/devices/<id>.toml` of the configuration directory, where `<id>` is the id of the device. The server SHALL use them as the last layer of the configuration of each client of that device. It SHALL find the device from the Unix socket or from the key of the connection. A device with no such file SHALL have no settings of its own, and this SHALL NOT be an error. A notice about the file SHALL hold the path of the file and the name of the device.
@@ -107,6 +117,12 @@ IF a file `clients/devices/<name>.toml` has a name that is no id, THEN the serve
 - **GIVEN** the host is a device with the name `desk`, and `clients/devices/desk.toml` holds `echo = "hide"`
 - **WHEN** the user moves the file to `clients/devices/<id of the host>.toml` and runs `mu config reload` and `mu config show`
 - **THEN** the reload prints no notice, and stdout of `mu config show` holds `echo = "hide"`
+
+#### Scenario: An id that no device has
+- **GIVEN** no device has the id `01ARZ3NDEKTSV4RRFFQ69G5FAV`, and `clients/devices/01ARZ3NDEKTSV4RRFFQ69G5FAV.toml` holds `echo = "hide"`
+- **WHEN** the server starts, and the user runs `mu config show` on the host
+- **THEN** stderr of the server holds one line with `clients/devices/01ARZ3NDEKTSV4RRFFQ69G5FAV.toml`
+- **AND** stdout of `mu config show` holds `echo = "dim"` with the source `default`
 
 ### Requirement: mu config show can show another device
 With no `--device`, `mu config show` SHALL show the configuration of the device of the caller. With `--device <name>`, it SHALL show the configuration of the device with that name. IF no device has the name, THEN it SHALL show the configuration with no settings of a device, write one line to stderr that names it, and exit with status 0.
@@ -213,7 +229,7 @@ After the editor ends with status 0, `mu device edit <name>` SHALL send the text
 - **THEN** stdout is `desk: not changed` and a line end, and the exit status is 0
 
 ### Requirement: mu device edit loses no text
-IF the server refuses the text, because it is a bad client layer or because the settings changed after the verb read them, THEN the server SHALL write nothing. The verb SHALL exit with status 1, name the reason on stderr, keep the text of the person in a file with the mode 0600, and name that file. IF the editor ends with another status than 0, THEN the verb SHALL send nothing and exit with status 1.
+IF the server refuses the text, because it is a bad client layer or because the settings changed after the verb read them, THEN the server SHALL write nothing. The verb SHALL exit with status 1, name the reason on stderr, keep the text of the person in a file with the mode 0600, and name that file. IF the editor ends with another status than 0, THEN the verb SHALL send nothing, keep a changed text in the same way, and exit with status 1.
 
 #### Scenario: A bad value
 - **GIVEN** the settings of `desk` hold `echo = "hide"`, and `EDITOR` is a program that writes `echo = "loud"` to its file
@@ -224,6 +240,11 @@ IF the server refuses the text, because it is a bad client layer or because the 
 - **GIVEN** the settings of `desk` hold `echo = "hide"`, and `mu device edit desk` waits for the editor
 - **WHEN** another program writes `echo = "show"` to the settings file, and the editor then saves `echo = "dim"` and ends
 - **THEN** the exit status is 1, stderr says that the settings changed, and the settings file holds `echo = "show"`
+
+#### Scenario: An editor that fails
+- **GIVEN** the settings of `desk` hold `echo = "show"`, and `EDITOR` is a program that writes `echo = "hide"` to its file and ends with status 1
+- **WHEN** the user runs `mu device edit desk`
+- **THEN** the exit status is 1, stderr contains the path of a file with the mode 0600 that holds `echo = "hide"`, and the settings still hold `echo = "show"`
 
 ### Requirement: mu device revoke asks first and deletes the settings
 Without `--yes`, `mu device revoke <name>` SHALL name the device, say that its settings are deleted too where it has any, and ask one question. Only `y` or `yes` SHALL count as a yes. IF the answer is another text, or stdin ends, THEN it SHALL change nothing and exit with status 1. A revoke SHALL delete the settings file of the device. IF the server cannot delete the file, THEN the revoke SHALL still take effect, and the verb SHALL exit with status 1 and name the file.
@@ -237,6 +258,11 @@ Without `--yes`, `mu device revoke <name>` SHALL name the device, say that its s
 - **GIVEN** the device `laptop` is paired and has settings
 - **WHEN** the user runs `mu device revoke laptop` and answers `n`
 - **THEN** the exit status is 1, `mu device list` still shows `laptop`, and its settings file exists
+
+#### Scenario: Settings that the server cannot delete
+- **GIVEN** the device `laptop` is paired and has settings, and the directory `clients/devices` has the mode 0500
+- **WHEN** the user runs `mu device revoke laptop` and answers `y`
+- **THEN** the exit status is 1, stderr contains `clients/devices/<id of laptop>.toml`, and `mu device list` does not show `laptop`
 
 ### Requirement: What a revoke refuses
 IF the named device is the host, or is the device that the verb runs on, THEN `mu device revoke` SHALL change nothing and exit with status 1. For the host, stderr SHALL say that it is the host. For the device itself, stderr SHALL name `mu leave`.
