@@ -25,7 +25,7 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use std::{env, fmt, thread};
+use std::{env, fmt, fs, thread};
 
 use mu_config::matching::Query;
 use mu_config::stream::Streams;
@@ -280,6 +280,7 @@ fn with_appends(
 fn main() -> Result<(), Box<dyn Error>> {
     let dir = env::args().nth(1).ok_or("give a directory")?;
     let dir = Path::new(&dir);
+    fs::create_dir_all(dir)?;
     let pairs = match env::args().nth(2) {
         Some(count) => count.parse()?,
         None => RUNS,
