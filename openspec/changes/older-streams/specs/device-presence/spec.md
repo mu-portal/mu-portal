@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A change of the streams keeps what was read
-WHEN the streams of the lines of a world change, the server SHALL set the position of each stream of that world to the number of its last line that was read before the change, if the position is lower. It SHALL do so for the person and for each device. A line was read if one of its streams had a position that was not lower than its number. The server SHALL NOT lower a position. A change of the rules while the server is stopped SHALL have the same effect at the next start.
+WHEN the streams of a line that was read change, the server SHALL set the position of each new stream of the line to the number of the line, if the position is lower. It SHALL do so for the person and for each device. A line was read if one of its old streams had a position that was not lower than its number. The server SHALL NOT lower a position. A change of the rules while the server is stopped SHALL have the same effect at the next start.
 
 #### Scenario: A line that was read moves
 - **GIVEN** the person has the position 50 for the stream `main` of `alpha/aria` and no other one, and line 40 is `Bob beeps you.` with the one stream `main`
@@ -17,6 +17,11 @@ WHEN the streams of the lines of a world change, the server SHALL set the positi
 - **GIVEN** the person has the position 50 for the stream `main` and 70 for the stream `pages` of `alpha/aria`, and line 60 has the one stream `main`
 - **WHEN** a new rule gives line 60 the one stream `pages`
 - **THEN** the person has the position 70 for the stream `pages`, so line 60 counts as read
+
+#### Scenario: An unread line that the change does not touch
+- **GIVEN** the person has the position 50 for the stream `main` of `alpha/aria` and no other one, line 30 has the one stream `pages`, line 40 has the streams `pages` and `main`, and line 45 is `Bob beeps you.` with the one stream `main`
+- **WHEN** a new rule gives line 45 the one stream `beeps`
+- **THEN** the person has the position 45 for the stream `beeps` and no position for the stream `pages`, so line 30 stays unread
 
 #### Scenario: A change while the server is stopped
 - **GIVEN** the person has the position 50 for the stream `main` of `alpha/aria` and no other one, line 40 is `Bob beeps you.` with the one stream `main`, and the server stopped

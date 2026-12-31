@@ -28,8 +28,13 @@ The server SHALL judge each line of the game that the journal holds by the line 
 - **WHEN** the user adds the rule `beep` with `pattern = 'beeps you'` and `stream = ["pages", "main"]` and runs `mu config reload`, and a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds the line `Bob waves.` and no other event
 
+#### Scenario: A restored line
+- **GIVEN** a version 3 backup `<dir>/b.jsonl` with the line `Bob beeps you.` of `alpha/aria`, and a server that waits for a restore, with the configured world `alpha/aria` and the rule `beep` with `pattern = 'beeps you'` and `stream = "pages"`
+- **WHEN** the user runs `mu journal restore <dir>/b.jsonl`, and a client reads the stream from sequence 1
+- **THEN** the event `Bob beeps you.` has the one stream `pages`
+
 ### Requirement: A change of the rules judges each line again
-WHEN a reload changes the line rules of a world, the server SHALL turn each rule on again and SHALL judge each line of the world by the new rules, in the order of the journal. A capture that runs by the new rules at the last line SHALL go on with the next line from the game. This holds also for a rule that another requirement keeps off until the world connects again. A reload that does not change the rules SHALL keep each capture.
+WHEN a reload changes the line rules of a world, the server SHALL turn each rule on again and SHALL judge each line of the world by the new rules, in the order of the journal. A capture that runs by the new rules at the last line SHALL go on with the next line from the game. This holds also for a rule that another requirement keeps off until the world connects again.
 
 #### Scenario: A change of another rule during a capture
 - **GIVEN** the connected world `alpha/aria` with the rule `who` with `pattern = '^Player Name'`, `until = '^End'` and `stream = "who"`, and the rule `chan` with `pattern = '^#'` and `stream = "chat"`, and the game sent `Player Name  Idle`
@@ -41,9 +46,17 @@ WHEN a reload changes the line rules of a world, the server SHALL turn each rule
 - **WHEN** the user removes the rule `who` and runs `mu config reload`, the game sends `Aria  3m`, and a client reads the stream from sequence 1
 - **THEN** the events `Player Name  Idle` and `Aria  3m` have the one stream `main`
 
+### Requirement: A change that moves no line keeps each capture
+A change of the rules that cannot change a stream, such as another color or another name of a rule, SHALL keep each capture and SHALL turn each rule on again. A reload that does not change the rules SHALL keep each capture.
+
 #### Scenario: Another setting during a capture
 - **GIVEN** the connected world `alpha/aria` with the rule `who` with `pattern = '^Player Name'`, `until = '^End'` and `stream = "who"`, and the game sent `Player Name  Idle`
 - **WHEN** the user changes only `line_break` and runs `mu config reload`, and the game sends `Aria  3m`
+- **THEN** the event `Aria  3m` has the one stream `who`
+
+#### Scenario: A new name of the rule during a capture
+- **GIVEN** the connected world `alpha/aria` with the rule `who` with `pattern = '^Player Name'`, `until = '^End'` and `stream = "who"`, and the game sent `Player Name  Idle`
+- **WHEN** the user changes the name of the rule to `list` and runs `mu config reload`, and the game sends `Aria  3m`
 - **THEN** the event `Aria  3m` has the one stream `who`
 
 ### Requirement: A read inside a capture gives the same streams
@@ -61,7 +74,7 @@ WHEN the server judges lines that the journal holds already, it SHALL record no 
 - **GIVEN** a server with a journal file whose last event has the number 6, and events 5 and 6 are the lines `[Role.Play] hi` and `[Role.Play] yo` of the configured world `alpha/aria`
 - **WHEN** the user adds the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`, and runs `mu config reload`
 - **THEN** the last event of the journal still has the number 6
-- **AND** the log holds one warning that names `alpha/aria` and `chan`, and it does not hold `hi` or `yo`
+- **AND** the log holds one warning that names `alpha/aria` and `chan`, and it does not hold `hi`, `yo` or `role.play`, in any case of the letters
 
 ### Requirement: A slow rule is off for the rest of the older lines
 IF one match of a rule takes more than 250 ms while the server judges the lines of a world that the journal holds already, THEN the rule SHALL be off for the rest of these lines. A capture of that rule SHALL end. The result of that match SHALL stand for its line. The first new line from the game SHALL find the rule on again.
@@ -70,6 +83,11 @@ IF one match of a rule takes more than 250 ms while the server judges the lines 
 - **GIVEN** a journal with the lines `a1`, `a2` and `a3` of the configured world `alpha/aria`, and the rule `slow` with `pattern = '^a'` and `stream = "slow"`, whose match on `a2` takes more than 250 ms
 - **WHEN** the server judges the three lines, and the game then sends `a4`
 - **THEN** `a1`, `a2` and `a4` have the one stream `slow`, and `a3` has the one stream `main`
+
+#### Scenario: A connect after a slow match in older lines
+- **GIVEN** a journal with the lines `a1` and `a2`, a disconnect, a connect and the line `a3` of the configured world `alpha/aria`, and the rule `slow` with `pattern = '^a'` and `stream = "slow"`, whose match on `a2` takes more than 250 ms
+- **WHEN** the server judges the lines
+- **THEN** `a3` has the one stream `main`, and the log holds one warning that names `alpha/aria` and `slow`
 
 ### Requirement: Only mu writes an internal stream
 A stream whose name starts with `__` SHALL be internal, and only mu SHALL write it. A rule that names one SHALL be refused as a bad stream name. A wildcard of `show` SHALL NOT match it; its exact name SHALL. A client SHALL show no notice for a line of an internal stream that no output shows, and SHALL NOT mark its world with `*` for it.

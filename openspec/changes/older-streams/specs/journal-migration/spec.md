@@ -10,6 +10,15 @@ WHEN the server moves a journal file to the format 5, it SHALL give each line wi
 - **THEN** `Bob pages: hi` has the one stream `new`, `Bob waves.` has the one stream `main`, and `Bob  1:02  3m` has the one stream `__player_names`
 - **AND** a test that reads `<dir>/j.db` finds the metadata `mu.reply` = `player_names` on `Bob  1:02  3m` and on no other event
 
+### Requirement: A journal file of a later format stops the start
+IF the journal file has a format after the format that the build reads, THEN the server SHALL exit with status 1. Its error SHALL name the file, the format of the file and the format that the build reads. The server SHALL NOT change the file.
+
+#### Scenario: A journal of a later format
+- **GIVEN** `<dir>/j.db` is a journal file of the format 5, and a test set its format to 6
+- **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db`
+- **THEN** stderr contains `<dir>/j.db`, `format 6` and `format 5`, and the exit status is 1
+- **AND** `<dir>/j.db` holds the same bytes as before the run
+
 ## MODIFIED Requirements
 
 ### Requirement: The server moves an older journal file to the current format
@@ -148,6 +157,35 @@ Before the new file takes the place of the journal file, the server SHALL compar
 - **GIVEN** an old journal file with five lines, and a new file that holds four of them with a valid hash chain
 - **WHEN** the server compares the two files
 - **THEN** the comparison fails with an error that names the new file
+
+### Requirement: A move names the count of the removed prompts
+IF a move removes one prompt or more, THEN the line of the server and the line of `mu migrate --apply` about the move SHALL name the count of the removed prompts, as `1 prompt` or as `<n> prompts`. IF the move removes none, THEN the line SHALL name no count.
+
+#### Scenario: The line of the server with a removal
+- **GIVEN** `<dir>/j.db` is a journal file of the format 3, and three of its events are prompts with no visible text
+- **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db`
+- **THEN** stderr holds one line that contains `format 3`, `format 5`, `3 prompts with no visible text` and `<dir>/j.db.format-3`
+
+#### Scenario: The line of the verb with a removal
+- **GIVEN** the same journal file, and no server serves `<dir>/s.sock`
+- **WHEN** the user runs `mu migrate --apply --server unix://<dir>/s.sock --journal-file <dir>/j.db`
+- **THEN** stdout holds one line that contains `format 3`, `format 5` and `3 prompts with no visible text`, and the exit status is 0
+
+#### Scenario: The line of a move that removes one prompt
+- **GIVEN** a journal file of the format 3, and one of its events is a prompt with no visible text
+- **WHEN** the server moves it
+- **THEN** the line about the move contains `1 prompt with no visible text`
+
+#### Scenario: The line of a move with no removal
+- **GIVEN** `<dir>/j.db` is a journal file of the format 2 with no prompt
+- **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db`
+- **THEN** no line of stderr contains `no visible text`
+
+## REMOVED Requirements
+
+### Requirement: A journal file of a format that is too new stops the start
+**Reason**: Its scenario is named after the format 5, which is now the current format.
+**Migration**: None. The requirement `A journal file of a later format stops the start` takes its place.
 
 ## RENAMED Requirements
 

@@ -28,7 +28,7 @@ stream = "pages"
 
 - A line that no rule names goes to `main`. So do the lines of a world that is no longer in the configuration.
 - A change of the rules never makes an older line unread. A line that was read stays read in its new stream, and an unread line stays unread. One limit stays: if an unread line moves into a stream in which a newer line was read, the line counts as read.
-- Only a change that can change a stream makes a client read again. A new color, a new `ic` value or a new name of a rule does not.
+- Only a change that can change a stream makes a client read again, and `match_kib` counts as one. A new color, a new `ic` value or a new name of a rule does not.
 - A client that was away during the change also reads its lines again at its next connect.
 - The first start of the new build moves the journal file to the format 5, and a copy of the old file stays beside it. An older build cannot open the moved file.
 - The first start judges each line of the journal one time. A later start with the same rules does not.
@@ -92,6 +92,7 @@ None.
 - `journal-migration`: the move to the format 5.
 - `journal-backup`: the version 3 of a backup, and a restore of the version 2.
 - `data-migration`: `mu migrate` shows and runs the move to the format 5.
+- `installation-doctor`: the check of the journal and the fix name the format 5.
 - `telemetry`: the span of a migration names the format 5.
 
 ## Impact

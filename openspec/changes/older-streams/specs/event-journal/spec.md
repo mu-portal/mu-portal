@@ -14,6 +14,11 @@ An event of the journal SHALL hold metadata: zero or more keys, each with a text
 - **THEN** the first restore has the exit status 0
 - **AND** the second one names line 2 on stderr and has the exit status 1, and its journal is empty
 
+#### Scenario: A key that is there two times
+- **GIVEN** a version 3 backup with the one event 1, whose metadata has the key `x.a` two times, with the values `1` and `2`, and a hash that matches the value `2`
+- **WHEN** the user restores it into a server that waits for a restore
+- **THEN** stderr names line 2, the exit status is 1, and the journal is empty
+
 ### Requirement: An unknown key of the metadata stays
 IF the metadata of an event holds a key that this build does not know, THEN the server SHALL keep the key and its value, and the key SHALL change nothing else. The hash of the event SHALL cover it, and a backup SHALL hold it.
 
@@ -24,7 +29,7 @@ IF the metadata of an event holds a key that this build does not know, THEN the 
 - **AND** the client gets `Bob waves.` with the one stream `main`
 
 ### Requirement: The first message names the version of the streams
-The first message of each stream SHALL carry the version of the streams, a text. A change of the rules that can change the streams of a line of a world SHALL give another version. So SHALL a world that joins or leaves the configuration, if the journal holds a line of it. Any other change of the configuration SHALL keep the version, and so SHALL a restart of the server. WHEN the version changes, the server SHALL end each open stream after a message that names the new version.
+The first message of each stream SHALL carry the version of the streams, a text. A change of the rules or of `match_kib` that can change the streams of a line of a world SHALL give another version. So SHALL a world that joins or leaves the configuration, if the journal holds a line of it. Any other change of the configuration SHALL keep the version, and so SHALL a restart of the server. WHEN the version changes, the server SHALL end each open stream after a message that names the new version.
 
 #### Scenario: A rule that changes the streams
 - **GIVEN** a server with a journal file and the configured world `alpha/aria`, and a client that reads the stream and got the version `<v1>`
@@ -41,6 +46,11 @@ The first message of each stream SHALL carry the version of the streams, a text.
 - **GIVEN** a server with `--journal-file <dir>/j.db` and `--config <dir>`, and a client got the version `<v1>`
 - **WHEN** the server restarts with the same files, and the client subscribes again
 - **THEN** the first message carries `<v1>`
+
+#### Scenario: A world that leaves the configuration
+- **GIVEN** a server with a journal file and the configured worlds `alpha/aria` and `beta/bryn`, whose journal holds one line of `alpha/aria`, in the stream `main`, and no event of `beta/bryn`, and a client got the version `<v1>`
+- **WHEN** the user removes `beta/bryn` and a client opens a stream, and the user then removes `alpha/aria` and a client opens another stream
+- **THEN** the first message of the first stream carries `<v1>`, and the first message of the second stream carries another version
 
 ### Requirement: Another version of the streams resets the client
 WHEN the first message of a stream carries the journal id that the client holds and another version of the streams, the client SHALL subscribe from sequence 1. It SHALL drop its events at the first message of that stream.
