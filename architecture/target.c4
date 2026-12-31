@@ -123,6 +123,19 @@ model {
       description 'Each device has one ML-DSA-65 key pair and one scope. Only the host of the server pairs or revokes a device. A revoked device loses its connections.'
     }
 
+    input = part 'Input scripts' {
+      description 'They run on each line from the player before the game gets it. They can change, drop or refuse it.'
+    }
+
+    lineView = part 'View of a line' {
+      description 'It works out the streams of each line from the rules in use, and again after each change of a rule, also for older lines.'
+    }
+
+    reactions = part 'Reactions' {
+      #planned
+      description 'Planned. A notification, a bell or a command, one time at most for each new line and never for an older one.'
+    }
+
     alerts = part 'Alert sender' {
       #proposed
       description 'Proposed. If no surface is attached and in use, it sends an alert through the Apple Push Notification service.'
@@ -140,6 +153,22 @@ model {
   mu.server.listeners.iroh -> mu.server.scope 'each request, with the paired device and its scope'
   mu.server.listeners.iroh -> mu.server.pairing 'checks the device key, reads the scope of the device and registers the connection'
   mu.server.scope -> mu.server.api 'each request that the scope allows, with its caller'
+
+  // The path of a line.
+  mu.server.api -> mu.server.input 'each line from the player'
+  mu.server.input -> mu.server.sessions 'the line that the game gets'
+  mu.server.journal -> mu.server.lineView 'each line, new or older'
+  mu.server.store -> mu.server.lineView 'the rules in use'
+  mu.server.lineView -> mu.server.api 'each line with its streams'
+  mu.server.lineView -> mu.server.reactions 'each new line with its streams' {
+    #planned
+  }
+  mu.server.reactions -> mu.server.sessions 'a command for the game' {
+    #planned
+  }
+  mu.server.reactions -> mu.server.api 'a notification for the clients' {
+    #planned
+  }
 
   // The new parts behind the API.
   mu.server.api -> mu.server.pairing 'makes a one-time token, stores a device, and lists and revokes devices'

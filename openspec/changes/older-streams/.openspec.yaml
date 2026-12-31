@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-31
+goal: "Issue #984: the streams of older lines follow the rules in use. A rule
+  that a player adds or corrects applies only to new lines today. The way to do
+  it is a decision of the owner."

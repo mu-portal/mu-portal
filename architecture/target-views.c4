@@ -47,6 +47,41 @@ views {
     include mu.server, mu.server.listeners, mu.server.listeners.*, mu.server.scope, mu.server.pairing, mu.server.api
   }
 
+  view targetLinePath {
+    title 'The path of a line'
+    description 'The four jobs of the server on a line: the input scripts, the journal, the view and the reactions. Blue and gray mean built. Green means planned.'
+    include games, mu.terminal
+    include mu.server.api, mu.server.input, mu.server.sessions, mu.server.journal, mu.server.store, mu.server.lineView, mu.server.reactions
+    exclude mu.server.api -> mu.server.sessions
+    exclude mu.server.api -> mu.server.store, mu.server.store -> mu.server.api, mu.server.store -> mu.server.sessions
+    exclude mu.server.journal -> mu.server.api
+  }
+
+  dynamic view targetNewLine {
+    title 'A new line from the game'
+    description 'The journal gets the line before a rule sees it. The view gives the line its streams, and then a reaction can act on it one time. Blue and gray mean built. Green means planned.'
+    games -> mu.server.sessions 'Bob pages you: hi'
+    mu.server.sessions -> mu.server.journal 'records the line as the game sent it'
+    mu.server.journal -> mu.server.lineView 'the line'
+    mu.server.lineView -> mu.server.api 'the line, in the stream pages'
+    mu.terminal <- mu.server.api 'shows the line in the pane pages, with the color of the rule'
+    mu.server.lineView -> mu.server.reactions 'the line, in the stream pages'
+    mu.server.reactions -> mu.server.api 'a notification, one time'
+    mu.terminal <- mu.server.api 'shows the notification'
+  }
+
+  dynamic view targetRuleChange {
+    title 'A change of a rule'
+    description 'The view works out each older line again, and the clients read the lines again. The journal does not change, and no reaction runs. Blue and gray mean built.'
+    player -> mu.configVerb 'corrects a rule and runs mu config reload'
+    mu.configVerb -> mu.server.api 'ReloadConfig'
+    mu.server.api -> mu.server.store 'reads the rules again'
+    mu.server.store -> mu.server.lineView 'the new rules'
+    mu.server.journal -> mu.server.lineView 'each older line, with no change'
+    mu.server.lineView -> mu.server.api 'the streams by the new rules'
+    mu.terminal <- mu.server.api 'reads the lines again, and each pane fills again'
+  }
+
   dynamic view targetOnePage {
     title 'Target: one page on three surfaces'
     description 'A page from a game reaches the Mac app and the iPad app. The read position of the Mac app clears the unseen mark on every surface. If no surface is attached and in use, the alert sender pushes an alert to the phone. Blue and gray mean built. Green means planned. Amber means proposed.'
