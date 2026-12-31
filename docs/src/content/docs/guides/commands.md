@@ -62,7 +62,7 @@ A key context is the state of the client in which a table of keys applies. A key
 | panes | No modal is open, and arrange mode is off | `[keys]` |
 | modal | A modal is open, such as the help or the search view | `[keys.modal]` |
 | completion | The completion menu is open | `[keys.completion]` |
-| arrange | Arrange mode is on | `[keys.arrange]` |
+| arrange | Arrange mode is on, and no box is open | `[keys.arrange]` |
 | confirm | The confirm box asks whether to leave the client | `[keys.confirm]` |
 
 An entry with an argument in angle brackets needs that argument. A key runs such an entry only if its binding gives the argument, as the part [A binding with an argument](/guides/client/#a-binding-with-an-argument) shows. An argument in square brackets is optional. A default key that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](/guides/client/#key-sequences) describes.

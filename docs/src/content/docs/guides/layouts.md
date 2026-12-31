@@ -576,7 +576,7 @@ To name a pane, pick its block, press `,`, type the name and press Enter. To say
 
 To say what an output leaves out, pick it and press `;`. This line works as the line of `.` does. An empty line leaves out nothing. A stream that the output leaves out does not show there, also if the output shows it by a pattern such as `*`.
 
-While an output is picked, the mode writes its patterns below its mark: a row that starts with `shows`, and a row that starts with `omits` if the output leaves out a stream. A pane that is too small for each row shows none of them.
+While you have an output picked, the mode writes its patterns below its mark. One row starts with `shows`. If the output leaves out a stream, a second row starts with `omits`. A pane that is too small for each row shows none of them.
 
 To save the layout under another name, press `w`, type the name and press Enter. The mode ends, and the client saves the layout as `/layout-save <name>` does. If another layout has that name, the line stays open and the client says so, and you lose nothing. To write over that layout, save under another name and use `/layout-save`.
 
@@ -584,7 +584,7 @@ While a line is open, each key that types a character goes into it. Enter accept
 
 #### Streams that no pane shows
 
-A change of the panes can leave a stream with no pane. While there is such a stream, arrange mode names it in the row above the last row, and each pane gets one row less:
+A change of the panes can leave a stream with no pane. While there is such a stream, arrange mode names it in the row above the last row, and the panes get one row less:
 
 ```text
  No pane shows: chan-public, pages · ' list
@@ -592,7 +592,7 @@ A change of the panes can leave a stream with no pane. While there is such a str
 
 The row counts the names that do not fit, as `+2`. It knows the streams of the lines that this client got for the [current world](/glossary/#current-world), and it remembers the last 256 sets of streams. It also names a stream that an output leaves out by name before a line of it came. A [quiet stream](#quiet-streams) is never in the row.
 
-Press `'`, or click the row, to open the box `not shown`. It has one line for each stream, with the reason: `main omits it`, or `no pane shows it`. The box changes nothing. Esc closes it, and arrange mode goes on. With no such stream, `'` writes `each stream shows in a pane` in the last row.
+Press `'`, or click the row, to open the box `not shown`. It has one line for each stream, with the reason: `main omits it`, or `no pane shows it`. The box changes nothing, and it takes a new stream while it is open. A long name is cut, so that the reason stays. Esc closes it, and arrange mode goes on. With no such stream, `'` writes `each stream shows in a pane` in the last row.
 
 #### Move a block with the mouse
 
