@@ -1054,8 +1054,8 @@ fn fit_modal(model: &mut Model) {
 /// completion menu or of the modal, and any other report does nothing, so no rule lights and no
 /// pane takes a press. In arrange mode, a step of the wheel runs its entry in the arrange keymap
 /// and records no cell, and each other report goes to the mode. On a screen under the minimum,
-/// while the journal loads, or while a quit waits for its answer, each report does nothing. A wheel
-/// step runs with its name in `Keys`.
+/// while the journal loads, or while a quit waits for its answer, each report does nothing. Only the
+/// release that ends a drag acts during a load. A wheel step runs with its name in `Keys`.
 fn on_mouse(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
     let name = match mouse.kind {
         MouseEventKind::ScrollUp => Some(Wheel::Up.name().to_owned()),
@@ -1074,7 +1074,11 @@ fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
     if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
         model.edits.take_pressed_tab();
     }
-    if model.asks_to_leave || model.too_small() || model.seen.load.is_some() {
+    // A changed line rule loads the journal and keeps the drag that runs, so the release must end it.
+    let ends_drag = mouse.kind == MouseEventKind::Up(MouseButton::Left)
+        && (model.arranges() || model.edits.drag().is_some());
+    let loads = model.seen.load.is_some() && !ends_drag;
+    if model.asks_to_leave || model.too_small() || loads {
         return Vec::new();
     }
     let step = match mouse.kind {

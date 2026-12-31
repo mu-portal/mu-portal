@@ -981,17 +981,21 @@ fn mouse_wheel_scrolls_three_rows() {
     assert_eq!((rows[0].as_str(), rows[17].as_str()), ("20", "37"));
 }
 
-/// The streams of the lines 1 to 40 changed, and the journal gives them again.
-fn read_40_again(app: &mut Client) {
+/// The streams of the lines 1 to `last` changed: the Reset, and then the lines again.
+fn streams_changed_to(last: u64) -> Vec<ClientEvent> {
     let changed = ClientEvent::Reset {
         cause: ResetCause::Streams,
         streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 1,
-        last_seq: 40,
+        last_seq: last,
     };
-    let lines = (1..=40).map(|seq| support::numbered("alpha/aria", seq));
-    stream(app, std::iter::once(changed).chain(lines));
+    std::iter::once(changed).chain(events(1..=last)).collect()
+}
+
+/// The streams of the lines 1 to 40 changed, and the journal gives them again.
+fn read_40_again(app: &mut Client) {
+    stream(app, streams_changed_to(40));
 }
 
 #[test]
@@ -1013,6 +1017,24 @@ fn a_change_of_the_streams_in_arrange_mode() {
     read_40_again(&mut app);
     draw(&mut app);
     assert!(app.arranges());
+}
+
+#[test]
+fn a_release_of_a_border_during_a_change_of_the_streams() {
+    let mut app = laptop_with(sidebar_lines());
+    let before = app.layout().lines();
+    let border = u16::try_from(divider_column(&mut app).unwrap() - 1).unwrap();
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), border, 8);
+    mouse(&mut app, MouseEventKind::Drag(left), border - 9, 8);
+    let dragged = app.layout().lines();
+    assert_ne!(dragged, before);
+    let mut events = streams_changed_to(2);
+    update(&mut app, Msg::Client(events.remove(0)));
+    let effects = mouse(&mut app, MouseEventKind::Up(left), border - 9, 8);
+    assert_eq!(saved(&effects, "mine"), dragged);
+    stream(&mut app, events);
+    assert_eq!(app.layout().lines(), dragged);
 }
 
 #[test]
