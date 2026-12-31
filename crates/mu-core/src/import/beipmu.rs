@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::str::FromStr;
 
-use mu_config::PART_MAX;
+use mu_config::{PART_MAX, free_name};
 
 use self::tree::Scope;
 use super::{Filter, Filtered};
@@ -573,16 +573,9 @@ fn part(name: &str, empty: &str, prefix: &str, taken: &mut HashSet<String>) -> S
     } else if !slug.starts_with(|c: char| c.is_ascii_lowercase()) {
         slug.insert_str(0, prefix);
     }
-    let cut = |length: usize| slug[..slug.len().min(length)].trim_end_matches('-');
-    let mut candidate = cut(PART_MAX).to_owned();
-    let mut number = 1;
-    while taken.contains(&candidate) {
-        number += 1;
-        let suffix = format!("-{number}");
-        candidate = format!("{}{suffix}", cut(PART_MAX - suffix.len()));
-    }
-    taken.insert(candidate.clone());
-    candidate
+    let name = free_name(&slug, PART_MAX, |name| taken.contains(name));
+    taken.insert(name.clone());
+    name
 }
 
 /// The line inside `/delay <time> "..."`, and whether there was a delay.
