@@ -13,10 +13,10 @@ use mu_config::layout::{
 };
 use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
-    Choice, ClientLayer, DeviceName, Echo, FIELD_PATHS, KeyContext, KeyError, KeyTables, KeyValue,
-    Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules, Segment,
-    TimeDividers, WORLD_LAYOUTS_TABLE, WorldKey, WorldName, check_fields, check_keys,
-    drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
+    Choice, ClientLayer, DeviceName, Echo, EditorCounts, FIELD_PATHS, KeyContext, KeyError,
+    KeyTables, KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget,
+    SeenRules, Segment, TimeDividers, WORLD_LAYOUTS_TABLE, WorldKey, WorldName, check_fields,
+    check_keys, drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
 };
 use mu_core::rules::Rules;
 use mu_core::world::{
@@ -200,6 +200,8 @@ pub struct ClientConfig {
     pub seen: SeenRules,
     /// Which kinds of time divider the client shows.
     pub time_dividers: TimeDividers,
+    /// The readout that each editor shows about its text.
+    pub editor_counts: EditorCounts,
     /// The theme, as [`Theme::to_reply`] writes it.
     pub theme: BTreeMap<String, String>,
     /// The path of each field, such as `echo` or `keys.alt+n`, and the layer that set it, or
@@ -898,6 +900,12 @@ impl ClientPart {
             statusline_right: segments(statusline.right, &Segment::RIGHT_DEFAULT),
             seen: merged.seen.unwrap_or_default().rules(),
             time_dividers: merged.time_dividers.unwrap_or_default().kinds(),
+            // Each good layer passed `check_fields`, so the merged table is good too.
+            editor_counts: merged
+                .editor_counts
+                .unwrap_or_default()
+                .counts()
+                .unwrap_or_default(),
             theme: theme.to_reply(),
             sources,
             notices,

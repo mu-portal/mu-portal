@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use jiff::Timestamp;
 use jiff::tz::{TimeZone, offset};
 use mu_client::ClientEvent;
-use mu_config::{Kind, TimeDividers};
+use mu_config::{CountPart, Kind, TimeDividers};
 use mu_model::{Changed, Divider, Input, Level, Line, NewDay, PaneId, Reconnect, Setup};
 use mu_proto::{Event, EventKind, GetClientConfigResponse, Source};
 use proptest::prelude::*;
@@ -578,6 +578,40 @@ fn configured(revision: &str, date: Option<bool>) -> GetClientConfigResponse {
         time_dividers: kinds.into(),
         ..reply(revision)
     }
+}
+
+/// The configuration of `revision` with the list `show` of `[editor-counts]`, and with no such
+/// table for none.
+fn counting(revision: &str, show: Option<&[&str]>) -> GetClientConfigResponse {
+    let table = show.map(|show| mu_proto::EditorCounts {
+        show: show.iter().map(|each| (*each).to_owned()).collect(),
+        labels: "words".to_owned(),
+        ..Default::default()
+    });
+    GetClientConfigResponse {
+        editor_counts: table.into(),
+        ..reply(revision)
+    }
+}
+
+#[test]
+fn a_server_that_sends_no_editor_counts() {
+    let rig = Rig::with_config(counting("1", None));
+    let mut found = vec![rig.snapshot().configuration.counts.show];
+    let replies: [(&str, Option<&[&str]>); 3] =
+        [("2", Some(&[])), ("3", None), ("4", Some(&["mood"]))];
+    for (revision, show) in replies {
+        let config = counting(revision, show);
+        rig.feed(ClientEvent::StoreHash(config.store_hash.clone().into()));
+        rig.port.feed(Input::Config(Ok(Box::new(config))));
+        found.push(rig.snapshot().configuration.counts.show);
+    }
+    assert_eq!(found, [CountPart::ALL.to_vec(), vec![], vec![], vec![]]);
+    let alert = rig.snapshot().alert.expect("the notice of the bad list");
+    assert!(
+        alert.notice.text.contains("editor-counts.show"),
+        "{alert:?}"
+    );
 }
 
 const DATE_OFF: TimeDividers = TimeDividers {
