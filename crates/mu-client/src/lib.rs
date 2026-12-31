@@ -20,6 +20,7 @@ pub use events::{
     ClientEvent, InstanceId, JournalId, LostCause, Position, ResetCause, StreamsVersion, backoff,
 };
 pub use limit::{CALL_LIMIT, within};
+pub use mu_proto::written_ulid;
 pub use presence::{PresenceState, ReadPositions};
 pub use sends::{Answered, Send, SendAnswer, SendId, Sends};
 pub use telemetry::METRICS_TARGET;

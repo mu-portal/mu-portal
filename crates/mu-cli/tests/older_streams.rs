@@ -15,7 +15,7 @@ use mu_server::HostBuilder;
 use rustix::process::Signal;
 use tempfile::TempDir;
 
-use support::presence::{attach, position};
+use support::presence::{attach_host, position};
 use support::process::{
     BOUND, ServerBuilder, ServerProcess, named, private_tempdir, server_url, wait_until,
 };
@@ -260,8 +260,8 @@ async fn a_world_that_left_while_the_server_is_stopped() {
 async fn reads_beep(rig: &Rig, stream: &str) -> u64 {
     let client = rig.server.client();
     let seq = event(&rig.server, BEEP).await.seq;
-    let desk = attach(client.clone(), &client, "desk").await;
-    desk.sees_in(&client, stream, seq).await;
+    let host = attach_host(&client).await;
+    host.sees_in(&client, stream, seq).await;
     seq
 }
 

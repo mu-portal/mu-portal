@@ -1,7 +1,7 @@
 # client-bootstrap Specification
 
 ## Purpose
-Defines the values that a client needs before a server answers: the URL of the server with its connection options, and the name of the device. A client reads them from flags and the environment only.
+Defines the values that a client needs before a server answers: the URL of the server with its connection options. A client reads them from flags and the environment only.
 
 ## Requirements
 

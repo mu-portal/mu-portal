@@ -9,7 +9,6 @@ use connectrpc::client::CallOptions;
 use connectrpc::{ErrorCode, StreamType};
 use futures::FutureExt as _;
 use mu_core::ImagesMode;
-use mu_identity::key::KeyHash;
 use mu_proto as proto;
 use proto::__buffa::oneof::subscribe_response::Message;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -23,7 +22,7 @@ use crate::test_api::{Logs, Parts, TestApi, line};
 const BOUND: Duration = Duration::from_secs(15);
 
 /// Each call of the API with the scope that it needs, by the tables of the spec `api-access`.
-const CALLS: [(&str, Scope); 39] = [
+const CALLS: [(&str, Scope); 41] = [
     ("/mu.v1.ViewService/GetServerStatus", Scope::Read),
     ("/mu.v1.ViewService/Subscribe", Scope::Read),
     ("/mu.v1.ViewService/ListWorlds", Scope::Read),
@@ -58,12 +57,20 @@ const CALLS: [(&str, Scope); 39] = [
     ("/mu.v1.ServerService/MigrateConfig", Scope::Owner),
     ("/mu.v1.ServerService/BackupJournal", Scope::Owner),
     ("/mu.v1.ServerService/RestoreJournal", Scope::Owner),
-    ("/mu.v1.DeviceService/OpenPairing", Scope::Owner),
-    ("/mu.v1.DeviceService/AnswerPairing", Scope::Owner),
+    ("/mu.v1.PairingService/OpenPairing", Scope::Owner),
+    ("/mu.v1.PairingService/AnswerPairing", Scope::Owner),
     ("/mu.v1.DeviceService/ListDevices", Scope::Owner),
     ("/mu.v1.DeviceService/RevokeDevice", Scope::Owner),
-    ("/mu.v1.DeviceService/ForgetDevices", Scope::Owner),
+    ("/mu.v1.DeviceService/RenameDevice", Scope::Owner),
+    ("/mu.v1.DeviceService/GetDeviceSettings", Scope::Owner),
+    ("/mu.v1.DeviceService/SaveDeviceSettings", Scope::Owner),
 ];
+
+/// The path of each call of `service`.
+fn calls_of(service: &str) -> Vec<&'static str> {
+    let paths = CALLS.iter().map(|(path, _)| *path);
+    paths.filter(|path| path.contains(service)).collect()
+}
 
 /// The place of `scope` in the order of the scopes.
 fn rank(scope: Scope) -> usize {
@@ -95,8 +102,8 @@ async fn checked_by(
 
 /// The paired device `laptop` with `scope`.
 fn laptop(scope: Scope) -> Caller {
-    let name = DeviceName::new("laptop").unwrap();
-    Caller::device_over_iroh(name, KeyHash::new([7; 32]), scope)
+    let name = watch::Sender::new(DeviceName::new("laptop").unwrap());
+    Caller::device_over_iroh(DeviceId::generate(), name.subscribe(), scope)
 }
 
 /// A served API whose callers have `scope`, or whose listener gives no caller.
@@ -135,7 +142,7 @@ fn the_policy_only_permits() {
 }
 
 #[tokio::test]
-async fn each_call_has_the_scope_of_the_spec() {
+async fn each_call_is_in_one_table() {
     let router = Arc::new(Parts::new(ImagesMode::Off, 16).api).calls();
     let mut served: Vec<String> = router.methods().map(|path| format!("/{path}")).collect();
     served.sort_unstable();
@@ -171,10 +178,33 @@ async fn a_service_with_no_rule_is_refused() {
 }
 
 #[tokio::test]
-async fn no_device_can_manage_devices() {
+async fn an_owner_device_makes_each_call_about_the_devices() {
+    for path in calls_of("DeviceService") {
+        let answer = checked_by(&Access::new(), path, laptop(Scope::Owner)).await;
+        assert!(answer.is_ok(), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_lower_scope_makes_no_call_about_the_devices() {
     let access = Access::new();
-    let calls = CALLS.map(|(path, _)| path);
-    let calls = calls.iter().filter(|path| path.contains("DeviceService"));
+    let calls = calls_of("DeviceService").into_iter();
+    for (path, scope) in calls.flat_map(|path| [(path, Scope::Read), (path, Scope::Play)]) {
+        let error = checked_by(&access, path, laptop(scope)).await.unwrap_err();
+        let scope = scope.as_str();
+        let expected = format!("this needs the scope owner, and this client has the scope {scope}");
+        assert_eq!(
+            text(&error),
+            (ErrorCode::PermissionDenied, Some(expected.as_str())),
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_owner_device_opens_no_pairing() {
+    let access = Access::new();
+    let calls = calls_of("PairingService").into_iter();
     for (path, scope) in calls.flat_map(|path| Scope::ALL.map(|scope| (path, scope))) {
         let error = checked_by(&access, path, laptop(scope)).await.unwrap_err();
         assert_eq!(

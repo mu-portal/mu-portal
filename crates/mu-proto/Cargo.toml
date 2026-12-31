@@ -15,6 +15,7 @@ workspace = true
 buffa = { workspace = true }
 connectrpc = { workspace = true }
 protovalidate-buffa = { workspace = true }
+ulid = { workspace = true }
 
 [build-dependencies]
 buffa = { workspace = true }

@@ -87,6 +87,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "connectrpc-build",
             "protoc-gen-protovalidate-buffa",
             "protovalidate-buffa",
+            "ulid",
         ],
     ),
     (

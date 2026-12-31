@@ -227,7 +227,7 @@ fn an_unknown_command_is_refused() {
 
 #[test]
 fn a_line_with_no_world_is_refused() {
-    let rig = Rig::of(Setup::new(Kind::Tui, "laptop".to_owned()));
+    let rig = Rig::of(Setup::new(Kind::Tui));
     rig.port.feed(Input::Listed(Ok(Vec::new())));
     let sent = rig.send("look");
     let alert = rig.alert().expect("a warning");

@@ -2,7 +2,8 @@
 
 use std::process::{Command, ExitStatus, Output};
 
-use mu_client::{ClientError, PresenceState, Refusal};
+use connectrpc::ErrorCode;
+use mu_client::{ClientError, Refusal};
 use mu_fake_server::{Script, ScriptedGame};
 use mu_proto::__buffa::oneof::new_login::Password as LoginPassword;
 use mu_proto::{EventKind, LineKind, SearchLinesRequest};
@@ -18,10 +19,10 @@ use rustix::process::Signal;
 
 use collector::{Collector, METRICS_EXPORT, Mode, TRACE_EXPORT};
 use support::pairing::{Device, NO_RELAYS, host_with, paired_with};
-use support::presence::attach;
+use support::presence::{attach, attach_host};
 use support::process::{
-    BOUND, PW, Raw, SERVING, ServerBuilder, ServerProcess, Session, UNLISTED_ID, named, unlisted,
-    wait_until,
+    BOUND, PW, Raw, SERVING, ServerBuilder, ServerProcess, Session, UNLISTED_ID, named, refusal,
+    unlisted, wait_until,
 };
 use support::{BASE_GAME, ConfigDir, fails_naming, stderr};
 
@@ -1020,12 +1021,12 @@ async fn get_client_config_has_a_span() {
     let session = Setup::endpoint(&collector.url()).start().await;
     session
         .client
-        .client_config("tui", "linux", "laptop")
+        .client_config("tui", "linux", None)
         .await
         .unwrap();
     session
         .client
-        .client_config("gui", "linux", "laptop")
+        .client_config("gui", "linux", None)
         .await
         .unwrap_err();
     stop(session.server).await;
@@ -1832,7 +1833,7 @@ async fn the_span_of_a_report_ends_early() {
     let setup = Setup::endpoint(&collector.url()).env("OTEL_BSP_SCHEDULE_DELAY", "100");
     let session = setup.start().await;
     let client = &session.client;
-    let _desk = attach(client.clone(), client, "desk").await;
+    let _desk = attach_host(client).await;
     // Only a span that ended goes to the collector, and the call of the client is still open.
     wait_span(&collector, REPORT).await;
     client.send_text("alpha/aria", "hello").await.unwrap();
@@ -1847,7 +1848,7 @@ async fn three_reports_make_one_span() {
     let collector = Collector::start(Mode::Http).await;
     let session = Setup::endpoint(&collector.url()).start().await;
     let client = &session.client;
-    let desk = attach(client.clone(), client, "desk").await;
+    let desk = attach_host(client).await;
     for seq in 1..=2 {
         desk.sees(client, seq).await;
     }
@@ -1860,21 +1861,17 @@ async fn a_bad_first_report_marks_its_span() {
     let collector = Collector::start(Mode::Http).await;
     let setup = Setup::endpoint(&collector.url()).env("OTEL_BSP_SCHEDULE_DELAY", "100");
     let session = setup.start().await;
-    let (_states, watched) = tokio::sync::watch::channel(PresenceState::default());
-    let reports = session
-        .client
-        .report_presence("My Laptop".to_owned(), || 0, watched);
-    // The client tries again after each refusal, so its call does not end.
-    tokio::select! {
-        () = reports => panic!("the reports ended"),
-        () = wait_span(&collector, REPORT) => {}
-    }
+    let raw = Raw::on(session.server.socket());
+    let no_current = mu_proto::ReportPresenceRequest::default();
+    let answer = raw
+        .play
+        .report_presence(futures::stream::iter([no_current]));
+    assert_eq!(refusal(answer.await).0, ErrorCode::InvalidArgument);
     stop(session.server).await;
-    for span in spans_named(&collector, REPORT) {
-        assert!(is_error(&span));
-        let code = attribute(&span, "rpc.connect_rpc.error_code");
-        assert_eq!(code.as_deref(), Some("invalid_argument"));
-    }
+    let span = one_span(&collector, REPORT);
+    assert!(is_error(&span));
+    let code = attribute(&span, "rpc.connect_rpc.error_code");
+    assert_eq!(code.as_deref(), Some("invalid_argument"));
 }
 
 /// Whether `text` holds `word` with no letter, digit or `-` beside it.
@@ -1885,7 +1882,7 @@ fn has_word(text: &str, word: &str) -> bool {
 
 #[tokio::test]
 async fn a_report_leaves_no_trace_in_the_export() {
-    // More lines than 4711, because a metric counts the lines of a world.
+    // A metric counts the lines of a world, so the count goes past 4711 before the stop.
     let lines = "a line\r\n".repeat(4800);
     let game = ScriptedGame::new(Script::new().send(lines.as_bytes()).silent());
     let listening = game.listen().await.unwrap();
@@ -1893,9 +1890,11 @@ async fn a_report_leaves_no_trace_in_the_export() {
     let table = format!("[telemetry]\nendpoint = \"{}\"\n", collector.url());
     let config = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n")
         .file("server.toml", &table);
-    let builder = ServerBuilder::new().env("MU_CONFIG", Some(config.path()));
+    let builder = ServerBuilder::new()
+        .host_device("quiet-otter")
+        .env("MU_CONFIG", Some(config.path()));
     let mut session = Session::start(builder).await;
-    session.until("event 4711", |event| event.seq >= 4711).await;
+    session.until("event 4800", |event| event.seq >= 4800).await;
     let client = &session.client;
     let otter = attach(client.clone(), client, "quiet-otter").await;
     assert!(

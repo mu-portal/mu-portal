@@ -12,7 +12,7 @@ use mu_remote::store::{JoinedServer, PairingFile};
 use secrecy::SecretString;
 use tokio::runtime::Runtime;
 
-use crate::bootstrap::{JOINED_WAIT, given_device, host_name};
+use crate::bootstrap::{JOINED_WAIT, host_name};
 use crate::name_offer::{host_or_offer, offer};
 use crate::{joined, password};
 
@@ -25,8 +25,8 @@ pub struct JoinArgs {
     #[arg(
         long,
         value_name = "NAME",
-        help = "The name of this device on the server. The default is MU_DEVICE, then the host \
-                name in lowercase"
+        help = "The name of this device on the server. The default is the host name in \
+                lowercase"
     )]
     device: Option<String>,
     /// The name of the server on this device. The default is the name in the link
@@ -68,7 +68,12 @@ fn joined_server(args: &JoinArgs, input: &mut impl BufRead) -> Result<DeviceName
         .map(DeviceName::new)
         .transpose()
         .map_err(|error| format!("--name: {error}"))?;
-    let given = given_device(args.device.as_deref())?;
+    let given = args
+        .device
+        .as_deref()
+        .map(DeviceName::new)
+        .transpose()
+        .map_err(|error| error.to_string())?;
     if io::stdin().is_terminal() {
         say("paste the link of mu pair, and press Enter");
     }
@@ -76,7 +81,7 @@ fn joined_server(args: &JoinArgs, input: &mut impl BufRead) -> Result<DeviceName
     let link = Link::parse(&SecretString::from(text)).map_err(|error| error.to_string())?;
     let device = match given {
         Some(name) => name,
-        None => host_or_offer(&host_name(), "--device", input, &mut say)?.0,
+        None => host_or_offer(&host_name(), "--device", input, &mut say)?,
     };
     let text = |error: mu_identity::private_file::PrivateFileError| error.to_string();
     let file = PairingFile::open_or_create(&file_path()?).map_err(text)?;

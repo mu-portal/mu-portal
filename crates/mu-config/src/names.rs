@@ -26,6 +26,25 @@ pub(crate) fn by_name<T: Copy>(all: &[T], name_of: fn(T) -> &'static str, name: 
     all.iter().copied().find(|each| name_of(*each) == name)
 }
 
+/// `base`, or `base` with the first free number at its end, such as `base-2`. The result has at
+/// most `max` bytes, so a long `base` loses its end. `max` must have room for the number.
+/// `is_taken` tells whether a name is in use.
+#[must_use]
+pub fn free_name(base: &str, max: usize, is_taken: impl Fn(&str) -> bool) -> String {
+    let cut = |length: usize| match base.get(..base.floor_char_boundary(length)) {
+        Some(start) if start.len() < base.len() => start.trim_end_matches('-'),
+        _ => base,
+    };
+    let mut name = cut(max).to_owned();
+    let mut number = 1;
+    while is_taken(&name) {
+        number += 1;
+        let suffix = format!("-{number}");
+        name = format!("{}{suffix}", cut(max.saturating_sub(suffix.len())));
+    }
+    name
+}
+
 /// `names` as a list in text, such as `a`, `a and b` or `a, b and c`.
 #[must_use]
 pub fn listed<S: AsRef<str>>(names: &[S]) -> String {
@@ -166,51 +185,24 @@ impl DeviceName {
     }
 }
 
+impl DeviceName {
+    /// The name `host`, for a host whose machine has no name that fits.
+    #[must_use]
+    pub fn host() -> Self {
+        Self("host".to_owned())
+    }
+
+    /// This name, or this name with the first free number at its end. `is_taken` tells whether a
+    /// name is in use.
+    #[must_use]
+    pub fn free(&self, is_taken: impl Fn(&str) -> bool) -> Self {
+        Self(free_name(&self.0, DEVICE_MAX, is_taken))
+    }
+}
+
 impl fmt::Display for DeviceName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
-    }
-}
-
-/// A pattern of device names. In it, `*` is any text and `?` is one character.
-#[derive(Clone, Debug)]
-pub struct DevicePattern {
-    text: String,
-    glob: wildmatch::WildMatch,
-}
-
-impl DevicePattern {
-    /// Reads a pattern.
-    ///
-    /// # Errors
-    ///
-    /// The reason that `text` can match no device name.
-    pub fn new(text: &str) -> Result<Self, &'static str> {
-        if text.is_empty() {
-            return Err("a pattern is not empty");
-        }
-        if !text
-            .bytes()
-            .all(|byte| is_device_byte(byte) || b"*?".contains(&byte))
-        {
-            return Err("a device pattern holds only a-z, 0-9, '-', '_', '.', '*' and '?'");
-        }
-        Ok(Self {
-            glob: wildmatch::WildMatch::new(text),
-            text: text.to_owned(),
-        })
-    }
-
-    /// The pattern as text.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.text
-    }
-
-    /// Whether the pattern matches the whole name `device`.
-    #[must_use]
-    pub fn matches(&self, device: &str) -> bool {
-        self.glob.matches(device)
     }
 }
 

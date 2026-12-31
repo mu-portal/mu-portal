@@ -267,7 +267,7 @@ fn a_report_of_the_presence_makes_no_client_span() {
     let (memory, ()) = Memory::run(async {
         let server = server().await;
         // The client reports, and then leaves, so its call ended.
-        support::presence::left(&server.client(), "desk").await;
+        support::presence::left(&server.client()).await;
     });
     let names: Vec<String> = memory
         .spans()
@@ -726,15 +726,13 @@ fn a_layout_entry_of_a_world_marks_its_span() {
     let (memory, ()) = Memory::run(async {
         let server = server_with_config().await;
         let client = server.client();
-        let _ = client
-            .use_layout("laptop", "default", Some("alpha/aria"))
-            .await;
+        let _ = client.use_layout("default", Some("alpha/aria")).await;
         let _ = client
             .save_layout(
                 "mine",
                 mu_proto::Plan::default(),
                 None,
-                Some("laptop"),
+                true,
                 Some("alpha/aria"),
                 SaveFrom::default(),
             )
@@ -756,10 +754,7 @@ fn a_layout_entry_of_a_world_marks_its_span() {
 fn a_layout_entry_of_a_game_has_no_world_in_its_span() {
     let (memory, ()) = Memory::run(async {
         let server = server_with_config().await;
-        let _ = server
-            .client()
-            .use_layout("laptop", "default", Some("alpha"))
-            .await;
+        let _ = server.client().use_layout("default", Some("alpha")).await;
     });
     let span = memory.span("mu.v1.LayoutService/UseLayout");
     assert_eq!(attribute(&span, "mu.world.name"), None);

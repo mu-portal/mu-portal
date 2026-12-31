@@ -38,7 +38,7 @@ mu client
 
 `mu` with no verb also starts the client. The client finds the server on the same default socket. If you joined a server on [another machine](/guides/devices/), the client goes to that server instead. To name another socket, give the client a server URL, such as `--server unix:///tmp/mu/s.sock`. If no server answers, the client starts one in the background with only the configured worlds. That server writes its output to `server.log` next to the socket.
 
-Before the screen opens, the client gets its keys, its echo line and its layout from the server. The server picks them for the device name of the client. The default device name is the host name of the machine. The guide [The client configuration](/guides/client/) describes the server URL, the device name and the client layers.
+Before the screen opens, the client gets its keys, its echo line and its layout from the server. The server picks them for the kind of the client, its OS and its device. The first client on the machine of the server also makes that machine a device, with the host name as its name. The guide [The client configuration](/guides/client/) describes the server URL, the device name and the client layers.
 
 The world tab row lists the worlds. The current world is in square brackets: `[alpha/aria] beta/bryn`. A world with lines that wait for the server shows their count, for example `(2 waiting)`. The rows below show the lines of the current world. Below them is the pose editor, where you write the text to send. It grows with its text. The last row is the statusline, which shows the current world and its state.
 

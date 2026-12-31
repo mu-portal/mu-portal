@@ -2,16 +2,18 @@
 //! over iroh, with no relay.
 
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 
 use mu_server::devices::store::DeviceFile;
 use rustix::process::Signal;
 
-use support::pairing::{Device, config_in, device_file, host, on, on_host_dir, paired_with};
+use support::pairing::{
+    Device, client_on, config_in, device_file, host, on, on_host_dir, paired_with,
+};
 use support::presence::{game_says, wait_position, wait_tabs, wait_text};
 use support::process::{
-    Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, lists_no_world,
-    restart, wait_until,
+    BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, lists_no_world, restart,
+    wait_until,
 };
 use support::{ConfigDir, fails_naming, game_file, stderr, stdout};
 
@@ -42,17 +44,6 @@ async fn with_fake_world(args: &[&str]) -> (ServerProcess, Device) {
     let device = Device::new();
     paired_with(&server, &device, "laptop", args).await;
     (server, device)
-}
-
-/// `mu client` on `device`, after it showed the greeting of the world.
-async fn client_on(device: &Device) -> PtyClient {
-    let env = device
-        .env()
-        .map(|(name, value)| (name, value.map(std::ffi::OsStr::new)));
-    let cwd = device.data.path();
-    let client = PtyClient::start_url("mu://desk", cwd, Answers::Default, &[], &env);
-    client.wait_greeting().await;
-    client
 }
 
 /// Waits until a row of `client` holds `text`.
@@ -138,7 +129,7 @@ async fn a_verb_of_a_revoked_device() {
     let (server, device) = with_files(&[]).await;
     // A second device keeps iroh running, so the server itself refuses the first one.
     paired_with(&server, &Device::new(), "tablet", &[]).await;
-    ok(&on(&server, &["device", "revoke", "laptop"]).await);
+    ok(&on(&server, &["device", "revoke", "laptop", "--yes"]).await);
     let output = device.mu(&["config", "reload"]).await;
     let text = "the server desk does not accept this device";
     fails_naming(&output, &["mu://desk", text, "mu pair", "mu join"]);
@@ -159,7 +150,7 @@ async fn a_running_client_of_a_revoked_device() {
     let (server, device) = with_fake_world(&[]).await;
     paired_with(&server, &Device::new(), "tablet", &[]).await;
     let client = client_on(&device).await;
-    ok(&on(&server, &["device", "revoke", "laptop"]).await);
+    ok(&on(&server, &["device", "revoke", "laptop", "--yes"]).await);
     shows(&client, "does not accept this device").await;
 }
 
@@ -242,6 +233,39 @@ async fn another_server_at_the_address() {
     .await;
     let output = device.mu(&["config", "reload"]).await;
     fails_naming(&output, &["the key of the server is not the key of desk"]);
+}
+
+/// A device file of the format 1.
+const DEVICES_1: &[u8] = include_bytes!("../../mu-server/tests/data/devices-format-1.db");
+
+#[tokio::test]
+async fn a_device_of_an_older_build_needs_no_new_pairing() {
+    let (server, device) = with_files(&[]).await;
+    let server = next_run(server, |server| {
+        // The file of an older build with the keys of this server and of `laptop`.
+        let now = device_file(server);
+        let old = server.dir().path().join("old.devices");
+        fs::write(&old, DEVICES_1).unwrap();
+        fs::set_permissions(&old, fs::Permissions::from_mode(0o600)).unwrap();
+        let conn = rusqlite::Connection::open(&old).unwrap();
+        conn.execute("ATTACH ?1 AS now", [now.to_str().unwrap()])
+            .unwrap();
+        for change in [
+            "UPDATE main.server SET (kind, private_key, iroh_key, port) = \
+             (SELECT kind, private_key, iroh_key, port FROM now.server)",
+            "UPDATE main.devices SET (kind, key_hash, public_key) = \
+             (SELECT kind, key_hash, public_key FROM now.devices WHERE name = 'laptop') \
+             WHERE name = 'laptop'",
+        ] {
+            assert_eq!(conn.execute(change, []).unwrap(), 1);
+        }
+        drop(conn);
+        fs::rename(old, now).unwrap();
+    })
+    .await;
+    support::succeeded(&device.mu(&["config", "show"]).await);
+    let entries = support::pairing::entries(&server).await;
+    assert!(entries.iter().any(|entry| entry["name"] == "laptop"));
 }
 
 #[tokio::test]

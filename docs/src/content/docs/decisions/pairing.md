@@ -23,7 +23,7 @@ No key needs special hardware. The server runs on Linux and on macOS, also in a 
 
 | Side | File | What it holds |
 |---|---|---|
-| The server | `<journal>.devices`, beside the journal | The key of the server, its iroh key and the paired devices |
+| The server | `<journal>.devices`, beside the journal | The key of the server, its iroh key, the host as a device and the paired devices |
 | A device | `mu/pairing.db`, in the data directory of the person | The key of the device and the servers that it joined |
 
 Both files are SQLite files with the mode 0600. `mu` refuses a file that the group or others can read, and it never replaces a file that it cannot read. The page [Stored data](/contributing/stored-data/) gives the format rules.
@@ -48,13 +48,13 @@ The transports come in this order:
 |---|---|---|
 | `read` | See the games | An agent |
 | `play` | All of `read`, and send lines, connect worlds, reload the configuration and write layouts | A phone or a laptop, as the default |
-| `owner` | Every call, except to pair or to revoke a device | The main client of the owner |
+| `owner` | Every call, except to pair a device | The main client of the owner |
 
 Each call of the API needs one of the three scopes. The decision [API access](/decisions/api-access/) lists the calls. `play` can write a layout and reload the configuration, because a player changes the screen while playing.
 
 ### Only the host of the server pairs a device
 
-The owner runs `mu pair` on the host of the server. The verb uses the Unix socket, and no other way can pair or revoke a device, whatever the scope of the caller is.
+The owner runs `mu pair` on the host of the server. The verb uses the Unix socket, and no other way can pair a device, whatever the scope of the caller is.
 
 1. The verb shows a QR code and a link. Both hold the SHA-256 hash of the server key, the ways to reach the server and a one-time token.
 2. The device reads the QR code or the link, connects, and compares the key of the server with the hash.
@@ -66,7 +66,7 @@ The token pairs one device, and it is valid for five minutes. A terminal client 
 
 The code protects against a person who replaces the link and sits between the two sides. Such a person needs two connections, and two connections have two codes. No message holds the code. Each side computes it from the TLS connection and from one random number of each side. The server sends the hash of its number before it sees the number of the device, so nobody can try numbers until two codes are equal.
 
-If the owner revokes a device, the server closes the open connections of that device at once. The server gives out no TLS session tickets, because a device with a ticket can connect again with no new check of its key.
+A device with the scope `owner` can revoke another device, because the server can run on a machine where the owner has no terminal at hand, such as a container. It cannot revoke itself, and nobody can revoke the host. If the owner revokes a device, the server closes the open connections of that device at once and deletes its settings. The server gives out no TLS session tickets, because a device with a ticket can connect again with no new check of its key.
 
 ## Reason
 
@@ -78,7 +78,7 @@ The project prefers post-quantum cryptography. The hybrid key exchange of the de
 
 An ML-DSA-65 public key has 1,952 bytes, which makes a dense QR code. The hash has 32 bytes, and it ties the link to the key of the server. The token is random and long. So the pairing needs no password protocol, which a short code as the only secret needs.
 
-An API call can stop the server, change a secret, or read the whole journal as a backup. So a lost phone with the scope `play` does less harm than one with the scope `owner`. A stolen device can never add another device, because only the host pairs.
+An API call can stop the server, change a secret, or read the whole journal as a backup. So a lost phone with the scope `play` does less harm than one with the scope `owner`. A stolen device can never add another device, because only the host pairs. With the scope `owner`, it can revoke the other devices, and the owner then pairs them again from the host.
 
 The secret store is not the place for the key of the server. One of its stores is environment variables, and the server cannot write them for its next start. The server makes the key itself, so a file fits. The key is not the password of a game, and the rule that no password goes into a file stays.
 
@@ -119,4 +119,4 @@ The secret store is not the place for the key of the server. One of its stores i
 
 ## Source
 
-The first exploration recorded the need to pair, in the OpenSpec change `project-foundation`. The owner decided the design on 2026-12-16, and put iroh before direct TLS on 2026-12-22. The OpenSpec change `device-pairing` built the pairing and iroh.
+The first exploration recorded the need to pair, in the OpenSpec change `project-foundation`. The owner decided the design on 2026-12-16, and put iroh before direct TLS on 2026-12-22. The OpenSpec change `device-pairing` built the pairing and iroh. On 2026-12-30, the owner decided that a device with the scope `owner` can revoke, and the OpenSpec change `change-device-id` built it.

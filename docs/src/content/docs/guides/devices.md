@@ -1,6 +1,6 @@
 ---
 title: Devices on other machines
-description: Pair a device with the server, list, revoke and forget devices, leave a server, and choose the relays.
+description: Pair a device with the server, list, rename, edit and revoke devices, leave a server, and choose the relays.
 sidebar:
   order: 8
 ---
@@ -47,29 +47,47 @@ A device has a scope, which is the set of the calls that the server allows it. G
 |---|---|
 | `read` | See the worlds, their lines, and the names and the patterns of the line rules that give a style |
 | `play` | Also send lines, connect worlds, reload the configuration and change the layouts. This is the default |
-| `owner` | Also change the worlds, the secrets and the server, and back up the journal |
+| `owner` | Also change the worlds, the secrets and the server, back up the journal, and list, rename, edit and revoke the devices |
 
 A device cannot add a world with a [secret reference](/guides/secrets/), whatever its scope is, because the reference could send another secret of the server to a host of its choice. `mu world add` on a device asks for the password instead. A device also cannot add a new game that gets a login from its type or from `global.toml`, or a new game that has an old character file. Add these worlds on the machine of the server.
 
-No scope lets a device pair or revoke another device. To change the scope, pair the device again with another `--scope`. The server then replaces the old entry, and a client that runs on the device connects again with the new scope.
+No scope lets a device pair another device, so only the host can add one. To change the scope, pair the device again with another `--scope`. The server then replaces the old entry, and a client that runs on the device connects again with the new scope.
+
+## The host is a device too
+
+The host becomes a device when `mu client` first runs on it, or when a verb such as `mu layout use` first writes its settings. Each client that uses the socket of the server is a client of the host. So two terminals on the host have the same name, the same settings and the same layout. This also holds for a client on another machine that reaches the socket through a forward, such as `ssh -L`. The server cannot tell it from a client on the host. To use another machine as a device of its own, pair it.
+
+The host needs no pairing, and it always has the scope `owner`. You cannot revoke it.
 
 ## The names
 
-Each side has a name, by the rules of a [device name](/guides/client/#the-device-name).
+Each device has a name, by the rules of a [device name](/guides/client/#the-device-name). No two devices of one server have the same name. The server also gives each device an id that never changes, so a new name takes nothing away from the device.
 
 | Name | Where it comes from |
 |---|---|
-| The device, on the server | `mu join --device`, then `MU_DEVICE`, then the host name of the device |
-| The server, on the device | `mu join --name`, then the name in the link |
-| The server, in the link | `mu pair --device`, then `MU_DEVICE`, then the name that the server kept, then the host name of the host |
+| A paired device | `mu join --device`, then the host name of the device |
+| The host | The host name of the host, when the host becomes a device |
+| The server, on the device | `mu join --name`, then the name in the link, which is the name of the host |
 
-If a host name does not fit the rules, or if the name is in use, the verb offers a random name of two words, such as `blue-fox`. Press Enter to take it, or type another name.
+If a host name does not fit the rules, or if the name is in use, `mu join` offers a random name of two words, such as `blue-fox`. Press Enter to take it, or type another name. The host becomes a device with no question. If its host name does not fit, it gets the name `host`. If another device has the name, a number follows, such as `desk-2`. Only `mu pair` asks for a name of the host, because the link holds it. It asks when the host is no device yet and its host name does not fit.
 
-The name of the device on the server is only for the list of the devices. A client still picks its client layer by its own [device name](/guides/client/#the-device-name), as on the machine of the server.
+`mu pair --device <name>` gives the host a new name, and the link then holds that name.
 
-## List and revoke the devices
+## Rename a device
 
-On the host, `mu device list` shows each paired device, and each device name of a client on the host itself:
+`mu device rename <old> <new>` gives a device another name:
+
+```sh
+mu device rename laptop travel
+```
+
+You can do this while a client of the device runs. The client stays connected, and the device keeps its settings, its scope and its read positions. If another device has the new name, the verb changes nothing and exits with status 1.
+
+Two things keep the old name. A layout that has the name of the device keeps its own name. A device that joined the server keeps the name that it uses for the server, also after a rename of the host.
+
+## List the devices
+
+`mu device list` shows the host and each paired device:
 
 ```text
 desk    host  -           attached                    alpha/aria  -
@@ -79,15 +97,64 @@ laptop  play  2026-12-20  last used 2026-12-22 21:40  beta/bryn   3f9a1c0b7d2e48
 The columns are:
 
 1. The device name.
-2. The [scope](#choose-what-a-device-can-do), or `host` for a client on the host.
+2. The [scope](#choose-what-a-device-can-do), or `host` for the host.
 3. The day of the pairing.
 4. `attached` while `mu client` runs on the device, or else the time of the last use. A device that never ran it shows `not attached`. A device with the scope `read` reports nothing, so it shows `not attached`, or its last use from before you paired it again with `read`.
 5. The current world. After you restore a backup of the journal, a device can show no current world here. The next report of the device gives it again, at the latest when `mu client` starts there again.
 6. The start of the hash of the key.
 
-A `-` shows that the device has no such value. A machine can have two lines, one as a paired device and one as a client on the host. If the network of a device fails, the device shows `attached` for about 15 seconds more. If there is nothing to list, the verb prints `no devices`.
+A `-` shows that the device has no such value. If the network of a device fails, the device shows `attached` for about 15 seconds more. If there is nothing to list, the verb prints `no devices`.
 
-If you lose a device, run `mu device revoke <name>` on the host. The server closes the open connections of the device before the verb ends, and the device cannot connect again. A client that runs on the device shows this warning:
+`mu device show <name>` shows one device with its [settings](#change-the-settings-of-a-device). With `--json`, both verbs print the name, the id, the scope, the last use and the current world of each device for a program. The output also says whether the device is the host and whether it is attached. `mu device show --json` adds the settings. The output does not hold the day of the pairing or the hash of the key.
+
+The verbs of `mu device` also work on a paired device with the scope `owner`. So you can manage the devices of a server with no shell on its host. Only `mu pair` needs the host.
+
+## Change the settings of a device
+
+A device can have settings of its own, such as its keys and its layout. They are a [client layer](/guides/client/#the-client-layers) for that one device. `mu device edit` opens them in your editor:
+
+```sh
+mu device edit laptop
+```
+
+The verb takes the editor from `VISUAL`, then from `EDITOR`, and else it uses `vi`. When you save the text and leave the editor, the server checks it and writes it. The clients of the device then take the new settings with no restart.
+
+If the server refuses the text, the settings stay as they were. The error gives the reason and the path of a file with your text, so you lose nothing. This happens for a wrong field or value, and also if the settings changed while your editor was open. If the editor itself fails, the verb sends nothing, and it keeps a changed text in the same way.
+
+The server keeps the settings in the file `clients/devices/<id>.toml` of its configuration directory. The file has the id and not the name of the device, so a rename does not move it. You can also change the file by hand and run `mu config reload`.
+
+## Move an old settings file
+
+Before devices had an id, the settings of a device were in a file with its name, such as `clients/devices/desk.toml`. The server does not use such a file any more, and it does not move it. A notice names the file at each start of the server and at each reload. `mu doctor` reports it too.
+
+Move the settings of the host in this order:
+
+1. Run `mu client` one time on the host. The host is a device after that.
+2. Run `mu config reload`. The notice now also gives the new path:
+
+   ```text
+   clients/devices/desk.toml: the name is not the id of a device, so the server does not use the file; the settings of desk are in clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8J9.toml
+   ```
+
+3. Go to the configuration directory of the server, and move the file to the new path:
+
+   ```sh
+   mv clients/devices/desk.toml clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8J9.toml
+   ```
+
+4. Run `mu config reload` again.
+
+For a paired device, start with step 2, because it already has an id. The notice gives a new path only if the name of the file is the name of a device. If the device has another name now, `mu device list --json` shows its id. If you do not need the file, delete it.
+
+## Revoke a device
+
+If you lose a device, run `mu device revoke <name>`. The verb asks one question, and `--yes` skips it. If the device has settings, the question says that they go too:
+
+```text
+Revoke laptop and delete its settings? [y/N]
+```
+
+The server closes the open connections of the device before the verb ends, and the device cannot connect again. A client that runs on the device shows this warning:
 
 ```text
 the server desk does not accept this device: run mu pair on its host, and then mu join here
@@ -95,25 +162,13 @@ the server desk does not accept this device: run mu pair on its host, and then m
 
 The revoke also removes what the server keeps about the last use of the device. Your read positions stay, so no world gets its `*` back.
 
-## Forget old clients on the host
+A device cannot revoke itself, and no device can revoke the host. A stolen device with the scope `owner` can revoke your other devices. If that happens, revoke the stolen device on the host, and pair the others again.
 
-The server keeps a line for each device name that a client on the host used, until you remove it. `mu device forget` removes lines that you do not need:
-
-```sh
-mu device forget old-desk
-mu device forget 'test-*'
-mu device forget --all
-```
-
-In a pattern, `*` stands for any text and `?` for one character. Put quotes around such a pattern, because your shell reads these characters first. `--all` takes each client on the host that is not attached.
-
-The verb shows what it found and asks before it removes anything. `--yes` skips the question. It never removes an attached client or a paired device. If a pattern names one of them, or names nothing, the verb says so, removes the other matches, and exits with status 1.
-
-A forgotten client can come back. It gets a new line the next time that it runs.
+If you pair the device again after a revoke, it is a new device with a new id and no settings. If you pair it again with no revoke before, it keeps its id and its settings.
 
 ## Leave a server
 
-On the device, `mu leave <name>` removes the server from the device. It needs no connection. The server still knows the device after that, so also run `mu device revoke` on its host.
+On the device, `mu leave <name>` removes the server from the device. It needs no connection. The server still knows the device after that, so also run `mu device revoke` on the host.
 
 ## The relays
 
@@ -138,24 +193,24 @@ The server reads the table at its start, so run `mu server restart` after a chan
 
 | Machine | File | What it holds |
 |---|---|---|
-| Host | The path of the journal with `.devices` after it, such as `mu/journal.db.devices` | The keys of the server and the paired devices |
+| Host | The path of the journal with `.devices` after it, such as `mu/journal.db.devices` | The keys of the server, and the id and the name of each device |
 | Host | The path of the journal with `.presence` after it, such as `mu/journal.db.presence` | The last use, the current world and the read positions of each device |
 | Device | `mu/pairing.db` under `XDG_DATA_HOME`, or under `.local/share` in your home directory | The key of the device and the servers that it joined |
 
 Only you can read these files. The files `.devices` and `pairing.db` hold a private key, so do not send them to anybody. A person with a copy of `pairing.db` can use the server as your device until you revoke it.
 
-- If the file of the host is lost, the server gets a new key at the next pairing. Then each device must pair again.
+- If the file of the host is lost, the server gets a new key at the next pairing. Then each device must pair again, and each device gets a new id. The settings of the old ids stay in `clients/devices/`, so move the files that you want to keep.
 - If the file of the device is lost, the device gets a new key at the next `mu join`. Revoke the old entry on the host, and pair again.
 - If you move the journal to another machine, first stop the server with `mu server stop`. Then move the files `.devices` and `.presence` with the journal. The devices then find the server again, and your read positions stay.
 - Do not run two servers with a copy of the same data directory. They have the same key, so a device can reach either one. `mu` does not support this.
 
-If the server cannot read the file `.devices`, it leaves the file as it is and takes no new connection of a device. The error of `mu pair` and of `mu device list` names the file. After you repair the file, the server uses it again with no restart.
+If the server cannot read the file `.devices`, it leaves the file as it is and takes no new connection of a device. The error of `mu pair` and of `mu device list` names the file. A client on the host still works, but it gets no settings of its device. After you repair the file, the server uses it again with no restart. If a client on the host started before the repair, start it again. Until then, it has no settings of its device, and the host does not show as attached.
 
 If the server cannot read the file `.presence`, it writes one warning to its log and leaves the file as it is. It then keeps the presence only until it stops.
 
 A new version of `mu` can change the form of the files `.presence` and `.devices`. The server then first keeps a copy of the old file beside it, such as `mu/journal.db.presence.format-1`. If a file with that name exists, the copy gets a number at the end, such as `mu/journal.db.presence.format-1.2`. You can remove a copy when the new version works for you.
 
-The server deletes these copies when you remove a device, because a copy can still hold that device. `mu device revoke` deletes the copies of both files, and `mu device forget` deletes the copies of `.presence`. If the server cannot delete a copy of `.devices`, `mu device revoke` says that the device is revoked and names the copy. Delete that file yourself. If the server cannot delete a copy of `.presence`, it names the copy in a warning in its log, and it tries again later.
+The server deletes these copies when you remove a device, because a copy can still hold that device. `mu device revoke` deletes the copies of both files. If the server cannot delete a copy of `.devices`, `mu device revoke` says that the device is revoked and names the copy. Delete that file yourself. If the server cannot delete a copy of `.presence`, it names the copy in a warning in its log, and it tries again later.
 
 If the server cannot use the file `.presence` at its start, it leaves that file and its copies as they are. It also leaves them when you remove a device, because one of the copies can be the only good file. A warning in the log then names the file. When you do not need these files any more, stop the server and delete them yourself.
 

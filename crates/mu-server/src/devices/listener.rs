@@ -299,7 +299,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Door<S> {
             .await
             .map_err(|_| Outcome::Failed)?;
         let device = &registered.device;
-        let caller = Caller::device_over_iroh(device.name.clone(), device.key.hash(), device.scope);
+        let caller = Caller::device_over_iroh(device.id, registered.name.clone(), device.scope);
         Ok(Admitted::Api(
             DeviceStream::new(accepted.stream, registered),
             caller,
@@ -457,13 +457,17 @@ mod tests {
     #[tokio::test]
     async fn the_stream_of_a_revoked_device_fails() {
         let mut test = TestDoor::new();
-        let (key, _) = test.paired("laptop", Scope::Play);
+        let (key, device) = test.paired("laptop", Scope::Play);
         let (_near, _, _) = test.connect(&key, Protocol::Api).await.unwrap();
         let (mut stream, caller) = test.ready.recv().await.unwrap();
-        assert_eq!((caller.device(), caller.scope()), (Some("laptop"), "play"));
+        let name = caller.device().map(|name| name.to_string());
+        assert_eq!((name.as_deref(), caller.scope()), (Some("laptop"), "play"));
         let read = tokio::spawn(async move { stream.read_u8().await });
-        let revoked = test.registry.revoke("laptop", || (), |_| ()).await;
-        assert!(matches!(revoked.unwrap(), Revoked::Whole));
+        let revoked = test.registry.revoke(device.id, None, || (), || ()).await;
+        assert!(matches!(
+            revoked.unwrap(),
+            Revoked::Gone { copies: Ok(()), .. }
+        ));
         let error = read.await.unwrap().unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::ConnectionAborted);
     }

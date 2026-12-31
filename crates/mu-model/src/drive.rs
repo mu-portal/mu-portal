@@ -27,8 +27,6 @@ use crate::telemetry;
 pub struct Setup {
     /// The kind of the client, which chooses its configuration.
     pub kind: Kind,
-    /// The name of this device, which a save of the layout needs.
-    pub device: String,
     /// Gives the time, in milliseconds since the Unix epoch. A program gives [`system_ms`].
     pub clock: fn() -> i64,
     /// The time zone of the client, for the date of a line.
@@ -44,13 +42,12 @@ pub struct Setup {
 }
 
 impl Setup {
-    /// The setup of a client of `kind` on `device` with the clock of the system, the time zone UTC,
+    /// The setup of a client of `kind` with the clock of the system, the time zone UTC,
     /// no configuration, no known world and no file of the drafts.
     #[must_use]
-    pub const fn new(kind: Kind, device: String) -> Self {
+    pub const fn new(kind: Kind) -> Self {
         Self {
             kind,
-            device,
             clock: system_ms,
             zone: TimeZone::UTC,
             configuration: None,
@@ -65,20 +62,18 @@ impl Setup {
 pub fn core(setup: Setup) -> (Core, Port) {
     let Setup {
         kind,
-        device,
         clock,
         zone,
         configuration,
         worlds,
         drafts,
     } = setup;
-    let mut state = State::new(device.clone(), zone, configuration, worlds, clock());
+    let mut state = State::new(zone, configuration, worlds, clock());
     state.drafts = Drafts::new(drafts.is_some());
     let shared = Arc::new(Shared::new(state, clock));
     let port = Port {
         shared: Arc::clone(&shared),
         kind,
-        device,
         drafts,
     };
     (Core { shared }, port)
@@ -90,7 +85,6 @@ pub fn core(setup: Setup) -> (Core, Port) {
 pub struct Port {
     shared: Arc<Shared>,
     kind: Kind,
-    device: String,
     drafts: Option<PathBuf>,
 }
 
@@ -152,9 +146,9 @@ const INPUTS_MAX: usize = 256;
 pub async fn drive(port: Port, client: PortalClient, listener: Arc<dyn Listener>) -> Panic {
     let (states, reported) = watch::channel(port.presence());
     let caller = client.clone();
-    let (device, clock) = (port.device.clone(), port.shared.clock);
+    let clock = port.shared.clock;
     let reports = async move {
-        caller.report_presence(device, clock, reported).await;
+        caller.report_presence(clock, reported).await;
         // A server that takes no report does not end the core.
         pending().await
     };
@@ -182,7 +176,6 @@ async fn run(
     let mut calls = Calls {
         client,
         kind: port.kind,
-        device: port.device.clone(),
         drafts,
         replies,
     };

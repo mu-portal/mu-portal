@@ -419,8 +419,7 @@ impl SaveTarget {
 }
 
 /// Where a save of the layout `layout` goes, for the device named `device` and the choice in
-/// use. A layout of the player keeps its name, and needs no device. A built-in layout with no
-/// device is an error. A built-in layout gives a new layout: with the device
+/// use. A layout of the player keeps its name. A built-in layout gives a new layout: with the device
 /// name for the field `layout`, and with the device name, `.` and the key with `.` in place of
 /// `/` for an entry.
 ///
@@ -428,16 +427,11 @@ impl SaveTarget {
 ///
 /// A [`NameError`] for a name that is no good name of a layout file: a name of more than 64
 /// characters, the name of a built-in layout, `.` or `..`.
-pub fn save_target(
-    choice: &Choice,
-    layout: &str,
-    device: Option<&str>,
-) -> Result<SaveTarget, NameError> {
+pub fn save_target(choice: &Choice, layout: &str, device: &str) -> Result<SaveTarget, NameError> {
     if BuiltIn::named(layout).is_none() {
         return LayoutName::new(layout).map(SaveTarget::Same);
     }
-    // A new layout takes its name from the device, so no device is the error of no name.
-    let device = DeviceName::new(device.unwrap_or_default())?;
+    let device = DeviceName::new(device)?;
     let name = match choice {
         Choice::Default => device.as_str().to_owned(),
         Choice::Entry(key) => format!("{}.{}", device, key.as_str().replace('/', ".")),

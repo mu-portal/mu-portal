@@ -170,9 +170,8 @@ pub(crate) async fn next_reply(answers: &mut Answers) -> Result<Input, Panic> {
 /// What makes the calls of one client.
 pub(crate) struct Calls {
     pub(crate) client: PortalClient,
-    /// The kind of the client and the name of its device, which choose its configuration.
+    /// The kind of the client, which chooses its configuration.
     pub(crate) kind: Kind,
-    pub(crate) device: String,
     /// The file of the drafts, if the program gave a place for it.
     pub(crate) drafts: Option<DraftFile>,
     pub(crate) replies: Replies,
@@ -203,7 +202,7 @@ impl Calls {
                 );
             }
             Effect::FetchConfig => {
-                let call = config_of(client, self.kind, self.device.clone());
+                let call = config_of(client, self.kind);
                 self.spawn(Call::Config, call);
             }
             Effect::RetryConfig { after } => self.spawn(Call::Timer, async move {
@@ -218,23 +217,18 @@ impl Calls {
                 name,
                 plan,
                 base,
-                device,
                 then,
                 started_from,
                 renames,
             } => {
                 let from = save_from(started_from, renames);
                 let plan = plan_message(plan);
-                let call = save_layout(client, name, plan, base, device, then, from);
+                let call = save_layout(client, name, plan, base, then, from);
                 self.spawn(Call::Layout, call);
             }
-            Effect::UseLayout {
-                device,
-                name,
-                choice,
-            } => self.spawn(Call::Layout, async move {
+            Effect::UseLayout { name, choice } => self.spawn(Call::Layout, async move {
                 let name = name.as_deref().unwrap_or_default();
-                let used = client.use_layout(&device, name, key_of(&choice)).await;
+                let used = client.use_layout(name, key_of(&choice)).await;
                 Input::LayoutSaved(used.map(|()| None).map_err(|error| failed(&error)))
             }),
             Effect::ListLayouts { next } => self.spawn(Call::Layout, async move {
@@ -304,25 +298,21 @@ fn save_from(started_from: String, renames: Vec<(BlockName, BlockName)>) -> Save
     }
 }
 
-/// The save of the layout `name` with `plan` over the version `base`. The device layer of `device` then names the
-/// layout as `then` says.
+/// The save of the layout `name` with `plan` over the version `base`. The settings of the
+/// device then name the layout as `then` says.
 async fn save_layout(
     client: PortalClient,
     name: String,
     plan: mu_proto::Plan,
     base: Option<LayoutVersion>,
-    device: String,
     then: Option<Choice>,
     from: SaveFrom,
 ) -> Input {
     // The server writes the layout file and the choice of the device in one write.
-    let (device, key) = match &then {
-        None => (None, None),
-        Some(choice) => (Some(device.as_str()), key_of(choice)),
-    };
+    let (for_device, key) = (then.is_some(), then.as_ref().and_then(key_of));
     let call = async {
         client
-            .save_layout(&name, plan, base.as_ref(), device, key, from)
+            .save_layout(&name, plan, base.as_ref(), for_device, key, from)
             .await
             .map(Some)
             .map_err(|error| match error {
@@ -407,11 +397,11 @@ async fn listed_of(client: PortalClient) -> Input {
     Input::Listed(call.await)
 }
 
-/// The client configuration of `kind`, the OS of the machine and `device`.
-async fn config_of(client: PortalClient, kind: Kind, device: String) -> Input {
+/// The client configuration of `kind` and the OS of the machine.
+async fn config_of(client: PortalClient, kind: Kind) -> Input {
     let call = async {
         client
-            .client_config(kind.name(), Os::current().name(), &device)
+            .client_config(kind.name(), Os::current().name(), None)
             .await
             .map(Box::new)
     };
@@ -620,7 +610,6 @@ mod tests {
         let mut calls = Calls {
             client: PortalClient::over(Silent),
             kind: Kind::Tui,
-            device: "laptop".to_owned(),
             drafts: None,
             replies,
         };
@@ -661,7 +650,7 @@ mod tests {
             let aria = NamedWorld::new(WorldId::parse(ARIA).expect("an id"), "alpha/aria");
             let (core, port) = core(Setup {
                 worlds: Some(vec![aria]),
-                ..Setup::new(Kind::Tui, "laptop".to_owned())
+                ..Setup::new(Kind::Tui)
             });
             while port.take() != Taken::default() {}
             // The test makes only calls with one answer, so each stream of the server stays
@@ -681,7 +670,6 @@ mod tests {
             let calls = Calls {
                 client: PortalClient::over(server),
                 kind: Kind::Tui,
-                device: "laptop".to_owned(),
                 drafts: None,
                 replies,
             };
@@ -717,7 +705,6 @@ mod tests {
             name: "mine".to_owned(),
             plan: LayoutFile::default(),
             base: None,
-            device: "laptop".to_owned(),
             then: None,
             started_from: "default".to_owned(),
             renames: Vec::new(),

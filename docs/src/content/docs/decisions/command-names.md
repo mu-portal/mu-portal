@@ -108,7 +108,9 @@ A rule that a test checks holds for each later command. The dictionary is in cod
 | `mu pair` | The host of the server | Opens a pairing and shows its link | "Pair" is the common word for a link between two devices with a code on both screens |
 | `mu join` | The device | Takes the link and stores the server | The device joins a server that exists. "Pair" on both sides does not tell which side shows the link |
 | `mu leave` | The device | Forgets a joined server | It is the opposite of `join` |
-| `mu device list`, `mu device revoke` | The host of the server | Lists the paired devices and the clients on the host, or removes a paired device | The noun comes first, as in the client commands. "Revoke" says that the access ends, also for an open connection |
-| `mu device forget` | The host of the server | Removes the records of old clients on the host | The server only drops what it remembers. A client on the host has no access to revoke |
+| `mu device list`, `mu device show` | The host, or a device with the scope `owner` | Shows each device, or one device with its settings | The noun comes first, as in the client commands |
+| `mu device rename` | The host, or a device with the scope `owner` | Gives a device another name | It is the verb of `mu world rename` |
+| `mu device edit` | The host, or a device with the scope `owner` | Opens the settings of a device in the editor of the person | "Edit" says that an editor opens |
+| `mu device revoke` | The host, or a device with the scope `owner` | Removes a paired device and its settings | "Revoke" says that the access ends, also for an open connection |
 
-`leave`, `revoke` and `forget` are different things. `leave` changes only the device, and the server still accepts the key of the device. `revoke` changes only the server, and the device still has the server in its list. `forget` changes no access. It removes the [presence](/decisions/presence/) record of a client on the host, and the next start of that client makes a new one. It never removes a paired device.
+`leave` and `revoke` are different things. `leave` changes only the device, and the server still accepts the key of the device. `revoke` changes only the server, and the device still has the server in its list.

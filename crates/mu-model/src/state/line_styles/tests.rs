@@ -194,7 +194,7 @@ impl Guard for Slow {
 
 /// A state with one world, whose rule `me` makes each `Aria` bold.
 fn state() -> State {
-    let mut state = State::new(String::new(), TimeZone::UTC, None, Some(Vec::new()), 0);
+    let mut state = State::new(TimeZone::UTC, None, Some(Vec::new()), 0);
     let rule = mu_proto::StyleRule {
         name: "me".to_owned(),
         pattern: "Aria".to_owned(),

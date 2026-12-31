@@ -6,14 +6,33 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use mu_client::SaveFrom;
-use support::process::{ServerBuilder, ServerProcess, private_tempdir, server_url};
-use support::{BARE, BASE_GAME, ConfigDir, layout_file, mu_async, reload, stderr, stdout};
+use support::pairing::{NO_RELAYS, config_in, desk_and_laptop, settings_of};
+use support::process::{
+    BOUND, PtyClient, ServerBuilder, ServerProcess, private_tempdir, server_url, wait_until,
+};
+use support::{
+    BARE, BASE_GAME, ConfigDir, HOST_FILE, layout_file, mu_async, of_host, paired_device, reload,
+    stderr, stdout,
+};
 
 mod support;
 
-/// Starts a server over `dir` and waits until it serves.
+/// Starts a server over `dir`, whose host is `laptop`, and waits until it serves.
 async fn start(dir: &Path) -> ServerProcess {
-    ServerBuilder::new().arg("--config").arg(dir).start().await
+    ServerBuilder::new()
+        .host_device("laptop")
+        .arg("--config")
+        .arg(dir)
+        .start()
+        .await
+}
+
+/// A server of [`start`] with the paired device `tablet`, and with no relay.
+async fn start_with_tablet(dir: &ConfigDir) -> ServerProcess {
+    fs::write(dir.path().join("server.toml"), NO_RELAYS).unwrap();
+    let builder = ServerBuilder::new().host_device("laptop");
+    paired_device(&builder.dir().join("j.db"), "tablet");
+    builder.arg("--config").arg(dir.path()).start().await
 }
 
 /// The lines of stderr that contain `text`.
@@ -57,9 +76,9 @@ fn lock(path: &Path) {
 
 #[tokio::test]
 async fn a_bad_device_layer_at_start() {
-    let dir = ConfigDir::base().file("clients/devices/laptop.toml", "echo = \"loud\"\n");
+    let dir = ConfigDir::base().file(HOST_FILE, "echo = \"loud\"\n");
     let server = start(dir.path()).await;
-    let lines = lines_with(&server, "clients/devices/laptop.toml");
+    let lines = lines_with(&server, HOST_FILE);
     assert!(
         lines.len() == 1 && lines[0].contains("echo"),
         "{:?}",
@@ -109,12 +128,8 @@ async fn a_layer_for_an_unknown_os() {
 async fn a_link_to_nothing_under_clients() {
     let dir = ConfigDir::empty();
     fs::create_dir_all(dir.path().join("clients/devices")).unwrap();
-    symlink(
-        dir.path().join("nothing.toml"),
-        dir.path().join("clients/devices/laptop.toml"),
-    )
-    .unwrap();
-    one_notice(dir.path(), &["clients/devices/laptop.toml"]).await;
+    symlink(dir.path().join("nothing.toml"), dir.path().join(HOST_FILE)).unwrap();
+    one_notice(dir.path(), &[HOST_FILE]).await;
 }
 
 #[tokio::test]
@@ -215,11 +230,11 @@ async fn a_fifo_under_clients() {
     let dir = ConfigDir::empty();
     fs::create_dir_all(dir.path().join("clients/devices")).unwrap();
     let status = Command::new("mkfifo")
-        .arg(dir.path().join("clients/devices/laptop.toml"))
+        .arg(dir.path().join(HOST_FILE))
         .status()
         .unwrap();
     assert!(status.success());
-    one_notice(dir.path(), &["clients/devices/laptop.toml"]).await;
+    one_notice(dir.path(), &[HOST_FILE]).await;
 }
 
 #[tokio::test]
@@ -238,20 +253,15 @@ fn url(server: &ServerProcess) -> String {
     server_url(server.socket())
 }
 
-/// Runs `mu config show` on `server` for the device `device`, on the OS of the test.
-async fn show(server: &ServerProcess, device: &str) -> Output {
-    mu_async(
-        &[
-            "config",
-            "show",
-            "--server",
-            &url(server),
-            "--device",
-            device,
-        ],
-        &[],
-    )
-    .await
+/// Runs `mu config show` on `server`, on the OS of the test.
+async fn show(server: &ServerProcess) -> Output {
+    mu_async(&["config", "show", "--server", &url(server)], &[]).await
+}
+
+/// Runs `mu config show --device tablet` on `server`, on the OS of the test.
+async fn show_tablet(server: &ServerProcess) -> Output {
+    let args = ["config", "show", "--device", "tablet"];
+    mu_async(&[&args[..], &["--server", &url(server)]].concat(), &[]).await
 }
 
 /// Whether stdout of `output` holds the line `line`.
@@ -269,10 +279,10 @@ fn os() -> &'static str {
     mu_config::Os::current().name()
 }
 
-/// Starts a server over `dir` and runs `mu config show` for `laptop`.
+/// Starts a server over `dir` and runs `mu config show`.
 async fn show_dir(dir: &ConfigDir) -> Output {
     let server = start(dir.path()).await;
-    show(&server, "laptop").await
+    show(&server).await
 }
 
 /// Asserts that stderr of `output` holds one line with each of `texts`, and that the
@@ -308,9 +318,9 @@ async fn no_clients_directory() {
 
 #[tokio::test]
 async fn a_device_with_no_file() {
-    let dir = ConfigDir::empty().file("clients/devices/laptop.toml", "echo = \"hide\"\n");
-    let server = start(dir.path()).await;
-    let output = show(&server, "desk").await;
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"hide\"\n");
+    let server = start_with_tablet(&dir).await;
+    let output = show_tablet(&server).await;
     assert!(
         has_line(&output, "echo = \"dim\" # default") && stderr(&output).is_empty(),
         "{}{}",
@@ -323,10 +333,10 @@ async fn a_device_with_no_file() {
 async fn the_device_wins() {
     let dir = ConfigDir::empty()
         .file("clients/global.toml", "echo = \"show\"\n")
-        .file("clients/devices/laptop.toml", "echo = \"hide\"\n");
+        .file(HOST_FILE, "echo = \"hide\"\n");
     let output = show_dir(&dir).await;
     assert!(
-        has_line(&output, "echo = \"hide\" # clients/devices/laptop.toml"),
+        has_line(&output, &of_host("echo = \"hide\"")),
         "{}",
         stdout(&output)
     );
@@ -362,16 +372,13 @@ async fn the_source_of_a_modal_key() {
             "clients/global.toml",
             "[keys.modal]\n\"q\" = \"none\"\n\"f2\" = \"modal-close\"\n",
         )
-        .file(
-            "clients/devices/laptop.toml",
-            "[keys.modal]\n\"q\" = \"modal-close\"\n",
-        );
+        .file(HOST_FILE, "[keys.modal]\n\"q\" = \"modal-close\"\n");
     let output = show_dir(&dir).await;
     let text = stdout(&output);
     let table = text.find("\n[keys.modal]\n").unwrap_or(usize::MAX);
     let line = |line: &str| text.find(&format!("\n{line}\n")).filter(|at| *at > table);
     assert!(
-        line("\"q\" = \"modal-close\" # clients/devices/laptop.toml").is_some()
+        line(&of_host("\"q\" = \"modal-close\"")).is_some()
             && line("\"f2\" = \"modal-close\" # clients/global.toml").is_some()
             && text.parse::<toml::Table>().is_ok()
             && stderr(&output).is_empty(),
@@ -381,16 +388,13 @@ async fn the_source_of_a_modal_key() {
 
 #[tokio::test]
 async fn the_source_of_a_completion_key() {
-    let dir = ConfigDir::empty().file(
-        "clients/devices/laptop.toml",
-        "[keys.completion]\n\"q\" = \"modal-close\"\n",
-    );
+    let dir = ConfigDir::empty().file(HOST_FILE, "[keys.completion]\n\"q\" = \"modal-close\"\n");
     let output = show_dir(&dir).await;
     let text = stdout(&output);
     let table = text.find("\n[keys.completion]\n").unwrap_or(usize::MAX);
-    let line = "\n\"q\" = \"modal-close\" # clients/devices/laptop.toml\n";
+    let line = format!("\n{}\n", of_host("\"q\" = \"modal-close\""));
     assert!(
-        text.find(line).is_some_and(|at| at > table) && stderr(&output).is_empty(),
+        text.find(&line).is_some_and(|at| at > table) && stderr(&output).is_empty(),
         "{text}"
     );
 }
@@ -439,16 +443,13 @@ async fn an_unknown_key_context() {
 
 #[tokio::test]
 async fn the_source_of_an_arrange_key() {
-    let dir = ConfigDir::empty().file(
-        "clients/devices/laptop.toml",
-        "[keys.arrange]\n\"q\" = \"arrange-cancel\"\n",
-    );
+    let dir = ConfigDir::empty().file(HOST_FILE, "[keys.arrange]\n\"q\" = \"arrange-cancel\"\n");
     let output = show_dir(&dir).await;
     let text = stdout(&output);
     let table = text.find("\n[keys.arrange]\n").unwrap_or(usize::MAX);
-    let line = "\n\"q\" = \"arrange-cancel\" # clients/devices/laptop.toml\n";
+    let line = format!("\n{}\n", of_host("\"q\" = \"arrange-cancel\""));
     assert!(
-        text.find(line).is_some_and(|at| at > table)
+        text.find(&line).is_some_and(|at| at > table)
             && text.parse::<toml::Table>().is_ok()
             && stderr(&output).is_empty(),
         "{text}"
@@ -512,16 +513,13 @@ async fn an_arrange_entry_in_the_modal_table() {
 
 #[tokio::test]
 async fn the_source_of_a_confirm_key() {
-    let dir = ConfigDir::empty().file(
-        "clients/devices/laptop.toml",
-        "[keys.confirm]\n\"q\" = \"modal-close\"\n",
-    );
+    let dir = ConfigDir::empty().file(HOST_FILE, "[keys.confirm]\n\"q\" = \"modal-close\"\n");
     let output = show_dir(&dir).await;
     let text = stdout(&output);
     let table = text.find("\n[keys.confirm]\n").unwrap_or(usize::MAX);
-    let line = "\n\"q\" = \"modal-close\" # clients/devices/laptop.toml\n";
+    let line = format!("\n{}\n", of_host("\"q\" = \"modal-close\""));
     assert!(
-        text.find(line).is_some_and(|at| at > table)
+        text.find(&line).is_some_and(|at| at > table)
             && text.parse::<toml::Table>().is_ok()
             && stderr(&output).is_empty(),
         "{text}"
@@ -573,16 +571,13 @@ async fn a_wheel_step_in_the_confirm_table() {
 
 #[tokio::test]
 async fn the_source_of_a_wheel_binding() {
-    let dir = ConfigDir::empty().file(
-        "clients/devices/laptop.toml",
-        "[keys]\n\"wheel-up\" = \"scroll-page-up\"\n",
-    );
+    let dir = ConfigDir::empty().file(HOST_FILE, "[keys]\n\"wheel-up\" = \"scroll-page-up\"\n");
     let output = show_dir(&dir).await;
     let text = stdout(&output);
     let table = text.find("\n[keys]\n").unwrap_or(usize::MAX);
-    let line = "\n\"wheel-up\" = \"scroll-page-up\" # clients/devices/laptop.toml\n";
+    let line = format!("\n{}\n", of_host("\"wheel-up\" = \"scroll-page-up\""));
     assert!(
-        text.find(line).is_some_and(|at| at > table) && stderr(&output).is_empty(),
+        text.find(&line).is_some_and(|at| at > table) && stderr(&output).is_empty(),
         "{text}"
     );
 }
@@ -606,16 +601,12 @@ async fn two_names_of_one_key_in_two_layers() {
             "clients/global.toml",
             "[keys]\n\"ctrl+shift+z\" = \"client-quit\"\n",
         )
-        .file(
-            "clients/devices/laptop.toml",
-            "[keys]\n\"shift+ctrl+z\" = \"none\"\n",
-        );
+        .file(HOST_FILE, "[keys]\n\"shift+ctrl+z\" = \"none\"\n");
     let output = show_dir(&dir).await;
     let text = stdout(&output);
     let bindings: Vec<&str> = text.lines().filter(|line| line.starts_with('"')).collect();
     assert!(
-        bindings == ["\"ctrl+shift+z\" = \"none\" # clients/devices/laptop.toml"]
-            && stderr(&output).is_empty(),
+        bindings == [&of_host("\"ctrl+shift+z\" = \"none\"")] && stderr(&output).is_empty(),
         "{bindings:?}"
     );
 }
@@ -624,10 +615,7 @@ async fn two_names_of_one_key_in_two_layers() {
 async fn one_bad_binding_skips_its_whole_layer() {
     let dir = ConfigDir::empty()
         .file("clients/global.toml", "echo = \"show\"\n")
-        .file(
-            "clients/devices/laptop.toml",
-            "echo = \"hide\"\n[keys]\n\"alt+n\" = \"fly\"\n",
-        );
+        .file(HOST_FILE, "echo = \"hide\"\n[keys]\n\"alt+n\" = \"fly\"\n");
     let output = show_dir(&dir).await;
     assert!(
         has_line(&output, "echo = \"show\" # clients/global.toml")
@@ -641,10 +629,7 @@ async fn one_bad_binding_skips_its_whole_layer() {
 async fn a_layer_without_echo_keeps_the_earlier_echo() {
     let dir = ConfigDir::empty()
         .file("clients/global.toml", "echo = \"hide\"\n")
-        .file(
-            "clients/devices/laptop.toml",
-            "[keys]\n\"alt+n\" = \"world-next\"\n",
-        );
+        .file(HOST_FILE, "[keys]\n\"alt+n\" = \"world-next\"\n");
     let output = show_dir(&dir).await;
     assert!(
         has_line(&output, "echo = \"hide\" # clients/global.toml"),
@@ -672,18 +657,15 @@ async fn a_binding_of_a_dot() {
 
 #[tokio::test]
 async fn a_notice_for_a_bad_layer_that_applies() {
-    let dir = ConfigDir::empty().file("clients/devices/laptop.toml", "echo = \"loud\"\n");
-    one_line_with(
-        &show_dir(&dir).await,
-        &["clients/devices/laptop.toml", "echo"],
-    );
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"loud\"\n");
+    one_line_with(&show_dir(&dir).await, &[HOST_FILE, "echo"]);
 }
 
 #[tokio::test]
 async fn no_notice_for_a_bad_layer_of_another_device() {
-    let dir = ConfigDir::empty().file("clients/devices/laptop.toml", "echo = \"loud\"\n");
-    let server = start(dir.path()).await;
-    let output = show(&server, "desk").await;
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"loud\"\n");
+    let server = start_with_tablet(&dir).await;
+    let output = show_tablet(&server).await;
     assert_eq!(stderr(&output), "");
 }
 
@@ -703,7 +685,7 @@ async fn show_filters_a_control_character_in_a_notice() {
 
 #[tokio::test]
 async fn the_same_files_give_the_same_revision() {
-    let dir = ConfigDir::empty().file("clients/devices/laptop.toml", "echo = \"hide\"\n");
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"hide\"\n");
     let first = show_dir(&dir).await;
     let second = show_dir(&dir).await;
     assert!(
@@ -718,10 +700,10 @@ async fn the_same_files_give_the_same_revision() {
 async fn a_changed_layer_gives_a_new_revision() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let before = show(&server, "laptop").await;
-    let dir = dir.file("clients/devices/laptop.toml", "echo = \"hide\"\n");
+    let before = show(&server).await;
+    let dir = dir.file(HOST_FILE, "echo = \"hide\"\n");
     reload(server.socket()).await;
-    let after = show(&server, "laptop").await;
+    let after = show(&server).await;
     assert_ne!(first_line(&before), first_line(&after));
     drop(dir);
 }
@@ -729,11 +711,11 @@ async fn a_changed_layer_gives_a_new_revision() {
 #[tokio::test]
 async fn a_layer_of_another_device_leaves_the_revision() {
     let dir = ConfigDir::empty();
-    let server = start(dir.path()).await;
-    let before = show(&server, "laptop").await;
-    let dir = dir.file("clients/devices/desk.toml", "echo = \"hide\"\n");
+    let server = start_with_tablet(&dir).await;
+    let before = show(&server).await;
+    let dir = dir.file(&settings_of(&server, "tablet").await, "echo = \"hide\"\n");
     reload(server.socket()).await;
-    let after = show(&server, "laptop").await;
+    let after = show(&server).await;
     assert_eq!(first_line(&before), first_line(&after));
     drop(dir);
 }
@@ -743,11 +725,7 @@ async fn no_server() {
     let dir = support::process::private_tempdir();
     let socket = dir.path().join("s.sock");
     let url = server_url(&socket);
-    let output = mu_async(
-        &["config", "show", "--server", &url, "--device", "laptop"],
-        &[],
-    )
-    .await;
+    let output = mu_async(&["config", "show", "--server", &url], &[]).await;
     assert!(
         output.status.code() == Some(1)
             && stderr(&output).contains(&socket.display().to_string())
@@ -764,16 +742,7 @@ async fn another_os() {
         .file("clients/os/macos.toml", "echo = \"show\"\n");
     let server = start(dir.path()).await;
     let output = mu_async(
-        &[
-            "config",
-            "show",
-            "--server",
-            &url(&server),
-            "--os",
-            "linux",
-            "--device",
-            "laptop",
-        ],
+        &["config", "show", "--server", &url(&server), "--os", "linux"],
         &[],
     )
     .await;
@@ -792,8 +761,6 @@ async fn an_unknown_os_flag() {
             "show",
             "--server",
             "unix:///nothing/s.sock",
-            "--device",
-            "laptop",
             "--os",
             "windows",
         ],
@@ -830,7 +797,7 @@ async fn a_reload_applies_a_client_layer() {
     let server = start(dir.path()).await;
     let dir = dir.file("clients/global.toml", "echo = \"hide\"\n");
     let reloaded = reload(server.socket()).await;
-    let output = show(&server, "laptop").await;
+    let output = show(&server).await;
     assert!(
         reloaded.status.code() == Some(0)
             && has_line(&output, "echo = \"hide\" # clients/global.toml"),
@@ -848,7 +815,7 @@ async fn mu_config_refuses_an_open_socket_directory() {
     let server = start(dir.path()).await;
     let socket_dir = server.socket().parent().unwrap().to_owned();
     fs::set_permissions(&socket_dir, fs::Permissions::from_mode(0o755)).unwrap();
-    let output = show(&server, "laptop").await;
+    let output = show(&server).await;
     fs::set_permissions(&socket_dir, fs::Permissions::from_mode(0o700)).unwrap();
     assert!(
         output.status.code() == Some(1)
@@ -880,7 +847,7 @@ async fn a_reload_of_a_removed_directory_keeps_the_layers() {
     let moved = dir.path().with_extension("moved");
     fs::rename(dir.path(), &moved).unwrap();
     let reloaded = reload(server.socket()).await;
-    let output = show(&server, "laptop").await;
+    let output = show(&server).await;
     fs::rename(&moved, dir.path()).unwrap();
     assert!(
         reloaded.status.code() == Some(1)
@@ -897,11 +864,11 @@ async fn a_reload_of_a_removed_directory_keeps_the_layers() {
 async fn the_server_logs_each_notice_of_a_reload() {
     let dir = ConfigDir::base();
     let server = start(dir.path()).await;
-    let dir = dir.file("clients/devices/laptop.toml", "echo = \"loud\"\n");
+    let dir = dir.file(HOST_FILE, "echo = \"loud\"\n");
     reload(server.socket()).await;
     server.signal(rustix::process::Signal::TERM);
     let line = server
-        .wait_stderr(|line| line.contains("clients/devices/laptop.toml") && line.contains("echo"))
+        .wait_stderr(|line| line.contains(HOST_FILE) && line.contains("echo"))
         .await;
     assert!(line.is_some(), "{:?}", server.stderr());
     drop(dir);
@@ -913,12 +880,12 @@ async fn a_reload_with_a_bad_layer() {
     let server = start(dir.path()).await;
     let dir = dir
         .file("clients/global.toml", "echo = \"show\"\n")
-        .file("clients/devices/laptop.toml", "echo = \"loud\"\n");
+        .file(HOST_FILE, "echo = \"loud\"\n");
     let reloaded = reload(server.socket()).await;
-    let output = show(&server, "laptop").await;
+    let output = show(&server).await;
     let lines: Vec<String> = stderr(&reloaded)
         .lines()
-        .filter(|line| line.contains("clients/devices/laptop.toml") && line.contains("echo"))
+        .filter(|line| line.contains(HOST_FILE) && line.contains("echo"))
         .map(str::to_owned)
         .collect();
     assert!(
@@ -1062,7 +1029,7 @@ async fn a_reload_with_a_link_to_nothing_in_games() {
     .unwrap();
     let dir = dir.file("clients/global.toml", "echo = \"hide\"\n");
     let reloaded = reload(server.socket()).await;
-    let output = show(&server, "laptop").await;
+    let output = show(&server).await;
     assert!(
         reloaded.status.code() == Some(1)
             && stderr(&reloaded).contains("games/ghost.toml")
@@ -1167,12 +1134,14 @@ async fn the_default_of_game_blink() {
 async fn a_device_sets_game_blink() {
     let dir = ConfigDir::empty()
         .file("clients/global.toml", "game-blink = true\n")
-        .file("clients/devices/laptop.toml", "game-blink = false\n");
-    let server = start(dir.path()).await;
-    let of_the_device = "game-blink = false # clients/devices/laptop.toml";
+        .file(HOST_FILE, "game-blink = false\n");
+    let server = start_with_tablet(&dir).await;
+    let of_the_device = of_host("game-blink = false");
     let of_all = "game-blink = true # clients/global.toml";
-    for (device, line) in [("laptop", of_the_device), ("tablet", of_all)] {
-        let output = show(&server, device).await;
+    for (output, line) in [
+        (show(&server).await, &*of_the_device),
+        (show_tablet(&server).await, of_all),
+    ] {
         assert!(has_line(&output, line), "{}", stdout(&output));
     }
 }
@@ -1200,14 +1169,9 @@ async fn a_layer_with_echo_and_game_blink() {
     assert_eq!(stderr(&output), "");
 }
 
-/// What `mu config show` prints for `device` on a server over `dir`.
-async fn seen(dir: &ConfigDir, device: &str) -> Output {
-    show(&start(dir.path()).await, device).await
-}
-
 #[tokio::test]
 async fn the_defaults_of_seen() {
-    let output = seen(&ConfigDir::empty(), "laptop").await;
+    let output = show_dir(&ConfigDir::empty()).await;
     assert!(has_line(&output, "seen.idle-minutes = 10 # default"));
     assert!(has_line(&output, "seen.terminal-focus = true # default"));
 }
@@ -1217,10 +1181,10 @@ async fn one_field_of_seen_for_one_device() {
     let all = "[seen]\nidle-minutes = 5\nterminal-focus = false\n";
     let dir = ConfigDir::empty()
         .file("clients/global.toml", all)
-        .file("clients/devices/tablet.toml", "[seen]\nidle-minutes = 30\n");
-    let output = seen(&dir, "tablet").await;
-    let of_the_device = "seen.idle-minutes = 30 # clients/devices/tablet.toml";
-    assert!(has_line(&output, of_the_device), "{}", stdout(&output));
+        .file(HOST_FILE, "[seen]\nidle-minutes = 30\n");
+    let output = show_dir(&dir).await;
+    let of_the_device = of_host("seen.idle-minutes = 30");
+    assert!(has_line(&output, &of_the_device), "{}", stdout(&output));
     let of_all = "seen.terminal-focus = false # clients/global.toml";
     assert!(has_line(&output, of_all), "{}", stdout(&output));
 }
@@ -1229,14 +1193,16 @@ async fn one_field_of_seen_for_one_device() {
 async fn the_lowest_and_the_highest_number_of_seen() {
     let dir = ConfigDir::empty()
         .file("clients/global.toml", "[seen]\nidle-minutes = 1440\n")
-        .file("clients/devices/tablet.toml", "[seen]\nidle-minutes = 0\n");
-    let server = start(dir.path()).await;
+        .file(HOST_FILE, "[seen]\nidle-minutes = 0\n");
+    let server = start_with_tablet(&dir).await;
     let highest = "seen.idle-minutes = 1440 # clients/global.toml";
-    let lowest = "seen.idle-minutes = 0 # clients/devices/tablet.toml";
-    for (device, line) in [("laptop", highest), ("tablet", lowest)] {
-        let output = show(&server, device).await;
+    let lowest = of_host("seen.idle-minutes = 0");
+    for (output, line) in [
+        (show_tablet(&server).await, highest),
+        (show(&server).await, &*lowest),
+    ] {
         assert!(has_line(&output, line), "{}", stdout(&output));
-        assert_eq!(stderr(&output), "", "{device}");
+        assert_eq!(stderr(&output), "");
     }
 }
 
@@ -1275,13 +1241,12 @@ async fn the_defaults_of_the_time_dividers() {
 #[tokio::test]
 async fn one_kind_off_for_one_device() {
     let all = "[time-dividers]\ndate = false\nreconnect = false\n";
-    let dir = ConfigDir::empty().file("clients/global.toml", all).file(
-        "clients/devices/tablet.toml",
-        "[time-dividers]\ndate = true\n",
-    );
-    let output = show(&start(dir.path()).await, "tablet").await;
+    let dir = ConfigDir::empty()
+        .file("clients/global.toml", all)
+        .file(HOST_FILE, "[time-dividers]\ndate = true\n");
+    let output = show_dir(&dir).await;
     for line in [
-        "time-dividers.date = true # clients/devices/tablet.toml",
+        &of_host("time-dividers.date = true"),
         "time-dividers.reconnect = false # clients/global.toml",
     ] {
         assert!(has_line(&output, line), "{line}: {}", stdout(&output));
@@ -1553,12 +1518,9 @@ async fn the_migration_rewrites_the_names() {
 
 #[tokio::test]
 async fn a_leader_sequence_keeps_its_keys() {
-    let dir = ConfigDir::empty().file(
-        "clients/devices/laptop.toml",
-        "[keys]\n\"leader f n\" = \"focus-next\"\n",
-    );
+    let dir = ConfigDir::empty().file(HOST_FILE, "[keys]\n\"leader f n\" = \"focus-next\"\n");
     let output = migrate_config(&dir, &["--apply"]).await;
-    let text = fs::read_to_string(dir.path().join("clients/devices/laptop.toml")).unwrap();
+    let text = fs::read_to_string(dir.path().join(HOST_FILE)).unwrap();
     assert!(
         output.status.success()
             && text
@@ -1758,10 +1720,10 @@ async fn the_device_names_another_layout() {
     let dir = ConfigDir::empty()
         .file("clients/layouts/bare.toml", &layout_file(BARE))
         .file("clients/global.toml", "layout = \"default\"\n")
-        .file("clients/devices/laptop.toml", "layout = \"bare\"\n");
+        .file(HOST_FILE, "layout = \"bare\"\n");
     let output = show_dir(&dir).await;
     assert!(
-        has_line(&output, "layout = \"bare\" # clients/devices/laptop.toml"),
+        has_line(&output, &of_host("layout = \"bare\"")),
         "{}",
         stdout(&output)
     );
@@ -1817,13 +1779,13 @@ async fn a_change_to_a_layout_file_changes_the_revision() {
         )
         .file("clients/global.toml", "layout = \"mine\"\n");
     let server = start(dir.path()).await;
-    let before = show(&server, "laptop").await;
+    let before = show(&server).await;
     let dir = dir.file(
         "clients/layouts/mine.toml",
         &layout_file(&["output", "editor below main", "tabs above main"]),
     );
     reload(server.socket()).await;
-    let after = show(&server, "laptop").await;
+    let after = show(&server).await;
     assert_ne!(first_line(&before), first_line(&after));
     drop(dir);
 }
@@ -1933,16 +1895,13 @@ async fn a_device_sets_the_left_list() {
             "clients/global.toml",
             "[statusline]\nleft = [\"world\", \"state\"]\nright = [\"typed\"]\n",
         )
-        .file(
-            "clients/devices/laptop.toml",
-            "[statusline]\nleft = [\"idle\"]\n",
-        );
+        .file(HOST_FILE, "[statusline]\nleft = [\"idle\"]\n");
     let output = show_dir(&dir).await;
     assert!(
         has_lines(
             &output,
             &[
-                "statusline.left = [\"idle\"] # clients/devices/laptop.toml",
+                &of_host("statusline.left = [\"idle\"]"),
                 "statusline.right = [\"typed\"] # clients/global.toml",
             ]
         ),
@@ -1976,17 +1935,14 @@ async fn a_device_adds_an_entry() {
     let dir = ConfigDir::empty()
         .file("clients/layouts/bare.toml", &layout_file(BARE))
         .file("clients/global.toml", "[world-layouts]\nalpha = \"bare\"\n")
-        .file(
-            "clients/devices/laptop.toml",
-            "[world-layouts]\n\"alpha/aria\" = \"default\"\n",
-        );
+        .file(HOST_FILE, "[world-layouts]\n\"alpha/aria\" = \"default\"\n");
     let output = show_dir(&dir).await;
     assert!(
         has_lines(
             &output,
             &[
                 "world-layouts.alpha = \"bare\" # clients/global.toml",
-                "world-layouts.\"alpha/aria\" = \"default\" # clients/devices/laptop.toml",
+                &of_host("world-layouts.\"alpha/aria\" = \"default\""),
             ]
         ),
         "{}",
@@ -1999,16 +1955,11 @@ async fn a_device_replaces_an_entry() {
     let dir = ConfigDir::empty()
         .file("clients/layouts/bare.toml", &layout_file(BARE))
         .file("clients/global.toml", "[world-layouts]\nalpha = \"bare\"\n")
-        .file(
-            "clients/devices/laptop.toml",
-            "[world-layouts]\nalpha = \"default\"\n",
-        );
+        .file(HOST_FILE, "[world-layouts]\nalpha = \"default\"\n");
     let output = show_dir(&dir).await;
     assert!(
-        has_line(
-            &output,
-            "world-layouts.alpha = \"default\" # clients/devices/laptop.toml"
-        ) && !stdout(&output).contains("world-layouts.alpha = \"bare\""),
+        has_line(&output, &of_host("world-layouts.alpha = \"default\""))
+            && !stdout(&output).contains("world-layouts.alpha = \"bare\""),
         "{}",
         stdout(&output)
     );
@@ -2036,13 +1987,13 @@ async fn a_change_to_the_layout_file_of_an_entry_changes_the_revision() {
         )
         .file("clients/global.toml", "[world-layouts]\nalpha = \"mine\"\n");
     let server = start(dir.path()).await;
-    let before = show(&server, "laptop").await;
+    let before = show(&server).await;
     let dir = dir.file(
         "clients/layouts/mine.toml",
         &layout_file(&["output", "editor below main", "tabs above main"]),
     );
     reload(server.socket()).await;
-    let after = show(&server, "laptop").await;
+    let after = show(&server).await;
     assert_ne!(first_line(&before), first_line(&after));
     drop(dir);
 }
@@ -2196,14 +2147,11 @@ async fn the_theme_sets_the_scroll_parts() {
 async fn a_device_changes_one_field() {
     let dir = ConfigDir::empty()
         .file("clients/global.toml", "[theme.tab-focus]\nfg = \"green\"\n")
-        .file(
-            "clients/devices/laptop.toml",
-            "[theme.tab-focus]\nbold = false\n",
-        );
+        .file(HOST_FILE, "[theme.tab-focus]\nbold = false\n");
     let output = show_dir(&dir).await;
     for line in [
         "theme.tab-focus.fg = \"green\" # clients/global.toml",
-        "theme.tab-focus.bold = false # clients/devices/laptop.toml",
+        &of_host("theme.tab-focus.bold = false"),
     ] {
         assert!(has_line(&output, line), "{line}: {}", stdout(&output));
     }
@@ -2331,16 +2279,11 @@ async fn show_global_keys(bindings: &str) -> Output {
 
 #[tokio::test]
 async fn the_source_of_a_sequence() {
-    let dir = ConfigDir::empty().file(
-        "clients/devices/laptop.toml",
-        "[keys]\n\"leader x n\" = \"layout-next\"\n",
-    );
+    let dir = ConfigDir::empty().file(HOST_FILE, "[keys]\n\"leader x n\" = \"layout-next\"\n");
     let output = show_dir(&dir).await;
     assert!(
-        has_line(
-            &output,
-            "\"leader x n\" = \"layout-next\" # clients/devices/laptop.toml"
-        ) && stderr(&output).is_empty(),
+        has_line(&output, &of_host("\"leader x n\" = \"layout-next\""))
+            && stderr(&output).is_empty(),
         "{}{}",
         stdout(&output),
         stderr(&output)
@@ -2466,17 +2409,12 @@ async fn a_later_layer_replaces_a_clashing_sequence() {
             "clients/global.toml",
             "[keys]\n\"ctrl+o w\" = \"world-next\"\n",
         )
-        .file(
-            "clients/devices/laptop.toml",
-            "[keys]\n\"ctrl+o\" = \"world-prev\"\n",
-        );
+        .file(HOST_FILE, "[keys]\n\"ctrl+o\" = \"world-prev\"\n");
     let output = show_dir(&dir).await;
     let text = stdout(&output);
     assert!(
-        has_line(
-            &output,
-            "\"ctrl+o\" = \"world-prev\" # clients/devices/laptop.toml"
-        ) && !text.contains("ctrl+o w")
+        has_line(&output, &of_host("\"ctrl+o\" = \"world-prev\""))
+            && !text.contains("ctrl+o w")
             && stderr(&output).is_empty(),
         "{text}{}",
         stderr(&output)
@@ -2543,21 +2481,14 @@ fn rename(from: &str, to: &str) -> mu_proto::Rename {
     }
 }
 
-/// A server whose device `laptop` shows the player layout `mine`, with the version of its
+/// A server whose host shows the player layout `mine`, with the version of its
 /// file.
 async fn server_with_mine() -> (ConfigDir, ServerProcess, Option<mu_client::LayoutVersion>) {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
     let version = server
         .client()
-        .save_layout(
-            "mine",
-            plan(NAMED),
-            None,
-            Some("laptop"),
-            None,
-            SaveFrom::default(),
-        )
+        .save_layout("mine", plan(NAMED), None, true, None, SaveFrom::default())
         .await
         .expect("a new layout");
     (dir, server, Some(version))
@@ -2566,7 +2497,7 @@ async fn server_with_mine() -> (ConfigDir, ServerProcess, Option<mu_client::Layo
 async fn steps_of_mine(server: &ServerProcess) -> Vec<mu_proto::LayoutStep> {
     let config = server
         .client()
-        .client_config("tui", "linux", "laptop")
+        .client_config("tui", "linux", None)
         .await
         .expect("a configuration");
     assert_eq!(config.layout_name, "mine");
@@ -2587,7 +2518,7 @@ async fn the_renames_come_back() {
             "mine",
             plan(&renamed),
             base.as_ref(),
-            None,
+            false,
             None,
             SaveFrom {
                 renames: vec![rename("main-2", "channels")],
@@ -2620,8 +2551,8 @@ fn plan_of(block: &str, world: &str) -> mu_proto::Plan {
     })
 }
 
-/// Saves the layout `mine` over `base` with the plan `plan`, the renames `renames` and the device
-/// `laptop`, and gives the version of the new file.
+/// Saves the layout `mine` over `base` with the plan `plan`, the renames `renames` for the host,
+/// and gives the version of the new file.
 async fn saved(
     server: &ServerProcess,
     plan: mu_proto::Plan,
@@ -2634,7 +2565,7 @@ async fn saved(
     };
     server
         .client()
-        .save_layout("mine", plan, base, Some("laptop"), None, from)
+        .save_layout("mine", plan, base, true, None, from)
         .await
         .expect("a save")
 }
@@ -2665,7 +2596,7 @@ async fn a_rename_of_a_world_keeps_the_chain_of_the_steps() {
     rename_aria(&server).await;
     let config = server
         .client()
-        .client_config("tui", "linux", "laptop")
+        .client_config("tui", "linux", None)
         .await
         .expect("a configuration");
     let base = mu_client::LayoutVersion::named(config.layout_version);
@@ -2694,13 +2625,13 @@ async fn a_linked_layout_gets_its_step() {
     ]);
     let dir = ConfigDir::base()
         .file("clients/layouts/mine.toml", &layout)
-        .file("clients/devices/laptop.toml", "layout = \"other\"\n");
+        .file(HOST_FILE, "layout = \"other\"\n");
     symlink("mine.toml", dir.path().join("clients/layouts/other.toml")).unwrap();
     let server = start(dir.path()).await;
     rename_aria(&server).await;
     let config = server
         .client()
-        .client_config("tui", "linux", "laptop")
+        .client_config("tui", "linux", None)
         .await
         .expect("a configuration");
     assert_eq!(config.layout_name, "other");
@@ -2721,7 +2652,7 @@ async fn a_bad_id() {
             "mine",
             plan(&["output", "editor below main"]),
             base.as_ref(),
-            None,
+            false,
             None,
             SaveFrom {
                 renames: vec![rename("main-2", "with")],
@@ -2747,7 +2678,7 @@ async fn a_save_of_the_same_plan_keeps_its_step() {
                 "mine",
                 plan(&["output", "editor below main"]),
                 base.as_ref(),
-                None,
+                false,
                 None,
                 SaveFrom::default(),
             )
@@ -2776,7 +2707,7 @@ async fn the_limit_of_one_save() {
             "mine",
             plan(&["output", "editor below main"]),
             base.as_ref(),
-            None,
+            false,
             None,
             SaveFrom {
                 renames: renames(64),
@@ -2792,7 +2723,7 @@ async fn the_limit_of_one_save() {
             "mine",
             plan(NAMED),
             Some(&next),
-            None,
+            false,
             None,
             SaveFrom {
                 renames: renames(65),
@@ -2822,7 +2753,7 @@ async fn the_oldest_step_goes() {
                 "mine",
                 plan(&["output", "editor below main", &line]),
                 base.as_ref(),
-                None,
+                false,
                 None,
                 SaveFrom::default(),
             )
@@ -2834,6 +2765,200 @@ async fn the_oldest_step_goes() {
     assert_eq!(steps.len(), 32);
     assert!(steps.iter().all(|step| !step.version_before.is_empty()));
     assert_eq!(steps[0].version_before, first);
+}
+
+// The settings of a device in the editor of the person.
+
+/// The settings of the host `laptop` in `dir`.
+fn settings(dir: &ConfigDir) -> String {
+    fs::read_to_string(dir.path().join(HOST_FILE)).unwrap()
+}
+
+/// `mu device edit laptop` on `server` with the shell command `editor` as the editor, which gets
+/// the path of its file as `$1`.
+fn device_edit(server: &ServerProcess, editor: &str) -> Command {
+    let args = ["device", "edit", "laptop", "--server", &url(server)];
+    // The shell that runs the editor adds the path as the last word.
+    let editor = format!("sh -c '{editor}' editor");
+    support::mu_command(&args, &[("VISUAL", None), ("EDITOR", Some(&editor))])
+}
+
+/// Runs [`device_edit`] to its exit.
+async fn edited(server: &ServerProcess, editor: &str) -> Output {
+    let command = device_edit(server, editor);
+    support::output_with_stdin(command, b"").await
+}
+
+/// Asserts that `output` failed, and gives the text of the file with the mode 0600 that its stderr
+/// names. The file is gone then.
+fn kept(output: &Output) -> String {
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(output));
+    let error = stderr(output);
+    let (_, path) = error.trim_end().rsplit_once("Your text is in ").unwrap();
+    let path = Path::new(path);
+    let text = fs::read_to_string(path).unwrap();
+    support::pairing::has_mode(path, 0o600);
+    fs::remove_file(path).unwrap();
+    text
+}
+
+/// An editor that writes `echo = "hide"`.
+const HIDES: &str = r#"echo "echo = \"hide\"" > "$1""#;
+
+#[tokio::test]
+async fn device_edit_makes_the_first_settings() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let output = edited(&server, HIDES).await;
+    support::succeeded(&output);
+    assert_eq!(stdout(&output), "laptop: saved\n");
+    assert_eq!(settings(&dir), "echo = \"hide\"\n");
+}
+
+#[tokio::test]
+async fn device_edit_from_a_paired_device() {
+    let (server, tablet) = desk_and_laptop(&["--scope", "owner"]).await;
+    let editor = format!("sh -c '{HIDES}' editor");
+    let env = [("VISUAL", None), ("EDITOR", Some(&*editor))];
+    let output = tablet.mu_env(&["device", "edit", "desk"], &env).await;
+    support::succeeded(&output);
+    let dir = config_in(server.dir().path());
+    assert_eq!(settings(&dir), "echo = \"hide\"\n");
+}
+
+#[tokio::test]
+async fn device_edit_reaches_an_open_client() {
+    let beside = layout_file(&[
+        "output",
+        "editor below main",
+        "output as sent right of main",
+    ]);
+    let dir = ConfigDir::empty()
+        .file("clients/layouts/mine.toml", &beside)
+        .file("clients/global.toml", "layout = \"mine\"\n")
+        .file(HOST_FILE, "echo = \"show\"\n");
+    let builder = ServerBuilder::new().host_device("laptop");
+    let builder = builder.fake_worlds(&["alpha/aria"]);
+    let server = builder.arg("--config").arg(dir.path()).start().await;
+    let mut client = PtyClient::start(server.socket(), server.dir().path());
+    client
+        .wait_rows("the greeting", |rows| holds(rows, "Welcome, aria."))
+        .await;
+    client.send(b"one\r");
+    client
+        .wait_rows("the echo and the answer", |rows| {
+            holds(rows, "> one") && holds(rows, "You say, \"one\"")
+        })
+        .await;
+    let output = edited(&server, HIDES).await;
+    assert_eq!(stdout(&output), "laptop: saved\n", "{}", stderr(&output));
+    // The echo of a line comes before the answer of the game. The client can still show the echo of
+    // a line that it sent before it took the new settings.
+    let hides = async {
+        for count in 2.. {
+            client.send(format!("line-{count}\r").as_bytes());
+            let answer = format!("You say, \"line-{count}\"");
+            client
+                .wait_rows("the answer", |rows| holds(rows, &answer))
+                .await;
+            if !holds(&client.rows(), &format!("> line-{count}")) {
+                break;
+            }
+        }
+    };
+    wait_until(BOUND, "a line with no echo", hides).await;
+}
+
+fn holds(rows: &[String], text: &str) -> bool {
+    rows.iter().any(|row| row.contains(text))
+}
+
+#[tokio::test]
+async fn device_edit_with_an_editor_that_removes_the_file() {
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"hide\"\n");
+    let server = start(dir.path()).await;
+    let output = edited(&server, r#"rm -f "$1""#).await;
+    assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
+    let error = stderr(&output);
+    assert!(
+        error.contains("the editor removed") && !error.contains("Your text"),
+        "{error}"
+    );
+}
+
+/// Asserts that `mu device edit` runs the editor of `EDITOR` or `VISUAL` that writes the echo
+/// `hide`, with `visual` as `VISUAL` and `editor` as `EDITOR`.
+async fn hides_with(visual: &str, editor: &str) {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let args = ["device", "edit", "laptop", "--server", &url(&server)];
+    let env = [("VISUAL", Some(visual)), ("EDITOR", Some(editor))];
+    let command = support::mu_command(&args, &env);
+    support::succeeded(&support::output_with_stdin(command, b"").await);
+    assert_eq!(settings(&dir), "echo = \"hide\"\n");
+}
+
+#[tokio::test]
+async fn device_edit_takes_visual_before_editor() {
+    hides_with(&format!("sh -c '{HIDES}' editor"), "false").await;
+}
+
+#[tokio::test]
+async fn device_edit_skips_an_empty_visual() {
+    hides_with("", &format!("sh -c '{HIDES}' editor")).await;
+}
+
+#[tokio::test]
+async fn device_edit_with_no_change() {
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"hide\"\n");
+    let server = start(dir.path()).await;
+    let output = edited(&server, "true").await;
+    support::succeeded(&output);
+    assert_eq!(stdout(&output), "laptop: not changed\n");
+}
+
+#[tokio::test]
+async fn device_edit_keeps_a_refused_text() {
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"hide\"\n");
+    let server = start(dir.path()).await;
+    let output = edited(&server, r#"echo "echo = \"loud\"" > "$1""#).await;
+    stderr_has(&output, &["echo"]);
+    assert_eq!(kept(&output), "echo = \"loud\"\n");
+    assert_eq!(settings(&dir), "echo = \"hide\"\n");
+}
+
+#[tokio::test]
+async fn device_edit_keeps_the_text_of_a_new_file_private() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let editor = r#"echo "echo = \"loud\"" > "$1.new"; chmod 644 "$1.new"; mv -f "$1.new" "$1""#;
+    let output = edited(&server, editor).await;
+    assert_eq!(kept(&output), "echo = \"loud\"\n");
+}
+
+#[tokio::test]
+async fn device_edit_refuses_a_change_in_the_meantime() {
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"hide\"\n");
+    let server = start(dir.path()).await;
+    // The editor is the other program too, so its write is after the read of the verb.
+    let other = dir.path().join(HOST_FILE);
+    let editor = format!(
+        r#"echo "echo = \"show\"" > "{}"; echo "echo = \"dim\"" > "$1""#,
+        other.display()
+    );
+    let output = edited(&server, &editor).await;
+    stderr_has(&output, &["changed"]);
+    assert_eq!(kept(&output), "echo = \"dim\"\n");
+    assert_eq!(settings(&dir), "echo = \"show\"\n");
+}
+
+#[tokio::test]
+async fn device_edit_with_a_failed_editor() {
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"show\"\n");
+    let server = start(dir.path()).await;
+    let output = edited(&server, &format!("{HIDES}; exit 1")).await;
+    assert_eq!(kept(&output), "echo = \"hide\"\n");
+    assert_eq!(settings(&dir), "echo = \"show\"\n");
 }
 
 #[tokio::test]
@@ -2892,16 +3017,13 @@ async fn a_device_sets_the_count_list() {
             "clients/global.toml",
             "[editor-counts]\nshow = [\"chars\", \"words\"]\nlabels = \"letters\"\n",
         )
-        .file(
-            "clients/devices/laptop.toml",
-            "[editor-counts]\nshow = [\"lines\"]\n",
-        );
+        .file(HOST_FILE, "[editor-counts]\nshow = [\"lines\"]\n");
     let output = show_dir(&dir).await;
     assert!(
         has_lines(
             &output,
             &[
-                "editor-counts.show = [\"lines\"] # clients/devices/laptop.toml",
+                &of_host("editor-counts.show = [\"lines\"]"),
                 "editor-counts.labels = \"letters\" # clients/global.toml",
             ]
         ),

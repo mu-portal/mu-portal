@@ -47,7 +47,7 @@ fn setup() -> Setup {
     Setup {
         configuration: Some(reply("1")),
         worlds: Some(vec![named(ARIA), named(BRYN)]),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     }
 }
 
@@ -327,9 +327,8 @@ async fn a_core_reports_again_after_a_loss() {
     let last = last.expect("the third call");
     let aria = id(ARIA).to_string();
     assert_eq!(
-        (last.device.as_str(), &last.current, positions(&last)),
+        (&last.current, positions(&last)),
         (
-            "laptop",
             &Some(Current::CurrentWorldId(aria.clone())),
             vec![(aria.as_str(), 1)]
         )

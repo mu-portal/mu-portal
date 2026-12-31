@@ -116,7 +116,7 @@ model {
       api -> store 'resolves one client, asks for a reload, writes a layout or a layout choice, and adds, removes or renames a world'
       store -> api 'each new store hash'
       api -> images 'asks for the picture of a line, for a client'
-      api -> presence 'each report of a client, a rename of a world, and a forget or a revoke of a device'
+      api -> presence 'each report of a client, a rename of a world, and a revoke of a device'
       presence -> api 'the records and the read positions of the person'
     }
 

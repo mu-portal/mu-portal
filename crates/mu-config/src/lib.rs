@@ -44,7 +44,7 @@ pub use layer::{
     Statusline, Tabs, TimeDividers, TimeDividersTable, WORLD_LAYOUTS_TABLE, check_fields,
     check_keys, drop_shadowed, key_tables, keyed_path, world_of_binding,
 };
-pub use names::{DEVICE_MAX, DeviceName, DevicePattern, Kind, LayoutName, NameError, Os, listed};
+pub use names::{DEVICE_MAX, DeviceName, Kind, LayoutName, NameError, Os, free_name, listed};
 pub use player_name::{NameList, PLAYER_NAME_MAX, PlayerName, is_name_space};
 pub use quote_text::{QUOTE_END_MAX, QUOTE_PREFIX_MAX, QuoteTextError, check_quote_text};
 pub use reply_form::{REPLY_MAX, ReplyForm};

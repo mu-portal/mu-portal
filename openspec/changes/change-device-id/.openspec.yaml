@@ -1,0 +1,13 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: Each device gets an id from the server, a ULID. The presence file and the
+  device file name a device by its id, and each ships a migration. `mu device
+  rename <old> <new>` changes the name of a device. The API gives the id of each
+  device, and a person sees it only in `--json` output (issue 906, its ask). On
+  2026-12-30 the owner said - "An id should not be changable. A name MUST be".
+  "this gets simpler if device settings are stored by id, not name". "there must
+  be cli and in game CRUD for devices, pairing as well eventually". "a client
+  that connects via the server socket is on the same host as the server and thus
+  is the same device even if there were multiple clients that did so". "any owner
+  scope device must be able to revoke". "What I don't want to be stuck with is
+  legacy tech debt for something that hasn't even really taken any adoption".

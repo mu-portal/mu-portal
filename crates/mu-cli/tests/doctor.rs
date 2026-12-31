@@ -14,7 +14,7 @@ use tempfile::TempDir;
 
 use support::process::{ServerBuilder, private_tempdir, server_url};
 use support::write_journal_fixture;
-use support::{BASE_GAME, ConfigDir, apply_test_env, mode, mu_async, stderr, stdout};
+use support::{BASE_GAME, ConfigDir, HOST_FILE, apply_test_env, mode, mu_async, stderr, stdout};
 
 mod support;
 
@@ -329,7 +329,7 @@ async fn each_bad_file_at_once() {
         .file("games/beta.toml", BASE_GAME)
         .file("characters/alpha/aria.toml", "port = 0\n")
         .file("characters/beta/bob.toml", "port = 0\n")
-        .file("clients/devices/laptop.toml", "echo = \"loud\"\n")
+        .file(HOST_FILE, "echo = \"loud\"\n")
         .file("server.toml", "colour = 1\n");
     let output = doctor(&path.join("s.sock"), &["--config", show(conf.path())], &[]).await;
     let problems: Vec<String> = lines_of(&output, "configuration")
@@ -337,14 +337,16 @@ async fn each_bad_file_at_once() {
         .filter(|line| line.contains("problem"))
         .collect();
     assert_eq!(problems.len(), 4, "{problems:#?}");
-    for file in [
-        "characters/alpha/aria.toml",
-        "characters/beta/bob.toml",
-        "clients/devices/laptop.toml",
-        "server.toml",
+    for (file, cause) in [
+        ("characters/alpha/aria.toml", "port"),
+        ("characters/beta/bob.toml", "port"),
+        (HOST_FILE, "echo"),
+        ("server.toml", "colour"),
     ] {
         assert!(
-            problems.iter().any(|line| line.contains(file)),
+            problems
+                .iter()
+                .any(|line| line.contains(file) && line.contains(cause)),
             "{file}: {problems:#?}"
         );
     }
@@ -353,11 +355,22 @@ async fn each_bad_file_at_once() {
 #[tokio::test]
 async fn a_bad_client_layer() {
     let (_dir, path) = new_dir();
-    let conf = base_conf(&path).file("clients/devices/laptop.toml", "echo = \"loud\"\n");
+    let conf = base_conf(&path).file(HOST_FILE, "echo = \"loud\"\n");
     let output = doctor(&path.join("s.sock"), &["--config", show(conf.path())], &[]).await;
     holds(
         &line_of(&output, "configuration"),
-        &["problem", "clients/devices/laptop.toml"],
+        &["problem", HOST_FILE, "echo"],
+    );
+}
+
+#[tokio::test]
+async fn a_device_layer_whose_name_is_no_id() {
+    let (_dir, path) = new_dir();
+    let conf = base_conf(&path).file("clients/devices/laptop.toml", "echo = \"hide\"\n");
+    let output = doctor(&path.join("s.sock"), &["--config", show(conf.path())], &[]).await;
+    holds(
+        &line_of(&output, "configuration"),
+        &["problem", "clients/devices/laptop.toml", "id"],
     );
 }
 

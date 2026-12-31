@@ -63,6 +63,9 @@ pub enum ClientEvent {
         /// The number of changes since the start of that instance.
         count: u64,
     },
+    /// The name of the device of this client, from each message of the watch of the configuration.
+    /// A name can repeat.
+    DeviceName(String),
 }
 
 /// Why the events start again.
@@ -214,10 +217,9 @@ impl PortalClient {
     }
 
     /// The watch of the configuration, which ends only when the server does not accept this
-    /// client: each message gives a
-    /// [`ClientEvent::StoreHash`] and then a [`ClientEvent::ListChanges`]. After an error or a
-    /// clean end, the watch waits by [`backoff`] and opens again, and its first message holds
-    /// the current values.
+    /// client: each message gives a [`ClientEvent::StoreHash`], a [`ClientEvent::ListChanges`] and
+    /// a [`ClientEvent::DeviceName`], in this order. After an error or a clean end, the watch waits
+    /// by [`backoff`] and opens again, and its first message holds the current values.
     pub fn config_hashes(&self) -> impl Stream<Item = ClientEvent> + Send + 'static {
         let client = self.clone();
         let messages = watch(move || {
@@ -229,13 +231,14 @@ impl PortalClient {
 }
 
 /// The events of one message of the watch of the configuration.
-fn watch_events(message: proto::WatchConfigResponse) -> [ClientEvent; 2] {
+fn watch_events(message: proto::WatchConfigResponse) -> [ClientEvent; 3] {
     [
         ClientEvent::StoreHash(message.store_hash.into()),
         ClientEvent::ListChanges {
             instance_id: message.instance_id.into(),
             count: message.list_changes,
         },
+        ClientEvent::DeviceName(message.device_name),
     ]
 }
 
@@ -521,11 +524,12 @@ mod tests {
     const J3: &str = "01BX5ZZKBKACTAV9WEVGEMMVS0";
 
     #[test]
-    fn a_watch_message_names_its_instance() {
+    fn a_watch_message_names_its_instance_and_the_device() {
         let events = watch_events(proto::WatchConfigResponse {
             store_hash: "h".to_owned(),
             list_changes: 3,
             instance_id: "instance-a".to_owned(),
+            device_name: "laptop".to_owned(),
             ..Default::default()
         });
         assert_eq!(
@@ -535,7 +539,8 @@ mod tests {
                 ClientEvent::ListChanges {
                     instance_id: "instance-a".to_owned().into(),
                     count: 3
-                }
+                },
+                ClientEvent::DeviceName("laptop".to_owned()),
             ]
         );
     }

@@ -81,7 +81,7 @@ serve() {
   done < <(env)
   env -u MU_SOCKET -u MU_SERVER -u COLORTERM -u MU_JOURNAL_FILE -u MU_JOURNAL_KIND \
     ${unset_otel[@]+"${unset_otel[@]}"} \
-    MU_DEVICE=spike-device MU_SCRIPT_WATCH=off MU_KEYCHAIN=memory MU_CONFIG="$dir/config" \
+    MU_SCRIPT_WATCH=off MU_KEYCHAIN=memory MU_CONFIG="$dir/config" \
     MU_STOP_WITH_PID=$$ PW_0=s3cret-pw \
     "$mu" server --socket "$socket" --journal-file "$dir/j.db" \
     --fake-world "$world=env:PW_0" 2>"$dir/server.log" &
@@ -293,7 +293,7 @@ look() {
   env NLOG_SOCKET="$socket" NLOG_WORLD="$world" NLOG_SCENARIO=hold NLOG_hold=3600 NLOG_noshot=1 \
     NLOG_OUT="$work/look.json" "$app/Contents/MacOS/NativeLog" &
   local app_pid=$!
-  env -u MU_SOCKET -u MU_JOURNAL_FILE -u MU_JOURNAL_KIND MU_DEVICE=spike-device \
+  env -u MU_SOCKET -u MU_JOURNAL_FILE -u MU_JOURNAL_KIND \
     "$mu" client --server "unix://$socket" || true
   kill "$app_pid" 2>/dev/null || true
   wait "$app_pid" 2>/dev/null || true

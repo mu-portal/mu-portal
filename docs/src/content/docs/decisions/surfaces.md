@@ -46,7 +46,8 @@ A surface does not keep what the person saw. A line that the person saw on one s
 - The id of the device and the id of the surface together name one surface among all the devices of the person.
 - A surface can have a name. A person gives the name and can change it, and the id stays.
 - A surface with a name lasts. A surface with no name goes when the person closes it.
-- A device gets an id from the system. It never changes, and the name of the device can change.
+- A device gets an id from the server. It never changes, and the name of the device can change. The part [The id of a device](/decisions/ids-and-names/#the-id-of-a-device) gives the rules.
+- The host of the server is one device. Two terminals on the host are two surfaces of that device.
 
 ### The world tabs of a surface
 

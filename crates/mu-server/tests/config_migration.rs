@@ -140,11 +140,15 @@ fn a_file_in_an_old_form() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
-    write(root, "clients/devices/laptop.toml", "echo = \"show\"\n");
+    write(
+        root,
+        "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml",
+        "echo = \"show\"\n",
+    );
     migrate(root, &[ECHO_MODE]).unwrap();
     assert_eq!(read(root, "clients/global.toml"), "echo = \"hide\"\n");
     assert_eq!(
-        read(root, "clients/devices/laptop.toml"),
+        read(root, "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml"),
         "echo = \"show\"\n"
     );
 }
@@ -254,7 +258,7 @@ fn a_step_that_gives_a_bad_file() {
 fn failing_dir(root: &Path) {
     write(
         root,
-        "clients/devices/laptop.toml",
+        "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml",
         "echo_mode = \"show\"\n",
     );
     write(root, "clients/global.toml", "echo_mode = \"hide\"\n");
@@ -271,12 +275,12 @@ fn a_failed_run_puts_back_each_file() {
     let error = error.unwrap_err();
     assert_eq!(error.path, "clients/global.toml");
     assert_eq!(
-        read(root, "clients/devices/laptop.toml"),
+        read(root, "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml"),
         "echo_mode = \"show\"\n"
     );
     assert!(
         !root
-            .join("clients/devices/laptop.toml.before-echo-mode")
+            .join("clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml.before-echo-mode")
             .exists()
     );
 }
@@ -288,7 +292,7 @@ fn a_failed_run_keeps_an_earlier_copy() {
     failing_dir(root);
     write(
         root,
-        "clients/devices/laptop.toml.before-echo-mode",
+        "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml.before-echo-mode",
         "echo_mode = \"show\"\n",
     );
     no_new_file(&root.join("clients"), 0o500);
@@ -296,7 +300,10 @@ fn a_failed_run_keeps_an_earlier_copy() {
     fs::set_permissions(root.join("clients"), fs::Permissions::from_mode(0o700)).unwrap();
     assert!(result.is_err());
     assert_eq!(
-        read(root, "clients/devices/laptop.toml.before-echo-mode"),
+        read(
+            root,
+            "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml.before-echo-mode"
+        ),
         "echo_mode = \"show\"\n"
     );
 }
@@ -881,12 +888,15 @@ fn a_leader_sequence_keeps_its_keys() {
     let dir = TempDir::new().unwrap();
     write(
         dir.path(),
-        "clients/devices/laptop.toml",
+        "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml",
         "[keys]\n\"leader f n\" = \"focus-next\"\n",
     );
     migrate(dir.path(), migrate::STEPS).unwrap();
     assert_eq!(
-        read(dir.path(), "clients/devices/laptop.toml"),
+        read(
+            dir.path(),
+            "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml"
+        ),
         "[keys]\n\"leader f n\" = \"world-next\"\n"
     );
 }

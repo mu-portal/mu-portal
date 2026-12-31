@@ -97,7 +97,6 @@ impl State {
         let Some(write) = self.writes.release() else {
             return;
         };
-        let device = self.device.clone();
         let effect = match write {
             Write::Save(save) => Effect::SaveLayout {
                 started_from: save.from().started_from().to_owned(),
@@ -109,11 +108,9 @@ impl State {
                     Start::Shown => self.layouts.version_of(save.name()).cloned(),
                     Start::New { replaces } => replaces.clone(),
                 },
-                device,
                 then: save.then().cloned(),
             },
             Write::Use { name, choice } => Effect::UseLayout {
-                device,
                 name: name.clone(),
                 choice: choice.clone(),
             },
@@ -175,7 +172,7 @@ impl State {
     fn save_shown(&mut self) {
         let name = self.layouts.name_of(self.focused_name()).to_owned();
         let layout = self.layout().clone();
-        match save_target(&self.choice(), &name, Some(&self.device)) {
+        match save_target(&self.choice(), &name, &self.device) {
             Ok(SaveTarget::Same(name)) => {
                 let from = self.renames_to_save();
                 self.save_to_worlds(name.as_str(), &layout, from.renames());

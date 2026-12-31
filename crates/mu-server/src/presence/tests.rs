@@ -26,8 +26,15 @@ fn stream(name: &str) -> StreamName {
     StreamName::new(name).unwrap()
 }
 
-fn host(name: &str) -> Key {
-    Key::Host(DeviceName::new(name).unwrap())
+/// The id of the device `name` of a rig.
+fn device(name: &str) -> DeviceId {
+    let last = match name {
+        "desk" => 'A',
+        "laptop" => 'B',
+        "attic" => 'C',
+        other => panic!("{other} is no device of a rig"),
+    };
+    DeviceId::parse(&format!("01JG3ZK0A1B2C3D4E5F6G7H8J{last}")).unwrap()
 }
 
 /// A journal with `count` events.
@@ -120,9 +127,9 @@ impl Rig {
         api::report_of(request, &names.collect())
     }
 
-    fn attach(&self, key: Key, report: Report) -> Attached {
+    fn attach(&self, device: DeviceId, report: Report) -> Attached {
         self.known(NOW, |known| {
-            let attached = self.presence.attach(key, report, known, || true);
+            let attached = self.presence.attach(device, report, known, || true);
             attached.unwrap()
         })
     }
@@ -131,20 +138,20 @@ impl Rig {
         self.known(NOW, |known| client.report(report, known));
     }
 
-    /// The part of the record of `key` that a reader gets.
-    fn record(&self, key: &Key) -> Option<Seen> {
+    /// The part of the record of `device` that a reader gets.
+    fn record(&self, device: DeviceId) -> Option<Seen> {
         let records = self.presence.records(&self.journal);
-        let found = records.into_iter().find(|(each, _)| each == key);
+        let found = records.into_iter().find(|(each, _)| *each == device);
         found.map(|(_, seen)| seen)
     }
 
-    fn current_world(&self, key: &Key) -> Option<String> {
-        let world = self.record(key).unwrap().current_world;
+    fn current_world(&self, device: DeviceId) -> Option<String> {
+        let world = self.record(device).unwrap().current_world;
         world.map(|world| world.name.to_string())
     }
 
     /// The position of `owner` for the stream `name` of the world `world_name`.
-    fn position(&self, owner: &Owner, world_name: &str, name: &str) -> Option<u64> {
+    fn position(&self, owner: Owner, world_name: &str, name: &str) -> Option<u64> {
         let id = self.id(world_name);
         let mut inner = self.presence.lock();
         let streams = inner.positions_of(owner)?.get(&id)?;
@@ -152,7 +159,7 @@ impl Rig {
     }
 
     fn person(&self, name: &str) -> Option<u64> {
-        self.position(&Owner::Person, ARIA, name)
+        self.position(Owner::Person, ARIA, name)
     }
 }
 
@@ -167,105 +174,105 @@ fn used(used_ago_ms: u64, current_world: &str) -> Report {
 
 #[test]
 fn two_clients_of_one_device() {
-    let (rig, desk) = (Rig::new(0), host("desk"));
-    let first = rig.attach(desk.clone(), Report::default());
-    let second = rig.attach(desk.clone(), Report::default());
+    let (rig, desk) = (Rig::new(0), device("desk"));
+    let first = rig.attach(desk, Report::default());
+    let second = rig.attach(desk, Report::default());
     drop(first);
-    assert!(rig.record(&desk).unwrap().is_attached);
+    assert!(rig.record(desk).unwrap().is_attached);
     drop(second);
-    assert!(!rig.record(&desk).unwrap().is_attached);
+    assert!(!rig.record(desk).unwrap().is_attached);
 }
 
 #[test]
 fn the_client_that_was_used_last() {
-    let (rig, desk) = (Rig::new(0), host("desk"));
-    let _late = rig.attach(desk.clone(), used(5_000, ARIA));
-    let _early = rig.attach(desk.clone(), used(60_000, BRYN));
-    assert_eq!(rig.current_world(&desk).as_deref(), Some(ARIA));
-    assert_eq!(rig.record(&desk).unwrap().last_used_ms, NOW - 5_000);
+    let (rig, desk) = (Rig::new(0), device("desk"));
+    let _late = rig.attach(desk, used(5_000, ARIA));
+    let _early = rig.attach(desk, used(60_000, BRYN));
+    assert_eq!(rig.current_world(desk).as_deref(), Some(ARIA));
+    assert_eq!(rig.record(desk).unwrap().last_used_ms, NOW - 5_000);
 }
 
 #[test]
 fn the_client_that_was_used_last_leaves() {
-    let (rig, desk) = (Rig::new(0), host("desk"));
-    let late = rig.attach(desk.clone(), used(5_000, ARIA));
-    let _early = rig.attach(desk.clone(), used(60_000, BRYN));
+    let (rig, desk) = (Rig::new(0), device("desk"));
+    let late = rig.attach(desk, used(5_000, ARIA));
+    let _early = rig.attach(desk, used(60_000, BRYN));
     drop(late);
-    assert_eq!(rig.current_world(&desk).as_deref(), Some(BRYN));
-    assert_eq!(rig.record(&desk).unwrap().last_used_ms, NOW - 5_000);
+    assert_eq!(rig.current_world(desk).as_deref(), Some(BRYN));
+    assert_eq!(rig.record(desk).unwrap().last_used_ms, NOW - 5_000);
 }
 
 #[test]
 fn a_device_that_left() {
-    let (rig, desk) = (Rig::new(0), host("desk"));
-    drop(rig.attach(desk.clone(), used(5_000, ARIA)));
+    let (rig, desk) = (Rig::new(0), device("desk"));
+    drop(rig.attach(desk, used(5_000, ARIA)));
     let left = Seen {
         is_attached: false,
         last_used_ms: NOW - 5_000,
         current_world: Some(rig.named(ARIA)),
     };
-    assert_eq!(rig.record(&desk), Some(left));
+    assert_eq!(rig.record(desk), Some(left));
 }
 
 #[test]
 fn a_client_with_a_wrong_clock() {
-    let (rig, desk) = (Rig::new(0), host("desk"));
+    let (rig, desk) = (Rig::new(0), device("desk"));
     // The report holds an age, so the clock of the client has no place in it.
-    let _client = rig.attach(desk.clone(), used(10_000, ARIA));
-    assert_eq!(rig.record(&desk).unwrap().last_used_ms, NOW - 10_000);
+    let _client = rig.attach(desk, used(10_000, ARIA));
+    assert_eq!(rig.record(desk).unwrap().last_used_ms, NOW - 10_000);
 }
 
 #[test]
 fn the_highest_age() {
-    let (rig, desk) = (Rig::new(0), host("desk"));
-    let client = rig.attach(desk.clone(), used(u64::MAX, ARIA));
-    assert_eq!(rig.record(&desk).unwrap().last_used_ms, 0);
+    let (rig, desk) = (Rig::new(0), device("desk"));
+    let client = rig.attach(desk, used(u64::MAX, ARIA));
+    assert_eq!(rig.record(desk).unwrap().last_used_ms, 0);
     rig.again(&client, used(0, ARIA));
-    assert_eq!(rig.record(&desk).unwrap().last_used_ms, NOW);
+    assert_eq!(rig.record(desk).unwrap().last_used_ms, NOW);
 }
 
 #[test]
 fn a_first_report_after_a_revoke() {
-    let (rig, laptop) = (Rig::new(0), Key::Paired(KeyHash::new([7; 32])));
+    let (rig, laptop) = (Rig::new(0), device("laptop"));
     let attached = rig.known(NOW, |known| {
         rig.presence
-            .attach(laptop.clone(), Report::default(), known, || false)
+            .attach(laptop, Report::default(), known, || false)
     });
     assert!(attached.is_none());
-    assert_eq!(rig.record(&laptop), None);
+    assert_eq!(rig.record(laptop), None);
 }
 
 #[test]
 fn an_unknown_current_world() {
-    let (rig, desk) = (Rig::new(0), host("desk"));
-    let client = rig.attach(desk.clone(), used(0, ARIA));
-    assert_eq!(rig.current_world(&desk).as_deref(), Some(ARIA));
+    let (rig, desk) = (Rig::new(0), device("desk"));
+    let client = rig.attach(desk, used(0, ARIA));
+    assert_eq!(rig.current_world(desk).as_deref(), Some(ARIA));
     let report = proto::ReportPresenceRequest {
         current: Some(Current::CurrentWorldId(NO_WORLD.to_owned())),
         ..Default::default()
     };
     rig.again(&client, rig.read(report));
-    assert_eq!(rig.current_world(&desk), None);
-    assert!(rig.record(&desk).unwrap().is_attached);
+    assert_eq!(rig.current_world(desk), None);
+    assert!(rig.record(desk).unwrap().is_attached);
 }
 
 #[test]
 fn a_position_only_goes_forward() {
-    let (rig, laptop) = (Rig::new(100), host("laptop"));
-    let _desk = rig.attach(host("desk"), rig.report(&[("main", 100)]));
-    let _laptop = rig.attach(laptop.clone(), rig.report(&[("main", 80)]));
+    let (rig, laptop) = (Rig::new(100), device("laptop"));
+    let _desk = rig.attach(device("desk"), rig.report(&[("main", 100)]));
+    let _laptop = rig.attach(laptop, rig.report(&[("main", 80)]));
     assert_eq!(rig.person("main"), Some(100));
     let laptop = Owner::Device(laptop);
-    assert_eq!(rig.position(&laptop, ARIA, "main"), Some(80));
+    assert_eq!(rig.position(laptop, ARIA, "main"), Some(80));
 }
 
 #[test]
 fn a_lower_report_of_one_device() {
-    let (rig, desk) = (Rig::new(100), host("desk"));
-    let client = rig.attach(desk.clone(), rig.report(&[("main", 100)]));
+    let (rig, desk) = (Rig::new(100), device("desk"));
+    let client = rig.attach(desk, rig.report(&[("main", 100)]));
     rig.again(&client, rig.report(&[("main", 90)]));
     assert_eq!(rig.person("main"), Some(100));
-    assert_eq!(rig.position(&Owner::Device(desk), ARIA, "main"), Some(100));
+    assert_eq!(rig.position(Owner::Device(desk), ARIA, "main"), Some(100));
 }
 
 #[test]
@@ -290,10 +297,10 @@ fn a_world_that_another_client_removed() {
         positions: ids.map(position).to_vec(),
         ..Default::default()
     };
-    let _client = rig.attach(host("desk"), rig.read(report));
+    let _client = rig.attach(device("desk"), rig.read(report));
     assert_eq!(rig.person("main"), Some(10));
     let mut inner = rig.presence.lock();
-    let worlds = inner.positions_of(&Owner::Person).unwrap();
+    let worlds = inner.positions_of(Owner::Person).unwrap();
     assert_eq!(worlds.keys().collect::<Vec<_>>(), [&rig.id(ARIA)]);
 }
 
@@ -301,7 +308,7 @@ fn a_world_that_another_client_removed() {
 fn the_last_event_and_the_one_after_it() {
     let rig = Rig::new(50);
     let report = rig.report(&[("main", 50), ("chat", 51), ("pages", 0)]);
-    let _client = rig.attach(host("desk"), report);
+    let _client = rig.attach(device("desk"), report);
     assert_eq!(rig.person("main"), Some(50));
     assert_eq!(rig.person("chat"), None);
     assert_eq!(rig.person("pages"), None);
@@ -309,55 +316,55 @@ fn the_last_event_and_the_one_after_it() {
 
 #[test]
 fn a_report_about_another_journal() {
-    let (rig, desk) = (Rig::new(50), host("desk"));
+    let (rig, desk) = (Rig::new(50), device("desk"));
     let report = Report {
         journal: Some(journal(0).journal_id()),
         ..rig.report(&[("main", 10)])
     };
-    let _client = rig.attach(desk.clone(), report);
+    let _client = rig.attach(desk, report);
     assert_eq!(rig.person("main"), None);
-    assert!(rig.record(&desk).unwrap().is_attached);
+    assert!(rig.record(desk).unwrap().is_attached);
 }
 
 #[test]
 fn the_257th_stream() {
-    let (rig, desk) = (Rig::new(50), host("desk"));
+    let (rig, desk) = (Rig::new(50), device("desk"));
     let names: Vec<String> = (0..=STREAMS_MAX).map(|each| format!("s{each}")).collect();
     let full: Vec<_> = names[..STREAMS_MAX]
         .iter()
         .map(|name| (name.as_str(), 10))
         .collect();
-    let client = rig.attach(desk.clone(), rig.report(&full));
+    let client = rig.attach(desk, rig.report(&full));
     rig.again(&client, rig.report(&[("s256", 20), ("s0", 20)]));
     for owner in [Owner::Person, Owner::Device(desk)] {
-        assert_eq!(rig.position(&owner, ARIA, "s256"), None, "{owner:?}");
-        assert_eq!(rig.position(&owner, ARIA, "s0"), Some(20), "{owner:?}");
+        assert_eq!(rig.position(owner, ARIA, "s256"), None, "{owner:?}");
+        assert_eq!(rig.position(owner, ARIA, "s0"), Some(20), "{owner:?}");
     }
 }
 
 #[test]
 fn a_rename_moves_the_positions() {
-    let (rig, desk) = (Rig::new(50), host("desk"));
-    let _client = rig.attach(desk.clone(), rig.report(&[("main", 10)]));
+    let (rig, desk) = (Rig::new(50), device("desk"));
+    let _client = rig.attach(desk, rig.report(&[("main", 10)]));
     rig.rename(ARIA, "alpha/ann");
     for owner in [Owner::Person, Owner::Device(desk)] {
-        assert_eq!(rig.position(&owner, "alpha/ann", "main"), Some(10));
-        assert_eq!(rig.position(&owner, ARIA, "main"), None);
+        assert_eq!(rig.position(owner, "alpha/ann", "main"), Some(10));
+        assert_eq!(rig.position(owner, ARIA, "main"), None);
     }
 }
 
 #[test]
 fn a_rename_moves_the_current_world() {
-    let (rig, desk, attic) = (Rig::new(0), host("desk"), host("attic"));
-    let first = rig.attach(desk.clone(), used(0, ARIA));
-    let _second = rig.attach(desk.clone(), used(5_000, ARIA));
-    drop(rig.attach(attic.clone(), used(0, ARIA)));
+    let (rig, desk, attic) = (Rig::new(0), device("desk"), device("attic"));
+    let first = rig.attach(desk, used(0, ARIA));
+    let _second = rig.attach(desk, used(5_000, ARIA));
+    drop(rig.attach(attic, used(0, ARIA)));
     rig.rename(ARIA, "alpha/ann");
-    assert_eq!(rig.current_world(&attic).as_deref(), Some("alpha/ann"));
-    assert_eq!(rig.current_world(&desk).as_deref(), Some("alpha/ann"));
+    assert_eq!(rig.current_world(attic).as_deref(), Some("alpha/ann"));
+    assert_eq!(rig.current_world(desk).as_deref(), Some("alpha/ann"));
     // The record now takes the value of the other client, which sent no report since then.
     drop(first);
-    assert_eq!(rig.current_world(&desk).as_deref(), Some("alpha/ann"));
+    assert_eq!(rig.current_world(desk).as_deref(), Some("alpha/ann"));
 }
 
 #[test]
@@ -368,9 +375,9 @@ fn a_rename_onto_old_positions() {
         ("alpha/ann", "main", 40),
         ("alpha/ann", "chat", 40),
     ]);
-    let _client = rig.attach(host("desk"), report);
+    let _client = rig.attach(device("desk"), report);
     rig.rename(ARIA, "alpha/ann");
-    let person = |name| rig.position(&Owner::Person, "alpha/ann", name);
+    let person = |name| rig.position(Owner::Person, "alpha/ann", name);
     assert_eq!((person("main"), person("chat")), (Some(10), None));
 }
 
@@ -484,12 +491,12 @@ async fn saved(presence: &Presence, saver: Saver) {
 #[tokio::test]
 async fn a_presence_comes_back_after_an_open() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut rig, desk) = (Rig::new(50), host("desk"));
-    let paired = Key::Paired(KeyHash::new([7; 32]));
+    let (mut rig, desk) = (Rig::new(50), device("desk"));
+    let paired = device("laptop");
     let (presence, saver) = opened(dir.path(), &rig.journal);
     rig.presence = presence;
-    drop(rig.attach(desk.clone(), used(5_000, ARIA)));
-    drop(rig.attach(paired.clone(), rig.report(&[("main", 10), ("chat", 20)])));
+    drop(rig.attach(desk, used(5_000, ARIA)));
+    drop(rig.attach(paired, rig.report(&[("main", 10), ("chat", 20)])));
     saved(&rig.presence, saver).await;
 
     let (presence, _) = opened(dir.path(), &rig.journal);
@@ -499,10 +506,10 @@ async fn a_presence_comes_back_after_an_open() {
         last_used_ms: NOW - 5_000,
         current_world: Some(rig.named(ARIA)),
     };
-    assert_eq!(rig.record(&desk), Some(left));
+    assert_eq!(rig.record(desk), Some(left));
     for owner in [Owner::Person, Owner::Device(paired)] {
-        assert_eq!(rig.position(&owner, ARIA, "main"), Some(10));
-        assert_eq!(rig.position(&owner, ARIA, "chat"), Some(20));
+        assert_eq!(rig.position(owner, ARIA, "main"), Some(10));
+        assert_eq!(rig.position(owner, ARIA, "chat"), Some(20));
     }
 }
 
@@ -515,7 +522,7 @@ async fn a_failed_write_is_tried_again() {
     let mut rig = Rig::new(50);
     let (presence, saver) = opened(&missing, &rig.journal);
     rig.presence = presence;
-    let client = rig.attach(host("desk"), rig.report(&[("main", 10)]));
+    let client = rig.attach(device("desk"), rig.report(&[("main", 10)]));
 
     let done = CancellationToken::new();
     let steps = async {
@@ -549,12 +556,12 @@ async fn a_locked_file_does_not_hold_up_the_stop() {
     let mut rig = Rig::new(50);
     let (presence, saver) = opened(dir.path(), &rig.journal);
     rig.presence = presence;
-    drop(rig.attach(host("desk"), rig.report(&[("main", 10)])));
+    drop(rig.attach(device("desk"), rig.report(&[("main", 10)])));
     saved(&rig.presence, saver).await;
 
     let (presence, saver) = opened(dir.path(), &rig.journal);
     rig.presence = presence;
-    drop(rig.attach(host("desk"), rig.report(&[("main", 20)])));
+    drop(rig.attach(device("desk"), rig.report(&[("main", 20)])));
     let other = rusqlite::Connection::open(dir.path().join("j.presence")).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     // The stop has 5 seconds, and it can wait for a second write.
@@ -571,7 +578,7 @@ async fn a_locked_new_file_does_not_hold_up_the_stop() {
     let (early, early_saver) = opened(dir.path(), &rig.journal);
     for presence in [&late, &early] {
         rig.presence = Arc::clone(presence);
-        drop(rig.attach(host("desk"), rig.report(&[("main", 10)])));
+        drop(rig.attach(device("desk"), rig.report(&[("main", 10)])));
     }
     saved(&early, early_saver).await;
 
@@ -589,8 +596,8 @@ async fn only_changed_rows_are_written() {
     let mut rig = Rig::new(50);
     let (presence, saver) = opened(dir.path(), &rig.journal);
     rig.presence = presence;
-    let _attic = rig.attach(host("attic"), rig.report(&[("main", 10), ("chat", 10)]));
-    let desk = rig.attach(host("desk"), rig.report(&[("main", 5)]));
+    let _attic = rig.attach(device("attic"), rig.report(&[("main", 10), ("chat", 10)]));
+    let desk = rig.attach(device("desk"), rig.report(&[("main", 5)]));
     saved(&rig.presence, saver).await;
     assert!(rig.presence.lock().unsaved(true).is_none());
 
@@ -603,7 +610,7 @@ async fn only_changed_rows_are_written() {
         .map(|(owner, _, stream, seq)| (format!("{owner:?}"), stream.as_str(), *seq))
         .collect();
     rows.sort();
-    let desk = format!("{:?}", Owner::Device(host("desk")));
+    let desk = format!("{:?}", Owner::Device(device("desk")));
     let person = format!("{:?}", Owner::Person);
     assert_eq!(
         rows,
@@ -621,7 +628,7 @@ async fn a_report_does_not_wait_for_the_disk() {
     let mut rig = Rig::new(50);
     let (presence, saver) = opened(dir.path(), &rig.journal);
     rig.presence = presence;
-    let client = rig.attach(host("desk"), rig.report(&[("main", 10)]));
+    let client = rig.attach(device("desk"), rig.report(&[("main", 10)]));
     saved(&rig.presence, saver).await;
 
     let (_, saver) = opened(dir.path(), &rig.journal);
@@ -655,7 +662,7 @@ fn put_unreadable(path: &std::path::Path) {
 /// Deletes the copies as a revoke does, and then writes, which tries again.
 async fn revoked(presence: &Presence, saver: Saver) {
     presence.delete_copies();
-    presence.remove_device(&KeyHash::new([7; 32]), || false);
+    presence.remove_device(device("laptop"));
     saved(presence, saver).await;
 }
 
@@ -672,7 +679,7 @@ async fn each_revoke_logs_a_copy_that_stays_at_once() {
     presence.delete_copies();
     assert_eq!(count(), 1);
     // The write tries again, and it adds no second warning.
-    presence.remove_device(&KeyHash::new([7; 32]), || false);
+    presence.remove_device(device("laptop"));
     saved(&presence, saver).await;
     assert_eq!(count(), 1);
     revoked(&presence, opened(dir.path(), &rig.journal).1).await;
@@ -695,28 +702,9 @@ async fn a_retry_logs_only_what_the_log_does_not_have() {
     // A person deletes the copy that the log names, and another one stays.
     std::fs::remove_file(&first).unwrap();
     put_unreadable(&second);
-    presence.remove_device(&KeyHash::new([7; 32]), || false);
+    presence.remove_device(device("laptop"));
     saved(&presence, saver).await;
     assert_eq!(logs.with("j.presence.format-1.2:").len(), 1);
-}
-
-#[tokio::test]
-async fn each_forget_logs_a_copy_that_stays() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut rig = Rig::new(20);
-    let logs = Logs::default();
-    let _here = tracing::dispatcher::set_default(&logs.dispatch());
-    let (presence, _) = opened(dir.path(), &rig.journal);
-    rig.presence = presence;
-    put_unreadable(&dir.path().join("j.presence.format-1"));
-    for (name, count) in [("desk", 1), ("attic", 2)] {
-        drop(rig.attach(host(name), rig.report(&[("main", 10)])));
-        let name = DeviceName::new(name).unwrap();
-        assert_eq!(rig.presence.forget(&name), Some(true));
-        let saver = opened(dir.path(), &rig.journal).1;
-        saved(&rig.presence, saver).await;
-        assert_eq!(logs.with("j.presence.format-1:").len(), count);
-    }
 }
 
 /// The change of the line `seq` from the streams `old` to the streams `new`.
@@ -733,10 +721,10 @@ fn moved(seq: u64, old: &[&str], new: &[&str]) -> MovedLine {
 /// person and the device have the same ones, in the order of the streams.
 fn positions_after(read: &[(&str, u64)], lines: &[MovedLine]) -> Vec<(String, u64)> {
     let rig = Rig::new(80);
-    let desk = host("desk");
-    let _client = rig.attach(desk.clone(), rig.report(read));
+    let desk = device("desk");
+    let _client = rig.attach(desk, rig.report(read));
     rig.presence.on_moved(rig.id(ARIA), lines);
-    let positions = |owner: &Owner| {
+    let positions = |owner: Owner| {
         let mut inner = rig.presence.lock();
         let positions = inner.positions_of(owner).unwrap();
         let mut rows: Vec<_> = rows(positions)
@@ -745,8 +733,8 @@ fn positions_after(read: &[(&str, u64)], lines: &[MovedLine]) -> Vec<(String, u6
         rows.sort();
         rows
     };
-    let person = positions(&Owner::Person);
-    assert_eq!(positions(&Owner::Device(desk)), person);
+    let person = positions(Owner::Person);
+    assert_eq!(positions(Owner::Device(desk)), person);
     person
 }
 
@@ -804,21 +792,15 @@ fn a_line_that_leaves_a_stream_which_gets_a_read_line() {
 #[test]
 fn a_device_keeps_what_it_read() {
     let rig = Rig::new(80);
-    let (desk, phone) = (host("desk"), host("phone"));
-    let _desk = rig.attach(desk.clone(), rig.report(&[("main", 50)]));
-    let _phone = rig.attach(phone.clone(), rig.report(&[("main", 20)]));
+    let (desk, laptop) = (device("desk"), device("laptop"));
+    let _desk = rig.attach(desk, rig.report(&[("main", 50)]));
+    let _laptop = rig.attach(laptop, rig.report(&[("main", 20)]));
     let before = rig.presence.snapshot(None, &rig.journal).revision;
     let line = moved(40, &["main"], &["pages"]);
     rig.presence.on_moved(rig.id(ARIA), &[line]);
-    let position = |owner: &Owner| {
-        let mut inner = rig.presence.lock();
-        let of_aria = inner.positions_of(owner).unwrap().get(&rig.id(ARIA));
-        of_aria
-            .and_then(|streams| streams.get(&stream("pages")))
-            .map(|position| position.seq)
-    };
+    let position = |owner| rig.position(owner, ARIA, "pages");
     assert_eq!(
-        [Owner::Person, Owner::Device(desk), Owner::Device(phone)].map(|owner| position(&owner)),
+        [Owner::Person, Owner::Device(desk), Owner::Device(laptop)].map(position),
         [Some(40), Some(40), None]
     );
     // A reader that has the state from before gets the new position alone.

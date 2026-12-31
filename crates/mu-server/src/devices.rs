@@ -1,7 +1,9 @@
-//! The devices on other machines: who is paired, how a new one pairs, and the iroh endpoint that
-//! they reach the server through. The endpoint runs only for a paired device or an open pairing.
+//! The devices of the server: its host, the paired devices on other machines, how a new one pairs,
+//! and the iroh endpoint that they reach the server through. The endpoint runs only for a paired
+//! device or an open pairing.
 
 pub(crate) mod api;
+pub mod id;
 pub(crate) mod listener;
 pub(crate) mod pairing;
 pub(crate) mod registry;
@@ -9,12 +11,12 @@ pub mod store;
 #[cfg(test)]
 mod test_door;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::future::Future;
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::task::Poll;
 use std::time::Duration;
 
 use backon::{BackoffBuilder as _, ExponentialBackoff, ExponentialBuilder};
@@ -25,7 +27,6 @@ use iroh::endpoint::{Incoming, RecvStream, SendStream};
 use iroh::{Endpoint, RelayUrl, SecretKey, Watcher as _};
 use mu_config::DeviceName;
 use mu_identity::endpoint::{self, Sockets, StartError};
-use mu_identity::key::KeyHash;
 use mu_identity::link::{Link, LinkError};
 use mu_identity::message::Hello;
 use mu_identity::private_file::PrivateFileError;
@@ -43,10 +44,11 @@ use crate::access::{Caller, Scope};
 use crate::listener::serve_on;
 use crate::serve::stopped;
 use crate::warnings::Warnings;
+use id::DeviceId;
 use listener::{DeviceListener, DeviceStream, Door, HANDSHAKES_MAX, other_error};
 use pairing::{Opened, Pairings};
-use registry::{Closer, Registry, Revoked};
-use store::Device;
+use registry::{Closer, NoLinkName, Registry, Renamed, Revoked};
+use store::{Device, DeviceFile, Host};
 
 /// How long the link of a pairing waits for a relay.
 pub const RELAY_MAX: Duration = Duration::from_secs(10);
@@ -126,6 +128,9 @@ pub(crate) enum PairingError {
     /// The server has no name for the link.
     #[error("the server needs a name for the link")]
     NoName,
+    /// A paired device has the name for the host.
+    #[error("the name {0} is in use by a paired device")]
+    Taken(DeviceName),
     /// The file of the devices cannot be used.
     #[error(transparent)]
     File(#[from] PrivateFileError),
@@ -137,21 +142,19 @@ pub(crate) enum PairingError {
     Link,
 }
 
+impl From<NoLinkName> for PairingError {
+    fn from(error: NoLinkName) -> Self {
+        match error {
+            NoLinkName::Missing => Self::NoName,
+            NoLinkName::Taken(name) => Self::Taken(name),
+        }
+    }
+}
+
 impl From<LinkError> for PairingError {
     fn from(_: LinkError) -> Self {
         Self::Link
     }
-}
-
-/// The name of the server in a link.
-#[derive(Clone, Debug)]
-pub(crate) enum ServerName {
-    /// This name, for this pairing.
-    Once(DeviceName),
-    /// This name, for this pairing and each later one with [`Self::Kept`].
-    Keep(DeviceName),
-    /// The name that the server kept.
-    Kept,
 }
 
 /// An open pairing with its link.
@@ -179,6 +182,8 @@ pub struct Devices {
     /// The relays, or none for a server that never uses iroh.
     relays: Option<Relays>,
     has_file: bool,
+    /// The id of the host for one run of the server, while the file of the devices fails.
+    host_of_run: DeviceId,
     bind: Bind,
     relay_states: RelayStates,
     /// Tells the task of the endpoint to look again whether anybody needs it.
@@ -186,6 +191,8 @@ pub struct Devices {
     starts: mpsc::UnboundedSender<Start>,
     waiting: Mutex<Option<mpsc::UnboundedReceiver<Start>>>,
     is_failed: watch::Sender<bool>,
+    /// Whether the log has the failure that the file of the devices has now.
+    has_warned: AtomicBool,
     /// The limit of the warnings about refused connections.
     warnings: Arc<Warnings>,
 }
@@ -193,11 +200,17 @@ pub struct Devices {
 impl Devices {
     /// The devices in the file at `path`, over iroh with `relays`. A server with a journal in
     /// memory has no `path`, and one that turns iroh off has no `relays`. The endpoint opens
-    /// `sockets`. This starts nothing.
+    /// `sockets`. `host_name` is the host name of the machine, for the first name of the host. This
+    /// starts nothing.
     #[must_use]
-    pub fn new(path: Option<PathBuf>, relays: Option<Relays>, sockets: Sockets) -> Self {
+    pub fn new(
+        path: Option<PathBuf>,
+        relays: Option<Relays>,
+        sockets: Sockets,
+        host_name: &str,
+    ) -> Self {
         let has_file = path.is_some();
-        let registry = Arc::new(Registry::new(path));
+        let registry = Arc::new(Registry::new(path, host_name));
         let changed = Arc::new(Notify::new());
         let (starts, waiting) = mpsc::unbounded_channel();
         Self {
@@ -205,6 +218,7 @@ impl Devices {
             registry,
             relays,
             has_file,
+            host_of_run: DeviceId::generate(),
             bind: Box::new(move |key, relays, port| {
                 Box::pin(async move { endpoint::serve(&key, &relays, port, sockets).await })
             }),
@@ -213,6 +227,7 @@ impl Devices {
             starts,
             waiting: Mutex::new(Some(waiting)),
             is_failed: watch::channel(false).0,
+            has_warned: AtomicBool::new(false),
             warnings: Arc::default(),
         }
     }
@@ -251,76 +266,148 @@ impl Devices {
         }
     }
 
-    /// Each paired device in the order of the names.
+    /// The host, if it is a device, and each paired device in the order of the names.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
-    pub(crate) fn list(&self) -> Result<Vec<Device>, PrivateFileError> {
-        let devices = self.registry.devices();
+    pub(crate) fn list(&self) -> Result<(Option<Host>, Vec<Device>), PrivateFileError> {
+        let read = |file: &DeviceFile| Ok((file.host()?, file.devices()?));
+        let devices = self.warned(self.registry.read(read));
         // A file that the user repaired can hold a device.
         self.changed.notify_one();
-        Ok(devices?.into_iter().map(|(device, _)| device).collect())
+        Ok(devices?.unwrap_or_default())
     }
 
-    /// The name of each paired device by the hash of its key, or none if the file fails. The task
-    /// of the endpoint then looks at the file and warns.
-    pub(crate) fn names(&self) -> HashMap<KeyHash, DeviceName> {
-        let devices = self.registry.devices().unwrap_or_else(|_| {
-            self.changed.notify_one();
-            Vec::new()
-        });
-        devices
-            .into_iter()
-            .map(|(device, _)| (device.key.hash(), device.name))
-            .collect()
+    /// The name of each device by its id, the host included.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file. The log then has one warning until the file
+    /// works again.
+    pub(crate) fn names(&self) -> Result<HashMap<DeviceId, DeviceName>, PrivateFileError> {
+        self.warned(self.registry.names())
     }
 
-    /// The key hash of each paired device.
+    /// The names of [`Self::names`] with the id of the host, from one read of the file.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) fn names_and_host(
+        &self,
+    ) -> Result<(HashMap<DeviceId, DeviceName>, Option<DeviceId>), PrivateFileError> {
+        self.warned(self.registry.names_and_host())
+    }
+
+    /// The id of the device with the name `name`, the host included.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) fn id_of(&self, name: &str) -> Result<Option<DeviceId>, PrivateFileError> {
+        self.warned(self.registry.id_of(name))
+    }
+
+    /// Whether `id` is the id of a device, the host included.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) fn has(&self, id: DeviceId) -> Result<bool, PrivateFileError> {
+        Ok(self.names()?.contains_key(&id))
+    }
+
+    /// The host, or none before its first use.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
-    pub(crate) fn keys(&self) -> Result<HashSet<KeyHash>, PrivateFileError> {
-        let devices = self.registry.devices()?;
-        Ok(devices
-            .iter()
-            .map(|(device, _)| device.key.hash())
-            .collect())
+    pub fn host(&self) -> Result<Option<Host>, PrivateFileError> {
+        self.warned(self.registry.host())
     }
 
-    /// Whether a device with the key hash `hash` is paired. A file that fails names no device that
-    /// is gone.
-    pub(crate) fn is_paired(&self, hash: &KeyHash) -> bool {
-        self.registry.knows(hash).unwrap_or(true)
+    /// The host, which becomes a device here if it is none yet.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) fn host_or_new(&self) -> Result<Host, PrivateFileError> {
+        self.warned(self.registry.host_or_new())
     }
 
-    /// Changes after each pairing that comes from now on.
-    pub(crate) fn pairings(&self) -> watch::Receiver<()> {
-        self.registry.pairings()
+    /// The id for the presence of a client on the host, which becomes a device here. With a file
+    /// that fails, it is an id for this run of the server that no device has.
+    pub(crate) fn host_in_use(&self) -> DeviceId {
+        self.host_or_new().map_or(self.host_of_run, |host| host.id)
     }
 
-    /// Runs `before`, removes the device with the name `name`, runs `removed` with its key hash, and
-    /// ends its connections.
+    /// The name of the device of `caller`. For the host before its first use, it is the name that it
+    /// gets then.
+    pub(crate) fn name_of(&self, caller: Option<&Caller>) -> DeviceName {
+        caller
+            .and_then(Caller::device)
+            .unwrap_or_else(|| self.registry.name_of_host())
+    }
+
+    /// Changes after each pairing, rename and revoke that comes from now on, and after the first use
+    /// of the host.
+    pub(crate) fn changes(&self) -> watch::Receiver<()> {
+        self.registry.changes()
+    }
+
+    /// Gives the device `id` the name `new`, and ends no connection.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) fn rename(
+        &self,
+        id: DeviceId,
+        new: &DeviceName,
+    ) -> Result<Renamed, PrivateFileError> {
+        self.warned(self.registry.rename(id, new))
+    }
+
+    /// `result` of a use of the file. After an error, the log has it, and the task of the endpoint
+    /// looks at the file.
+    fn warned<T>(&self, result: Result<T, PrivateFileError>) -> Result<T, PrivateFileError> {
+        match &result {
+            Ok(_) => self.has_warned.store(false, Ordering::Relaxed),
+            Err(error) => {
+                self.warn_once(error);
+                self.changed.notify_one();
+            }
+        }
+        result
+    }
+
+    /// Logs that the file of the devices fails, one time until a use of the file works again.
+    fn warn_once(&self, error: &PrivateFileError) {
+        if !self.has_warned.swap(true, Ordering::Relaxed) {
+            tracing::warn!("the server cannot use the file of its devices: {error}");
+        }
+    }
+
+    /// Runs `before`, removes the paired device `id`, runs `removed`, and ends its connections. The
+    /// host and the device `caller` stay.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
     pub(crate) async fn revoke(
         &self,
-        name: &str,
+        id: DeviceId,
+        caller: Option<DeviceId>,
         before: impl FnOnce(),
-        removed: impl FnOnce(&KeyHash),
+        removed: impl FnOnce(),
     ) -> Result<Revoked, PrivateFileError> {
-        let mut revoke = std::pin::pin!(self.registry.revoke(name, before, removed));
-        // The first poll removes the device. The caller can go away during the rest, which waits
-        // for the end of the connections.
-        let first = futures::poll!(&mut revoke);
-        self.changed.notify_one();
-        match first {
-            Poll::Ready(result) => result,
-            Poll::Pending => revoke.await,
-        }
+        let removed = || {
+            removed();
+            // The endpoint can end now, and the rest waits for the end of the connections.
+            self.changed.notify_one();
+        };
+        self.warned(self.registry.revoke(id, caller, before, removed).await)
     }
 
     /// Gives the answer of the user to the question `id` of the open pairing.
@@ -328,11 +415,12 @@ impl Devices {
         self.pairings.answer(id, is_yes);
     }
 
-    /// Opens a pairing for a device with `scope`, and makes its link.
+    /// Opens a pairing for a device with `scope`, and makes its link. A given `name` becomes the name
+    /// of the host after the endpoint runs, as [`Registry::name_host`] says.
     pub(crate) async fn open_pairing(
         &self,
         scope: Scope,
-        name: ServerName,
+        name: Option<DeviceName>,
     ) -> Result<NewPairing, PairingError> {
         if !self.has_file {
             return Err(PairingError::Memory);
@@ -345,19 +433,10 @@ impl Devices {
         if self.pairings.is_open() {
             return Err(PairingError::Open);
         }
-        let stored = self.registry.write(|file| {
-            let name = match name {
-                ServerName::Once(name) => Some(name),
-                ServerName::Keep(name) => {
-                    file.set_name(&name)?;
-                    Some(name)
-                }
-                ServerName::Kept => file.name()?,
-            };
-            Ok((file.keys().key.public().hash(), name))
-        })?;
-        let (server, name) = stored.ok_or(PairingError::Memory)?;
-        let name = name.ok_or(PairingError::NoName)?;
+        let link_name = self.registry.name_of_link(name.as_ref())??;
+        let server = self
+            .registry
+            .write(|file| Ok(file.keys().key.public().hash()))?;
         let token = Token::generate().map_err(|_| PairingError::Link)?;
         let opened = self
             .pairings
@@ -367,12 +446,15 @@ impl Devices {
         // Without its task, the server ends now, and `started` gives the error.
         let _ = self.starts.send(start);
         let Running { endpoint, relays } = started.await.map_err(|_| NoEndpoint::Stopping)??;
+        if let Some(name) = &name {
+            self.registry.name_host(name)??;
+        }
         let silent = silent_relays(&relays, endpoint::reachable(&endpoint, &relays)).await;
         let link = Link {
             server,
             reach: endpoint::reach_of_link(&endpoint, &relays),
             token,
-            name,
+            name: link_name,
         };
         Ok(NewPairing {
             link: link.text()?,
@@ -394,7 +476,7 @@ impl Devices {
             .take();
         let (Some(relays), true, Some(waiting)) = (&self.relays, self.has_file, waiting) else {
             if let Err(error) = self.has_devices() {
-                warn_of_file(&error);
+                self.warn_once(&error);
             }
             return Ok(());
         };
@@ -413,7 +495,6 @@ impl Devices {
             stopping: stopping.clone(),
             waiting,
             served: served.clone(),
-            has_warned: false,
         };
         let (result, ()) = tokio::join!(serving, runner.run());
         result
@@ -422,11 +503,6 @@ impl Devices {
     fn has_devices(&self) -> Result<bool, PrivateFileError> {
         Ok(!self.registry.devices()?.is_empty())
     }
-}
-
-/// Logs that the file of the devices fails.
-fn warn_of_file(error: &PrivateFileError) {
-    tracing::warn!("the server takes no device: {error}");
 }
 
 /// The task of the endpoint: it starts and stops iroh, and it takes the connections.
@@ -438,8 +514,6 @@ struct Runner<'a> {
     waiting: mpsc::UnboundedReceiver<Start>,
     /// Turns on after the server began to stop and the last call of a device ended.
     served: CancellationToken,
-    /// Whether the log has the failure that the file of the devices has now.
-    has_warned: bool,
 }
 
 /// Why a wait of the [`Runner`] ended.
@@ -462,19 +536,17 @@ impl Runner<'_> {
 
     /// Whether anybody needs the endpoint, or none if the file of the devices fails. A failure
     /// writes one warning until the file works again.
-    fn need(&mut self) -> Option<bool> {
+    fn need(&self) -> Option<bool> {
         if self.devices.pairings.is_open() {
             return Some(true);
         }
         match self.devices.has_devices() {
             Ok(has_devices) => {
-                self.has_warned = false;
+                self.devices.has_warned.store(false, Ordering::Relaxed);
                 Some(has_devices)
             }
             Err(error) => {
-                if !std::mem::replace(&mut self.has_warned, true) {
-                    warn_of_file(&error);
-                }
+                self.devices.warn_once(&error);
                 None
             }
         }

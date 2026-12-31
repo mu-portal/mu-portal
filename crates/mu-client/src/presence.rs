@@ -36,10 +36,9 @@ const REPORT_WAIT: Duration = Duration::from_secs(1);
 /// The shortest time between two reports that differ only in the time of the last use.
 const USE_WAIT: Duration = Duration::from_secs(10);
 
-/// Who reports, and the clock of the times of the use.
+/// The clock of the times of the use.
 #[derive(Clone, Debug)]
 struct Reporter {
-    device: String,
     clock: fn() -> i64,
 }
 
@@ -53,7 +52,6 @@ impl Reporter {
         let last = last.filter(|last| last.journal_id == state.journal_id);
         let is_new = |key, seq| last.and_then(|last| last.positions.get(key)) != Some(seq);
         proto::ReportPresenceRequest {
-            device: self.device.clone(),
             journal_id: state.journal_id.to_string(),
             used_ago_ms: u64::try_from((self.clock)() - state.used_ms).unwrap_or(0),
             current: Some(match state.current_world {
@@ -158,17 +156,16 @@ async fn is_due(
 }
 
 impl PortalClient {
-    /// Reports each change of `states` to the server, as the client on `device` with the clock
-    /// `clock`. The device is attached while this future runs. It ends when the server refuses the
+    /// Reports each change of `states` to the server, with the times of the clock `clock`. The device
+    /// of this client is attached while this future runs. It ends when the server refuses the
     /// scope of the client or does not accept the client, and opens the call again after each
     /// other end.
     pub async fn report_presence(
         &self,
-        device: String,
         clock: fn() -> i64,
         states: watch::Receiver<PresenceState>,
     ) {
-        let reporter = Reporter { device, clock };
+        let reporter = Reporter { clock };
         reporter
             .run(states, |reports| async {
                 let end = self.services.play.report_presence(reports).await;
@@ -209,10 +206,7 @@ mod tests {
     use super::*;
 
     fn reporter() -> Reporter {
-        Reporter {
-            device: "laptop".to_owned(),
-            clock: || 5_000,
-        }
+        Reporter { clock: || 5_000 }
     }
 
     /// A state with the position `seq` of the main stream of `alpha/aria`.

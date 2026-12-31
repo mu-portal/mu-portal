@@ -10,6 +10,7 @@ pub mod config_file;
 pub mod config_verb;
 pub mod device_verb;
 pub mod doctor_verb;
+mod editor;
 pub mod env_path;
 pub mod join_verb;
 pub mod joined;
@@ -101,7 +102,7 @@ pub enum Verb {
     Client(ClientArgs),
     /// Show the configuration of one client, or reload the directory, on a running server
     Config(config_verb::ConfigVerbArgs),
-    /// List, revoke or forget the devices of the server of this machine
+    /// List, show, rename, edit or revoke the devices of a server
     Device(device_verb::DeviceArgs),
     /// Pair this device with a server on another machine, with the link of mu pair
     Join(join_verb::JoinArgs),

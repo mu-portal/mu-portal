@@ -72,7 +72,7 @@ fn act(state: &mut State, act: Act) {
 /// wait for.
 fn state(starting: bool) -> State {
     let known = (!starting).then(Vec::new);
-    State::new(String::new(), TimeZone::UTC, None, known, 0)
+    State::new(TimeZone::UTC, None, known, 0)
 }
 
 /// An act that can change the worlds or the focus.

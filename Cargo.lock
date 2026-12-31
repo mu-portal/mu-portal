@@ -4574,6 +4574,7 @@ dependencies = [
  "connectrpc-build",
  "protoc-gen-protovalidate-buffa",
  "protovalidate-buffa",
+ "ulid",
 ]
 
 [[package]]
