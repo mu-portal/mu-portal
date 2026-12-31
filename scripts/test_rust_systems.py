@@ -146,6 +146,8 @@ def test_a_name_outside_ascii_is_found(ask: Callable) -> None:
         "crates/a/Cargo.toml",
         "crates/a/build.rs",
         "crates/a/build/inputs.rs",
+        # The two files of a release commit that are outside the skipped paths.
+        "Cargo.toml",
         "Cargo.lock",
         "mise.toml",
         "rust-toolchain.toml",
