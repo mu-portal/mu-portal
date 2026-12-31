@@ -305,10 +305,27 @@ mod tests {
             }),
             broken_id(&current),
             broken_id(&position),
+            broken(&RenameDeviceRequest {
+                id: name(),
+                ..Default::default()
+            }),
+            broken(&GetDeviceSettingsRequest {
+                id: name(),
+                ..Default::default()
+            }),
+            broken(&SaveDeviceSettingsRequest {
+                id: name(),
+                ..Default::default()
+            }),
+            broken(&RevokeDeviceRequest {
+                id: name(),
+                ..Default::default()
+            }),
         ];
         let mut rules = vec![vec!["world_id: string.ulid".to_owned()]; 10];
         rules.push(vec!["current_world_id: string.ulid".to_owned()]);
         rules.push(vec!["positions[0].world_id: string.ulid".to_owned()]);
+        rules.extend(vec![vec!["id: string.ulid".to_owned()]; 4]);
         assert_eq!(broken_ids.to_vec(), rules);
     }
 

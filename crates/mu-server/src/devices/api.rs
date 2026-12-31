@@ -24,7 +24,7 @@ use crate::access::{Caller, Scope};
 use crate::convert;
 use crate::presence::{Presence, Seen};
 use crate::serve::stopped;
-use crate::service::{PortalApi, traced, write_status};
+use crate::service::{PortalApi, checked, traced, write_status};
 use crate::store::{FileVersion, Store};
 
 #[expect(
@@ -115,6 +115,7 @@ impl proto::DeviceService for PortalApi {
         request: ServiceRequest<'_, proto::RevokeDeviceRequest>,
     ) -> ServiceResult<proto::RevokeDeviceResponse> {
         traced(&ctx, async {
+            checked(request.view())?;
             let parts = RevokeParts {
                 devices: Arc::clone(self.devices()),
                 presence: Arc::clone(self.presence()),
@@ -133,6 +134,7 @@ impl proto::DeviceService for PortalApi {
         request: ServiceRequest<'_, proto::RenameDeviceRequest>,
     ) -> ServiceResult<proto::RenameDeviceResponse> {
         traced(&ctx, async {
+            checked(request.view())?;
             let (id, new) = (id_of(request.id)?, device_name(request.new_name)?);
             let renamed = self
                 .devices()
@@ -155,6 +157,7 @@ impl proto::DeviceService for PortalApi {
         request: ServiceRequest<'_, proto::GetDeviceSettingsRequest>,
     ) -> ServiceResult<proto::GetDeviceSettingsResponse> {
         traced(&ctx, async {
+            checked(request.view())?;
             let id = known(self.devices(), request.id)?;
             let settings = self
                 .store()
@@ -177,6 +180,7 @@ impl proto::DeviceService for PortalApi {
         request: ServiceRequest<'_, proto::SaveDeviceSettingsRequest>,
     ) -> ServiceResult<proto::SaveDeviceSettingsResponse> {
         traced(&ctx, async {
+            checked(request.view())?;
             let id = known(self.devices(), request.id)?;
             let version = self
                 .store()

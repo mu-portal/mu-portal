@@ -1024,16 +1024,16 @@ message Device {
 }
 
 message RenameDeviceRequest {
-  // The id of the device, as `Device.id`.
-  string id = 1;
+  // The id of the device, as `Device.id`: a ULID as text.
+  string id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
   string new_name = 2;
 }
 
 message RenameDeviceResponse {}
 
 message GetDeviceSettingsRequest {
-  // The id of the device, as `Device.id`.
-  string id = 1;
+  // The id of the device, as `Device.id`: a ULID as text.
+  string id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 message GetDeviceSettingsResponse {
@@ -1044,8 +1044,8 @@ message GetDeviceSettingsResponse {
 }
 
 message SaveDeviceSettingsRequest {
-  // The id of the device, as `Device.id`.
-  string id = 1;
+  // The id of the device, as `Device.id`: a ULID as text.
+  string id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
   // The whole text of the new settings.
   string text = 2;
   // The version that the change started from. Empty for a device with no settings.
@@ -1060,8 +1060,8 @@ message SaveDeviceSettingsResponse {
 message RevokeDeviceRequest {
   reserved 1;
   reserved "name";
-  // The id of the device, as `Device.id`.
-  string id = 2;
+  // The id of the device, as `Device.id`: a ULID as text.
+  string id = 2 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 message RevokeDeviceResponse {}
