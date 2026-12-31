@@ -1069,6 +1069,30 @@ async fn a_save_that_makes_a_good_layer_bad_writes_no_layout_file() {
 }
 
 #[tokio::test]
+async fn a_save_to_settings_that_link_to_nothing_writes_no_layout_file() {
+    let dir = world_dir();
+    write(dir.path(), LAPTOP_FILE, "echo = \"show\"\n");
+    let store = open(dir.path());
+    // The file changes after the server read it, so only the read of the save finds the link.
+    let settings = dir.path().join(LAPTOP_FILE);
+    std::fs::remove_file(&settings).unwrap();
+    std::os::unix::fs::symlink(dir.path().join("gone.toml"), &settings).unwrap();
+    let error = store
+        .save_layout(
+            "mine",
+            lines_of(&["output", "editor below main"]),
+            None,
+            Some(Laptop::new().settings()),
+            None,
+            SaveFrom::default(),
+        )
+        .await
+        .expect_err("the settings are a link to nothing");
+    assert!(error.to_string().contains(LAPTOP_FILE), "{error}");
+    assert!(!dir.path().join("clients/layouts/mine.toml").exists());
+}
+
+#[tokio::test]
 async fn a_refused_call_makes_no_directory() {
     let dir = world_dir();
     let store = open(dir.path());

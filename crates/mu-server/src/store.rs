@@ -1980,16 +1980,13 @@ fn with_choice(
     if let Some(notice) = path.as_deref().and_then(|path| part.bad_at(path)) {
         return Err(WriteError::Refused(of_device(notice, &device.name()?).text));
     }
-    let text = match path
-        .as_ref()
-        .map(|path| std::fs::read_to_string(root.join(path)))
-    {
-        Some(Ok(text)) => text,
-        Some(Err(error)) if error.kind() != std::io::ErrorKind::NotFound => {
-            let path = path.unwrap_or_default();
-            return Err(WriteError::Failed(format!("{path}: {error}")));
+    let text = match &path {
+        Some(path) => {
+            let bytes = write::read_whole(&root.join(path), path).map_err(WriteError::Failed)?;
+            String::from_utf8(bytes.unwrap_or_default())
+                .map_err(|error| WriteError::Failed(format!("{path}: {error}")))?
         }
-        Some(Err(_)) | None => String::new(),
+        None => String::new(),
     };
     let shown = path.as_deref().unwrap_or("the settings of the host");
     let edit = name.map_or(write::FieldEdit::Remove, |name| {
