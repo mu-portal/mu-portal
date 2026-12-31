@@ -68,7 +68,7 @@ A test name below stands in backticks. Each scenario of a MODIFIED requirement t
 | Each name belongs to one device: A name of a paired device for the host | `pair_with_the_name_of_a_paired_device` |
 | The settings of a device are found by its id: The settings of the host | `the_settings_of_the_host` |
 | The settings of a device are found by its id: A paired device | `the_settings_of_a_paired_device` |
-| The settings of a device are found by its id: Bad settings | `bad_settings_name_the_device` |
+| The settings of a device are found by its id: Bad settings | `bad_settings_name_the_device`, `bad_settings_name_the_device_after_a_rename`, `a_missing_layout_in_the_settings_names_the_device` |
 | A settings file with a name that is no id is not used: A file from an older build | `a_settings_file_with_a_name` |
 | A settings file with a name that is no id is not used: The person moves the file | `a_moved_settings_file_applies` |
 | A settings file with a name that is no id is not used: An id that no device has | `a_settings_file_with_an_unknown_id` |
@@ -83,12 +83,12 @@ A test name below stands in backticks. Each scenario of a MODIFIED requirement t
 | mu device rename changes the name of a device: A rename of the host | `a_rename_of_the_host` |
 | mu device rename changes the name of a device: A name in use | `a_rename_to_a_name_in_use` |
 | mu device rename changes the name of a device: A bad name | `a_rename_to_a_bad_name` |
-| A rename reaches a client that runs: A layout after a rename | `a_rename_reaches_an_open_client` |
+| A rename reaches a client that runs: A layout after a rename | `a_rename_reaches_an_open_client`, `a_rename_alone_sends_the_new_name` |
 | mu device edit opens the settings in an editor: The first settings of a device | `device_edit_makes_the_first_settings` |
 | mu device edit opens the settings in an editor: From another machine | `device_edit_from_a_paired_device` |
 | mu device edit saves the text of the editor: A client that runs | `device_edit_reaches_an_open_client` |
 | mu device edit saves the text of the editor: No change | `device_edit_with_no_change` |
-| mu device edit loses no text: A bad value | `device_edit_keeps_a_refused_text` |
+| mu device edit loses no text: A bad value | `device_edit_keeps_a_refused_text`, `device_edit_keeps_the_text_of_a_new_file_private` |
 | mu device edit loses no text: A change in the meantime | `device_edit_refuses_a_change_in_the_meantime` |
 | mu device revoke asks first and deletes the settings: A yes | `device_revoke_with_a_yes` |
 | mu device revoke asks first and deletes the settings: A no | `device_revoke_with_a_no` |
@@ -97,7 +97,7 @@ A test name below stands in backticks. Each scenario of a MODIFIED requirement t
 | A device with the scope owner manages the devices: A revoke from another device | `an_owner_device_revokes_another` |
 | A device with the scope owner manages the devices: A device with the scope play | `a_play_device_renames_nothing` |
 | A device with the scope owner manages the devices: A pairing from another device | `an_owner_device_opens_no_pairing` |
-| A device file of the format 1 moves to the format 2: A device from an older build | `a_device_file_of_format_1_gets_ids` |
+| A device file of the format 1 moves to the format 2: A device from an older build | `a_device_file_of_format_1_gets_ids`, `a_device_of_an_older_build_needs_no_new_pairing` |
 | A presence file of the format 2 keeps only the positions of the person: A presence file from an older build | `a_presence_file_of_format_2_keeps_the_positions_of_the_person` |
 | A client on the host works with no device file: A damaged device file | `the_host_works_with_a_damaged_device_file` |
 | mu device list shows the devices: A connected device | `device_list_shows_a_connected_device` |
@@ -119,5 +119,5 @@ A test name below stands in backticks. Each scenario of a MODIFIED requirement t
 | The span of a report ends early: A bad first report | `a_bad_first_report_marks_its_span` |
 | The tab of a world marks unseen news: A second screen | `a_second_screen_loses_the_mark` |
 | mu device edit loses no text: An editor that fails | `device_edit_with_a_failed_editor` |
-| mu device revoke asks first and deletes the settings: Settings that the server cannot delete | `device_revoke_with_settings_that_stay` |
+| mu device revoke asks first and deletes the settings: Settings that the server cannot delete | `device_revoke_with_settings_that_stay`, `device_revoke_with_settings_that_the_server_cannot_look_for` |
 | The server keeps its keys and its devices in one private file: The file of the first client | `the_first_client_makes_the_device_file` |

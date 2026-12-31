@@ -319,8 +319,8 @@ The change adds no trait and no seam. The new calls get their span from `call_sp
 - I1: No two devices have one name, and at most one row is the host. Enforced: `crates/mu-server/src/devices/store.rs`. Test: `the_file_refuses_a_second_host_and_a_second_name`.
 - I2: An id never changes and no other device gets it. Enforced: `crates/mu-server/src/devices/store.rs`. Test: `the_same_key_keeps_its_id`.
 - I3: The device of a call comes from the connection, and no field of a request changes it. Enforced: `crates/mu-server/src/access.rs`. Test: `each_layout_call_acts_on_the_device_of_the_caller`.
-- I4: No settings file of a revoked device stays, unless its delete failed and the answer names it. Enforced: `crates/mu-server/src/store.rs`. Test: `a_save_after_a_revoke_writes_nothing`, `a_layout_call_after_a_revoke_writes_nothing`.
-- I5: A refused save of settings changes no byte. Enforced: `crates/mu-server/src/store.rs`. Test: `a_refused_save_of_settings_writes_nothing`.
+- I4: No settings file of a revoked device stays, unless its delete failed and the answer names it. Enforced: `crates/mu-server/src/store/device.rs`. Test: `a_save_after_a_revoke_writes_nothing`, `a_layout_call_after_a_revoke_writes_nothing`.
+- I5: A refused save of settings changes no byte. Enforced: `crates/mu-server/src/store/device.rs`. Test: `a_refused_save_of_settings_writes_nothing`.
 - I6: A rename changes no file of the configuration and closes no connection. Enforced: `crates/mu-server/src/devices/registry.rs`. Test: `a_rename_keeps_the_connection_and_the_files`.
 - I7: Each migration keeps the values that Migration Plan names. Enforced: `crates/mu-server/src/devices/store.rs`, `crates/mu-server/src/presence/store.rs`. Test: `a_device_file_of_format_1_gets_ids`, `a_presence_file_of_format_2_keeps_the_positions_of_the_person`.
 - I8: A paired device with a lower scope than `owner` makes no call about the devices, and no paired device makes a pairing call. Enforced: `crates/mu-server/src/access/policy.cedar`. Test: `each_call_is_in_one_table` and the tests beside it in `crates/mu-server/src/access/tests.rs`.
