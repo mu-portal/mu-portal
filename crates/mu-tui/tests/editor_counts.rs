@@ -356,6 +356,22 @@ fn no_line_shows_none() {
 }
 
 #[test]
+fn a_readout_covers_a_join() {
+    let mut app = laid(&[
+        "output",
+        "editor below main",
+        "output as notices right of main, 25%",
+    ]);
+    let empty = row(&mut app, 23);
+    type_text(&mut app, "hello world");
+    let found = row(&mut app, 23);
+
+    assert!(empty.contains('┴'), "{empty}");
+    assert!(found.ends_with(&format!("{FULL}─")), "{found}");
+    assert!(!found.contains('┴'), "{found}");
+}
+
+#[test]
 fn two_editors_side_by_side() {
     let mut app = laid(&[
         "output",

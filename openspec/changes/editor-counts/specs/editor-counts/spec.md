@@ -40,7 +40,7 @@ The client SHALL show the readout at the right end of the divider line below its
 - **AND** row 23 holds ` 3 chars · 1 word · 1 line · <1% of 1 MiB ─` above the left editor
 
 ### Requirement: A shared line belongs to the upper editor
-WHERE one divider line lies below an editor and above a second editor, the line SHALL show the readout of the upper editor, and no readout of the lower editor.
+WHERE one divider line lies below an editor and above a second editor that has a column in common with it, the line SHALL show the readout of the upper editor, and no readout of the lower editor.
 
 #### Scenario: Two stacked editors
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `editor as notes below editor`, in a terminal of 80 columns and 24 rows

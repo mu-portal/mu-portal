@@ -14,6 +14,7 @@ Choices that a person notices:
 
 - Place: the right end of the divider line below the editor. If no line is below, the readout takes the line above. An editor with neither line shows nothing. The readout takes no row from the text.
 - When a shared line lies between two stacked editors, it belongs to the upper editor.
+- The readout hides a join character of the lines where it covers one.
 - The readout shows only while the editor holds text, and not in arrange mode.
 - Characters are counted as the status line segment `typed` counts them. Words are runs of text between spaces and line breaks. Lines are the lines that the person broke, not the wrapped rows.
 - The percent is rounded down, and reads `<1%` below 1.
@@ -45,6 +46,8 @@ Not in this change:
 
 - `client-theme`: two new theme parts and their built-in styles.
 - `client-config`: a client layer can hold the table `[editor-counts]`.
+- `client-layout`: the readout covers the cells of a rule that it takes, also a joined box character.
+- `config-store`: `mu config show` prints the defaults of `editor-counts` for a server that does not send the table.
 
 ## Impact
 

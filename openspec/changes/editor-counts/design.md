@@ -65,6 +65,8 @@ The change adds an optional table to the client layers and an optional message t
 | Requirement | Decision |
 |---|---|
 | An editor shows the counts of its text | D3, D4 |
+| A rule lies between each two panes | D4 |
+| mu config show prints the defaults of a table that the server does not send | D2 |
 | The fields of a client layer | D1 |
 | The readout sits on a divider line | D4 |
 | A shared line belongs to the upper editor | D4 |
