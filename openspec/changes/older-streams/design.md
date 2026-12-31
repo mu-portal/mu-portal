@@ -188,6 +188,7 @@ The first start moves the file to the format 5 and keeps a copy. To go back, sto
 | The repository defines the lines of a backup with a JSON Schema | D12 |
 | A restored journal has the identity of its backup | D12 |
 | A restore refuses a backup that fails its check | D1, D12 |
+| An encrypted backup is an age file with the lines of a plain backup | D12 |
 | mu migrate lists and writes nothing | D11 |
 | mu migrate --apply runs each pending migration | D11 |
 | A span for a migration of the journal | D14 |
@@ -230,4 +231,6 @@ The first start moves the file to the format 5 and keeps a copy. To go back, sto
 - A rule that a slow match turned off in a pass. The older lines that the rule did not reach stay as they are until the rules change, also after a restart. The owner accepted it.
 - A restore whose pass fails. `mu journal restore` reports success, and only the log of the server has the error. The next `mu config reload` tries the pass again. The owner accepted it.
 - A pattern that fails at the backtrack limit in less than 250 ms on each line. The guard does not turn it off, so a pass over many such lines takes long. The owner wants a follow-up issue for it.
+- A person who can edit the journal file can change the table `line_streams`, and so hide a line. The hash chain does not cover that table, so the check of the start passes. The chain has no secret key, so that person can also change an event and compute the chain again. The owner accepted it.
+- A change of the rules that moves very many lines. The server holds each moved line in memory and writes all of them in one transaction, and no other world records an event during the write. The write took 0.6 seconds for 1 million lines. The use of memory is not measured. The owner accepted it and wants a follow-up issue for it.
 - A report of a read line that comes just after the raise of the positions. A line that moved can then stay unread until the person reads its new stream.

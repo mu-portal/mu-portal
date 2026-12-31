@@ -168,6 +168,19 @@ The verb SHALL exit with status 1.
 - **THEN** stderr names line 4 and the worlds `alpha/aria` and `beta/bryn`, and the exit status is 1
 - **AND** the server still waits for a restore with an empty journal
 
+### Requirement: An encrypted backup is an age file with the lines of a plain backup
+WHERE the user gives `--recipient`, `--recipients-file` or `--passphrase`, `mu journal backup` SHALL write `<file>` as an age file in the binary form. The text inside it SHALL be the header line and the event lines of a plain backup. The mode of `<file>`, the line on stdout and the refusals SHALL be the same as for a plain backup.
+
+#### Scenario: An encrypted backup of an empty journal
+- **GIVEN** a server with `--journal-file <dir>/j.db` and no world, and a public key
+- **WHEN** the user runs `mu journal backup <dir>/b.age --recipient <key>`
+- **THEN** the exit status is 0, and the text that the secret key decrypts from `<dir>/b.age` is one header line with the `version` 3
+
+#### Scenario: An encrypted backup to a file that exists
+- **GIVEN** `<dir>/b.age` holds the text `keep`
+- **WHEN** the user runs `mu journal backup <dir>/b.age --passphrase` on a terminal
+- **THEN** the terminal shows `<dir>/b.age` and no prompt, the exit status is 1, and the file holds `keep`
+
 ## REMOVED Requirements
 
 ### Requirement: A restore reads a backup of the version 1
