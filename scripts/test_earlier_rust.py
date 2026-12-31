@@ -3,18 +3,20 @@
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 import earlier_rust
 import rust_check
-from earlier_rust import check_passed
+from earlier_rust import UNSTARTED, check_passed
 from rust_check import Refused
 
 REPO = "owner/name"
 OWN_RUN = 9
-UNSTARTED = "rust (${{ matrix.os }})"
+SLOW = "rust (ubuntu-latest, slow-connect)"
 
 type Check = tuple[str, str | None]
 # The checks of one run of CI.
@@ -24,9 +26,10 @@ PASSED: Run = [
     ("affected", "success"),
     ("rust (ubuntu-latest)", "success"),
     ("rust (macos-latest)", "success"),
+    (SLOW, "success"),
 ]
 # A run that did not need macOS.
-LINUX: Run = [("affected", "success"), ("rust (ubuntu-latest)", "success")]
+LINUX: Run = [("affected", "success"), ("rust (ubuntu-latest)", "success"), (SLOW, "success")]
 # A run that skipped the job `rust`.
 SKIPPED: Run = [("affected", "success"), (UNSTARTED, "skipped")]
 
@@ -65,6 +68,13 @@ def answers(*runs: Run, app: str = "github-actions") -> dict[str, dict]:
         CHECKS: {"total_count": len(checks), "check_runs": checks[::-1]},
         RUNS: {"total_count": len(listed), "workflow_runs": listed[::-1]},
     }
+
+
+def test_the_script_knows_the_name_of_a_skipped_job(
+    workflow: Callable[[str], dict[str, Any]],
+) -> None:
+    """GitHub shows a skipped job with the text of its `name`, with no value of the matrix."""
+    assert UNSTARTED == workflow("ci.yml")["jobs"]["rust"]["name"]
 
 
 # The run that asks: its job `affected` still runs.
@@ -133,6 +143,11 @@ def test_a_bad_macos_job_counts_when_macos_is_not_needed(
             ],
             "newest rust (macos-latest)",
             id="one system failed",
+        ),
+        pytest.param(
+            [[*PASSED[:-1], (SLOW, "failure")]],
+            f"newest {SLOW}",
+            id="the slow connect failed",
         ),
         pytest.param(
             [PASSED, [("rust (macos-latest)", None)]], "newest rust (macos-latest)", id="still runs"

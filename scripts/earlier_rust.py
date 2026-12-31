@@ -24,7 +24,7 @@ from pathlib import Path
 from rust_check import LIMIT, MACOS_JOB, Refused, gh
 
 # The name of the job `rust` in a run that skipped it. GitHub then does not read the matrix.
-UNSTARTED = "rust (${{ matrix.os }})"
+UNSTARTED = "rust (${{ matrix.os }}${{ matrix.slow && ', slow-connect' || '' }})"
 FAILED = {"failure", "timed_out"}
 
 

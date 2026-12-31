@@ -92,6 +92,14 @@ def test_the_rust_cache_of_github_keys_on_the_system(steps: list[dict[str, Any]]
     assert steps[rust]["with"]["key"] == "${{ steps.system.outputs.version }}"
 
 
+def test_only_an_entry_of_a_system_saves_the_rust_cache_of_github(
+    steps: list[dict[str, Any]],
+) -> None:
+    """The key holds no value of the matrix, so both Linux entries have one key."""
+    rust = steps[place(steps, "Swatinem/rust-cache")]
+    assert rust["with"]["save-if"] == "${{ !matrix.slow }}"
+
+
 def test_the_task_names_the_system_and_its_release(tmp_path: Path) -> None:
     output = tmp_path / "output"
 
