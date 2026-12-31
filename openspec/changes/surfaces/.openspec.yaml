@@ -1,0 +1,6 @@
+schema: spec-driven-reviewed
+created: 2026-12-31
+goal: Each running terminal client is a surface of its device, with an id, a
+  name, its own layout and settings, and its own current world. mu client opens
+  the surface default, and mu client --surface <name> opens another one, so
+  several terminals on one device show different screens.
