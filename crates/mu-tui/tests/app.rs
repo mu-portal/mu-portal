@@ -1011,12 +1011,35 @@ fn a_change_of_the_streams_while_scrolled_back() {
 
 #[test]
 fn a_change_of_the_streams_in_arrange_mode() {
-    let mut app = numbered(40);
+    let mut app = laptop_with(sidebar_lines());
     press(&mut app, alt(KeyCode::Char('l')));
-    assert!(app.arranges());
-    read_40_again(&mut app);
+    press(&mut app, key(KeyCode::Char('c')));
+    press(&mut app, key(KeyCode::Char('>')));
+    let changed = app.layout().lines();
+    assert_ne!(changed, support::sidebar_place());
+    stream(&mut app, streams_changed_to(3));
     draw(&mut app);
     assert!(app.arranges());
+    assert_eq!(app.layout().lines(), changed);
+    let notices = app.notices();
+    assert!(
+        !notices
+            .iter()
+            .any(|notice| notice.contains("ended with no save")),
+        "{notices:?}"
+    );
+}
+
+#[test]
+fn a_change_of_the_streams_with_the_list_of_commands_open() {
+    let mut app = two_worlds();
+    run_command(&mut app, "/commands-toggle");
+    let before = screen(&mut app);
+    assert!(app.modal().is_some());
+    stream(&mut app, streams_changed_to(3));
+    assert!(app.modal().is_some());
+    // The box of the list covers these rows.
+    assert_eq!(screen(&mut app)[10..14], before[10..14]);
 }
 
 #[test]

@@ -87,7 +87,8 @@ None.
 - `world-sessions`: the journal holds each line as the game sent it, and a hook changes or refuses only a line from the player.
 - `player-names`: the metadata marks the reply of a hidden command.
 - `client-connection`: a stream that ends for a change of the streams is no loss.
-- `client-model`: a change of the streams fills the panes again and keeps the rest of the state.
+- `client-model`: a change of the streams fills the panes again and keeps the rest of the state, with an edit of the layout and the count of the loads.
+- `terminal-client`: a change of the streams keeps an open modal, arrange mode, a drag of a border and the texts that wait.
 - `device-presence`: a change of the streams keeps what was read.
 - `journal-migration`: the move to the format 5.
 - `journal-backup`: the version 3 of a backup, and a restore of the version 2.

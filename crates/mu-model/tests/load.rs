@@ -248,10 +248,8 @@ fn an_edit_of_the_layout_goes_on() {
     rig.streams_changed(1);
     rig.line(ARIA, "one");
     let after = rig.snapshot();
-    assert_eq!(
-        (after.edit.map(|edit| edit.id), after.loads, after.status),
-        (edit, before, None)
-    );
+    assert_eq!((after.load, after.loads), (None, before));
+    assert_eq!((after.edit.map(|edit| edit.id), after.status), (edit, None));
 }
 
 #[test]

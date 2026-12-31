@@ -65,7 +65,7 @@ A pass over the older lines of a world runs in its session task, because no othe
 
 The live path calls `RuleState::take` for the same events, so a live line and a pass give the same streams. A live connect also turns each rule on again, as today.
 
-A pass runs at the start of a session, after a replace with another fingerprint, and at the release after a restore. After a replace with an equal fingerprint and other rules, no pass runs. The session then moves each capture to the new name of its rule, by the place of the rule in the fingerprint, and turns each rule on again. No pass runs if the new fingerprint is equal to the stored one and to the one of the judge in use. So an equal stored fingerprint gives no pass at the start. If the journal fails, the session keeps its old judge, the log gets an error, and the reload reports a notice. The settle step of D6 tells each failure one time. It compares the stored fingerprint again at each call, so the next change of the worlds tries again.
+A pass runs at the start of a session, after a replace with another fingerprint, and at the release after a restore. After a replace with an equal fingerprint and other rules, no pass runs. The session then moves each capture to the new name of its rule, by the place of the rule in the fingerprint, and turns each rule on again. No pass runs if the new fingerprint is equal to the stored one and to the one of the judge in use. So an equal stored fingerprint gives no pass at the start. If the journal fails, the session keeps its old judge, the log gets an error, and the reload reports a notice. The settle step of D6 tells each failure one time. It compares the stored fingerprint again at each call, so the next change of the worlds tries again. After a failed pass, the stored fingerprint can be another one than the one of the judge in use. The session then stores a fingerprint that no rules have before it records its next event. So a later start with either set of rules judges the lines again.
 
 The slow guard of a pass is `MatchGuard` with its limit of 250 ms. A rule that it turns off stays off to the end of the pass, and step 5 turns it on. The pass writes one log warning for each rule. It builds the warning from the world, the name of the rule and the `ErrorKind`, and never from `RuleError::text`, because the text of a bad name comes from the line.
 
@@ -91,7 +91,7 @@ After the start, the old streams are the rows of the file, so a change of the ru
 
 `Position` and `Cursor` in `crates/mu-client/src/events.rs` hold the version of the streams. A `Hello` resumes only with the same journal, the same version and enough events. At the message `streams_changed`, the client opens the stream again from event 1 with no wait and counts no loss. `ClientEvent::Reset` gets the field `cause`, which is `Journal` or `Streams`, and the field `streams_version`, because a client builds a `Position` from the event.
 
-For the cause `Streams`, `on_client` in `crates/mu-model/src/server.rs` clears and fills the panes of the worlds with the steps of today. It does not end an edit of the layout, it returns no waiting text, and it adds no notice. `Snapshot.loads` counts only the loads that end the edits, so arrange mode and an open modal stay. `Sight` in `crates/mu-model/src/state/sight.rs` drops its entries for each world, because it keeps them by their streams, and the replay builds them again. Its visits, its kept marks and the positions stay. The rest of the state stays, because the numbers of the events still mean the same events.
+For the cause `Streams`, `on_client` in `crates/mu-model/src/server.rs` clears and fills the panes of the worlds with the steps of today. It does not end an edit of the layout, it returns no waiting text, and it adds no notice. The lines of the client itself stay in the panes, before the lines of the journal. `Snapshot.loads` counts only the loads that a Reset started, so arrange mode and an open modal stay. A drag of a border stays too, so `mouse_event` in `crates/mu-tui/src/update.rs` takes the release of the left button also during a load. If the server goes away before the client opened the stream again, the client reports that loss, because the end of the older stream was none. `Sight` in `crates/mu-model/src/state/sight.rs` drops its entries for each world, because it keeps them by their streams, and the replay builds them again. Its visits, its kept marks and the positions stay. The rest of the state stays, because the numbers of the events still mean the same events.
 
 ### D10: The hook on a line from the game goes
 
@@ -163,6 +163,12 @@ The first start moves the file to the format 5 and keeps a copy. To go back, sto
 | A change of the streams is no loss | D7, D9 |
 | The event stream starts from a position | D7, D9 |
 | A change of the streams fills the panes again | D9 |
+| The load of a journal gives one change for its lines | D9 |
+| An edit of the layout has one owner | D9 |
+| The client takes back the texts that wait when the stream ends | D9 |
+| The client draws the replay of the journal once | D9 |
+| A catch-up ends an edit on the screen | D9 |
+| A catch-up takes only a quit and its answer | D9 |
 | A change of the streams keeps what was read | D5, D8 |
 | The move to the format 5 takes the streams out | D11 |
 | The server moves an older journal file to the current format | D11 |
@@ -221,3 +227,7 @@ The first start moves the file to the format 5 and keeps a copy. To go back, sto
 - An unread line that moves into a stream with a newer read line counts as read. The owner accepted it.
 - A rule that a slow match turned off on live lines. The lines after it keep `main` until the rules change.
 - A search that runs during the commit of a pass can give lines of the old and of the new streams. The next search does not.
+- A rule that a slow match turned off in a pass. The older lines that the rule did not reach stay as they are until the rules change, also after a restart. The owner accepted it.
+- A restore whose pass fails. `mu journal restore` reports success, and only the log of the server has the error. The next `mu config reload` tries the pass again. The owner accepted it.
+- A pattern that fails at the backtrack limit in less than 250 ms on each line. The guard does not turn it off, so a pass over many such lines takes long. The owner wants a follow-up issue for it.
+- A report of a read line that comes just after the raise of the positions. A line that moved can then stay unread until the person reads its new stream.
