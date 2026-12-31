@@ -858,8 +858,8 @@ impl Portal {
     }
 
     /// Ends the hold of [`Portal::start_held`] at the call, after the restore that has `turn`. In
-    /// the future that it gives, each session records the notes that it kept, and each world with
-    /// `autoconnect` then connects, as the server.
+    /// the future that it gives, each session gives the older lines the streams of its rules and
+    /// records the notes that it kept. Each world with `autoconnect` then connects, as the server.
     pub fn release(&self, turn: RestoreTurn) -> impl Future<Output = ()> + Send + use<> {
         // Before the end of the hold, so `to_connect` sees no time between the two.
         self.owed.find();

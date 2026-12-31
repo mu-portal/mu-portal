@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use mu_core::world::Backoff;
 use mu_core::{
-    Command, Envelope, EventKind, Journal, LineBreak, LineBreakError, MemoryJournal, NewEvent,
-    Origin, Portal, PortalError, Reconnect, ResolvedWorld, Retired, SETTINGS_APPLIED, Secret, Seq,
-    Source, WorldIds, WorldName, WorldSetup, WorldState, WorldStatus,
+    Command, Envelope, EventKind, Journal, LineBreak, LineBreakError, MemoryJournal, Metadata,
+    NewEvent, Origin, Portal, PortalError, Reconnect, ResolvedWorld, Retired, SETTINGS_APPLIED,
+    Secret, Seq, Source, WorldIds, WorldName, WorldSetup, WorldState, WorldStatus,
 };
 use mu_fake_server::{ConnectGate, FakeGame, FakeTransport};
 
@@ -1219,4 +1219,45 @@ async fn a_journal_that_fails_in_a_pass_keeps_the_old_rules() {
     assert_eq!(portal.settle_streams().await, []);
     assert_eq!(said_streams(&portal), ["new", "new"]);
     assert_eq!(say(&portal, "three").await, ["new", "new", "new"]);
+}
+
+/// A pass that fails after a restore has no reload that waits for it, so the next reload must try
+/// again.
+#[tokio::test(start_paused = true)]
+async fn a_journal_that_fails_in_the_pass_after_a_restore() {
+    let journal = FlakyJournal::new();
+    let line = NewEvent {
+        world: world_name("alpha/aria"),
+        kind: EventKind::Line,
+        source: Source::Game,
+        text: "You say, \"one\"".to_owned(),
+        depth: 0,
+        streams: mu_config::stream::Streams::main(),
+        metadata: Metadata::default(),
+    };
+    journal.append(&line).unwrap();
+    let (aria, _game) = world_with_rules("alpha/aria", PW, &said("new"));
+    let journal_of = Arc::clone(&journal) as Arc<dyn Journal>;
+    let portal = Portal::start_held(journal_of, vec![aria], Vec::new());
+    // The answer comes from the session, so the session runs before the hold ends.
+    assert_eq!(portal.settle_streams().await, []);
+    journal.fail_next_change();
+    portal.release(portal.take_restore().unwrap()).await;
+    assert_eq!(said_streams(&portal), ["main"]);
+    assert_eq!(portal.settle_streams().await, []);
+    assert_eq!(said_streams(&portal), ["new"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_journal_that_names_the_rules_again_keeps_the_streams() {
+    let journal = FlakyJournal::new();
+    let (aria, _game) = world_with_rules("alpha/aria", PW, &said("old"));
+    let portal = started_on(Arc::clone(&journal) as Arc<dyn Journal>, vec![aria]).await;
+    assert_eq!(say(&portal, "one").await, ["old"]);
+    let version = *journal.stream_versions().subscribe().borrow();
+    journal.fail_rules(2);
+    assert_eq!(portal.settle_streams().await.len(), 1);
+    assert_eq!(portal.settle_streams().await, []);
+    assert_eq!(say(&portal, "two").await, ["old", "old"]);
+    assert_eq!(*journal.stream_versions().subscribe().borrow(), version);
 }

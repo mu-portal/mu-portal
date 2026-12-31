@@ -148,15 +148,15 @@ pub(crate) enum Request {
     /// The world left the configuration. The answer tells whether the world is still listed:
     /// it is connected, or a replace ended the retire.
     Retire(oneshot::Sender<bool>),
-    /// The hold of a restore ended. The session records the notes that it kept, and the answer
-    /// tells whether the world has `autoconnect`.
+    /// The hold of a restore ended. The session gives the older lines the streams of its rules, and
+    /// then records the notes that it kept. The answer tells whether the world has `autoconnect`.
     Release(oneshot::Sender<bool>),
     /// The cell of the world holds another id. The session records the gauge of its state under
     /// the new id, and then it answers.
     NewId(oneshot::Sender<()>),
-    /// Asks whether the lines of the world in the journal have the streams of its rules. For a
-    /// world that left the configuration, the session first gives each line that is not a reply the
-    /// stream `main`.
+    /// Makes sure that the lines of the world in the journal have the streams of its rules. If the
+    /// world left the configuration, each line that is not a reply gets the stream `main`. If the
+    /// last pass failed, the answer gives its cause, and the next request tries again.
     Streams {
         /// Whether the world left the configuration.
         left: bool,
@@ -694,9 +694,9 @@ struct Session {
     in_row: Option<(FailureKind, u32)>,
     /// Whether the last connect was an attempt of the reconnect, not a `Connect` call.
     attempt: bool,
-    /// The rules that judge the next line, with their open captures. They are the rules of the last
-    /// pass that did not fail, so they can differ from the ones of the settings. Before the first
-    /// such pass, and while the server waits for a restore, they are the ones of the settings.
+    /// The rules that judge the next line, with their open captures. They are the rules of the
+    /// settings, unless the last pass over the older lines failed. After a failure, they stay the
+    /// rules from before it.
     judge: Judge,
     /// The cause of the failure of the last pass over the older lines, until a
     /// [`Request::Streams`] takes it.
@@ -767,6 +767,8 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
             Step::Request(Some(Request::Hooks(new))) => session.on_hooks(new).await,
             Step::Request(Some(Request::Release(reply))) => {
                 session.judge_older().await;
+                // The log holds a failure. No reload waits for it, so the next one tries again.
+                session.failed_pass = None;
                 let notes = std::mem::take(&mut session.held_notes);
                 session.load_notes(notes).await;
                 let _ = reply.send(session.settings.world.autoconnect);
@@ -1233,8 +1235,8 @@ impl Session {
         }
     }
 
-    /// Judges the lines by the rules of the settings from now on. If the journal does not have
-    /// their streams, it first gives each older line of the world its streams. If the journal
+    /// Judges the lines by the rules of the settings from now on. If the journal or the judge in use
+    /// has other rules, it first gives each older line of the world its streams. If the journal
     /// fails, the session keeps the rules that it has. While the server waits for a restore, no
     /// line comes and the journal is not touched.
     async fn judge_older(&mut self) {
@@ -1252,6 +1254,7 @@ impl Session {
                 {
                     self.judge.follow(next);
                     self.failed_pass = None;
+                    self.other_rules = false;
                     return;
                 }
                 let world = (self.world(), self.parts.id.get());
@@ -1461,7 +1464,6 @@ impl Session {
     /// of the connection and in the journal with one try, and answers each waiting frame. Then the
     /// world waits for its next attempt, or stays down.
     fn down(&mut self, cause: Cause, reason: &str, depth: u8) {
-        self.judge.take(RuleInput::Disconnected);
         if matches!(self.settings.secret, Some(SecretSource::Store(..))) {
             self.password = None;
         }
@@ -1491,8 +1493,15 @@ impl Session {
         self.take_pending();
         let after = self.after_drop(cause, opened, quit);
         let text = self.enter(&after, reason);
-        self.record_once(EventKind::Disconnected, Origin::System, &text, depth);
+        self.record_disconnect(&text, depth);
         frames.answer_all();
+    }
+
+    /// Records a disconnect with one try. It ends each capture, as it does for a pass over the
+    /// journal.
+    fn record_disconnect(&mut self, text: &str, depth: u8) {
+        self.judge.take(RuleInput::Disconnected);
+        self.record_once(EventKind::Disconnected, Origin::System, text, depth);
     }
 
     /// Moves a world with no connection to the state of `after`, and gives the text of its
@@ -1618,19 +1627,14 @@ impl Session {
             text.push_str(", and the next attempt is in ");
             text.push_str(&wait_text(wait));
         }
-        self.record_once(EventKind::Disconnected, Origin::System, &text, 0);
+        self.record_disconnect(&text, 0);
     }
 
     /// Ends the attempts of the world in `Down` for `error`, which a later attempt gives too.
     fn end_attempts(&mut self, error: &PortalError) {
         self.conn = Conn::Down;
         self.set_state(WorldState::Disconnected);
-        self.record_once(
-            EventKind::Disconnected,
-            Origin::System,
-            &error.to_string(),
-            0,
-        );
+        self.record_disconnect(&error.to_string(), 0);
     }
 
     async fn write_bytes(&mut self, bytes: &[u8], depth: u8) -> Result<(), PortalError> {

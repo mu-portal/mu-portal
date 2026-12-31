@@ -193,6 +193,7 @@ pub(crate) async fn judge_older(
     };
     let (pass, changed) = tokio::task::spawn_blocking(work)
         .await
+        // The text of a panic can hold a part of a line, so the cause does not have it.
         .map_err(|_| "a panic of the server ended it".to_owned())?
         .map_err(|error: JournalError| error.cause())?;
     for (rule, kinds) in &pass.errors {

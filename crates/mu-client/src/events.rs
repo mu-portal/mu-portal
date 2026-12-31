@@ -74,8 +74,9 @@ pub enum ResetCause {
     /// The stream reached a journal that this stream did not read before, or a journal that
     /// holds fewer events than this stream read.
     Journal,
-    /// The journal is the same one, and its numbers still name the same events. The line rules
-    /// changed, so an event can have other streams.
+    /// The journal has the same id and at least the events that this stream read. The line rules
+    /// changed, so an event can have other streams. The numbers name the same events, unless the
+    /// journal is a restored older copy that got new events.
     Streams,
 }
 
@@ -446,9 +447,9 @@ impl Cursor {
         self.starts_again = true;
     }
 
-    /// The number of the next subscribe: the number after the last one. The largest number has
-    /// no next one, so the subscribe then starts from the first event, and its `Hello` resets
-    /// the client.
+    /// The number of the next subscribe: the number after the last one. It is 1 if the cursor starts
+    /// again, or if the last number is the largest one and has no next one. The `Hello` of that
+    /// subscribe then resets the client.
     fn open_from(&mut self) -> u64 {
         let next = self.last.checked_add(1).filter(|_| !self.starts_again);
         self.opened_from = next.unwrap_or_else(|| {

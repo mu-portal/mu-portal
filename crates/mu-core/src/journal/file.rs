@@ -166,7 +166,7 @@ pub enum OpenError {
         /// What is wrong with the row.
         reason: String,
     },
-    /// A row of the table `events` does not read as an event.
+    /// A row of the table `events`, or its row of the table `line_streams`, does not read.
     #[error("{}: event {seq} does not read as an event: {reason}", path.display())]
     BadEvent {
         /// The journal file.

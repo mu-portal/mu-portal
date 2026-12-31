@@ -426,6 +426,8 @@ pub struct FlakyJournal {
     no_id: Mutex<Vec<WorldName>>,
     /// The changes of the streams that still fail.
     changes: AtomicU32,
+    /// The reads of the rules of the streams that still fail.
+    rules: AtomicU32,
 }
 
 /// One try of an append to a [`FlakyJournal`].
@@ -447,6 +449,7 @@ impl FlakyJournal {
             opens: AtomicUsize::new(0),
             no_id: Mutex::new(Vec::new()),
             changes: AtomicU32::new(0),
+            rules: AtomicU32::new(0),
         })
     }
 
@@ -494,6 +497,11 @@ impl FlakyJournal {
         self.changes.store(1, Ordering::SeqCst);
     }
 
+    /// The next `count` reads of the rules of the streams fail.
+    pub fn fail_rules(&self, count: u32) {
+        self.rules.store(count, Ordering::SeqCst);
+    }
+
     /// Each try of an append, in order.
     pub fn tries(&self) -> Vec<Try> {
         self.tries
@@ -529,11 +537,16 @@ impl FlakyJournal {
     }
 
     fn read_fails(&self) -> Result<(), JournalError> {
-        let left = self.reads.load(Ordering::SeqCst);
+        Self::fails(&self.reads)
+    }
+
+    /// Fails if `count` is above 0, and then counts it down.
+    fn fails(count: &AtomicU32) -> Result<(), JournalError> {
+        let left = count.load(Ordering::SeqCst);
         if left == 0 {
             return Ok(());
         }
-        self.reads.store(left - 1, Ordering::SeqCst);
+        count.store(left - 1, Ordering::SeqCst);
         Err(JournalError::Failed(Box::new(io::Error::other(
             "the disk is full",
         ))))
@@ -613,11 +626,7 @@ impl Journal for FlakyJournal {
         world: &WorldName,
         change: &mu_core::StreamsChange,
     ) -> Result<(), JournalError> {
-        if self.changes.swap(0, Ordering::SeqCst) > 0 {
-            return Err(JournalError::Failed(Box::new(io::Error::other(
-                "the disk is full",
-            ))));
-        }
+        Self::fails(&self.changes)?;
         self.inner.set_streams(world, change)
     }
 
@@ -625,6 +634,7 @@ impl Journal for FlakyJournal {
         &self,
         world: &WorldName,
     ) -> Result<Option<mu_core::Fingerprint>, JournalError> {
+        Self::fails(&self.rules)?;
         self.inner.stream_rules(world)
     }
 

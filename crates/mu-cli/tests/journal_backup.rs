@@ -1,5 +1,6 @@
 //! The scenarios of the journal-backup capability, run on the built binary.
 
+use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -850,8 +851,9 @@ fn hash_after(previous: &[u8], line: &Value) -> Vec<u8> {
     let time_ns: i64 = line["time_ns"].as_str().unwrap().parse().unwrap();
     message.extend(time_ns.to_be_bytes());
     message.extend(number("depth"));
-    // The table of `serde_json` gives its keys in the order of their bytes.
-    let metadata = line["metadata"].as_object().unwrap();
+    // The hash takes the keys in the order of their bytes. The table of `serde_json` can keep the
+    // order of the file.
+    let metadata: BTreeMap<_, _> = line["metadata"].as_object().unwrap().iter().collect();
     message.extend((metadata.len() as u64).to_be_bytes());
     for (key, value) in metadata {
         message.extend(with_length(key));

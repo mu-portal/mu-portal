@@ -112,7 +112,8 @@ impl TypedQueue {
 }
 
 /// The fills of the histories, and the `typed` events of each world. In this file, a Reset is one to
-/// another journal. A Reset for other streams of the same journal changes nothing here.
+/// another journal. A Reset for other streams of the same journal forgets nothing here. It only
+/// starts each failed fill again, as a resume does.
 #[derive(Debug, Default)]
 pub(crate) struct Fills {
     /// The count of the Resets of the stream.

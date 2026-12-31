@@ -168,9 +168,9 @@ impl State {
     }
 
     /// Fills the panes of the worlds again from the events `first` to `last` of the same journal,
-    /// because the streams of its lines changed. The numbers still name the same events, so all
-    /// that does not hang on the streams stays: the histories, the search, an edit of the layout
-    /// and the texts that wait.
+    /// because the streams of its lines changed. All that does not hang on the streams stays: the
+    /// histories, the search, an edit of the layout and the texts that wait. After a restore of an
+    /// older copy of the journal, a history can hold a text that the journal lost.
     fn fill_again(&mut self, first: u64, last: u64) {
         self.links.clear();
         self.sight.forget_streams();
