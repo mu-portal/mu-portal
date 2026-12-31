@@ -79,6 +79,12 @@ impl Rig {
         }
     }
 
+    /// The last current world that a start of `surface` at the time `now_ms` gives.
+    fn start(&self, surface: SurfaceKey, now_ms: i64) -> Option<Ulid> {
+        self.presence
+            .start_surface(surface, now_ms, &self.journal, || true)
+    }
+
     fn known<T>(&self, now_ms: i64, take: impl FnOnce(&Known<'_>) -> T) -> T {
         take(&Known {
             now_ms,
@@ -256,7 +262,7 @@ fn a_first_report_after_a_revoke() {
     assert!(attached.is_none());
     let last = rig
         .presence
-        .start_surface(surface(laptop, false), NOW, || false);
+        .start_surface(surface(laptop, false), NOW, &rig.journal, || false);
     assert_eq!(last, None);
     assert_eq!(rig.surface_record(surface(laptop, false)), None);
     assert_eq!(rig.record(laptop), None);
@@ -274,7 +280,7 @@ fn a_report_with_no_world_keeps_the_last_world() {
     };
     assert_eq!(rig.surface_record(chat), Some(kept));
     assert_eq!(rig.current_world(desk), None);
-    let last = rig.presence.start_surface(chat, NOW + 1_000, || true);
+    let last = rig.start(chat, NOW + 1_000);
     assert_eq!(last, Some(rig.id(ARIA)));
 }
 
@@ -282,9 +288,9 @@ fn a_report_with_no_world_keeps_the_last_world() {
 fn a_new_surface_has_the_time_of_its_start() {
     let (rig, desk) = (Rig::new(0), device("desk"));
     let chat = surface(desk, true);
-    assert_eq!(rig.presence.start_surface(chat, NOW, || true), None);
+    assert_eq!(rig.start(chat, NOW), None);
     // The start of an idle client is no use of the surface.
-    rig.presence.start_surface(chat, NOW + 1_000, || true);
+    rig.start(chat, NOW + 1_000);
     let new = SeenSurface {
         last_used_ms: NOW,
         current_world: None,

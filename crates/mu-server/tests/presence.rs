@@ -1615,6 +1615,10 @@ async fn a_rename_that_takes_the_name_of_a_removed_world() {
         ),
         (None, "")
     );
+    server.until(is_free("default")).await;
+    let surfaces = server.client(proto::SurfaceServiceClient::new);
+    let surface = OpenSurface::open(&surfaces, "default").await;
+    assert_eq!(surface.opened.last_world_id, "");
 }
 
 #[tokio::test]
@@ -1721,6 +1725,20 @@ fn of_surface(surface: &proto::Surface) -> (&str, bool, &str) {
     (&surface.name, surface.attached, world)
 }
 
+/// Whether a message says that no client runs the surface `name` of `desk`.
+fn is_free(name: &str) -> impl Fn(&WatchPresenceResponse) -> bool {
+    move |message| {
+        let mut desk = message
+            .records
+            .iter()
+            .filter(|record| record.name == "desk");
+        desk.any(|record| {
+            let mut surfaces = record.surfaces.iter();
+            surfaces.any(|surface| surface.name == name && !surface.attached)
+        })
+    }
+}
+
 /// The current world of each record of the file, and then of each record of a surface.
 fn current_worlds(rows: &Rows) -> Vec<Option<&str>> {
     let devices = rows.records.iter().map(|row| &row.current_world_id);
@@ -1824,7 +1842,7 @@ async fn two_clients_of_a_device_after_a_restore() {
 
     restore_another(&server).await;
     first.leave().await.unwrap();
-    let state = server.state().await;
+    let state = server.until(is_free("default")).await;
     let desk = state.record("desk").unwrap();
     assert_eq!(
         (

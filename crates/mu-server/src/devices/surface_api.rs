@@ -49,7 +49,10 @@ impl proto::SurfaceService for PortalApi {
                 Opening::Open(open) => {
                     let key = open.surface.key();
                     let is_there = || self.devices().has_surface(key).unwrap_or(false);
-                    let last = self.presence().start_surface(key, now_ms(), is_there);
+                    let journal = self.portal().journal();
+                    let last =
+                        self.presence()
+                            .start_surface(key, now_ms(), journal.as_ref(), is_there);
                     opened(open, last).boxed()
                 }
                 Opening::InUse(name) => {

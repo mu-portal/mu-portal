@@ -331,12 +331,14 @@ impl Presence {
     }
 
     /// Takes the start of a client that runs `surface`, and gives the last current world of the
-    /// surface. A surface or a device with no record gets one with the time `now_ms`. `is_allowed`
-    /// runs under the lock of the state. If it gives false, this makes no record.
+    /// surface, or none for a world that `journal` does not hold. A surface or a device with no
+    /// record gets one with the time `now_ms`. `is_allowed` runs under the lock of the state. If it
+    /// gives false, this makes no record.
     pub(crate) fn start_surface(
         &self,
         surface: SurfaceKey,
         now_ms: i64,
+        journal: &dyn Journal,
         is_allowed: impl FnOnce() -> bool,
     ) -> Option<Ulid> {
         let mut last = None;
@@ -354,7 +356,9 @@ impl Presence {
                 is_new = true;
             }
             if let Some(record) = inner.surfaces.get(&surface) {
-                last = record.current_world;
+                last = record
+                    .current_world
+                    .filter(|world| held_by(journal).contains_key(world));
             } else {
                 let record = SurfaceRecord {
                     last_used_ms: now_ms,
