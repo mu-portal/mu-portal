@@ -1685,6 +1685,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_patterns_after_one_that_fails_judge_the_same_line() {
+        let failed = Act::Backtrack(Duration::ZERO);
+        let rules = rules(&[
+            ("fails", "pattern = '^a'\nic = false"),
+            ("drops", "pattern = '^a'\nic = false"),
+        ]);
+        let journal = journal_of(&["a1"]);
+        let mut guard = Fake::plan(&[("quote.exclude[0]", &[failed]), ("rules.fails", &[failed])]);
+        let (page, errors) = ic_page(&journal, &mut guard, &settings(&["^a"], &rules), Seq(0));
+        assert_eq!(page_texts(&page), [""; 0]);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+    }
+
     /// The text of a panic can quote the line, and the server writes the error to its log.
     #[test]
     fn a_pattern_that_panics_gives_an_error_with_no_text_of_the_panic() {

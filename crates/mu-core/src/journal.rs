@@ -724,8 +724,18 @@ impl MemoryJournal {
 
 impl MemoryJournal {
     /// Records `event` with the time `time`.
+    #[cfg(test)]
     pub(crate) fn append_at(&self, event: &NewEvent, time: SystemTime) -> Event {
-        let mut inner = self.lock();
+        self.record(self.lock(), event, time)
+    }
+
+    /// Records `event` with the time `time` in `inner`, which the caller locked.
+    fn record(
+        &self,
+        mut inner: MutexGuard<'_, Inner>,
+        event: &NewEvent,
+        time: SystemTime,
+    ) -> Event {
         let id = match inner.ids.generate_from_datetime(time) {
             Ok(id) => id,
             Err(overflow) => overflow.commit_overflow_increment(),
@@ -758,7 +768,10 @@ impl MemoryJournal {
 
 impl Journal for MemoryJournal {
     fn append(&self, event: &NewEvent) -> Result<Event, JournalError> {
-        Ok(self.append_at(event, SystemTime::now()))
+        let inner = self.lock();
+        // The clock is read under the lock, so the times have the order of the numbers.
+        let time = SystemTime::now();
+        Ok(self.record(inner, event, time))
     }
 
     fn read(&self, from: Seq, limit: usize) -> Result<Page, JournalError> {
