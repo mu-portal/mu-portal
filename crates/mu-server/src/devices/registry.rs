@@ -268,7 +268,13 @@ impl Registry {
                 return Ok(Renamed::Unknown);
             };
             if file.id_of(new.as_str())?.is_some_and(|owner| owner != id) {
-                return Ok(Renamed::Taken);
+                let is_host = file.host()?.is_some_and(|host| host.id == id);
+                let known = is_host || file.paired(id)?.is_some();
+                return Ok(if known {
+                    Renamed::Taken
+                } else {
+                    Renamed::Unknown
+                });
             }
             if !file.rename(id, new)? {
                 return Ok(Renamed::Unknown);
@@ -789,6 +795,7 @@ mod tests {
         assert_eq!(rename(laptop, "desk"), Renamed::Taken);
         assert_eq!(rename(desk, "laptop"), Renamed::Taken);
         assert_eq!(rename(DeviceId::generate(), "cellar"), Renamed::Unknown);
+        assert_eq!(rename(DeviceId::generate(), "laptop"), Renamed::Unknown);
         assert_eq!(registry.names().unwrap(), before);
     }
 
