@@ -420,8 +420,9 @@ While an [editor](/glossary/#editor) holds text, it shows the counts of that tex
 
 ```text
 The lamp goes out.
-───────────────────── 11 chars · 2 words · 1 line · <1% of 1 MiB ─
+─────────────────────────────────────────────────────────────────
 hello world
+───────────────────── 11 chars · 2 words · 1 line · <1% of 1 MiB ─
 ```
 
 The counts sit at the right end of the line below the editor, inside the columns of the editor. If no line is below the editor, they sit on the line above it. An editor with neither line shows none. If one line is below one editor and above a second editor in the same columns, it shows the counts of the upper editor. An empty editor shows none, and arrange mode shows none.

@@ -123,7 +123,14 @@ fn editor_panes(solved: &Solved) -> impl Iterator<Item = (Area, &BlockName)> {
 /// The row of the divider line below the editor of `area`, or else of the one above it. A line
 /// that is below another editor is the line of that editor.
 fn counts_row(solved: &Solved, area: Area) -> Option<u16> {
-    let holds = |row| solved.dividers.iter().any(|line| line.holds(area.x, row));
+    // A line of the editor spans it. A column line that holds one of its columns does not.
+    let right = (area.x + area.width).saturating_sub(1);
+    let holds = |row| {
+        solved
+            .dividers
+            .iter()
+            .any(|line| line.holds(area.x, row) && line.holds(right, row))
+    };
     let below = area.y + area.height;
     if holds(below) {
         return Some(below);

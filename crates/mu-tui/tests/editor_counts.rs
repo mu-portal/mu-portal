@@ -372,6 +372,32 @@ fn a_readout_covers_a_join() {
 }
 
 #[test]
+fn a_column_line_is_not_the_line_of_an_editor() {
+    let mut app = laid(&[
+        "output",
+        "editor below main",
+        "tabs above main",
+        "editor as e2 above editor",
+        "editor as e3 left of editor, 50%",
+        "editor as e4 right of e2, 38",
+        "output as o2 above main, 50%",
+    ]);
+    for _ in 0..4 {
+        paste(&mut app, &["zzz"; 8].join("\n"));
+        alt(&mut app, 'e');
+    }
+    let found = screen(&draw_at(&mut app, 80, 9));
+
+    assert!(found.contains("zzz"), "{found}");
+    assert!(
+        !found
+            .lines()
+            .any(|row| row.contains("zzz") && row.contains("1 MiB")),
+        "{found}"
+    );
+}
+
+#[test]
 fn two_editors_side_by_side() {
     let mut app = laid(&[
         "output",
