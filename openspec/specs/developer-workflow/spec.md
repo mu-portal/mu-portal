@@ -118,7 +118,7 @@ The repository SHALL provide one task, `build`, that builds the `mu` binary and 
 
 #### Scenario: CI runs the build task
 - **WHEN** a reader reads the job `rust` in `.github/workflows/ci.yml`
-- **THEN** one step runs `mise run build`, and the job runs on Linux, and on macOS where the requirement "A pull request runs the Rust check on macOS only where the platform can matter" asks for it
+- **THEN** one step runs `mise run build`, and the job runs on Linux, and on macOS where the requirement "The Rust check runs on macOS only where the platform can matter" asks for it
 - **AND** the step has no `if`, and the job has no `if` but the condition on the output of the job `affected`
 - **AND** neither the step nor the job has `continue-on-error`
 
@@ -555,44 +555,56 @@ IF an edit asks for the earlier results and they do not prove that the Rust chec
 - **WHEN** the check of the earlier result runs
 - **THEN** it answers that the commit passed
 
-### Requirement: A pull request runs the Rust check on macOS only where the platform can matter
-WHEN a pull request starts the job `rust` and no file that it changes can differ by platform, the CI workflow SHALL run the job on Linux only. For each other pull request, for each push to `main` and for each decision that is uncertain, the workflow SHALL run the job on Linux and on macOS.
+### Requirement: The Rust check runs on macOS only where the platform can matter
+WHEN a pull request or a push to `main` starts the job `rust` and no file that it changes can differ by platform, the CI workflow SHALL run the job on Linux only. For each other pull request and push, and for each decision that is uncertain, the workflow SHALL run the job on Linux and on macOS.
 
 #### Scenario: Rust files with no platform condition
-- **GIVEN** a pull request that changes only Rust files under `crates/` that hold no platform condition
+- **GIVEN** a pull request, or a push to `main`, that changes only Rust files under `crates/`, and each file holds no line that names a property of the target, such as `target_os`, `cfg(unix)` or `consts::OS`, before and after
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is not needed
 
 #### Scenario: A Rust file with a platform condition
-- **GIVEN** a pull request that changes a Rust file under `crates/` whose text names an operating system, a vendor, a family, an architecture, an environment, a feature or an atomic size of the target, such as `target_os`, `cfg(unix)` or `consts::OS`
+- **GIVEN** a pull request, or a push to `main`, that changes a Rust file under `crates/` whose text names an operating system, a vendor, a family, an architecture, an environment, a feature or an atomic size of the target, such as `target_os`, `cfg(unix)` or `consts::OS`
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed, and it names the file
 
 #### Scenario: A platform condition that the pull request removes
-- **GIVEN** a pull request that deletes the last platform condition of a Rust file under `crates/`, or deletes the file
+- **GIVEN** a pull request, or a push to `main`, that deletes the last line of a Rust file under `crates/` that names a property of the target, such as `cfg(unix)`, or that deletes such a file
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed
 
 #### Scenario: A build file
-- **GIVEN** a pull request that changes a `Cargo.toml`, a `build.rs` or a file in the folder `build/` of a crate under `crates/`
+- **GIVEN** a pull request, or a push to `main`, that changes a `Cargo.toml`, a `build.rs` or a file in the folder `build/` of a crate under `crates/`
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed, and it names the file
 
 #### Scenario: A file outside the known folders
-- **GIVEN** a pull request that changes `mise.toml`, `.github/workflows/ci.yml` or a new file in the root that no skipped path covers
+- **GIVEN** a pull request, or a push to `main`, that changes `mise.toml`, `.github/workflows/ci.yml` or a new file `example.toml` in the root
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed, and it names the file
 
 #### Scenario: An uncertain answer
-- **GIVEN** a pull request with no known base commit, no readable list of its changed files, or a git command that fails
+- **GIVEN** a pull request, or a push to `main`, with no known base commit (for a push, the commit that `main` had before it), no readable list of its changed files, or a git command that fails
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is needed, and it prints the reason
 
 #### Scenario: The job rust follows the decision about the systems
 - **WHEN** a reader reads the matrix of the job `rust` in `.github/workflows/ci.yml`
 - **THEN** it holds Linux and macOS, and it holds Linux only if the job `affected` answered that macOS is not needed
-- **AND** a missing answer gives both systems, and a push to `main` gets no answer
+- **AND** a missing answer gives both systems
 - **AND** the job has no condition for one system, so a system that is not needed has no skipped job
+
+#### Scenario: A push of only files with no platform difference
+- **GIVEN** `main` at a commit, and one push of one commit that changes only `crates/mu-tui/src/lib.rs`, which holds no line that names a property of the target, such as `target_os`, `cfg(unix)` or `consts::OS`, before and after
+- **WHEN** CI runs for the push
+- **THEN** the job `rust` runs on Linux only: the run has the job `rust (ubuntu-latest)` and no job `rust (macos-latest)`
+- **AND** the check `ci-ok` passes if every other job of the workflow succeeded
+
+#### Scenario: A push of several commits
+- **GIVEN** `main` at the commit A, and one push that adds the commit B, which changes `mise.toml`, and then the commit C, which changes only `crates/mu-tui/src/lib.rs`, which holds no line that names a property of the target, such as `target_os`, `cfg(unix)` or `consts::OS`
+- **WHEN** CI runs for the push
+- **THEN** it compares A with C, so the job `rust` runs on Linux and on macOS
+- **AND** the log of the job `affected` names `mise.toml` as the reason
 
 ### Requirement: A pull request can ask for the macOS check
 WHEN the description of a pull request holds the line `Check on macOS: yes`, the check of the systems SHALL answer that macOS is needed, whatever files the pull request changes.
@@ -607,6 +619,11 @@ WHEN the description of a pull request holds the line `Check on macOS: yes`, the
 - **GIVEN** the same pull request, whose description holds these words only inside a sentence or inside a comment of one line
 - **WHEN** the check of the systems runs
 - **THEN** it answers that macOS is not needed
+
+#### Scenario: The push of a merge does not read the line
+- **GIVEN** a merged pull request with the line `Check on macOS: yes` in its description, whose only changed file is `crates/mu-tui/src/lib.rs`, which holds no line that names a property of the target, such as `target_os`, `cfg(unix)` or `consts::OS`
+- **WHEN** CI runs for the push of the merge commit to `main`
+- **THEN** the job `rust` runs on Linux only
 
 ### Requirement: The workflows are scanned for security faults
 
