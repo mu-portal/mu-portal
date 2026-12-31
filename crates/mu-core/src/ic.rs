@@ -614,7 +614,7 @@ mod tests {
             (60_000, login()),
             (60_500, game("Welcome back.")),
         ];
-        assert!(ic_lines(&events, &settings(&[], 1000, 2000)).is_empty());
+        assert_eq!(ic_lines(&events, &settings(&[], 1000, 2000)), [""; 0]);
     }
 
     #[test]
@@ -626,7 +626,7 @@ mod tests {
     #[test]
     fn a_clock_that_goes_back_after_the_connect() {
         let events = [(0, connect()), (-5000, game("You have no mail."))];
-        assert!(ic_lines(&events, &settings(&[], 1000, 2000)).is_empty());
+        assert_eq!(ic_lines(&events, &settings(&[], 1000, 2000)), [""; 0]);
     }
 
     #[test]
@@ -636,7 +636,7 @@ mod tests {
             settings(&[], 1000, 2000),
             "pattern = '^You have'\nic = true",
         );
-        assert!(ic_lines(&events, &settings).is_empty());
+        assert_eq!(ic_lines(&events, &settings), [""; 0]);
     }
 
     /// The connect that ends a login screen can be the 500th event after a line of the screen, and
@@ -700,7 +700,7 @@ mod tests {
             (100, sent_by(Source::Script, ":nods.")),
             (200, game("Bob  3m  0s")),
         ];
-        assert!(ic_lines(&events, &settings(&[":"], 1000, 0)).is_empty());
+        assert_eq!(ic_lines(&events, &settings(&[":"], 1000, 0)), [""; 0]);
     }
 
     #[test]
@@ -733,14 +733,14 @@ mod tests {
     #[test]
     fn a_clock_that_goes_back() {
         let events = [(0, player("who")), (-5000, game("Bob  3m  0s"))];
-        assert!(ic_lines(&events, &settings(&[":"], 1000, 0)).is_empty());
+        assert_eq!(ic_lines(&events, &settings(&[":"], 1000, 0)), [""; 0]);
     }
 
     #[test]
     fn a_true_value_and_the_answer_to_a_command() {
         let events = [(0, player("who")), (100, game("Bob  3m  0s"))];
         let settings = with_rule(settings(&[":"], 1000, 0), "pattern = '^Bob'\nic = true");
-        assert!(ic_lines(&events, &settings).is_empty());
+        assert_eq!(ic_lines(&events, &settings), [""; 0]);
     }
 
     #[test]

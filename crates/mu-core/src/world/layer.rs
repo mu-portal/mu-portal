@@ -498,6 +498,8 @@ pub(crate) struct Quirks {
     names: Option<NamesFields>,
     #[serde(default, deserialize_with = "table")]
     quote: Option<QuirkQuote>,
+    #[serde(default, deserialize_with = "table")]
+    ic: Option<QuirkIc>,
     #[serde(default)]
     rules: toml::Table,
 }
@@ -527,6 +529,13 @@ struct QuirkAntiIdle {
     command: Option<String>,
 }
 
+/// The table `ic` of a built-in type: its scene commands alone.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QuirkIc {
+    commands: Option<Vec<String>>,
+}
+
 impl Quirks {
     /// The `extends` of the type, and its fields.
     pub(crate) fn split(self) -> (Option<String>, LayerFields) {
@@ -548,6 +557,10 @@ impl Quirks {
                 escape: quote.escape.map(EscapeFields),
                 max_bytes: quote.max_bytes,
                 ..QuoteFields::default()
+            }),
+            ic: self.ic.map(|ic| IcFields {
+                commands: ic.commands,
+                ..IcFields::default()
             }),
             rules: self.rules,
             ..LayerFields::default()

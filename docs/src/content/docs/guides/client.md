@@ -604,7 +604,7 @@ The search reads the text as the game sent it, with its hidden characters. So it
 
 ### The kinds of line
 
-Tab changes the kinds of line that the view shows: all lines, then the lines of the game, then the IC lines, then the lines that you sent, then all lines again. An IC line is a line that is in character. It is a line of the game in the stream `main` that no pattern of `quote.exclude` matches. The section [Quotes of the log](/guides/configuration/#quotes-of-the-log) tells how to set these patterns.
+Tab changes the kinds of line that the view shows: all lines, then the lines of the game, then the IC lines, then the lines that you sent, then all lines again. An IC line is a line that is in character. The IC lines leave out the pages, the channel lines, the text of a login and the answers to your commands, such as the reply of `WHO`. They also leave out the lines that a pattern of `quote.exclude` or a line rule names. The section [IC lines](/guides/configuration/#ic-lines) tells how mu finds them and how to change that. A change also acts on the older lines. If you miss a line, press Tab until the view shows the `game lines`, which hold each line of the game.
 
 After Tab, the view selects the newest line of the new kinds that is not newer than the line that was selected. The search text stays. The top row of the frame shows `all lines`, `game lines`, `IC lines` or `sent lines`.
 
@@ -640,7 +640,7 @@ A quote sends lines of the log of a world back to the game. For example, a playe
 
 ### How to mark lines
 
-Run `/search-quote-open`, or press Ctrl+G, then S, then Q. The search view opens on the IC lines of the current world. So it leaves out the lines that are not part of the scene, such as the lines of a channel that `quote.exclude` names. A text after the command is the search text, as in `/search-quote-open dragon`. You can also mark lines in a view that Ctrl+F opened.
+Run `/search-quote-open`, or press Ctrl+G, then S, then Q. The search view opens on the IC lines of the current world. So it leaves out the lines that are not part of the scene, such as a page or the reply of `WHO`. A text after the command is the search text, as in `/search-quote-open dragon`. You can also mark lines in a view that Ctrl+F opened.
 
 Ctrl+T marks the selected line, and Ctrl+T on a marked line removes its mark. Only a line of the game takes a mark. A marked line shows in the style of the theme part `modal-marked`, and the bottom row of the frame shows the count, such as `3 marked`. The marks stay while the view is open. They also stay for a line that the view no longer shows, and through a find or a change of the kinds. The pane of the world shows no mark. When the view closes, the client drops each mark.
 

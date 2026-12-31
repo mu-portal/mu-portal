@@ -1326,6 +1326,51 @@ fn no_layer_sets_a_scene_command() {
     assert!(lines_under(&text, "ic").contains(&line), "{text}");
 }
 
+#[test]
+fn the_scene_commands_of_each_built_in_type() {
+    let tinymux = [
+        "\"", ":", ";", "\\", "say", "pose", "emit", "@emit", "@nemit", "@fsay", "@fpose",
+        "@femit", "@oemit",
+    ];
+    let mut pennmush = tinymux.to_vec();
+    pennmush.extend(["semipose", "@nsemit", "@remit", "@lemit"]);
+    for (type_, commands) in [
+        ("tinymux", tinymux.to_vec()),
+        ("pennmush", pennmush),
+        ("rhostmush", tinymux.to_vec()),
+        (
+            "evennia",
+            vec!["\"", "'", ":", "say", "pose", "emote", "emit", "@emit"],
+        ),
+        (
+            "aresmush",
+            vec![
+                "\"",
+                ":",
+                ";",
+                "\\",
+                "'",
+                ">",
+                "say",
+                "pose",
+                "emit",
+                "ooc",
+                "scene/emit",
+            ],
+        ),
+    ] {
+        let config = with_game(Config::empty(), "alpha", type_, "aria");
+        let text = succeeds(&config.show("alpha/aria"));
+        let table: toml::Table = text.parse().expect("show prints TOML");
+        let expected: Vec<toml::Value> = commands.into_iter().map(Into::into).collect();
+        assert_eq!(
+            table["ic"]["commands"],
+            toml::Value::Array(expected),
+            "{type_}"
+        );
+    }
+}
+
 // The line break of a type.
 
 /// The base directory with the game `game` on the type `type_`, and its character `character`.
@@ -2554,8 +2599,8 @@ const NO_CHANNEL: &str = "disable.rules = [\"mux-channel\"]\n";
 /// The line of `global.toml` that turns off the default rule of pages.
 const NO_PAGE: &str = "disable.rules = [\"mux-page\"]\n";
 
-/// The line of `global.toml` that turns off both default rules.
-const NO_DEFAULTS: &str = "disable.rules = [\"mux-page\", \"mux-channel\"]\n";
+/// The line of `global.toml` that turns off each default rule.
+const NO_DEFAULTS: &str = "disable.rules = [\"mux-page\", \"mux-channel\", \"mux-connect\"]\n";
 
 /// [`with_rules`] with the lines `top` first, which are outside each table.
 fn with_rules_and(top: &str, rules: &str) -> Config {
@@ -3423,15 +3468,23 @@ fn the_rules_of_each_type() {
         let text = succeeds(&config.show(&format!("{name}/aria")));
         let mut listed = names(&text, "rules");
         listed.sort();
-        assert_eq!(listed, ["mux-channel", "mux-page"], "{text}");
-        // RhostMUSH has no channel rule of its own.
-        let channel_of = if type_ == "rhostmush" {
+        let mut expected = vec!["mux-channel", "mux-connect", "mux-page"];
+        if type_ == "aresmush" {
+            expected.insert(2, "mux-ooc");
+        }
+        assert_eq!(listed, expected, "{text}");
+        // RhostMUSH has no rule of its own for a channel and for a connect.
+        let inherited_of = if type_ == "rhostmush" {
             "tinymux"
         } else {
             type_
         };
         let lines: Vec<&str> = text.lines().collect();
-        for (rule, source) in [("mux-page", type_), ("mux-channel", channel_of)] {
+        for (rule, source) in [
+            ("mux-page", type_),
+            ("mux-channel", inherited_of),
+            ("mux-connect", inherited_of),
+        ] {
             let header = format!("[rules.{rule}]");
             let source = format!("# built-in {source}");
             assert!(

@@ -76,6 +76,7 @@ secret = "env:ARIA_PW"
 | `names.patterns` | The patterns that find the sender of a page or a whisper |
 | `names.who` | How mu asks the game for its players, and how it reads the reply |
 | `quote` | How the world takes a quote of lines of its log: the prefix, the escape table, the size limit, the wait, the header, the footer and the exclude patterns |
+| `ic.commands`, `ic.answer_ms`, `ic.login_ms` | What counts as an [IC line](#ic-lines): the commands that talk or pose in a scene, and two times in milliseconds |
 | `images.mode` | Whether mu shows the pictures whose URLs stand in the text of the game |
 | `rules` | The line rules: one table `[rules.<name>]` for each rule |
 | `disable.rules`, `disable.scripts` | The names of the inherited rules and of the inherited scripts to remove |
@@ -289,6 +290,7 @@ A rule has a match part and actions:
 | `stream` | An action: a name, or a list of 1 to 8 names, for the streams of the line |
 | `stop` | An action: with `true`, no later rule runs on the line. The default is `false` |
 | `style` | An action: the colors and the attributes of the text that matches, or of the line |
+| `ic` | An action: whether the line can be an [IC line](#ic-lines), `true` or `false`. A rule with `ic` cannot have `until` |
 | `until` | A regular expression that ends a capture of several lines |
 | `lines` | The most lines of a capture, the first included: 1 to 1000. The default is 100. A rule with `lines` must have `until` |
 
@@ -436,12 +438,14 @@ stream = "who"
 
 ### The line rules of the built-in types
 
-Each built-in type has two rules, `mux-page` and `mux-channel`. They give pages and channel lines streams of their own, with no rule of yours. Both keep the line in `main`, so a layout with no output for those streams shows the line as before.
+Each built-in type has the rules `mux-page`, `mux-channel` and `mux-connect`. The type `aresmush` also has `mux-ooc`. The first two give pages and channel lines streams of their own, with no rule of yours. The other two say that a line is no [IC line](#ic-lines). Each rule keeps the line in `main`, so a layout with no output for those streams shows the line as before.
 
-| Rule | A line that it takes | Streams |
+| Rule | A line that it takes | What it does |
 |---|---|---|
-| `mux-page` | A page that you receive or send | `pages` and `main` |
-| `mux-channel` | A line of a channel | `chan-<name>` and `main` |
+| `mux-page` | A page that you receive or send | Gives the streams `pages` and `main` |
+| `mux-channel` | A line of a channel | Gives the streams `chan-<name>` and `main` |
+| `mux-connect` | A notice that a character connects or disconnects | Sets `ic = false` |
+| `mux-ooc` | The OOC talk of a room on `aresmush` | Sets `ic = false` |
 
 `mux-page` knows the default page format of each server:
 
@@ -464,11 +468,20 @@ A whisper, a message about an idle or absent player and a refused page are no pa
 | `tinymux`, `rhostmush`, `evennia` | `[Public] ` |
 | `pennmush`, `aresmush` | `<Public> ` |
 
-On `aresmush`, some lines start in this way and are no channel. `<PM> ` is a page. `<OOC> ` is the OOC talk of a room, `<FS3> ` is a roll and `<FS3Combat> ` is a combat message. Each of these last three stays in `main` alone, so it counts as an [IC line](#quotes-of-the-log). To leave such lines out of the IC lines, name them in `quote.exclude`.
+On `aresmush`, some lines start in this way and are no channel. `<PM> ` is a page. `<OOC> ` is the OOC talk of a room, `<FS3> ` is a roll and `<FS3Combat> ` is a combat message. Each of these last three stays in `main` alone. The rule `mux-ooc` takes the lines with `<OOC> ` out of the [IC lines](#ic-lines). A roll and a combat message can be IC lines. To leave them out, write a rule with `ic = false`.
 
 The game writes a channel with the name `OOC`, `FS3` or `FS3Combat` in the same form. So such a channel needs a rule of your own, and that rule also takes the lines of the room.
 
 A channel name holds 1 to 59 letters, digits, `-`, `_` and spaces, with no space first or last. Another name gets no `chan-` stream, so a connect line that names several channels stays in `main` alone. Each space adds one character to the stream. If the stream is then longer than 64 characters, the line gets none and the server records a script error.
+
+`mux-connect` knows the notices that each server writes in the room. The whole line must be a name of 1 to 64 characters and then one of these texts:
+
+| Type | The text after the name |
+|---|---|
+| `tinymux`, `rhostmush` | `has connected.`, `has reconnected.`, `has disconnected.`, `has partially disconnected.` |
+| `pennmush` | The four texts of `tinymux`, and `has partially HIDDEN-disconnected.` |
+| `evennia` | `has entered the game.`, `has left the game.`, and `has left the game (…).` with a reason |
+| `aresmush` | `has connected.`, `has disconnected.`, `has connected here.`, `has disconnected here.` |
 
 A line that only looks like a channel line, such as `[Weather] Rain`, gets a `chan-` stream too. In the same way, a pose that starts like a page can get `pages`. A game can change its formats. Its lines then get no stream from these rules, so write a rule of your own.
 
@@ -480,7 +493,7 @@ To turn a rule off, put its name in `disable.rules`. In `global.toml`, this turn
 rules = ["mux-channel"]
 ```
 
-A rule of yours with the name `mux-page` or `mux-channel` replaces the whole built-in rule, so give it its own `stream`. With no `stream`, no `stop` and no `style`, it does nothing, and mu gives no error. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the two rules with the source `built-in <type>`.
+A rule of yours with the name of a built-in rule replaces the whole built-in rule, so give it its own action. With no action, it does nothing, and mu gives no error. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the built-in rules with the source `built-in <type>`.
 
 ### Try the rules
 
@@ -630,7 +643,7 @@ If `max_bytes` is above 0 and the world has a [line break](#the-line-break-of-a-
 
 The header and the footer tell the other players where a quote starts and ends. An empty text means that the quote has none. Each one is a send of its own with the prefix before it, and mu never joins it with a group of lines. The escape table does not apply to them, because you wrote them and not another player. So the game can run code in them, such as a color code. If the `charset` of the world is `iso-8859-1`, use only characters of that set. The game gets a `?` for each other character. To turn off a header that a game file sets, set `header = ""` in the character file. To leave it out of one quote, drop it in the [review step](/guides/client/#a-quote-of-the-log).
 
-The patterns of `exclude` name the lines that are not part of the scene, such as the lines of a public channel. An IC line, a line that is in character, is a line of the game in the stream `main` that no pattern of `exclude` matches. A search for the IC lines shows only those lines.
+The patterns of `exclude` name lines that are not part of the scene, such as the lines of a public channel. The search view for a quote opens on the [IC lines](#ic-lines), and a line that a pattern of `exclude` matches is none.
 
 The table `quote` merges field by field, as each table does. But a field in a later layer replaces the whole value of the layers before it, and that holds for the table `escape` and for the list `exclude` too. So if a game needs one more entry, copy the entries of its type and add yours. `mu world show` prints the seven values in use and the file that set each one. `mu config reload` applies a change at once.
 
@@ -644,6 +657,78 @@ The built-in types set these values:
 No built-in type sets `wait_ms`, `header`, `footer` or `exclude`. On a world of `aresmush` or `evennia`, the game reads each line of a quote as a command, until you set a prefix for that game. The same is true for the header and the footer.
 
 A prefix such as `@emit ` makes the game evaluate the text after it. Other players wrote the lines of the log. If a world has such a prefix and no escape table, the game runs the code in each quoted line as your character. A line with `[` and `]` can call a function of the game, and `%` can read a value of your character. The escape table puts a `\` before each character that starts an evaluation, so the game shows the line as its text. If you set a prefix that evaluates its text, also set the escape table that the server of that game needs. The characters of the built-in table are the list of the function `escape()` of TinyMUX.
+
+## IC lines
+
+An IC line is a line that is in character: a part of the scene. The [search view](/guides/client/#the-search-view) can show only the IC lines, so that you can quote a scene with no page and no reply of `WHO` in it. mu finds them each time that you search. So a change of these settings also acts on the lines that the log already holds, after `mu config reload`.
+
+A line of the game is an IC line if all of these points are true:
+
+- Its one stream is `main`. So a page or a channel line of the built-in rules is none.
+- No pattern of [`quote.exclude`](#quotes-of-the-log) matches it.
+- No line rule says `ic = false` for it.
+- It is no text of a login: it did not come between a disconnect and the next connect, and it came `ic.login_ms` or later after the login.
+- It is no answer to a command: it came `ic.answer_ms` or later after your last line, or that line was a scene command.
+- If it has no visible text, the nearest lines with text before and after it are both IC lines.
+
+A line that you sent is never an IC line.
+
+### The table ic
+
+```toml
+# games/alpha.toml
+[ic]
+commands = ["+spose"]
+answer_ms = 1000
+login_ms = 2000
+```
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `commands` | The scene commands: the commands that talk, pose or emit in a room. The list of one layer has at most 32 items. An item has 1 to 32 characters, no space and no control character | The list of the type |
+| `answer_ms` | How long after your last line a line of the game counts as the answer to it, in milliseconds, from 0 to 10000. With 0, no line counts as an answer | 1000 |
+| `login_ms` | How long after a login a line of the game counts as text of the login, in milliseconds, from 0 to 10000. With 0, no time counts, but the login screen is still not IC | 2000 |
+
+A scene command with no letter and no digit, such as `:`, is a mark. A line that you send matches it if the line starts with that mark. Any other scene command is a word. A line matches it if its first word is that word, in upper or lower case. A switch after the word does not matter, so `@emit/room Rain falls.` matches `@emit`.
+
+If your game has a pose command of its own and `commands` does not name it, mu takes the pose that comes back for an answer, and leaves it out. So add the command to the list. The list of a game does not replace the list of the type, as the other lists do. The items add up over the layers, and you name only the new ones. No layer can remove an item. `mu world show` prints the whole list and each layer that gave an item.
+
+The built-in types have these scene commands:
+
+| Type | Scene commands |
+| --- | --- |
+| `tinymux`, `rhostmush` | `"`, `:`, `;`, `\`, `say`, `pose`, `emit`, `@emit`, `@nemit`, `@fsay`, `@fpose`, `@femit`, `@oemit` |
+| `pennmush` | The list of `tinymux`, and `semipose`, `@nsemit`, `@remit`, `@lemit` |
+| `evennia` | `"`, `'`, `:`, `say`, `pose`, `emote`, `emit`, `@emit` |
+| `aresmush` | `"`, `:`, `;`, `\`, `'`, `>`, `say`, `pose`, `emit`, `ooc`, `scene/emit` |
+
+If a world has no scene command, mu cannot tell a pose from another command. No line of that world then counts as an answer.
+
+A pose of another player that comes within `answer_ms` after your `WHO` is also left out. If you miss a line, show the kind `game lines` in the search view, which holds each line of the game.
+
+### A rule for the IC lines
+
+The action `ic` of a [line rule](#line-rules) takes a line out of the IC lines, or keeps it. Some games draw a line between two poses. This rule takes that line out:
+
+```toml
+# games/alpha.toml
+[rules.pose-separator]
+pattern = '^-{5,}$'
+ic = false
+```
+
+The rules run in their usual order, and the first rule with `ic` that matches decides. A rule with `stop = true` that matches ends the check. So a rule with `ic = true` keeps a line that a later rule takes out:
+
+```toml
+# characters/alpha/aria.toml
+[rules.dice]
+pattern = '^<OOC> Bob rolls'
+ic = true
+```
+
+`ic = true` wins only against a later rule. It does not bring back a line that `quote.exclude` names, the text of a login or the answer to a command. A rule with `ic` and no other action changes no stream and no color.
+
+A search runs these patterns, not the arrival of a line. If a match fails, it counts as no match. If one match takes more than 250 ms, the server records an error, and the pattern is off for the rest of that call of the search.
 
 ## Pictures
 

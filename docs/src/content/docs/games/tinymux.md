@@ -50,6 +50,10 @@ main	Bob whispers “hi”
 
 A whisper is no page, so it stays in `main` alone. The part [The line rules of the built-in types](/guides/configuration/#the-line-rules-of-the-built-in-types) lists each page format that the rule knows. To give the pages and each channel a pane of their own, read [An output for each channel](/guides/layouts/#an-output-for-each-channel).
 
+## IC lines
+
+The [IC lines](/guides/configuration/#ic-lines) of the search view leave out the notice of a connect or a disconnect, such as `Bob has connected.` The answer to a command is no IC line. The scene commands of the type are `"`, `:`, `;`, `\`, `say`, `pose`, `emit`, `@emit`, `@nemit`, `@fsay`, `@fpose`, `@femit` and `@oemit`, so what they show in the room stays. If your game has another pose command, add it to `ic.commands`.
+
 ## The commands that you type
 
 The type holds three scripts. They change a line that you type before the game gets it:

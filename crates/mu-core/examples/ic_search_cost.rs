@@ -1,5 +1,5 @@
-//! Prints the cost of three calls of a search for the IC lines, each on a journal file of
-//! 1 million lines of the game of one world.
+//! Prints the cost of five calls of a search for the IC lines, each on a journal file of 1 million
+//! events of one world.
 //!
 //! 1. 32 exclude patterns that match no line, on lines of 80 characters.
 //! 2. The pattern `^(a|aa)+\1b`, which passes the backtrack limit on each line, on lines of 40
@@ -7,13 +7,19 @@
 //!    longest wait of an append. Before each run of the call, the thread appends for 1 second
 //!    with no search, so the two longest waits compare.
 //! 3. A limit of one line, and a pattern that drops each line.
+//! 4. A scene: of 20 events, one pose and one other command of the player, one empty line, 13
+//!    lines with text and 4 lines that answer the other command. Each 100,000th event is a
+//!    connect. The file gets its events at full speed, so the time after a login holds many more
+//!    events than in a real game.
+//! 5. A search for a word in that scene, which only the answers to the command hold, so the call
+//!    drops each line that the index gives. A second thread appends as in the second call.
 //!
 //! Each call reads from the newest line with a step of 20,000 rows, as a call of `SearchLines`
-//! does. The program keeps its two journal files in the directory, so a second run makes none.
+//! does. The program keeps its three journal files in the directory, so a second run makes none.
 //!
 //! `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory> [<runs>]`
 //!
-//! `<runs>` is the count of the runs of the second call, 5 with no value.
+//! `<runs>` is the count of the runs of the second and of the fifth call, 5 with no value.
 
 use std::error::Error;
 use std::path::Path;
@@ -23,15 +29,15 @@ use std::{env, fmt, thread};
 
 use mu_config::matching::Query;
 use mu_config::stream::Streams;
-use mu_core::journal::{Judged, search_dropping};
-use mu_core::rules::{EXCLUDE_BUDGET, Exclude, drop_test};
-use mu_core::world::QuoteFields;
+use mu_core::journal::search_dropping;
+use mu_core::rules::{EXCLUDE_BUDGET, IcSettings, drop_test};
+use mu_core::world::{Ic, IcFields, QuoteFields};
 use mu_core::{
-    EventKind, FileJournal, Journal, LineKinds, MatchKib, NewEvent, Quote, SearchPage,
-    SearchRequest, SearchStart, Source, WorldName,
+    EventKind, FileJournal, Journal, LineKinds, NewEvent, Quote, SearchPage, SearchRequest,
+    SearchStart, Source, WorldName,
 };
 
-/// The lines of each journal file.
+/// The events of each journal file.
 const LINES: usize = 1_000_000;
 /// The most lines of a call, the default of `SearchLines`.
 const LIMIT: usize = 100;
@@ -103,53 +109,74 @@ fn words(number: usize) -> String {
     text
 }
 
-/// The journal file `name` of `dir`. If the file is new, it gets [`LINES`] lines of `text`.
+/// The event `number` of the scene.
+fn scene(number: usize) -> NewEvent {
+    let of = |kind, source, text: &str| NewEvent {
+        kind,
+        source,
+        ..line(text.to_owned())
+    };
+    if number.is_multiple_of(100_000) {
+        return of(EventKind::Connected, Source::System, "");
+    }
+    match number % 20 {
+        0 => of(EventKind::Input, Source::Player, ":nods."),
+        7 => line(String::new()),
+        15 => of(EventKind::Input, Source::Player, "who"),
+        16..=19 => line(format!("xylophone {}", words(number))),
+        _ => line(words(number)),
+    }
+}
+
+/// The journal file `name` of `dir`. If the file is new, it gets [`LINES`] events of `event`.
 fn journal(
     dir: &Path,
     name: &str,
-    text: impl Fn(usize) -> String,
+    event: impl Fn(usize) -> NewEvent,
 ) -> Result<FileJournal, Box<dyn Error>> {
     let path = dir.join(name);
     let new = !path.exists();
     let journal = FileJournal::open(&path)?;
     if new {
         for number in 0..LINES {
-            journal.append(&line(text(number)))?;
+            journal.append(&event(number))?;
         }
     }
     Ok(journal)
 }
 
-/// The exclude patterns `patterns` of a world.
-fn exclude(patterns: &[String]) -> Result<Exclude, Box<dyn Error>> {
+/// The settings of a world with the exclude patterns `patterns`.
+fn excluding(patterns: &[String]) -> Result<IcSettings, Box<dyn Error>> {
     let fields = QuoteFields {
         exclude: Some(patterns.to_vec()),
         ..QuoteFields::default()
     };
-    Ok(Exclude {
+    Ok(IcSettings {
         quote: Quote::new(&fields).map_err(|error| error.to_string())?,
-        match_kib: MatchKib::DEFAULT,
+        ..IcSettings::default()
     })
 }
 
-/// One call for the IC lines of the world from the newest line, with `limit` and `exclude`.
+/// The page of a call, the count of the lines that the drop test saw, the time of the call, and the
+/// time to the first of these lines.
+type Call = (SearchPage, usize, Duration, Duration);
+
+/// One call for the IC lines of the world that match `query`, from the newest line, with `limit` and
+/// `settings`.
 /// Gives the page, the count of the lines that the drop test saw, the time of the call, and the
 /// time to the first line that the drop test saw, which is the time of the first read of the
 /// journal.
 fn call(
     journal: &dyn Journal,
-    exclude: &Exclude,
+    settings: &IcSettings,
+    query: &str,
     limit: usize,
-) -> Result<(SearchPage, usize, Duration, Duration), Box<dyn Error>> {
+) -> Result<Call, Box<dyn Error>> {
     let world: WorldName = WORLD.parse()?;
     let request = SearchRequest {
         world: Some(world),
-        query: Query::new(""),
-        kinds: LineKinds {
-            game: true,
-            sent: false,
-            typed: false,
-        },
+        query: Query::new(query),
+        kinds: LineKinds::GAME,
         start: SearchStart::Newest,
         limit,
         step: STEP,
@@ -158,8 +185,8 @@ fn call(
     let mut judged = 0;
     let mut first_read = Duration::ZERO;
     let start = Instant::now();
-    let mut test = drop_test(|_| Some(exclude.clone()));
-    let page = search_dropping(journal, &request, &mut |event| -> Judged {
+    let mut test = drop_test(journal, |_| Some(settings.clone()));
+    let page = search_dropping(journal, &request, &mut |event| {
         if judged == 0 {
             first_read = start.elapsed();
         }
@@ -173,13 +200,13 @@ fn call(
 fn print_median(
     what: &str,
     journal: &dyn Journal,
-    exclude: &Exclude,
+    settings: &IcSettings,
     limit: usize,
 ) -> Result<(), Box<dyn Error>> {
     let mut times = Vec::new();
     let mut last = None;
     for _ in 0..RUNS {
-        let (page, judged, took, _) = call(journal, exclude, limit)?;
+        let (page, judged, took, _) = call(journal, settings, "", limit)?;
         times.push(took);
         last = Some((page, judged));
     }
@@ -194,6 +221,57 @@ fn print_median(
     Ok(())
 }
 
+/// Appends lines to `journal` until `done` is set. An append that fails ends them.
+fn appends(journal: &FileJournal, done: &AtomicBool) -> Waits {
+    let mut waits = Waits::default();
+    let first = Instant::now();
+    while !done.load(Ordering::Relaxed) {
+        let at = first.elapsed();
+        let start = Instant::now();
+        if journal.append(&line("a".repeat(40))).is_err() {
+            break;
+        }
+        waits.add(at, start.elapsed());
+    }
+    waits
+}
+
+/// Prints `runs` runs of `search`, each while a thread appends to `journal`, and the waits of the
+/// appends with and without the search.
+fn with_appends(
+    what: &str,
+    journal: &FileJournal,
+    runs: usize,
+    search: &dyn Fn() -> Result<Call, Box<dyn Error>>,
+) -> Result<(), Box<dyn Error>> {
+    for run in 1..=runs {
+        let done = AtomicBool::new(false);
+        let alone = thread::scope(|scope| {
+            let appender = scope.spawn(|| appends(journal, &done));
+            thread::sleep(EXCLUDE_BUDGET);
+            done.store(true, Ordering::Relaxed);
+            appender.join().unwrap_or_default()
+        });
+        println!("run {run}, appends for 1 second with no search: {alone}");
+        let done = AtomicBool::new(false);
+        let (result, waits) = thread::scope(|scope| {
+            let appender = scope.spawn(|| appends(journal, &done));
+            let result = search();
+            done.store(true, Ordering::Relaxed);
+            (result, appender.join().unwrap_or_default())
+        });
+        let (page, judged, took, first_read) = result?;
+        println!(
+            "run {run}, {what}: {took:?}, {} rows examined, {judged} lines judged, {} lines given, \
+             the first read of the journal {first_read:?}",
+            page.examined,
+            page.events.len(),
+        );
+        println!("run {run}, appends while that call ran: {waits}");
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let dir = env::args().nth(1).ok_or("give a directory")?;
     let dir = Path::new(&dir);
@@ -202,25 +280,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         None => RUNS,
     };
 
-    let of_words = journal(dir, "words.db", words)?;
+    let of_words = journal(dir, "words.db", |number| line(words(number)))?;
     let none: Vec<String> = (0..32).map(|n| format!("^<Channel {n}> ")).collect();
     print_median(
         "32 patterns that match no line",
         &of_words,
-        &exclude(&none)?,
+        &excluding(&none)?,
         LIMIT,
     )?;
     print_median(
         "a limit of 1 line, each line dropped",
         &of_words,
-        &exclude(&["^".to_owned()])?,
+        &excluding(&["^".to_owned()])?,
         1,
     )?;
     drop(of_words);
 
     let letters = "a".repeat(40);
-    let of_letters = journal(dir, "letters.db", |_| letters.clone())?;
-    let slow = exclude(&[r"^(a|aa)+\1b".to_owned()])?;
+    let of_letters = journal(dir, "letters.db", |_| line(letters.clone()))?;
+    let slow = excluding(&[r"^(a|aa)+\1b".to_owned()])?;
     let pattern = &slow.quote.exclude()[0];
     let start = Instant::now();
     let failed = pattern.is_match(&letters).is_err();
@@ -228,48 +306,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         "one match of the pattern at the backtrack limit: {:?}, failed: {failed}",
         start.elapsed()
     );
-    let append = |journal: &FileJournal| -> Result<Duration, Box<dyn Error>> {
-        let start = Instant::now();
-        journal.append(&line(letters.clone()))?;
-        Ok(start.elapsed())
+    with_appends(
+        "the pattern at the backtrack limit",
+        &of_letters,
+        pairs,
+        &|| call(&of_letters, &slow, "", LIMIT),
+    )?;
+    drop(of_letters);
+
+    let of_scene = journal(dir, "scene.db", scene)?;
+    let fields = IcFields {
+        commands: Some(vec![":".to_owned()]),
+        ..IcFields::default()
     };
-    // The appends of one thread until `done` is set. An append that fails ends them.
-    let appends = |done: &AtomicBool| {
-        let mut waits = Waits::default();
-        let first = Instant::now();
-        while !done.load(Ordering::Relaxed) {
-            let at = first.elapsed();
-            let Ok(took) = append(&of_letters) else {
-                break;
-            };
-            waits.add(at, took);
-        }
-        waits
+    let settings = IcSettings {
+        ic: Ic::new(&fields).map_err(|error| error.to_string())?,
+        ..IcSettings::default()
     };
-    for run in 1..=pairs {
-        let done = AtomicBool::new(false);
-        let alone = thread::scope(|scope| {
-            let appender = scope.spawn(|| appends(&done));
-            thread::sleep(EXCLUDE_BUDGET);
-            done.store(true, Ordering::Relaxed);
-            appender.join().unwrap_or_default()
-        });
-        println!("run {run}, appends for 1 second with no search: {alone}");
-        let done = AtomicBool::new(false);
-        let (page, judged, took, first_read, waits) = thread::scope(|scope| {
-            let appender = scope.spawn(|| appends(&done));
-            let result = call(&of_letters, &slow, LIMIT);
-            done.store(true, Ordering::Relaxed);
-            let waits = appender.join().unwrap_or_default();
-            result.map(|(page, judged, took, first)| (page, judged, took, first, waits))
-        })?;
-        println!(
-            "run {run}, the pattern at the backtrack limit: {took:?}, {} rows examined, \
-             {judged} lines judged, {} lines given, the first read of the journal {first_read:?}",
-            page.examined,
-            page.events.len(),
-        );
-        println!("run {run}, appends while that call ran: {waits}");
-    }
-    Ok(())
+    print_median("a scene", &of_scene, &settings, LIMIT)?;
+    with_appends("a word of the answers", &of_scene, pairs, &|| {
+        call(&of_scene, &settings, "xylophone", LIMIT)
+    })
 }

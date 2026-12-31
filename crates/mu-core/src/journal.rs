@@ -92,6 +92,10 @@ pub struct Opened {
 }
 
 /// The kinds of line that a search reads.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is one kind of an open set, and any mix of them is valid"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LineKinds {
     /// The lines of the game: the events of the kind `line` from the game.
