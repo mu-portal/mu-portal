@@ -29,6 +29,11 @@ VERSION = "## v0.1.0 - 2026-01-02\n### Added\n* The first version.\n"
 CHANGELOG = f"{HEADER}\n\n{VERSION}"
 
 
+def cargo(version: str) -> str:
+    """The `Cargo.toml` of a workspace with this version."""
+    return f'[workspace.package]\nversion = "{version}"\n'
+
+
 @pytest.fixture
 def lint_changes(
     stand_ins: Callable[[], StandIns], task_script: TaskScript, repo: Path
@@ -43,6 +48,7 @@ def lint_changes(
             ".changes/header.tpl.md": HEADER,
             ".changes/v0.1.0.md": VERSION,
             "CHANGELOG.md": CHANGELOG,
+            "Cargo.toml": cargo("0.2.0-dev"),
         }
         for file, text in (good | files).items():
             tree.write(file, text)
@@ -88,6 +94,40 @@ def test_the_notes_check_refuses_a_bad_tree(
     answer = lint_changes({file: text})
     assert answer.returncode == 1, answer
     assert reason in answer.stdout + answer.stderr
+
+
+NEXT = VERSION.replace("0.1.0", "0.2.0")
+RELEASED = {".changes/v0.2.0.md": NEXT, "CHANGELOG.md": f"{HEADER}\n\n{NEXT}\n{VERSION}"}
+
+
+@pytest.mark.parametrize(
+    ("released", "version", "good"),
+    [
+        ({}, "0.1.0", True),
+        ({}, "0.1.1-dev", True),
+        ({}, "0.2.0-dev", True),
+        ({}, "1.0.0-dev", True),
+        ({}, "0.2.0", False),
+        ({}, "0.1.0-dev", False),
+        ({}, "0.1.2-dev", False),
+        ({}, "0.3.0-dev", False),
+        ({}, "2.0.0-dev", False),
+        (RELEASED, "0.2.0", True),
+        (RELEASED, "0.2.0-dev", False),
+    ],
+)
+def test_the_version_is_a_release_or_a_development_version(
+    lint_changes: Callable[[dict[str, str]], Answer],
+    released: dict[str, str],
+    version: str,
+    good: bool,
+) -> None:
+    answer = lint_changes(released | {"Cargo.toml": cargo(version)})
+    if good:
+        assert answer.returncode == 0, answer
+    else:
+        assert answer.returncode == 1, answer
+        assert f"Cargo.toml: the version {version} is" in answer.stderr
 
 
 def commit(git: Git, file: str, text: str) -> None:

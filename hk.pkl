@@ -54,7 +54,7 @@ steps {
         check = "mise run lint:release"
     }
     ["changes"] {
-        glob = List(".changie.yaml", "CHANGELOG.md", ".changes/**")
+        glob = List(".changie.yaml", "CHANGELOG.md", ".changes/**", "Cargo.toml")
         check = "mise run lint:changes"
     }
     ["toml"] = Builtins.taplo
