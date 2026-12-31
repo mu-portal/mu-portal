@@ -269,6 +269,20 @@
       "allowedVersions": "<0.44.0"
     },
     {
+      "description": "The two AresMUSH images stay on Ruby 4.0, because eventmachine 1.2.7 and hiredis 0.6.3 of AresMUSH v3.2.0 do not compile on Ruby 4.1. Remove this rule when the image of the live test builds on Ruby 4.1. Issue 1168 follows that",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ruby"
+      ],
+      "matchFileNames": [
+        "crates/mu-server/tests/games/aresmush/Dockerfile",
+        "spikes/telnet-engine/servers/aresmush/Dockerfile"
+      ],
+      "allowedVersions": "<4.1"
+    },
+    {
       "description": "The TinyMUX image of the live tests follows the master branch, so each push of its authors gives an update with no release step. A person looks at the commits before the update merges",
       "matchDatasources": [
         "git-refs"
