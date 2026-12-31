@@ -428,7 +428,7 @@ pub enum CountLabels {
     /// With the word of each count.
     #[default]
     Words,
-    /// With one letter for each count.
+    /// With one letter after each count, and the limit as a percent alone.
     Letters,
     /// With no label.
     Bare,
@@ -596,8 +596,7 @@ pub fn keyed_path(table: &str, key: &str) -> String {
 }
 
 /// Checks the fields of a layer other than `[keys]`: the label, the two lists of segments,
-/// `[editor-counts]`, each
-/// key of `[world-layouts]`, and each part and field of `[theme]`.
+/// `[editor-counts]`, each key of `[world-layouts]`, and each part and field of `[theme]`.
 ///
 /// # Errors
 ///

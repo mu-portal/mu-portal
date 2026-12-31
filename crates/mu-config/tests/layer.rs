@@ -172,7 +172,7 @@ fn a_number_in_the_modal_table_asks_for_a_string() {
     );
 }
 
-/// The layer of `text`, and the path and the reason of its bad field.
+/// The path and the reason of the bad field of the layer of `text`, or none for a good layer.
 fn counts_fault(text: &str) -> Option<(String, String)> {
     let layer: ClientLayer = toml::from_str(text).expect("a client layer");
     mu_config::check_fields(&layer)

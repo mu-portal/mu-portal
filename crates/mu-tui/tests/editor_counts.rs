@@ -445,8 +445,8 @@ fn cells<'a>(buffer: &'a Buffer, y: u16, text: &str) -> Vec<&'a Cell> {
         .collect()
 }
 
-/// The readout of `one` in a client with the fields `theme`, as its cells and the first cell of
-/// its line.
+/// The cells of the count of characters of `one` in a client with the fields `theme`, and the
+/// first cell of its line.
 fn styled(theme: &[(&str, &str)]) -> (Vec<Cell>, Cell) {
     let mut app = Set {
         theme,

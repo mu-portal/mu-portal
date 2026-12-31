@@ -842,6 +842,8 @@ The built-in theme sets a background color on three kinds of row only: the world
 | `source-bar` | `fg = "#c678dd"` |
 | `link` | `fg = "#56b6c2"`, `underline = true` |
 | `time-divider` | `fg = "#7f848e"` |
+| `editor-count` | No field, so the counts look like the line |
+| `editor-count-over` | No field, so the counts look like a warning |
 | `statusline` | `fg = "#9da5b4"`, `bg = "#342c42"` |
 | `hint` | `fg = "#7f848e"`, `italic = true` |
 | `notice-info` | `fg = "#61afef"`, `leader = "💬"` |

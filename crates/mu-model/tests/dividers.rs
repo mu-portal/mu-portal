@@ -607,6 +607,11 @@ fn a_server_that_sends_no_editor_counts() {
         found.push(rig.snapshot().configuration.counts.show);
     }
     assert_eq!(found, [CountPart::ALL.to_vec(), vec![], vec![], vec![]]);
+    let alert = rig.snapshot().alert.expect("the notice of the bad list");
+    assert!(
+        alert.notice.text.contains("editor-counts.show"),
+        "{alert:?}"
+    );
 }
 
 const DATE_OFF: TimeDividers = TimeDividers {
