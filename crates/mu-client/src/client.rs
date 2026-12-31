@@ -22,7 +22,7 @@ use crate::events::Items;
 use crate::limit::{CALL_LIMIT, within};
 use crate::telemetry::{Named, Opened, call_span, ended, no_answer, open_span, opened};
 use crate::transport::{ApiStream, ApiTransport, NotAccepted, OpenError, UnixTransport};
-use crate::{ClientError, Code, NamedWorld, SaveError, SendAnswer, WorldId};
+use crate::{ClientError, Code, DeviceId, NamedWorld, SaveError, SendAnswer, WorldId};
 
 pub(crate) type Transport = SharedHttp2Connection;
 pub(crate) type Events = ServerStream<
@@ -958,9 +958,9 @@ impl PortalClient {
     ///
     /// A [`ClientError`] if no device has the id, if the server refuses the new name, or if the
     /// call fails.
-    pub async fn rename_device(&self, id: &str, new_name: &str) -> Result<(), ClientError> {
+    pub async fn rename_device(&self, id: DeviceId, new_name: &str) -> Result<(), ClientError> {
         let request = proto::RenameDeviceRequest {
-            id: id.to_owned(),
+            id: id.to_string(),
             new_name: new_name.to_owned(),
             ..Default::default()
         };
@@ -982,10 +982,10 @@ impl PortalClient {
     /// the call fails.
     pub async fn device_settings(
         &self,
-        id: &str,
+        id: DeviceId,
     ) -> Result<proto::GetDeviceSettingsResponse, ClientError> {
         let request = proto::GetDeviceSettingsRequest {
-            id: id.to_owned(),
+            id: id.to_string(),
             ..Default::default()
         };
         Ok(self
@@ -1007,12 +1007,12 @@ impl PortalClient {
     /// changed since that version, or if the call fails.
     pub async fn save_device_settings(
         &self,
-        id: &str,
+        id: DeviceId,
         text: &str,
         base_version: &str,
     ) -> Result<(), ClientError> {
         let request = proto::SaveDeviceSettingsRequest {
-            id: id.to_owned(),
+            id: id.to_string(),
             text: text.to_owned(),
             base_version: base_version.to_owned(),
             ..Default::default()
@@ -1033,9 +1033,9 @@ impl PortalClient {
     /// A [`ClientError`] if no device has the id, if the device is the host or the device of this
     /// client, or if the call fails. If a copy of the device file or the settings stay on the
     /// server, the device is revoked, and the error says so and names the file.
-    pub async fn revoke_device(&self, id: &str) -> Result<(), ClientError> {
+    pub async fn revoke_device(&self, id: DeviceId) -> Result<(), ClientError> {
         let request = proto::RevokeDeviceRequest {
-            id: id.to_owned(),
+            id: id.to_string(),
             ..Default::default()
         };
         self.call(

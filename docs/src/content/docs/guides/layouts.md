@@ -435,7 +435,7 @@ The command `/block-place output as sent right of main` adds the same pane to th
 
 ## A second screen
 
-A second client of the same person can show other streams than the first one. For example, a desktop shows the game, and a laptop beside it shows only the pages and the channels. The second screen must be another [device](/guides/devices/), because all clients on one device share one layout. Write a layout with no `main`:
+A second client of the same person can show other streams than the first one. For example, a desktop shows the game, and a laptop beside it shows only the pages and the channels. The second screen must be another [device](/guides/devices/), because all clients on one device share the configuration of their layouts. Write a layout with no `main`:
 
 ```toml
 # clients/layouts/side.toml

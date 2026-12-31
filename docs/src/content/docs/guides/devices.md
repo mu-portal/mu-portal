@@ -55,7 +55,7 @@ No scope lets a device pair another device, so only the host can add one. To cha
 
 ## The host is a device too
 
-The host becomes a device when `mu client` first runs on it, or when a verb such as `mu layout use` first writes its settings. Each client that uses the socket of the server is a client of the host. So two terminals on the host have the same name, the same settings and the same layout. This also holds for a client on another machine that reaches the socket through a forward, such as `ssh -L`. The server cannot tell it from a client on the host. To use another machine as a device of its own, pair it.
+The host becomes a device when `mu client` first runs on it, or when a verb such as `mu layout use` first writes its settings. Each client that uses the socket of the server is a client of the host. So two terminals on the host have the same name and the same settings, also for the layout. They can still show different layouts, because `[world-layouts]` can name a layout for the current world of one of them. This also holds for a client on another machine that reaches the socket through a forward, such as `ssh -L`. The server cannot tell it from a client on the host. To use another machine as a device of its own, pair it.
 
 The host needs no pairing, and it always has the scope `owner`. You cannot revoke it.
 
@@ -66,10 +66,10 @@ Each device has a name, by the rules of a [device name](/guides/client/#the-devi
 | Name | Where it comes from |
 |---|---|
 | A paired device | `mu join --device`, then the host name of the device |
-| The host | The host name of the host, when the host becomes a device |
+| The host | The name that an earlier `mu pair` kept, then the host name of the host, when the host becomes a device |
 | The server, on the device | `mu join --name`, then the name in the link, which is the name of the host |
 
-If a host name does not fit the rules, or if the name is in use, `mu join` offers a random name of two words, such as `blue-fox`. Press Enter to take it, or type another name. The host becomes a device with no question. If its host name does not fit, it gets the name `host`. If another device has the name, a number follows, such as `desk-2`. Only `mu pair` asks for a name of the host, because the link holds it. It asks when the host is no device yet and its host name does not fit.
+If a host name does not fit the rules, or if the name is in use, `mu join` offers a random name of two words, such as `blue-fox`. Press Enter to take it, or type another name. The host becomes a device with no question. If `mu pair` kept no name and the host name does not fit, it gets the name `host`. If another device has the name, a number follows, such as `desk-2`. Only `mu pair` asks for a name of the host, because the link holds it. It asks when the host is no device yet and its host name does not fit.
 
 `mu pair --device <name>` gives the host a new name, and the link then holds that name.
 
@@ -136,13 +136,14 @@ Move the settings of the host in this order:
    clients/devices/desk.toml: the name is not the id of a device, so the server does not use the file; the settings of desk are in clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8J9.toml
    ```
 
-3. Go to the configuration directory of the server, and move the file to the new path:
+3. Run `mu device show desk`. If it shows settings, do not move the file, because the move replaces them. Copy the lines that you want to keep with `mu device edit desk`, delete the old file, and go to step 5.
+4. If it prints `no settings`, go to the configuration directory of the server, and move the file to the new path:
 
    ```sh
-   mv clients/devices/desk.toml clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8J9.toml
+   mv -i clients/devices/desk.toml clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8J9.toml
    ```
 
-4. Run `mu config reload` again.
+5. Run `mu config reload` again.
 
 For a paired device, start with step 2, because it already has an id. The notice gives a new path only if the name of the file is the name of a device. If the device has another name now, `mu device list --json` shows its id. If you do not need the file, delete it.
 
@@ -214,7 +215,7 @@ The server deletes these copies when you remove a device, because a copy can sti
 
 If the server cannot use the file `.presence` at its start, it leaves that file and its copies as they are. It also leaves them when you remove a device, because one of the copies can be the only good file. A warning in the log then names the file. When you do not need these files any more, stop the server and delete them yourself.
 
-A server with `--journal-kind memory` keeps nothing, so it cannot pair a device.
+A server with `--journal-kind memory` keeps nothing, so it cannot pair a device. The host also gets a new id at each start of such a server, so the server does not use the settings file of an earlier run. Put settings that must last into `clients/global.toml`.
 
 ## If a device does not connect
 
