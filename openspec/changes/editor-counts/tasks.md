@@ -14,6 +14,6 @@
 
 ## 3. Documents
 
-- [ ] 3.1 Describe the readout, the table `[editor-counts]` and the two theme parts in `docs/src/content/docs/guides/client.md`. Verify by a read of `docs/src/content/docs/guides/client.md`: a reader learns where the readout shows, what each count means, what happens above 1 MiB and in a narrow editor, and how to set the counts, their labels and their styles. Covers: none
-- [ ] 3.2 Add the editor counts to the glossary. Verify by a read of `docs/src/content/docs/glossary.md`: a reader learns what the editor counts are and where they show. Covers: none
-- [ ] 3.3 Add a change note with `changie new`. Verify with `mise run lint:changes`. Covers: none
+- [x] 3.1 Describe the readout, the table `[editor-counts]` and the two theme parts in `docs/src/content/docs/guides/client.md`. Verify by a read of `docs/src/content/docs/guides/client.md`: a reader learns where the readout shows, what each count means, what happens above 1 MiB and in a narrow editor, and how to set the counts, their labels and their styles. Covers: none
+- [x] 3.2 Add the editor counts to the glossary. Verify by a read of `docs/src/content/docs/glossary.md`: a reader learns what the editor counts are and where they show. Covers: none
+- [x] 3.3 Add a change note with `changie new`. Verify with `mise run lint:changes`. Covers: none
