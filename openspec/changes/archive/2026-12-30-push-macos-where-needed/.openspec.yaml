@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: |
+  A push to `main` gets the same decision as a pull request: the changed files of the push decide
+  if the job `rust` runs on macOS. Each doubt runs both systems.

@@ -3,17 +3,17 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Say if the job `rust` of a pull request needs macOS.
+"""Say if the job `rust` of a pull request or of a push to `main` needs macOS.
 
 Most changes have the same result on Linux and on macOS, and the macOS runner does one job at a
-time. So a pull request needs macOS only for a Rust file with a platform condition, for a build
-file, for a request in its description, and for each doubt. A file that this script does not know
-counts as a build file.
+time. So a change needs macOS only for a Rust file with a platform condition, for a build file, for
+a request in the description of the pull request, and for each doubt. A file that this script does
+not know counts as a build file. A release commit changes the version in `Cargo.toml`, which is one.
 
 The task `ci:rust-systems` runs it. CHANGED_FILES holds the changed files outside the skipped paths
-as a JSON list, BASE_COMMIT the commit to compare with, and PR_BODY the description. It writes
-`macos=true` or `macos=false` to the file in GITHUB_OUTPUT, and it ends with the status 0 for both.
-The workflow decides alone if the job runs at all.
+as a JSON list, BASE_COMMIT the commit to compare with, and PR_BODY the description, which is empty
+for a push. It writes `macos=true` or `macos=false` to the file in GITHUB_OUTPUT, and it ends with
+the status 0 for both. The workflow decides alone if the job runs at all.
 """
 
 import json
@@ -84,7 +84,7 @@ def files_with_condition(commit: str) -> set[str]:
 
 
 def reason_for_macos(files_text: str, base: str, body: str) -> str | None:
-    """Why the pull request needs macOS, or None if it does not. Raises Doubt with no sure answer."""
+    """Why the change needs macOS, or None if it does not. Raises Doubt with no sure answer."""
     if REQUEST.search(body):
         return "The description asks for macOS"
     files = changed_files(files_text)
@@ -93,7 +93,7 @@ def reason_for_macos(files_text: str, base: str, body: str) -> str | None:
             return f"{name!r} can change the build"
     if not base:
         raise Doubt("There is no base commit")
-    # The base shows a condition that the pull request removes.
+    # The base shows a condition that the change removes.
     conditions = files_with_condition("HEAD") | files_with_condition(base)
     for name in files:
         if name in conditions:
