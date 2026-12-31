@@ -113,6 +113,8 @@ pub(crate) enum LineKind {
     Name(BlockName),
     /// The patterns of `show` of this output.
     Show(BlockName),
+    /// The patterns of `omit` of this output.
+    Omit(BlockName),
     /// The name under which the layout is saved.
     SaveAs,
 }
@@ -123,6 +125,7 @@ impl LineKind {
         match self {
             Self::Name(block) => format!("NAME {block}"),
             Self::Show(block) => format!("SHOW {block}"),
+            Self::Omit(block) => format!("OMIT {block}"),
             Self::SaveAs => "SAVE AS".to_owned(),
         }
     }
@@ -134,7 +137,7 @@ pub(crate) struct TextLine {
     pub(crate) kind: LineKind,
     /// The text and its cursor.
     pub(crate) editor: EditorState,
-    /// The streams that the line of `show` lists and completes.
+    /// The streams that the lines of `show` and `omit` list and complete.
     pub(crate) streams: Vec<String>,
     /// Why the last accept was refused, until the next key.
     pub(crate) reason: Option<String>,
@@ -169,6 +172,20 @@ enum Accepted {
     Closed(Option<Layout>, Option<String>),
     /// The mode ends, and the layout is saved under this name.
     SaveAs(LayoutName),
+}
+
+/// The layout with the patterns of `text` in the field of the table of `block` that `change`
+/// sets, or why it is refused.
+fn with_patterns(
+    layout: &Layout,
+    block: &BlockName,
+    text: &str,
+    change: fn(Patterns) -> TableChange,
+) -> Result<Changed, String> {
+    let patterns = Patterns::read(text).map_err(|(word, reason)| format!("{word}: {reason}"))?;
+    layout
+        .apply(Change::Output(block.clone(), change(patterns)))
+        .map_err(|error| error.to_string())
 }
 
 /// The state of arrange mode.
@@ -485,18 +502,16 @@ impl Arrange {
                             .map_err(|error| error.to_string())
                     })
             }
-            LineKind::Show(block) => Patterns::read(text)
-                .map_err(|(word, reason)| format!("{word}: {reason}"))
-                .and_then(|show| {
-                    let change = TableChange {
-                        show: Some(show),
-                        ..TableChange::default()
-                    };
-                    layout
-                        .apply(Change::Output(block.clone(), change))
-                        .map(|changed| (changed, None))
-                        .map_err(|error| error.to_string())
-                }),
+            LineKind::Show(block) => with_patterns(layout, block, text, |show| TableChange {
+                show: Some(show),
+                ..TableChange::default()
+            })
+            .map(|changed| (changed, None)),
+            LineKind::Omit(block) => with_patterns(layout, block, text, |omit| TableChange {
+                omit: Some(omit),
+                ..TableChange::default()
+            })
+            .map(|changed| (changed, None)),
             LineKind::SaveAs => match LayoutName::new(text) {
                 Ok(name) => {
                     let taken = name.as_str() != seen.name
@@ -949,7 +964,7 @@ impl Model {
         let mut editor = EditorState::with_caps(std::sync::Arc::clone(&self.caps));
         editor.set_text(text);
         let streams = match kind {
-            LineKind::Show(_) => self.core().snapshot().streams,
+            LineKind::Show(_) | LineKind::Omit(_) => self.core().snapshot().streams,
             _ => Vec::new(),
         };
         if let Some(mode) = self.edits.arrange_mut() {
@@ -962,8 +977,8 @@ impl Model {
         }
     }
 
-    /// Opens the line of `arrange-rename`, `arrange-show` or `arrange-save-as`, if the pick can
-    /// take it. If not, the last row says why.
+    /// Opens the line of `arrange-rename`, `arrange-show`, `arrange-omit` or `arrange-save-as`,
+    /// if the pick can take it. If not, the last row says why.
     fn start_line(&mut self, step: ArrangeAct) {
         let layout = &self.seen.layout.layout;
         let Some(mode) = self.edits.arrange_mut() else {
@@ -971,7 +986,7 @@ impl Model {
         };
         let (kind, text) = match step {
             ArrangeAct::SaveAs => (LineKind::SaveAs, String::new()),
-            ArrangeAct::Show => {
+            ArrangeAct::Show | ArrangeAct::Omit => {
                 let Some(block) = mode.placed_pick() else {
                     return;
                 };
@@ -979,9 +994,13 @@ impl Model {
                     mode.message = Some(format!("{block} shows no streams"));
                     return;
                 }
-                let show = layout.table(&block).show;
-                let text = show.map(|show| show.to_texts().join(" "));
-                (LineKind::Show(block), text.unwrap_or_default())
+                let table = layout.table(&block);
+                if step == ArrangeAct::Omit {
+                    (LineKind::Omit(block), table.omit.to_texts().join(" "))
+                } else {
+                    let text = table.show.map(|show| show.to_texts().join(" "));
+                    (LineKind::Show(block), text.unwrap_or_default())
+                }
             }
             _ => {
                 let Some(block) = mode.placed_pick() else {
@@ -1080,7 +1099,7 @@ impl Model {
                 None
             }
             ArrangeAct::Undo => mode.undo(),
-            ArrangeAct::Rename | ArrangeAct::Show | ArrangeAct::SaveAs => {
+            ArrangeAct::Rename | ArrangeAct::Show | ArrangeAct::Omit | ArrangeAct::SaveAs => {
                 return self.start_line(step);
             }
         };

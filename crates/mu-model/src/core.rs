@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use mu_config::layout::BlockName;
 use mu_config::layout::Layout;
+use mu_config::stream::StreamName;
 use mu_drafts::DraftId;
 use tokio::sync::Notify;
 
@@ -75,6 +76,13 @@ impl Core {
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         self.shared.state().snapshot()
+    }
+
+    /// The sets of streams of the lines of the current world that the client got, each set one
+    /// time, at most 256 of all worlds. With no current world, none.
+    #[must_use]
+    pub fn stream_sets(&self) -> Vec<Vec<StreamName>> {
+        self.shared.state().stream_sets()
     }
 
     /// At most `count` lines of `pane` directly before the line `before`, or its newest lines for

@@ -1203,6 +1203,7 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 | `plus` | `arrange-add` |
 | `,` | `arrange-rename` |
 | `period` | `arrange-show` |
+| `;` | `arrange-omit` |
 | `w` | `arrange-save-as` |
 | `a` | `arrange-pick-1` |
 | `b` | `arrange-pick-2` |

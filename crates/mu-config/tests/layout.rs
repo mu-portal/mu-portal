@@ -2260,6 +2260,121 @@ fn an_omitted_line_names_the_stream_of_no_show_or_else_the_omitted_one() {
     assert_eq!(wildcard.unshown(None, &line), Vec::<&StreamName>::new());
 }
 
+/// The names of the unshown streams of `sets` for `world`, each with the output that omits it.
+fn unshown_of(layout: &Layout, world: Option<&str>, sets: &[&[&str]]) -> Vec<String> {
+    let seen: Vec<Vec<StreamName>> = sets.iter().map(|set| streams(set)).collect();
+    layout
+        .unshown_streams(world, &seen)
+        .into_iter()
+        .map(|unshown| match unshown.omitted_by {
+            Some(block) => format!("{} omitted by {block}", unshown.name),
+            None => unshown.name.to_string(),
+        })
+        .collect()
+}
+
+const OMIT_PAGES: &str = "[outputs.main]\nomit = [\"pages\"]\n";
+
+#[test]
+fn a_quiet_stream_is_not_unshown() {
+    let layout = good(&COMMS[..2], "quiet = [\"chan-ooc\"]\n");
+    assert_eq!(
+        unshown_of(&layout, None, &[&["chan-ooc"]]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_shown_line_gives_no_unshown_stream() {
+    let layout = good(&COMMS[..2], "");
+    assert_eq!(
+        unshown_of(&layout, None, &[&["chan-ooc", "main"]]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_omitted_stream_names_its_output() {
+    let layout = good(&COMMS[..2], OMIT_PAGES);
+    assert_eq!(
+        unshown_of(&layout, None, &[&["pages", "main"], &["chan-ooc"]]),
+        ["chan-ooc", "pages omitted by main"]
+    );
+}
+
+#[test]
+fn a_plain_omit_name_is_unshown_with_no_line() {
+    let layout = good(&COMMS[..2], OMIT_PAGES);
+    assert_eq!(unshown_of(&layout, None, &[]), ["pages omitted by main"]);
+}
+
+#[test]
+fn a_plain_omit_name_that_a_line_held_adds_nothing() {
+    let layout = good(SIDE, "[outputs.side]\nshow = [\"*\"]\nomit = [\"pages\"]\n");
+    assert_eq!(
+        unshown_of(&layout, None, &[&["pages", "main"]]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_omit_of_another_world_adds_nothing() {
+    let layout = good(
+        SIDE,
+        "[outputs.side]\nworlds = [\"beta/*\"]\nomit = [\"pages\"]\n",
+    );
+    assert_eq!(
+        unshown_of(&layout, Some("alpha/aria"), &[]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_pattern_that_is_no_stream_name_adds_nothing() {
+    let layout = good(
+        &COMMS[..2],
+        "[outputs.main]\nomit = [\"-foo\", \"__player_names\", \"chan-*\"]\n",
+    );
+    assert_eq!(unshown_of(&layout, None, &[]), Vec::<String>::new());
+}
+
+#[test]
+fn an_output_of_another_world_does_not_show_a_stream() {
+    let layout = good(
+        SIDE,
+        "[outputs.main]\nomit = [\"pages\"]\n[outputs.side]\nshow = [\"pages\"]\nworlds = [\"alpha/*\"]\n",
+    );
+    assert_eq!(
+        unshown_of(&layout, Some("beta/bryn"), &[&["pages"]]),
+        ["pages omitted by main"]
+    );
+}
+
+proptest! {
+    #[test]
+    fn a_seen_set_that_shows_adds_no_name(
+        show in prop::collection::vec(glob(), 1..3),
+        omit in prop::collection::vec(glob(), 0..3),
+        set in prop::collection::vec("[a-c][a-c0-9-]{0,2}", 1..4),
+    ) {
+        let table = format!(
+            "[outputs.side]\nshow = {show:?}\nomit = {omit:?}\n",
+        );
+        let Ok(layout) = file_of(SIDE, &table) else {
+            return Ok(());
+        };
+        let set: Vec<StreamName> = set
+            .iter()
+            .map(|text| StreamName::new(text).expect("the pattern gives a name"))
+            .collect();
+        prop_assume!(layout.showing(None, &set).next().is_some());
+        let before = layout.unshown_streams(None, &[] as &[Vec<StreamName>]);
+        for unshown in layout.unshown_streams(None, &[set]) {
+            prop_assert!(before.contains(&unshown), "{unshown:?}");
+        }
+    }
+}
+
 #[test]
 fn a_table_of_no_line_takes_no_line_and_no_notices() {
     let layout = good(&COMMS[..2], "[outputs.gone]\nshow = [\"pages\"]\n");

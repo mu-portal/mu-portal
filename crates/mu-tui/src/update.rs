@@ -97,6 +97,8 @@ pub enum ArrangeAct {
     Hide,
     /// List the blocks that the layout can take.
     Add,
+    /// Set the streams that the pick leaves out.
+    Omit,
     /// Rename the pick.
     Rename,
     /// Set what the picked output shows.

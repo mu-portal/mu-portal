@@ -495,34 +495,45 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
     }
     let parts = match pick {
         Pick::New(..) => vec![onto, drop],
-        Pick::Shown(block) => {
-            let output = scene.layout.holds(BlockKind::Output, block);
-            let shows = output.then(|| {
-                let entries = [("arrange-show", ArrangeAct::Show)];
-                part_of(keymap, &entries, "shows", false)
-            });
-            let shows = shows.flatten();
-            let sizes = [
-                ("arrange-shrink", ArrangeAct::Shrink),
-                ("arrange-grow", ArrangeAct::Grow),
-            ];
-            vec![
-                part_of(keymap, &MOVES, "move", false),
-                onto,
-                part_of(
-                    keymap,
-                    &[("arrange-rename", ArrangeAct::Rename)],
-                    "name",
-                    false,
-                ),
-                shows,
-                part_of(keymap, &sizes, "size", false),
-                part_of(keymap, &[("arrange-hide", ArrangeAct::Hide)], "hide", false),
-                drop,
-            ]
-        }
+        Pick::Shown(block) => shown_parts(scene, block, onto, drop),
     };
     (picked, parts)
+}
+
+/// The parts of the last row for the picked block `block` of the screen, with no second block.
+/// `onto` and `drop` are the parts that each pick has.
+fn shown_parts(
+    scene: &Scene,
+    block: &BlockName,
+    onto: Option<RowPart>,
+    drop: Option<RowPart>,
+) -> Vec<Option<RowPart>> {
+    let keymap = scene.keymap;
+    let output = scene.layout.holds(BlockKind::Output, block);
+    let streams = |entry: &str, act: ArrangeAct, word: &str| {
+        output
+            .then(|| part_of(keymap, &[(entry, act)], word, false))
+            .flatten()
+    };
+    let sizes = [
+        ("arrange-shrink", ArrangeAct::Shrink),
+        ("arrange-grow", ArrangeAct::Grow),
+    ];
+    vec![
+        part_of(keymap, &MOVES, "move", false),
+        onto,
+        part_of(
+            keymap,
+            &[("arrange-rename", ArrangeAct::Rename)],
+            "name",
+            false,
+        ),
+        streams("arrange-show", ArrangeAct::Show, "shows"),
+        streams("arrange-omit", ArrangeAct::Omit, "omits"),
+        part_of(keymap, &[("arrange-hide", ArrangeAct::Hide)], "hide", false),
+        part_of(keymap, &sizes, "size", false),
+        drop,
+    ]
 }
 
 /// The last row of `scene`. `label_part` is the part of the theme under its label. While the

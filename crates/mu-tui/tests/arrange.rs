@@ -1894,7 +1894,7 @@ fn the_row_of_a_pick() {
     keys(&mut app, "c");
     assert_eq!(
         last_row(&mut app),
-        " C notices  h/j/k/l move · , name · . shows · </> size · - hide · esc drop"
+        " C notices  h/j/k/l move · , name · . shows · ; omits · - hide · esc drop"
     );
 }
 
@@ -2160,10 +2160,9 @@ fn a_pick_at_80_columns() {
     arrange(&mut app);
     keys(&mut app, "b");
     let row = last_row(&mut app);
-    assert!(
-        row.contains(", name") && row.contains(". shows") && !row.contains("mark onto"),
-        "{row}"
-    );
+    let holds = [", name", ". shows", "; omits", "- hide"].map(|part| row.contains(part));
+    let lacks = ["mark onto", "</> size"].map(|part| row.contains(part));
+    assert_eq!((holds, lacks), ([true; 4], [false; 2]), "{row}");
 }
 
 #[test]
@@ -2723,7 +2722,11 @@ fn add_with_the_mouse_alone() {
 fn a_click_on_one_key_of_a_part() {
     let mut app = sidebar();
     keys(&mut app, "c");
-    assert_eq!(click_row(&mut app, "<"), []);
+    // The part `size` does not fit 80 columns.
+    let row = rows_sized(&mut app, 90)[23].clone();
+    let column = row.chars().position(|symbol| symbol == '<').expect("a key");
+    let column = u16::try_from(column).expect("a column");
+    assert_eq!(click(&mut app, column + 1, 24), []);
     let lines = app.layout().lines();
     assert!(
         lines
@@ -3502,6 +3505,132 @@ fn the_text_stays() {
     let notes = mu_config::layout::BlockName::new("notes").expect("a name");
     let text = app.editor(&notes).map(mu_tui::EditorState::text);
     assert_eq!(text.as_deref(), Some("draft!"));
+}
+
+/// The `omit` of the output `block` of the layout on the screen.
+fn omit_of(app: &Client, block: &str) -> Vec<String> {
+    app.layout().table(&support::block(block)).omit.to_texts()
+}
+
+#[test]
+fn the_omit_line_leaves_pages_out_of_main() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    keys(&mut app, ";");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" OMIT main "), "{row}");
+    keys(&mut app, "pages");
+    enter(&mut app);
+    let effects = save_key(&mut app);
+    let [Effect::SaveLayout { plan, .. }] = effects.as_slice() else {
+        panic!("not one save: {effects:?}");
+    };
+    let omit = plan.outputs.get("main").map(|table| table.omit.clone());
+    assert_eq!(omit, Some(vec!["pages".to_owned()]), "{plan:?}");
+}
+
+#[test]
+fn an_empty_omit_line_leaves_out_nothing() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as side right of main",
+        "[outputs.side]",
+        r#"omit = ["pages"]"#,
+    ];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    click_pane(&mut app, "side");
+    keys(&mut app, ";");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" OMIT side  pages  "), "{row}");
+    for _ in "pages".chars() {
+        key(&mut app, KeyCode::Backspace, Modifiers::NONE);
+    }
+    enter(&mut app);
+    assert!(
+        app.layout().tables_text().is_empty(),
+        "{:?}",
+        app.layout().tables_text()
+    );
+}
+
+#[test]
+fn an_undo_takes_the_omit_back() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    keys(&mut app, ";pages");
+    enter(&mut app);
+    assert_eq!(omit_of(&app, "main"), ["pages"]);
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_eq!(omit_of(&app, "main"), Vec::<String>::new());
+}
+
+/// Types `text` on the omit line of `main` of the built-in layout `default`, and gives the last
+/// row after Enter. Checks that the line stays open and that the layout does not change.
+fn refused_omit(text: &str) -> String {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    let before = app.layout().clone();
+    keys(&mut app, ";");
+    keys(&mut app, text);
+    enter(&mut app);
+    assert_eq!(app.layout(), &before);
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" OMIT main "), "{row}");
+    row
+}
+
+#[test]
+fn a_refused_omit_keeps_the_line() {
+    let row = refused_omit("!pages");
+    assert!(row.contains("!pages:"), "{row}");
+}
+
+#[test]
+fn an_omit_of_the_notices_keeps_the_line() {
+    let row = refused_omit("notices");
+    assert!(row.contains("`notices`"), "{row}");
+}
+
+#[test]
+fn an_editor_leaves_out_nothing() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "editor");
+    keys(&mut app, ";");
+    let row = last_row(&mut app);
+    assert!(
+        row.contains("shows no streams") && !row.contains("OMIT"),
+        "{row}"
+    );
+}
+
+#[test]
+fn the_omit_line_completes_a_stream() {
+    let mut app = laptop_with(NAMED);
+    update(
+        &mut app,
+        game_line("alpha/aria", "[Public] Bob: hi", &["chan-public"]),
+    );
+    arrange(&mut app);
+    click_pane(&mut app, "main-2");
+    keys(&mut app, ";chan-p");
+    key(&mut app, KeyCode::Tab, Modifiers::NONE);
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" OMIT main-2  chan-public  "), "{row}");
+}
+
+#[test]
+fn a_new_block_opens_no_line() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    keys(&mut app, "+d;");
+    let row = last_row(&mut app);
+    assert!(row.contains("place") && !row.contains("OMIT"), "{row}");
 }
 
 #[test]
