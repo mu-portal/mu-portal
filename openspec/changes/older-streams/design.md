@@ -210,13 +210,13 @@ The first start moves the file to the format 5 and keeps a copy. To go back, sto
 ## Invariants
 
 - I1: For the same rules, a live line and a pass give the same streams, if no match is slow. Enforced: `crates/mu-core/src/rules.rs`. Test: `a_pass_gives_the_streams_of_the_live_lines`, a property test over lines, connects and disconnects.
-- I2: The streams of an event do not depend on the start of a read or of a search. Enforced: `crates/mu-core/src/journal.rs`. Test: `each_read_gives_the_same_streams`.
+- I2: The streams of an event do not depend on the start of a read or of a search. Enforced: `crates/mu-core/src/journal.rs` and `crates/mu-core/src/journal/file.rs`. Test: `each_read_gives_the_same_streams`.
 - I3: The rows of a world, its fingerprint and the version change together or not at all. Enforced: `crates/mu-core/src/journal/file.rs`. Test: `a_failed_change_of_the_streams_changes_nothing`.
 - I4: A change of the streams changes no event, no hash and no number. Enforced: `crates/mu-core/src/journal/file.rs`. Test: `a_change_of_the_streams_keeps_the_chain`.
 - I5: A pass lowers no position. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_change_of_the_streams_lowers_no_position`.
 - I6: No stream of a subscriber goes on past a new version. Enforced: `crates/mu-server/src/service.rs`. Test: `a_new_version_ends_each_open_stream`.
 
-- I7: A warning about an older line holds no text of the line. Enforced: `crates/mu-core/src/session.rs`. Test: `a_bad_name_in_older_lines`.
+- I7: A warning about an older line holds no text of the line. Enforced: `crates/mu-core/src/judge.rs`. Test: `a_bad_name_in_older_lines`.
 - I8: Two different tables of metadata never give the same bytes for the hash. Enforced: `crates/mu-core/src/metadata.rs`. Test: `each_table_has_its_own_bytes`, a property test.
 
 ## Not covered

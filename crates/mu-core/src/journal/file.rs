@@ -3473,7 +3473,7 @@ mod tests {
         let old = stored[0].world_id;
         assert!(old.is_some());
 
-        // A backup of the version 2 names the id of each world.
+        // A backup of the current version names the id of each world.
         let (_dir, path) = file_of(0);
         let journal = FileJournal::open(&path).unwrap();
         assert_ne!(Some(journal.world_id(&aria).unwrap()), old);
