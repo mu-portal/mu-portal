@@ -12,7 +12,7 @@
 
 ## 3. The rows of the picked pane
 
-- [ ] 3.1 Draw `shows` and `omits` below the mark of a picked output (D8). Tests in `crates/mu-tui/tests/arrange.rs`: `the_picked_pane_shows_both_lists`, `a_pane_with_no_omit_shows_one_list`, `no_pick_shows_no_list`, `a_wide_list_ends_with_dots`, `a_small_pane_shows_no_list` and `both_lists_need_room_for_both`, at the height where both rows just fit and at one row less. `the_picked_pane_shows_both_lists` also makes sure that no cell of the two rows is dim. Update the snapshots of arrange mode that change. Make sure that they pass. Verify with `cargo nextest run -p mu-tui --test arrange --locked`. Covers: The picked output shows its stream lists
+- [x] 3.1 Draw `shows` and `omits` below the mark of a picked output (D8). Tests in `crates/mu-tui/tests/arrange.rs`: `the_picked_pane_shows_both_lists`, `a_pane_with_no_omit_shows_one_list`, `no_pick_shows_no_list`, `a_wide_list_ends_with_dots`, `a_small_pane_shows_no_list` and `both_lists_need_room_for_both`, at the height where both rows just fit and at one row less. `the_picked_pane_shows_both_lists` also makes sure that no cell of the two rows is dim. Update the snapshots of arrange mode that change. Make sure that they pass. Verify with `cargo nextest run -p mu-tui --test arrange --locked`. Covers: The picked output shows its stream lists
 
 ## 4. The row and the box
 

@@ -1035,6 +1035,66 @@ fn draw_mark(mark: &Mark, style: Style, frame: &mut Frame) {
     }
 }
 
+/// Draws the frame of a pane in arrange mode, its mark, its lists of streams and the marks of
+/// its title row.
+fn draw_pane_of_mode(model: &Model, pane: &PaneView, frame: &mut Frame) {
+    let style = model.added(pane.part);
+    if let Some(kind) = pane.frame {
+        for line in frame_lines(pane.inner) {
+            clear_in(model, pane, line, frame.buffer_mut());
+        }
+        let border = match kind {
+            FrameKind::Light => BorderType::Plain,
+            FrameKind::Heavy => BorderType::Thick,
+            FrameKind::Double => BorderType::Double,
+        };
+        let boxed = Boxed::bordered().border_type(border).border_style(style);
+        frame.render_widget(boxed, rect(pane.inner));
+    }
+    // The style of the picked block goes to its own mark. In a stack, that can be a mark
+    // of the title row and not the mark in the center, which is the one of the block in
+    // front.
+    let picked = |mark: &Mark| {
+        if mark.picked {
+            model.added(Part::ArrangePicked)
+        } else {
+            Style::default()
+        }
+    };
+    if let Some(mark) = &pane.mark {
+        let style = match mark.form {
+            Form::Large => style.patch(picked(mark)),
+            Form::Badge => style
+                .patch(model.added(Part::ArrangeBadge))
+                .patch(picked(mark)),
+        };
+        clear_in(model, pane, mark.area, frame.buffer_mut());
+        draw_mark(mark, style, frame);
+    }
+    for row in &pane.lists {
+        clear_in(model, pane, row.area, frame.buffer_mut());
+        frame.buffer_mut().set_stringn(
+            row.area.x,
+            row.area.y,
+            &row.text,
+            usize::from(row.area.width),
+            style.patch(model.added(Part::ArrangeBadge)),
+        );
+    }
+    for mark in &pane.titles {
+        clear_in(model, pane, mark.area, frame.buffer_mut());
+        frame.buffer_mut().set_stringn(
+            mark.area.x,
+            mark.area.y,
+            &mark.text,
+            usize::from(mark.area.width),
+            style
+                .patch(model.added(Part::ArrangeBadge))
+                .patch(picked(mark)),
+        );
+    }
+}
+
 /// The overlay of arrange mode, as [`crate::arrange_view::overlay`] gives it: the dim text of
 /// each pane, then its frame, its mark, the marks of its title row and its touch points, then
 /// the part where the block lands, and the keys of the mode on the last row.
@@ -1057,51 +1117,7 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
         }
     }
     for pane in &overlay.panes {
-        let style = model.added(pane.part);
-        if let Some(kind) = pane.frame {
-            for line in frame_lines(pane.inner) {
-                clear_in(model, pane, line, frame.buffer_mut());
-            }
-            let border = match kind {
-                FrameKind::Light => BorderType::Plain,
-                FrameKind::Heavy => BorderType::Thick,
-                FrameKind::Double => BorderType::Double,
-            };
-            let boxed = Boxed::bordered().border_type(border).border_style(style);
-            frame.render_widget(boxed, rect(pane.inner));
-        }
-        // The style of the picked block goes to its own mark. In a stack, that can be a mark
-        // of the title row and not the mark in the center, which is the one of the block in
-        // front.
-        let picked = |mark: &Mark| {
-            if mark.picked {
-                model.added(Part::ArrangePicked)
-            } else {
-                Style::default()
-            }
-        };
-        if let Some(mark) = &pane.mark {
-            let style = match mark.form {
-                Form::Large => style.patch(picked(mark)),
-                Form::Badge => style
-                    .patch(model.added(Part::ArrangeBadge))
-                    .patch(picked(mark)),
-            };
-            clear_in(model, pane, mark.area, frame.buffer_mut());
-            draw_mark(mark, style, frame);
-        }
-        for mark in &pane.titles {
-            clear_in(model, pane, mark.area, frame.buffer_mut());
-            frame.buffer_mut().set_stringn(
-                mark.area.x,
-                mark.area.y,
-                &mark.text,
-                usize::from(mark.area.width),
-                style
-                    .patch(model.added(Part::ArrangeBadge))
-                    .patch(picked(mark)),
-            );
-        }
+        draw_pane_of_mode(model, pane, frame);
     }
     for pane in &overlay.panes {
         let style = model.added(pane.part);

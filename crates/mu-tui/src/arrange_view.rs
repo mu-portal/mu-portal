@@ -15,7 +15,9 @@ use crate::arrange::{
 use crate::geometry::{content, title_cells_of};
 use crate::keymap::{Keymap, first_key};
 use crate::model::Model;
+use crate::text_row::ELLIPSIS;
 use crate::update::ArrangeAct;
+use crate::width::Profile;
 
 /// The lines of the frame of a pane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +122,16 @@ pub struct Point {
 /// The least columns of a pane with no frame that shows arrows.
 const ARROWS_COLUMNS: u16 = 18;
 
+/// A row of a pane that lists the streams that the picked output shows or leaves out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListRow {
+    /// The text, with a space on each side if the pane has the columns. A list that is too wide
+    /// ends with `…`.
+    pub text: String,
+    /// The cells of the text, one row.
+    pub area: Area,
+}
+
 /// A pane in arrange mode.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaneView {
@@ -150,6 +162,8 @@ pub struct PaneView {
     pub mark: Option<Mark>,
     /// The mark of each block of a stack, in the title row.
     pub titles: Vec<Mark>,
+    /// The rows `shows` and `omits` of a picked output, below the mark.
+    pub lists: Vec<ListRow>,
 }
 
 impl PaneView {
@@ -167,6 +181,7 @@ impl PaneView {
         on_frame
             || self.mark.as_ref().is_some_and(|mark| mark.area.holds(x, y))
             || self.points.iter().any(|point| point.cell == (x, y))
+            || self.lists.iter().any(|row| row.area.holds(x, y))
     }
 
     /// Whether the cell is in the title row of the pane.
@@ -925,6 +940,8 @@ pub(crate) struct Scene<'a> {
     pub(crate) mouse: Option<(u16, u16)>,
     /// The block in front of a pane.
     pub(crate) front: &'a dyn Fn(&Placed) -> Option<BlockName>,
+    /// The widths of the characters on the terminal.
+    pub(crate) profile: &'a Profile,
 }
 
 /// The part of the first row of `pane`, if it has one.
@@ -935,6 +952,53 @@ fn row_part(pane: &Placed) -> Option<Part> {
         BlockKind::Output => pane.title.then_some(Part::PaneTabRow),
         BlockKind::Editor => None,
     }
+}
+
+/// The rows of the lists of the output `block` in its pane `view`: below the mark, inside the
+/// frame, in the center of the row. A block that is no output has none, and so does a pane with
+/// no room for each row.
+fn list_rows(scene: &Scene, block: &BlockName, view: &PaneView) -> Vec<ListRow> {
+    if !scene.layout.holds(BlockKind::Output, block) {
+        return Vec::new();
+    }
+    let table = scene.layout.table(block);
+    let mut texts = vec![format!("shows {}", table.shown_patterns(block).join(" "))];
+    if !table.omit.is_empty() {
+        texts.push(format!("omits {}", table.omit.to_texts().join(" ")));
+    }
+    let inner = view.inner;
+    let edge = u16::from(view.frame.is_some());
+    let width = inner.width.saturating_sub(2 * edge);
+    let bottom = (inner.y + inner.height).saturating_sub(edge);
+    let top = view.mark.as_ref().map_or_else(
+        || inner.y + inner.height / 2,
+        |mark| mark.area.y + mark.area.height,
+    );
+    let count = u16::try_from(texts.len()).unwrap_or(u16::MAX);
+    if width == 0 || bottom.saturating_sub(top) < count {
+        return Vec::new();
+    }
+    texts
+        .into_iter()
+        .zip(top..)
+        .map(|(mut text, y)| {
+            if columns_of(&text) > width {
+                let room = usize::from(width).saturating_sub(columns_of(ELLIPSIS).into());
+                let (kept, _) = scene.profile.cut(&text, room, false);
+                text = format!("{kept}{ELLIPSIS}");
+            } else if columns_of(&text).saturating_add(2) <= width {
+                text = format!(" {text} ");
+            }
+            let columns = columns_of(&text).min(width);
+            let area = Area {
+                x: inner.x + edge + (width - columns) / 2,
+                y,
+                width: columns,
+                height: 1,
+            };
+            ListRow { text, area }
+        })
+        .collect()
 }
 
 /// The view of `pane`, which has the part `part` of the theme. `order` holds the blocks of the
@@ -1016,7 +1080,13 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
         state,
         mark,
         titles,
+        lists: Vec::new(),
     };
+    if state == PaneState::Picked
+        && let Some(block) = picked
+    {
+        view.lists = list_rows(scene, block, &view);
+    }
     if scene.mode.picked().is_some() {
         view.points = points_of(scene, order, pane, &view);
     }
@@ -1073,6 +1143,7 @@ pub fn overlay(model: &Model) -> Option<Overlay> {
         screen: model.screen.unwrap_or_default(),
         mouse: mode.mouse(),
         front: &|pane| crate::geometry::front(model, pane).map(|block| block.name.clone()),
+        profile: &model.caps.profile,
     }))
 }
 

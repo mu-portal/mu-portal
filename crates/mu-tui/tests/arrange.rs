@@ -3633,6 +3633,133 @@ fn a_new_block_opens_no_line() {
     assert!(row.contains("place") && !row.contains("OMIT"), "{row}");
 }
 
+const OMIT_PAGES: &[&str] = &[
+    "output",
+    "editor below main",
+    "[outputs.main]",
+    r#"omit = ["pages"]"#,
+];
+
+/// The rows of the pane of `name` that hold `shows` or `omits`, each with its row from 1 and
+/// its text.
+fn lists_of(app: &mut Client, name: &str) -> Vec<(u16, String)> {
+    let buffer = draw(app);
+    let (x, y, width, height) = area_of(app, name);
+    (y + 1..=y + height)
+        .filter_map(|row| {
+            let text = text_at(&buffer, row, x + 1..=x + width);
+            let at = text.find("shows ").or_else(|| text.find("omits "))?;
+            let text = text[at..].trim_end_matches([' ', '┃', '│']).to_owned();
+            Some((row, text))
+        })
+        .collect()
+}
+
+#[test]
+fn the_picked_pane_shows_both_lists() {
+    let mut app = laptop_with(OMIT_PAGES);
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    let lists = lists_of(&mut app, "main");
+    let [(first, shows), (second, omits)] = lists.as_slice() else {
+        panic!("not two rows: {lists:?}");
+    };
+    assert_eq!(
+        (shows.as_str(), omits.as_str(), *second),
+        ("shows main notices", "omits pages", first + 1)
+    );
+    let overlay = overlay(&app).expect("the mode is on");
+    let pane = overlay.pane(&block("main")).expect("the pane of main");
+    let mark = pane.mark.as_ref().expect("a mark").area;
+    assert!(*first > mark.y + mark.height, "{first} {mark:?}");
+    let buffer = draw(&mut app);
+    for row in &pane.lists {
+        for column in row.area.x..row.area.x + row.area.width {
+            let cell = &buffer[(column, row.area.y)];
+            assert!(!cell.modifier.contains(Modifier::DIM), "{cell:?}");
+        }
+    }
+}
+
+#[test]
+fn a_pane_with_no_omit_shows_one_list() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    let lists: Vec<String> = lists_of(&mut app, "main")
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    assert_eq!(lists, ["shows main notices"]);
+}
+
+#[test]
+fn no_pick_shows_no_list() {
+    let mut app = laptop();
+    arrange(&mut app);
+    let rows = rows(&mut app);
+    assert!(
+        rows.iter().all(|row| !row.contains("shows main")),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn a_wide_list_ends_with_dots() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as side right of main, 20",
+        "[outputs.side]",
+        r#"show = ["chan-public", "chan-newbie"]"#,
+    ];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    click_pane(&mut app, "side");
+    let lists = lists_of(&mut app, "side");
+    let [(_, shows)] = lists.as_slice() else {
+        panic!("not one row: {lists:?}");
+    };
+    assert!(
+        shows.starts_with("shows chan-public") && shows.ends_with('…'),
+        "{shows}"
+    );
+}
+
+#[test]
+fn a_small_pane_shows_no_list() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as side below main, 2",
+    ];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    click_pane(&mut app, "side");
+    assert_eq!(lists_of(&mut app, "side"), []);
+}
+
+/// The count of the list rows of the output `side` with an `omit`, in a pane of `rows` rows.
+fn lists_at(rows: u16) -> usize {
+    let side = format!("output as side below main, {rows}");
+    let lines = [
+        "output",
+        "editor below main",
+        side.as_str(),
+        "[outputs.side]",
+        r#"omit = ["pages"]"#,
+    ];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    click_pane(&mut app, "side");
+    lists_of(&mut app, "side").len()
+}
+
+#[test]
+fn both_lists_need_room_for_both() {
+    assert_eq!((lists_at(9), lists_at(10)), (0, 2));
+}
+
 #[test]
 fn point_a_pane_at_the_channels() {
     let mut app = picked_main_2(&[]);
