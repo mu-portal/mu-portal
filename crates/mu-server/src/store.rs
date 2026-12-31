@@ -1925,13 +1925,19 @@ pub struct Edited {
     pub version: Option<FileVersion>,
 }
 
-/// Makes the directories of the client configuration under `root`.
+/// Makes the directories of the client configuration under `root`. It checks each one before it
+/// makes the first.
 fn ensure_dirs(root: &Path) -> Result<(), WriteError> {
-    for dir in [CLIENTS_DIR, LAYOUTS_DIR, DEVICES_DIR] {
-        write::ensure_dir(&root.join(dir), dir).map_err(|error| match error {
-            write::DirError::NotADirectory(reason) => WriteError::Refused(reason),
-            write::DirError::Failed(reason) => WriteError::Failed(reason),
-        })?;
+    let dirs = [CLIENTS_DIR, LAYOUTS_DIR, DEVICES_DIR];
+    let refused = |error| match error {
+        write::DirError::NotADirectory(reason) => WriteError::Refused(reason),
+        write::DirError::Failed(reason) => WriteError::Failed(reason),
+    };
+    for dir in dirs {
+        write::is_dir(&root.join(dir), dir).map_err(refused)?;
+    }
+    for dir in dirs {
+        write::ensure_dir(&root.join(dir), dir).map_err(refused)?;
     }
     Ok(())
 }

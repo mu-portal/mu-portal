@@ -1104,6 +1104,34 @@ async fn a_refused_call_makes_no_directory() {
 }
 
 #[tokio::test]
+async fn a_save_with_no_directory_for_the_settings_makes_no_directory() {
+    for name in ["a file", "a link to nothing"] {
+        let dir = world_dir();
+        std::fs::create_dir(dir.path().join("clients")).unwrap();
+        let devices = dir.path().join("clients/devices");
+        if name == "a file" {
+            std::fs::write(&devices, "").unwrap();
+        } else {
+            std::os::unix::fs::symlink("gone", &devices).unwrap();
+        }
+        let store = open(dir.path());
+        let error = store
+            .save_layout(
+                "mine",
+                lines_of(&["output", "editor below main"]),
+                None,
+                None,
+                None,
+                SaveFrom::default(),
+            )
+            .await
+            .expect_err(name);
+        assert!(error.to_string().contains("clients/devices"), "{error}");
+        assert!(!dir.path().join("clients/layouts").exists(), "{name}");
+    }
+}
+
+#[tokio::test]
 async fn a_removal_of_a_missing_entry_is_refused_for_each_form_of_the_file() {
     // The file has no final newline, CRLF line ends, or an empty table.
     for text in [
