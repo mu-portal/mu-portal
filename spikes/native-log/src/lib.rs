@@ -443,7 +443,8 @@ async fn run(
                     }
                 }
             }
-            None => {}
+            // The server ends the stream after this message.
+            Some(Message::StreamsChanged(_)) | None => {}
         }
     }
 }
