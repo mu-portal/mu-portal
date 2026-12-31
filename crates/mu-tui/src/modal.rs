@@ -2,9 +2,11 @@
 //! layout, so no pane moves for it. While it is open, the keys go to its own key context.
 
 use mu_config::ansi::PLACEHOLDER;
+use mu_config::layout::UnshownStream;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
+use unicode_width::UnicodeWidthStr;
 
 use crate::completion::{Anchor, Menu};
 use crate::draft_list::DraftList;
@@ -25,6 +27,9 @@ const CHROME_Y: u16 = 2;
 /// The most rows of a list next to the editor that a search text narrows.
 const SEARCH_ROWS: u16 = 10;
 
+/// The title of the box of the streams that no pane shows.
+const UNSHOWN_TITLE: &str = "not shown";
+
 /// What a modal shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModalKind {
@@ -38,6 +43,8 @@ pub enum ModalKind {
     Search,
     /// The draft list above or below the editor.
     Drafts,
+    /// The box of the streams that no pane shows, in arrange mode.
+    Unshown,
 }
 
 /// The content of a modal.
@@ -53,6 +60,8 @@ enum Content {
     Search(Box<SearchView>),
     /// The draft list.
     Drafts(Box<DraftList>),
+    /// A line for each stream that no pane shows.
+    Unshown(Vec<String>),
 }
 
 /// A move of the selection of a modal.
@@ -171,6 +180,45 @@ impl Modal {
         }
     }
 
+    /// The modal of the streams `unshown`, which no pane shows: each name and its reason.
+    pub(crate) fn unshown(unshown: &[UnshownStream]) -> Self {
+        let longest = unshown
+            .iter()
+            .map(|each| each.name.as_str().width())
+            .max()
+            .unwrap_or(0);
+        let lines: Vec<String> = unshown
+            .iter()
+            .map(|each| {
+                let reason = each.omitted_by.as_ref().map_or_else(
+                    || "no pane shows it".to_owned(),
+                    |block| format!("{block} omits it"),
+                );
+                format!("{:<longest$}  {reason}", each.name.as_str())
+            })
+            .collect();
+        let width = lines
+            .iter()
+            .map(|line| line.width())
+            .chain([UNSHOWN_TITLE.width()])
+            .max()
+            .unwrap_or(0);
+        Self {
+            offset: 0,
+            width,
+            height: lines.len(),
+            content: Content::Unshown(lines),
+        }
+    }
+
+    /// The lines of the box of the streams that no pane shows, if the modal is that box.
+    pub(crate) fn unshown_lines(&self) -> Option<&[String]> {
+        match &self.content {
+            Content::Unshown(lines) => Some(lines),
+            _ => None,
+        }
+    }
+
     /// What the modal shows.
     #[must_use]
     pub const fn kind(&self) -> ModalKind {
@@ -180,6 +228,7 @@ impl Modal {
             Content::History(_) => ModalKind::History,
             Content::Search(_) => ModalKind::Search,
             Content::Drafts(_) => ModalKind::Drafts,
+            Content::Unshown(_) => ModalKind::Unshown,
         }
     }
 
@@ -192,6 +241,7 @@ impl Modal {
             Content::History(_) => history_search::TITLE,
             Content::Search(view) => view.title(),
             Content::Drafts(list) => list.title(),
+            Content::Unshown(_) => UNSHOWN_TITLE,
         }
     }
 
@@ -275,7 +325,7 @@ impl Modal {
     /// Puts a modal that sits next to the editor at `anchor`. The entry view keeps its place.
     pub(crate) const fn set_anchor(&mut self, anchor: Anchor) {
         match &mut self.content {
-            Content::Entries(_) => {}
+            Content::Entries(_) | Content::Unshown(_) => {}
             Content::Completion(menu) => menu.set_anchor(anchor),
             Content::History(search) => search.set_anchor(anchor),
             Content::Search(view) => view.set_anchor(anchor),
@@ -288,7 +338,7 @@ impl Modal {
     pub(crate) fn type_text(&mut self, text: &str) {
         match &mut self.content {
             Content::Entries(view) => view.type_text(&text.replace('\t', "")),
-            Content::Completion(_) => {}
+            Content::Completion(_) | Content::Unshown(_) => {}
             Content::History(search) => search.type_text(text),
             Content::Search(view) => view.type_text(text),
             Content::Drafts(list) => list.type_text(text),
@@ -300,7 +350,7 @@ impl Modal {
     pub(crate) fn erase(&mut self) {
         match &mut self.content {
             Content::Entries(view) => view.erase(),
-            Content::Completion(_) => {}
+            Content::Completion(_) | Content::Unshown(_) => {}
             Content::History(search) => search.erase(),
             Content::Search(view) => view.erase(),
             Content::Drafts(list) => list.erase(),
@@ -320,6 +370,7 @@ impl Modal {
             Content::History(search) => search.row_count(),
             Content::Search(view) => view.row_count(),
             Content::Drafts(list) => list.row_count(),
+            Content::Unshown(lines) => lines.len(),
         }
     }
 
@@ -331,6 +382,7 @@ impl Modal {
             Content::History(search) => search.selected(),
             Content::Search(view) => view.selected(),
             Content::Drafts(list) => list.selected(),
+            Content::Unshown(_) => None,
         }
     }
 
@@ -340,13 +392,18 @@ impl Modal {
         self.offset
     }
 
+    /// Whether the box sits in the center of the screen, and not next to the editor.
+    const fn is_centered(&self) -> bool {
+        matches!(self.content, Content::Entries(_) | Content::Unshown(_))
+    }
+
     /// The box of the frame on a screen of `screen`. The entry view takes the size of its
     /// content, inside the margin, in the center. Each other modal sits above or below its editor.
     /// Each of them always has room, because `view` closes one with
     /// none. In a release build, one with no room has an empty box.
     #[must_use]
     pub fn area(&self, screen: Rect) -> Rect {
-        if self.kind() != ModalKind::Entries {
+        if !self.is_centered() {
             let area = self.area_at_editor(screen);
             debug_assert!(area.is_some(), "an open modal next to the editor has room");
             return area.unwrap_or_default();
@@ -371,7 +428,7 @@ impl Modal {
     /// with no room.
     fn area_at_editor(&self, screen: Rect) -> Option<Rect> {
         match &self.content {
-            Content::Entries(_) => None,
+            Content::Entries(_) | Content::Unshown(_) => None,
             Content::Completion(menu) => menu_area(menu, screen),
             Content::History(search) => search_area(search.text_count(), search.anchor(), screen),
             Content::Search(view) => lines_area(view, screen),
@@ -384,7 +441,7 @@ impl Modal {
     /// fit neither above nor below the editor.
     #[must_use]
     pub fn has_room(&self, screen: Rect) -> bool {
-        self.kind() == ModalKind::Entries || self.area_at_editor(screen).is_some()
+        self.is_centered() || self.area_at_editor(screen).is_some()
     }
 
     /// The rows of the detail area on a screen of `screen`. A box with fewer than 2 rows of the
@@ -408,7 +465,7 @@ impl Modal {
     #[must_use]
     pub fn rows_in_view(&self, screen: Rect) -> usize {
         let inner = usize::from(self.area(screen).height.saturating_sub(CHROME_Y));
-        if self.kind() == ModalKind::Completion {
+        if matches!(self.kind(), ModalKind::Completion | ModalKind::Unshown) {
             return inner.max(1);
         }
         inner.saturating_sub(1 + self.detail_rows(screen)).max(1)
@@ -448,6 +505,12 @@ impl Modal {
             Content::History(search) => search.move_selection(step, rows),
             Content::Search(view) => view.move_selection(step, rows),
             Content::Drafts(list) => list.move_selection(step, rows),
+            // The box has no selection, so a move scrolls it.
+            Content::Unshown(lines) => {
+                let offsets = lines.len().saturating_sub(rows) + 1;
+                let offset = step.target(Some(self.offset), offsets, rows);
+                self.offset = offset.unwrap_or(0);
+            }
         }
         self.fit(rows);
     }

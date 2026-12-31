@@ -670,6 +670,13 @@ pub static ENTRIES: &[Entry] = &[
     ),
     plain(
         Group::Arrange,
+        "arrange-list-unshown",
+        "list the streams that no pane shows",
+        false,
+        Action::ArrangeStep(ArrangeAct::ListUnshown),
+    ),
+    plain(
+        Group::Arrange,
         "arrange-save-as",
         "save the layout under another name",
         false,

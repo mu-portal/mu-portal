@@ -99,6 +99,8 @@ pub enum ArrangeAct {
     Add,
     /// Set the streams that the pick leaves out.
     Omit,
+    /// List the streams that no pane shows.
+    ListUnshown,
     /// Rename the pick.
     Rename,
     /// Set what the picked output shows.
@@ -275,6 +277,7 @@ pub fn update_at(model: &mut Model, now_ms: i64, msg: Msg) -> Vec<Effect> {
 /// the save. If the journal loads and no frame of its box waits, the last effect is that wait.
 pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     let mut effects = step(model, msg);
+    model.follow_unshown();
     follow_search(model);
     model.end_search();
     effects.extend(model.take_pictures());
@@ -479,7 +482,7 @@ fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 /// While a quit waits for its answer, [`answer_question`] takes the key. On a screen under the
 /// minimum, only a single key bound to `client-quit` acts. An unbound printable key there counts as
 /// dropped text of a load that runs. While the journal loads, [`on_load_key`] takes the key. Else
-/// arrange mode takes a key first. Else the keymap of an open modal applies, as [`modal_entry`]
+/// arrange mode with no modal takes a key first. Else the keymap of an open modal applies, as [`modal_entry`]
 /// says, or the keymap of the panes with no modal. With no modal, the pose editor takes a key that
 /// the keymap does not bind. With a modal, a printable character with no modifier or with only
 /// Shift goes to the filter, and any other key does nothing. A key bound to `none` runs nothing
@@ -503,7 +506,7 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     if model.seen.load.is_some() {
         return on_load_key(model, key);
     }
-    if model.arranges() {
+    if model.arranges() && model.modal.is_none() {
         return model.arrange_key(key);
     }
     if model

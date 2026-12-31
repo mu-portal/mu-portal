@@ -3976,3 +3976,377 @@ fn arrange_mode_on_a_tabs_pane_of_many_rows() {
     assert!(below.iter().any(|cell| is_block(cell)));
     assert!(below.iter().all(|cell| cell.bg == Color::Reset));
 }
+
+/// The layout with one output and the editor, with `sent` quiet.
+const ONE_PANE: &[&str] = &["output", "editor below main", r#"quiet = ["sent"]"#];
+
+/// [`ONE_PANE`] with a `main` that leaves out the pages.
+const MAIN_OMITS_PAGES: &[&str] = &[
+    "output",
+    "editor below main",
+    r#"quiet = ["sent"]"#,
+    "[outputs.main]",
+    r#"omit = ["pages"]"#,
+];
+
+/// Gives `app` one line of `alpha/aria` in `streams`.
+fn line_in(app: &mut Client, streams: &[&str]) {
+    update(app, game_line("alpha/aria", "a line", streams));
+}
+
+/// The row of the streams that no pane shows, if the screen holds one.
+fn named_row(app: &mut Client) -> Option<String> {
+    rows(app)
+        .into_iter()
+        .find(|row| row.contains("No pane shows"))
+}
+
+/// Whether the box of the streams that no pane shows is on the screen.
+fn box_shows(app: &mut Client) -> bool {
+    rows(app).iter().any(|row| row.contains("╭not shown"))
+}
+
+/// Arrange mode on [`ONE_PANE`], after a line of the stream `chan-public` alone.
+fn with_an_unshown_channel() -> Client {
+    let mut app = laptop_with(ONE_PANE);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    app
+}
+
+/// [`with_an_unshown_channel`], with the box open.
+fn with_the_box() -> Client {
+    let mut app = with_an_unshown_channel();
+    keys(&mut app, "'");
+    assert!(box_shows(&mut app));
+    app
+}
+
+#[test]
+fn a_channel_with_no_pane_is_named() {
+    let mut app = laptop();
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    assert_eq!(rows(&mut app)[22], " No pane shows: chan-public · ' list");
+}
+
+#[test]
+fn no_row_when_each_stream_shows() {
+    let mut app = laptop();
+    line_in(&mut app, &["main"]);
+    arrange(&mut app);
+    assert_eq!(named_row(&mut app), None);
+}
+
+#[test]
+fn the_row_goes_away_with_an_undo() {
+    let mut app = laptop();
+    line_in(&mut app, &["pages", "main"]);
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    keys(&mut app, ";pages");
+    enter(&mut app);
+    assert_eq!(
+        named_row(&mut app).as_deref(),
+        Some(" No pane shows: pages · ' list")
+    );
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_eq!(named_row(&mut app), None);
+}
+
+#[test]
+fn names_with_no_room_are_counted() {
+    let mut app = laptop_with(ONE_PANE);
+    for stream in ["chan-a", "chan-b", "chan-c"] {
+        line_in(&mut app, &[stream]);
+    }
+    let buffer = arrange_at(&mut app, 40, 24);
+    let row = text_at(&buffer, 23, 1..=40);
+    assert_eq!(row.trim_end(), " No pane shows: chan-a +2 · ' list");
+}
+
+#[test]
+fn names_show_at_their_exact_width() {
+    let mut app = laptop_with(ONE_PANE);
+    for stream in ["chan-a", "chan-b", "chan-c"] {
+        line_in(&mut app, &[stream]);
+    }
+    arrange_at(&mut app, 47, 24);
+    let rows = [47, 46].map(|width| {
+        let buffer = draw_at(&mut app, width, 24);
+        text_at(&buffer, 23, 1..=width).trim_end().to_owned()
+    });
+    assert_eq!(
+        rows,
+        [
+            " No pane shows: chan-a, chan-b, chan-c · ' list",
+            " No pane shows: chan-a, chan-b +1 · ' list",
+        ]
+    );
+}
+
+#[test]
+fn the_row_shows_the_bound_key() {
+    let bound = [("'", "none"), ("f8", "arrange-list-unshown")];
+    let mut app = laptop_set(Some(ONE_PANE), &bound, &[]);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    assert_eq!(
+        named_row(&mut app).as_deref(),
+        Some(" No pane shows: chan-public · f8 list")
+    );
+    let mut app = laptop_set(Some(ONE_PANE), &[("'", "none")], &[]);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    assert_eq!(
+        named_row(&mut app).as_deref(),
+        Some(" No pane shows: chan-public")
+    );
+}
+
+/// The row of arrange mode on the layout of `lines`, after a line in `streams`.
+fn row_after(lines: &[&str], streams: &[&str]) -> Option<String> {
+    let mut app = laptop_with(lines);
+    line_in(&mut app, streams);
+    arrange(&mut app);
+    named_row(&mut app)
+}
+
+#[test]
+fn a_page_that_main_shows_is_not_named() {
+    assert_eq!(row_after(ONE_PANE, &["pages", "main"]), None);
+}
+
+#[test]
+fn a_page_that_main_omits_is_named() {
+    assert_eq!(
+        row_after(MAIN_OMITS_PAGES, &["pages", "main"]).as_deref(),
+        Some(" No pane shows: pages · ' list")
+    );
+}
+
+#[test]
+fn a_page_in_another_pane_is_not_named() {
+    let mut lines = MAIN_OMITS_PAGES.to_vec();
+    lines.insert(2, "output as pages right of main");
+    assert_eq!(row_after(&lines, &["pages", "main"]), None);
+}
+
+#[test]
+fn a_typed_omit_name_is_named() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    keys(&mut app, ";pages");
+    enter(&mut app);
+    assert_eq!(
+        named_row(&mut app).as_deref(),
+        Some(" No pane shows: pages · ' list")
+    );
+}
+
+/// [`ONE_PANE`] with an output `side` with the table of `worlds`, `show` and `omit` lines.
+fn with_side<'a>(table: &[&'a str]) -> Vec<&'a str> {
+    let mut lines = vec![
+        "output",
+        "editor below main",
+        "output as side right of main",
+        r#"quiet = ["sent"]"#,
+        "[outputs.side]",
+    ];
+    lines.extend(table);
+    lines
+}
+
+#[test]
+fn a_page_that_main_shows_is_not_named_for_another_omit() {
+    let lines = with_side(&[r#"show = ["*"]"#, r#"omit = ["pages"]"#]);
+    assert_eq!(row_after(&lines, &["pages", "main"]), None);
+}
+
+#[test]
+fn an_omit_of_another_world_is_not_named() {
+    let lines = with_side(&[r#"worlds = ["beta/*"]"#, r#"omit = ["pages"]"#]);
+    assert_eq!(row_after(&lines, &["main"]), None);
+}
+
+#[test]
+fn a_stream_of_another_world_is_not_named() {
+    let mut app = laptop_with(ONE_PANE);
+    update(&mut app, game_line("beta/bryn", "a line", &["chan-public"]));
+    arrange(&mut app);
+    assert_eq!(named_row(&mut app), None);
+}
+
+#[test]
+fn a_new_line_adds_its_stream() {
+    let mut app = laptop_with(ONE_PANE);
+    arrange(&mut app);
+    assert_eq!(named_row(&mut app), None);
+    line_in(&mut app, &["chan-public"]);
+    assert_eq!(
+        named_row(&mut app).as_deref(),
+        Some(" No pane shows: chan-public · ' list")
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+    #[test]
+    fn the_row_of_unshown_streams_fits_each_width(
+        width in mu_tui::MIN_COLUMNS..=200,
+        names in prop::collection::btree_set("[a-z]{1,30}", 1..12),
+    ) {
+        let mut app = laptop_with(ONE_PANE);
+        let names: Vec<String> = names.iter().map(|name| format!("x{name}")).collect();
+        for name in &names {
+            line_in(&mut app, &[name]);
+        }
+        let buffer = arrange_at(&mut app, width, 24);
+        let row = text_at(&buffer, 23, 1..=width);
+        let listed = row
+            .trim_end()
+            .strip_prefix(" No pane shows: ")
+            .and_then(|rest| rest.strip_suffix(" · ' list"));
+        let Some(listed) = listed else {
+            panic!("the row is cut: {row}");
+        };
+        // The count of the names that the row holds.
+        let shown = (0..=names.len()).find(|&count| {
+            let rest = names.len() - count;
+            listed
+                == match (count, rest) {
+                    (_, 0) => names.join(", "),
+                    (0, _) => format!("+{rest}"),
+                    _ => format!("{} +{rest}", names[..count].join(", ")),
+                }
+        });
+        let Some(shown) = shown else {
+            panic!("not the names in their order: {row}");
+        };
+        // One more name does not fit.
+        if shown < names.len() {
+            let rest = names.len() - shown - 1;
+            let tail = if rest == 0 { String::new() } else { format!(" +{rest}") };
+            let longer = format!(
+                " No pane shows: {}{tail} · ' list",
+                names[..=shown].join(", ")
+            );
+            prop_assert!(longer.chars().count() > usize::from(width), "{longer}");
+        }
+    }
+}
+
+#[test]
+fn the_box_names_the_reason() {
+    let mut app = laptop_with(MAIN_OMITS_PAGES);
+    line_in(&mut app, &["pages", "main"]);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    keys(&mut app, "'");
+    assert!(box_shows(&mut app));
+    let rows = rows(&mut app);
+    for line in [
+        "chan-public  no pane shows it",
+        "pages        main omits it",
+    ] {
+        assert!(rows.iter().any(|row| row.contains(line)), "{rows:?}");
+    }
+}
+
+#[test]
+fn a_click_on_the_row_opens_the_box() {
+    let mut app = with_an_unshown_channel();
+    assert_eq!(click(&mut app, 2, 23), []);
+    assert!(box_shows(&mut app));
+}
+
+#[test]
+fn the_box_of_unshown_streams_changes_nothing() {
+    let mut app = with_an_unshown_channel();
+    let before = app.layout().clone();
+    keys(&mut app, "'");
+    enter(&mut app);
+    for code in [KeyCode::Down, KeyCode::PageDown, KeyCode::Backspace] {
+        assert_eq!(key(&mut app, code, Modifiers::NONE), []);
+    }
+    assert!(box_shows(&mut app));
+    assert_eq!(app.layout(), &before);
+}
+
+#[test]
+fn no_box_with_nothing_to_list() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "'");
+    assert_eq!(last_row(&mut app), " each stream shows in a pane");
+    assert!(!box_shows(&mut app));
+}
+
+#[test]
+fn the_end_of_the_mode_closes_the_box() {
+    // A new configuration.
+    let mut app = with_the_box();
+    app.apply_config(mine_config(&[
+        "output",
+        "tabs above main",
+        "editor below main",
+    ]));
+    assert_eq!((app.arranges(), box_shows(&mut app)), (false, false));
+
+    // A failed save of a change from before the mode.
+    let mut app = laptop_with(ONE_PANE);
+    run_command(&mut app, "/block-place tabs at top");
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    keys(&mut app, "'");
+    assert!(box_shows(&mut app));
+    update(
+        &mut app,
+        Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
+    );
+    assert_eq!((app.arranges(), box_shows(&mut app)), (false, false));
+
+    // A change of the current world.
+    let mut app = with_the_box();
+    update(
+        &mut app,
+        Msg::Run {
+            entry: mu_tui::EntryId::named("world-next").expect("an entry"),
+            arg: None,
+        },
+    );
+    assert_eq!((app.arranges(), box_shows(&mut app)), (false, false));
+}
+
+#[test]
+fn a_letter_under_the_box_picks_no_block() {
+    let mut app = with_the_box();
+    keys(&mut app, "a");
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    assert!(!box_shows(&mut app));
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" ARRANGE "), "{row}");
+}
+
+#[test]
+fn no_key_under_the_box_reaches_the_editor() {
+    let mut app = with_the_box();
+    keys(&mut app, "abc");
+    enter(&mut app);
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    assert_eq!((app.input().as_str(), app.arranges()), ("", false));
+}
+
+#[test]
+fn esc_under_the_box_goes_back_to_the_mode() {
+    let mut app = with_the_box();
+    let before = app.layout().clone();
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    assert!(!box_shows(&mut app));
+    assert_eq!(app.layout(), &before);
+    keys(&mut app, "+");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" ADD"), "{row}");
+}

@@ -204,6 +204,8 @@ pub enum Hit {
     },
     /// The last row, and what its part or its key name in the cell runs.
     Row(Option<ArrangeAct>),
+    /// The row of the streams that no pane shows.
+    Unshown,
     /// A title row.
     Title {
         /// The first block of the pane.
@@ -669,6 +671,53 @@ fn shorten(label: &mut String, width: u16, screen: u16) {
         .join(" ");
 }
 
+/// The start of the row of the streams that no pane shows.
+const UNSHOWN_LABEL: &str = " No pane shows: ";
+
+/// The word after the key on the row of the streams that no pane shows.
+pub(crate) const UNSHOWN_WORD: &str = " list";
+
+/// The row above the last row, while a stream shows in no pane.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnshownRow {
+    /// The start of the row and the names. Names with no room are counted as `+N`.
+    pub names: String,
+    /// The key that opens the box, if one is bound.
+    pub key: Option<String>,
+}
+
+/// The row of the streams that no pane shows, fit to the width of the screen.
+fn unshown_row(scene: &Scene) -> Option<UnshownRow> {
+    let unshown = scene.mode.unshown();
+    if unshown.is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = unshown.iter().map(|each| each.name.as_str()).collect();
+    let key = first_key(scene.keymap, "arrange-list-unshown").map(shown_key);
+    let tail = key.as_ref().map_or(0, |key| {
+        columns_of(SEPARATOR) + columns_of(key) + columns_of(UNSHOWN_WORD)
+    });
+    let room = scene
+        .screen
+        .0
+        .saturating_sub(columns_of(UNSHOWN_LABEL))
+        .saturating_sub(tail);
+    // The first `count` names, and the count of the others.
+    let text = |count: usize| match (count, names.len() - count) {
+        (_, 0) => names.join(", "),
+        (0, rest) => format!("+{rest}"),
+        (_, rest) => format!("{} +{rest}", names[..count].join(", ")),
+    };
+    let fits = (1..=names.len())
+        .rev()
+        .map(text)
+        .find(|text| columns_of(text) <= room);
+    Some(UnshownRow {
+        names: format!("{UNSHOWN_LABEL}{}", fits.unwrap_or_else(|| text(0))),
+        key,
+    })
+}
+
 /// Each element of arrange mode on the screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Overlay {
@@ -677,6 +726,8 @@ pub struct Overlay {
     /// The cells where the block of a drag lands, or the block of the touch point under the
     /// mouse.
     pub landing: Option<Area>,
+    /// The row above the last row, while a stream shows in no pane.
+    pub unshown: Option<UnshownRow>,
     /// The last row.
     pub row: Row,
     /// The row of the screen that shows [`Overlay::row`].
@@ -698,6 +749,9 @@ impl Overlay {
     pub fn hit(&self, column: u16, row: u16) -> Hit {
         if row == self.last {
             return Hit::Row(self.row.act_at(column));
+        }
+        if self.unshown.is_some() && row.checked_add(1) == Some(self.last) {
+            return Hit::Unshown;
         }
         let Some((pane, first)) = self.panes.iter().find_map(|pane| {
             let first = pane.blocks.first()?;
@@ -1123,6 +1177,7 @@ pub(crate) fn build(scene: &Scene) -> Overlay {
     Overlay {
         panes,
         landing,
+        unshown: unshown_row(scene),
         row,
         last: scene.screen.1.saturating_sub(1),
     }

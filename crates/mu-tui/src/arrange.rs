@@ -5,7 +5,7 @@
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockKind, BlockName, Border, Change, Changed, LINES_MAX, Layout,
     LayoutError, LostSize, Place, Placed, REWRITTEN, Side, Solved, Step, TableChange,
-    leftover_notice, lost_notice, new_block_name,
+    UnshownStream, leftover_notice, lost_notice, new_block_name,
 };
 use mu_config::stream::Patterns;
 use mu_config::{KeyContext, LayoutName, PICK_PREFIX, PICK_SLOTS};
@@ -17,6 +17,7 @@ use termina::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind}
 use crate::arrange_view::{Hit, overlay, shown_key};
 use crate::editor::EditorState;
 use crate::keymap::{Bound, Keymap, first_key};
+use crate::modal::Modal;
 use crate::model::{Level, Model, Release};
 use crate::registry::EntryId;
 use crate::update::{Action, ArrangeAct, Effect, edit_line, input_key, printable};
@@ -212,6 +213,8 @@ pub(crate) struct Arrange {
     message: Option<String>,
     /// Each size that the changes of the mode up to the layout on the screen dropped.
     lost: Vec<LostSize>,
+    /// The streams that no pane shows, as [`Model::follow_unshown`] last computed them.
+    unshown: Vec<UnshownStream>,
     /// The block of a drag, and the cell of the mouse.
     drag: Option<(BlockName, u16, u16)>,
     /// What the press of the left button was on, until its release.
@@ -405,6 +408,7 @@ impl Arrange {
             adding: false,
             message: None,
             lost: Vec::new(),
+            unshown: Vec::new(),
             drag: None,
             press: None,
             mouse: None,
@@ -471,6 +475,11 @@ impl Arrange {
                 None
             }
         }
+    }
+
+    /// The streams that no pane shows.
+    pub(crate) fn unshown(&self) -> &[UnshownStream] {
+        &self.unshown
     }
 
     /// Adds `layout`, the state before a change, to the undo list.
@@ -851,6 +860,19 @@ impl Model {
         self.edits.arrange().is_some()
     }
 
+    /// Computes again the streams that no pane shows, while arrange mode is on: from the layout
+    /// on the screen and the lines of the current world.
+    pub(crate) fn follow_unshown(&mut self) {
+        if !self.arranges() {
+            return;
+        }
+        let sets = self.core().stream_sets();
+        let unshown = self.layout().unshown_streams(self.focused(), &sets);
+        if let Some(mode) = self.edits.arrange_mut() {
+            mode.unshown = unshown;
+        }
+    }
+
     /// Leaves the mode and saves the layout, if the mode changed it.
     fn arrange_save(&mut self) {
         let Some(mode) = self.edits.take_arrange() else {
@@ -1099,6 +1121,14 @@ impl Model {
                 None
             }
             ArrangeAct::Undo => mode.undo(),
+            ArrangeAct::ListUnshown => {
+                if mode.unshown.is_empty() {
+                    mode.message = Some("each stream shows in a pane".to_owned());
+                } else {
+                    self.modal = Some(Modal::unshown(&mode.unshown));
+                }
+                None
+            }
             ArrangeAct::Rename | ArrangeAct::Show | ArrangeAct::Omit | ArrangeAct::SaveAs => {
                 return self.start_line(step);
             }
@@ -1228,6 +1258,7 @@ impl Model {
                 }
             }
             (Hit::Row(Some(act)), Hit::Row(Some(at))) if act == at => self.arrange_act(act),
+            (Hit::Unshown, Hit::Unshown) => self.arrange_act(ArrangeAct::ListUnshown),
             (Hit::Title { pane, block }, Hit::Title { pane: at, .. }) if pane == at => {
                 mode.end_drag();
                 let Some(view) = overlay.pane(&pane) else {

@@ -11,9 +11,12 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
-use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, PaneView, Row, SEPARATOR};
+use crate::arrange_view::{
+    Form, FrameKind, KEY_GAP, Mark, PaneView, Row, SEPARATOR, UNSHOWN_WORD, UnshownRow,
+};
 use crate::draft_list::DraftList;
 use crate::editor::Editor;
+use crate::entry_view::EntryView;
 use crate::entry_view::filter_line;
 use crate::geometry::{
     TAB_DIVIDER, TITLE_GAP, anchor_in, content, default_place, front, model_input, scroll_place,
@@ -362,6 +365,12 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         draw_menu(frame, menu, area, offset, (lines, border, title, selected));
         return;
     }
+    if let Some(unshown) = open.unshown_lines() {
+        crate::modal::lay_backdrop(frame.buffer_mut(), backdrop);
+        let styles = (lines, border, title);
+        draw_unshown_box(frame, (open.title(), unshown), area, (offset, rows), styles);
+        return;
+    }
     let profile = &model.caps.profile;
     let list_styles = (lines, border, title, selected);
     if let Some(search) = open.search() {
@@ -395,6 +404,21 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         draw_page(frame, (text, hint), lines, padded);
         return;
     }
+    let places = (offset, rows, detail_rows);
+    let paint = (lines, selected, &styles);
+    draw_entry_list(frame, view, padded, places, paint, &model.caps.profile);
+}
+
+/// The filter row, the rows of the list from the row `offset` and the detail area of the entry view
+/// `view` in `padded`.
+fn draw_entry_list(
+    frame: &mut Frame,
+    view: &EntryView,
+    padded: Rect,
+    (offset, rows, detail_rows): (usize, usize, u16),
+    (lines, selected, styles): (Style, Style, &crate::entry_view::Styles),
+    profile: &Profile,
+) {
     let filter_row = Rect {
         height: 1,
         ..padded
@@ -414,16 +438,16 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         .iter()
         .skip(offset)
         .take(rows)
-        .map(|row| view.line(row, &styles, usize::from(list.width)))
+        .map(|row| view.line(row, styles, usize::from(list.width)))
         .collect();
     frame.render_widget(
-        Paragraph::new(filter_line(view.filter(), &styles)).style(lines),
+        Paragraph::new(filter_line(view.filter(), styles)).style(lines),
         filter_row,
     );
     frame.render_widget(Paragraph::new(shown).style(lines), list);
-    draw_detail(frame, view.detail(&styles), lines, &styles, detail);
+    draw_detail(frame, view.detail(styles), lines, styles, detail);
     mark_selected(frame, list, view.selected(), offset, selected);
-    let typed = u16::try_from(model.caps.profile.width_of(view.filter())).unwrap_or(u16::MAX);
+    let typed = u16::try_from(profile.width_of(view.filter())).unwrap_or(u16::MAX);
     let column = filter_row.x.saturating_add(2).saturating_add(typed);
     if column < filter_row.right() {
         frame.set_cursor_position((column, filter_row.y));
@@ -513,6 +537,29 @@ fn mark_selected(frame: &mut Frame, list: Rect, at: Option<usize>, offset: usize
         };
         frame.buffer_mut().set_style(row.intersection(list), style);
     }
+}
+
+/// The box of the streams that no pane shows in `area`: a rounded frame with the title, and the
+/// lines from the line `offset`.
+fn draw_unshown_box(
+    frame: &mut Frame,
+    (title, unshown): (&str, &[String]),
+    area: Rect,
+    (offset, rows): (usize, usize),
+    (lines, border, title_style): (Style, Style, Style),
+) {
+    if area.width < 3 || area.height < 3 {
+        return;
+    }
+    let count = (offset, rows, unshown.len());
+    let inner = list_frame(frame, area, title, count, (border, title_style));
+    let shown: Vec<Line> = unshown
+        .iter()
+        .skip(offset)
+        .take(rows)
+        .map(|line| Line::raw(line.clone()))
+        .collect();
+    frame.render_widget(Paragraph::new(shown).style(lines), padded(inner));
 }
 
 /// The completion menu in `area`: a rounded frame with the title, and the matches from the row
@@ -1151,8 +1198,34 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
             crate::modal::add_style(&mut buffer[at], drop);
         }
     }
+    if let Some(unshown) = &overlay.unshown {
+        draw_unshown_row(model, unshown, overlay.last.saturating_sub(1), frame);
+    }
     draw_row(model, &overlay.row, frame);
     draw_text_line(model, &overlay.row, frame);
+}
+
+/// Draws the row of the streams that no pane shows on the row `y`.
+fn draw_unshown_row(model: &Model, unshown: &UnshownRow, y: u16, frame: &mut Frame) {
+    let (width, _) = model.screen.unwrap_or_default();
+    let row = Rect {
+        x: 0,
+        y,
+        width,
+        height: 1,
+    };
+    let base = model.part(Part::ArrangeRow);
+    let mut spans = vec![Span::raw(unshown.names.clone())];
+    if let Some(key) = &unshown.key {
+        spans.push(Span::raw(SEPARATOR));
+        spans.push(Span::styled(
+            key.clone(),
+            base.patch(model.added(Part::ArrangeKey)),
+        ));
+        spans.push(Span::raw(UNSHOWN_WORD));
+    }
+    clear(frame.buffer_mut(), row);
+    frame.render_widget(Paragraph::new(Line::from(spans)).style(base), row);
 }
 
 /// The columns that the text line keeps beside a long reason.
