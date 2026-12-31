@@ -34,7 +34,7 @@ The alternative was a column `reply` with a truth value. The owner chose metadat
 
 ### D2: The format 5 and the chain V3
 
-The table `events` gets the column `metadata`, a JSON object as text or NULL, in the place of `streams`. `Chain::V3` has the genesis tag `mu-journal-v3`. The hash covers the count of the keys and then each key and each value in the order of the bytes, each with its length before it. So two different tables never give the same bytes. The hash covers no stream.
+The table `events` gets the column `metadata`, a JSON object as text or NULL, in the place of `streams`. `Chain::V3` has the genesis tag `mu-journal-v3`. The hash covers the count of the keys and then each key and each value in the order of the bytes, each with its length before it. So two different tables never give the same bytes. The hash covers no stream. `serde_json` reads and writes the column, and `mu-core` depends on it for that.
 
 ### D3: A table beside the events holds the streams
 
@@ -45,7 +45,7 @@ Two tables join the file, outside of the chain and of the backup, as `line_index
 
 The row `streams_version` of `meta` holds a ULID, the version of the streams. `MemoryJournal` holds the same three things in memory.
 
-`Journal` gets three functions. `append` takes the streams beside the event, and writes both in one transaction. `set_streams(world, change)` writes the rows that differ, the fingerprint and, if asked, a new version, in one transaction. `stream_state(world)` gives the fingerprint and whether the world has a line. Each read joins `line_streams`. `Opened` gives the version under the lock of the read.
+`append` gets the streams in `NewEvent`, and writes them with the event in one transaction. `Journal` gets three functions. `set_streams(world, change)` writes the rows that differ and the fingerprint in one transaction, and a new version if the world holds a line of the game. `stream_rules(world)` gives the fingerprint, or none. `stream_versions()` gives the channel of D7. Each read joins `line_streams`. `Opened` gives the version under the lock of the read.
 
 The alternative was a match at each read. A read that starts inside a capture then has to go back to the start of the capture, which has no limit, and a search pays the match again at each call.
 
@@ -65,7 +65,7 @@ A pass over the older lines of a world runs in its session task, because no othe
 
 The live path calls `RuleState::take` for the same events, so a live line and a pass give the same streams. A live connect also turns each rule on again, as today.
 
-A pass runs at the start of a session, after a replace with another fingerprint, and at the release after a restore. After a replace with an equal fingerprint and other rules, no pass runs. The session then moves each capture to the new name of its rule, by the place of the rule in the fingerprint, and turns each rule on again. If the stored fingerprint is equal, the start of a session does no pass. If the journal fails, the session keeps its old judge, the log gets an error, and the reload reports a notice. The next start or reload tries again, because the stored fingerprint still differs.
+A pass runs at the start of a session, after a replace with another fingerprint, and at the release after a restore. After a replace with an equal fingerprint and other rules, no pass runs. The session then moves each capture to the new name of its rule, by the place of the rule in the fingerprint, and turns each rule on again. No pass runs if the new fingerprint is equal to the stored one and to the one of the judge in use. So an equal stored fingerprint gives no pass at the start. If the journal fails, the session keeps its old judge, the log gets an error, and the reload reports a notice. The settle step of D6 tells each failure one time. It compares the stored fingerprint again at each call, so the next change of the worlds tries again.
 
 The slow guard of a pass is `MatchGuard` with its limit of 250 ms. A rule that it turns off stays off to the end of the pass, and step 5 turns it on. The pass writes one log warning for each rule. It builds the warning from the world, the name of the rule and the `ErrorKind`, and never from `RuleError::text`, because the text of a bad name comes from the line.
 
@@ -83,15 +83,15 @@ A rename takes the world out and adds it again under its new name. The world kee
 
 ### D8: The presence raises positions before the commit
 
-`mu-core` gets the trait `StreamObserver` with one function: the world id and the changed lines, each with its number, its old streams and its new streams. `mu-server` implements it for `Presence`. For the person and each device, it finds the highest changed line that was read by the old streams, for each new stream, and raises the position with `Inner::raise`. It never lowers one. The rule that says whether a line was read moves from `Person::read` of `mu-model` into `crates/mu-config/src/stream.rs`, and both crates call it. The positions go up before the commit, so no reader sees new streams with old positions.
+`mu-core` gets the trait `StreamObserver` with one function: the world id and the changed lines, each with its number, its old streams and its new streams. `mu-server` implements it for `Presence`. For the person and each device, it finds the highest changed line that was read by the old streams, for each new stream, and raises the position with `Inner::raise`. It compares each line with the positions from before the change, and it never lowers one. The rule that says whether a line was read moves from `Person::read` of `mu-model` into `read_up_to` of `crates/mu-config/src/stream.rs`, and both crates call it. The positions go up before the commit, so no reader sees new streams with old positions.
 
 After the start, the old streams are the rows of the file, so a change of the rules while the server was stopped has the same effect.
 
 ### D9: The client reads again with no loss
 
-`Position` and `Cursor` in `crates/mu-client/src/events.rs` hold the version of the streams. A `Hello` resumes only with the same journal, the same version and enough events. At the message `streams_changed`, the client opens the stream again from event 1 with no wait and counts no loss. `ClientEvent::Reset` gets the field `cause`: `Journal` or `Streams`.
+`Position` and `Cursor` in `crates/mu-client/src/events.rs` hold the version of the streams. A `Hello` resumes only with the same journal, the same version and enough events. At the message `streams_changed`, the client opens the stream again from event 1 with no wait and counts no loss. `ClientEvent::Reset` gets the field `cause`, which is `Journal` or `Streams`, and the field `streams_version`, because a client builds a `Position` from the event.
 
-For the cause `Streams`, `on_client` in `crates/mu-model/src/server.rs` clears and fills the panes of the worlds with the steps of today. It does not end an edit of the layout, it returns no waiting text, and it adds no notice. `Sight` in `crates/mu-model/src/state/sight.rs` drops its entries for each world, because it keeps them by their streams, and the replay builds them again. Its visits, its kept marks and the positions stay. The rest of the state stays, because the numbers of the events still mean the same events.
+For the cause `Streams`, `on_client` in `crates/mu-model/src/server.rs` clears and fills the panes of the worlds with the steps of today. It does not end an edit of the layout, it returns no waiting text, and it adds no notice. `Snapshot.loads` counts only the loads that end the edits, so arrange mode and an open modal stay. `Sight` in `crates/mu-model/src/state/sight.rs` drops its entries for each world, because it keeps them by their streams, and the replay builds them again. Its visits, its kept marks and the positions stay. The rest of the state stays, because the numbers of the events still mean the same events.
 
 ### D10: The hook on a line from the game goes
 

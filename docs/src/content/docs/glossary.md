@@ -320,7 +320,7 @@ A stream is a named set of lines. The lines of a world are in the stream `main`,
 
 ## line rule
 
-A line rule is a pattern that sends a line of a game to one or more [streams](#stream). It can also give a style to the line or to the text that it matches, and it can say whether the line is an [IC line](#ic-line). A line that no rule sends elsewhere is in the stream `main`. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
+A line rule is a pattern that sends a line of a game to one or more [streams](#stream). It can also give a style to the line or to the text that it matches, and it can say whether the line is an [IC line](#ic-line). A line that no rule sends elsewhere is in the stream `main`. A changed rule also moves the lines that the [journal](#journal) already holds. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
 
 - Do not say: "trigger", "stream rule".
 
