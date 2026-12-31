@@ -4,6 +4,8 @@
 [settings]
 # The Rust release comes from rust-toolchain.toml, which rustup also reads.
 idiomatic_version_file_enable_tools = ["rust"]
+# mise takes a `cargo:` tool as a prebuilt program where its crate offers one, and builds it otherwise.
+cargo.binstall_native = true
 
 [tools]
 actionlint = "1.7.12"
