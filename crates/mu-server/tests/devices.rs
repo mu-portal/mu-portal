@@ -801,6 +801,30 @@ async fn an_accepted_server_name_is_in_each_later_link() {
     assert_eq!(link.name.as_str(), "brave-otter");
 }
 
+#[tokio::test]
+async fn a_host_name_that_is_no_device_name_needs_a_name() {
+    let setup = Setup {
+        host_name: "my desk!",
+        ..Setup::new()
+    };
+    let server = setup.start();
+    let client = server.host(proto::PairingServiceClient::new);
+    let request = proto::OpenPairingRequest {
+        scope: proto::DeviceScope::Play.into(),
+        ..Default::default()
+    };
+    let mut stream = bounded("the pairing", client.open_pairing(request))
+        .await
+        .unwrap();
+    let error = bounded("the refusal", stream.message()).await.err();
+    assert_eq!(
+        error.map(|error| error.code),
+        Some(ErrorCode::InvalidArgument)
+    );
+    let (_link, pairing) = server.pair_as(Some("brave-otter")).await;
+    drop(pairing);
+}
+
 /// Pairs the device with `key` as `name` up to the end of `pairing`, and gives its connection.
 async fn pair_as(
     server: &Server,
@@ -1168,10 +1192,18 @@ async fn two_clients_on_the_host_are_one_device() {
     let setup = Setup::new();
     with_world(&setup);
     let server = setup.start();
-    let first = server.report();
-    let _second = server.report();
+    for _ in 0..50 {
+        server.record("a line");
+    }
     let mut reader = server.watch().await;
+    let first = server.report();
     reader.until(|message| holds(message, "desk", true)).await;
+    // The position 20 shows that the server has the report of the second client.
+    let mut report = a_report(&server);
+    report.positions[0].seq = 20;
+    let _second = Reporter::open(server.host(proto::PlayServiceClient::new), report);
+    let read = [position("alpha/aria", "main", 20)];
+    reader.until(|message| named(message) == read).await;
     first.leave().await.unwrap();
     assert_eq!(server.names().await, devices_of(&[("desk", true)]));
     assert!(server.list().await[0].attached);

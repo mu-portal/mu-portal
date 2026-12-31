@@ -640,5 +640,20 @@ mod tests {
             hash,
             "2d7e4e9c177cd260236d567c2d83d50416ca48e3452525f8f9b69a74b8c3ffd5"
         );
+        assert_eq!(
+            file.keys().iroh.public().to_string(),
+            "8539078fde8c8a33f9cdef86273278299f419b0714a475d14611e459352fdd47"
+        );
+        let hashes: Vec<String> = devices
+            .iter()
+            .map(|device| device.key.hash().to_string())
+            .collect();
+        assert_eq!(
+            hashes,
+            [
+                "b3377a910e417e50674824e31cf188618dce63f001115a12a115594500cb4df9",
+                "a7d7c3d7d6083d4ce27f2266ce8b0c4c916b8fdb1f23e54ab51718a6f863f3a9"
+            ]
+        );
     }
 }

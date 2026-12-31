@@ -85,6 +85,23 @@ fn say(text: &str) {
     crate::report(&format_args!("mu {VERB}: {text}"));
 }
 
+/// Calls `open` with the name `given` for the host. If none is given and the server refuses, the
+/// host has no name yet, and its host name is no device name. Then it calls `open` again with the
+/// name of `offer`.
+fn opened_with_name<T>(
+    given: Option<&DeviceName>,
+    open: impl Fn(Option<&DeviceName>) -> Result<Result<T, ClientError>, String>,
+    offer: impl FnOnce() -> Result<DeviceName, String>,
+) -> Result<Result<T, ClientError>, String> {
+    match open(given)? {
+        Err(ClientError::Refused {
+            refusal: Refusal::InvalidArgument,
+            ..
+        }) if given.is_none() => open(Some(&offer()?)),
+        opened => Ok(opened),
+    }
+}
+
 /// Opens a pairing, asks the user about the device, and gives its name after a yes.
 fn pair(args: &PairArgs) -> Result<String, String> {
     let host = host_server_of(args.server.as_deref())?;
@@ -103,18 +120,11 @@ fn pair(args: &PairArgs) -> Result<String, String> {
         })
     };
     let text = |error: ClientError| error.reason();
-    let opened = match open(request(args.scope, given.as_ref()))? {
-        // The host has no name yet, and its host name is no device name.
-        Err(ClientError::Refused {
-            refusal: Refusal::InvalidArgument,
-            ..
-        }) if given.is_none() => {
-            let input = &mut io::stdin().lock();
-            let name = host_or_offer(&host_name(), "--device", input, &mut say)?;
-            open(request(args.scope, Some(&name)))?
-        }
-        opened => opened,
-    };
+    let opened = opened_with_name(
+        given.as_ref(),
+        |name| open(request(args.scope, name)),
+        || host_or_offer(&host_name(), "--device", &mut io::stdin().lock(), &mut say),
+    )?;
     let (link, messages) = opened.map_err(text)?;
     if !link.silent_relays.is_empty() {
         crate::warn(
@@ -243,4 +253,42 @@ fn ending(end: proto::PairingEnd) -> Result<String, String> {
             "the pairing ended for a reason that this mu does not know".to_owned()
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    /// The names that [`opened_with_name`] opens a pairing with, on a server whose host has no name
+    /// yet.
+    fn names_tried(given: Option<&DeviceName>) -> (Vec<Option<String>>, bool) {
+        let tried = RefCell::new(Vec::new());
+        let open = |name: Option<&DeviceName>| {
+            tried.borrow_mut().push(name.map(ToString::to_string));
+            Ok(name.map(drop).ok_or_else(|| ClientError::Refused {
+                refusal: Refusal::InvalidArgument,
+                message: "no name".to_owned(),
+            }))
+        };
+        let offer = || Ok(DeviceName::new("brave-otter").unwrap());
+        let is_open = opened_with_name(given, open, offer).unwrap().is_ok();
+        (tried.into_inner(), is_open)
+    }
+
+    #[test]
+    fn a_host_with_no_name_gets_the_offered_one() {
+        let names = vec![None, Some("brave-otter".to_owned())];
+        assert_eq!(names_tried(None), (names, true));
+    }
+
+    #[test]
+    fn a_given_name_needs_no_offer() {
+        let given = DeviceName::new("desk").unwrap();
+        assert_eq!(
+            names_tried(Some(&given)),
+            (vec![Some("desk".to_owned())], true)
+        );
+    }
 }

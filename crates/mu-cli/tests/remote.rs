@@ -2,7 +2,7 @@
 //! over iroh, with no relay.
 
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 
 use mu_server::devices::store::DeviceFile;
 use rustix::process::Signal;
@@ -233,6 +233,39 @@ async fn another_server_at_the_address() {
     .await;
     let output = device.mu(&["config", "reload"]).await;
     fails_naming(&output, &["the key of the server is not the key of desk"]);
+}
+
+/// A device file of the format 1.
+const DEVICES_1: &[u8] = include_bytes!("../../mu-server/tests/data/devices-format-1.db");
+
+#[tokio::test]
+async fn a_device_of_an_older_build_needs_no_new_pairing() {
+    let (server, device) = with_files(&[]).await;
+    let server = next_run(server, |server| {
+        // The file of an older build with the keys of this server and of `laptop`.
+        let now = device_file(server);
+        let old = server.dir().path().join("old.devices");
+        fs::write(&old, DEVICES_1).unwrap();
+        fs::set_permissions(&old, fs::Permissions::from_mode(0o600)).unwrap();
+        let conn = rusqlite::Connection::open(&old).unwrap();
+        conn.execute("ATTACH ?1 AS now", [now.to_str().unwrap()])
+            .unwrap();
+        for change in [
+            "UPDATE main.server SET (kind, private_key, iroh_key, port) = \
+             (SELECT kind, private_key, iroh_key, port FROM now.server)",
+            "UPDATE main.devices SET (kind, key_hash, public_key) = \
+             (SELECT kind, key_hash, public_key FROM now.devices WHERE name = 'laptop') \
+             WHERE name = 'laptop'",
+        ] {
+            assert_eq!(conn.execute(change, []).unwrap(), 1);
+        }
+        drop(conn);
+        fs::rename(old, now).unwrap();
+    })
+    .await;
+    support::succeeded(&device.mu(&["config", "show"]).await);
+    let entries = support::pairing::entries(&server).await;
+    assert!(entries.iter().any(|entry| entry["name"] == "laptop"));
 }
 
 #[tokio::test]

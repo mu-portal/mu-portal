@@ -1873,7 +1873,7 @@ fn has_word(text: &str, word: &str) -> bool {
 
 #[tokio::test]
 async fn a_report_leaves_no_trace_in_the_export() {
-    // More lines than 4711, because a metric counts the lines of a world.
+    // A metric counts the lines of a world, so the count goes past 4711 before the stop.
     let lines = "a line\r\n".repeat(4800);
     let game = ScriptedGame::new(Script::new().send(lines.as_bytes()).silent());
     let listening = game.listen().await.unwrap();
@@ -1885,7 +1885,7 @@ async fn a_report_leaves_no_trace_in_the_export() {
         .host_device("quiet-otter")
         .env("MU_CONFIG", Some(config.path()));
     let mut session = Session::start(builder).await;
-    session.until("event 4711", |event| event.seq >= 4711).await;
+    session.until("event 4800", |event| event.seq >= 4800).await;
     let client = &session.client;
     let otter = attach(client.clone(), client, "quiet-otter").await;
     assert!(
