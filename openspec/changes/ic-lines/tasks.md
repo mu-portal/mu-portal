@@ -13,7 +13,7 @@
 
 ## 3. The action ic
 
-- [x] 3.1 Add the field `ic` to `Rule::compile` and to `only_styles`, with the tests `a_rule_with_only_ic_loads`, `an_ic_that_is_no_truth_value`, `a_rule_with_ic_changes_no_stream` and `an_ic_on_a_capture`. Make sure that a rule with only `ic` runs no match when a line comes. Verify with `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/only_ic|an_ic_|with_ic/)'`. Covers: A rule is a match part and actions; The field ic of a rule is true or false; A rule with ic takes no until
+- [x] 3.1 Add the field `ic` to `Rule::compile` and to `only_styles`, which gets the name `keeps_streams`, with the tests `a_rule_with_only_ic_loads`, `an_ic_that_is_no_truth_value`, `a_rule_with_ic_changes_no_stream` and `an_ic_on_a_capture`. Make sure that a rule with only `ic` runs no match when a line comes. Verify with `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/only_ic|an_ic_|with_ic/)'`. Covers: A rule is a match part and actions; The field ic of a rule is true or false; A rule with ic takes no until
 - [x] 3.2 Add `Rules::ic` with one private function that `Rules::styles` calls too, change `Exclude` to `IcSettings`, and run the rules after the exclude patterns in the drop test, with the unit tests `a_pattern_of_a_rule_counts_too` and `a_slow_rule_with_ic_is_off_for_the_rest_of_the_call`. Make sure that a test sets the time of each match and waits for none. Verify with `cargo nextest run -p mu-core --lib --locked -E 'test(/rules::tests/)'`. Covers: The exclude patterns of one call have a time limit; A pattern that fails counts as no match
 
 ## 4. The events around a line

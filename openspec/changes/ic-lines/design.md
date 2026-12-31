@@ -58,7 +58,7 @@ All matches of a call share one guard for each world and one sum of the times, s
 
 `Rules::ic` and `Rules::styles` share one private function, whose parameter is the test for the action. `Rules::ic` gives each rule with `ic`, and each rule with `stop` before the last one of them, with the name, the pattern, `stop` and `ic`. The walk takes the first match with `ic`, or ends at a match with `stop`. If a rule has both, its `ic` decides. The name of the rule names the pattern in a warning in the log, as `rules.<name>`.
 
-`Rule::compile` refuses `ic` beside `until`. `only_styles` becomes true also for a rule with only `ic`, so such a rule does not run when a line comes.
+`Rule::compile` refuses `ic` beside `until`. `only_styles` gets the name `keeps_streams` and becomes true also for a rule with only `ic`, so such a rule does not run when a line comes.
 
 ### D5: The table `ic` is a type of its own, and its list stays out of the merge
 

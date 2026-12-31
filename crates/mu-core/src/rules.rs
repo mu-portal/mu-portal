@@ -667,8 +667,8 @@ pub(crate) fn cut(text: &str, match_kib: MatchKib) -> &str {
     pattern::cut(text, match_kib.bytes())
 }
 
-/// The most time that the matches of the exclude patterns and of the rules with `ic` take together in one call of a search.
-/// A call that passes it stops after its line.
+/// The most time that the matches of the exclude patterns and of the rules with `ic` take together
+/// in one call of a search. A call that passes it stops after its line.
 pub const EXCLUDE_BUDGET: Duration = Duration::from_millis(1000);
 
 /// What says in a world which lines are IC lines. The default is the one of a world that the
