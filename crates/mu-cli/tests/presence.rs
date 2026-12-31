@@ -49,8 +49,9 @@ async fn two_devices(builder: ServerBuilder) -> (Session, Device) {
 
 /// The server of `builder`, whose host is `desk`, with the screen of the host on `alpha/aria` and
 /// the screen of the paired device `laptop` on `beta/bryn`. `laptop` shows no mark, and a person
-/// used both. If the server has the layout `away`, `laptop` uses it.
-async fn two_screens(builder: ServerBuilder) -> (Session, PtyClient, PtyClient) {
+/// used both. If the server has the layout `away`, `laptop` uses it. The last value holds the data
+/// directory of `laptop`.
+async fn two_screens(builder: ServerBuilder) -> (Session, PtyClient, PtyClient, Device) {
     let away = config_in(builder.dir())
         .path()
         .join("clients/layouts/away.toml");
@@ -66,7 +67,7 @@ async fn two_screens(builder: ServerBuilder) -> (Session, PtyClient, PtyClient) 
     for client in [&mut desk, &mut laptop] {
         type_in(client, "draft").await;
     }
-    (session, desk, laptop)
+    (session, desk, laptop, device)
 }
 
 /// Types `text` into the editor of `client`, and waits until it shows. So the client read each
@@ -128,7 +129,7 @@ async fn a_client_that_starts_again() {
 
 #[tokio::test]
 async fn a_window_with_no_focus_leaves_the_mark() {
-    let (mut session, mut desk, laptop) = two_screens(desk()).await;
+    let (mut session, mut desk, laptop, _device) = two_screens(desk()).await;
     desk.send(FOCUS_OUT);
     type_in(&mut desk, " more").await;
     let seq = game_says(&mut session, "alpha/aria", "hello").await;
@@ -147,7 +148,7 @@ async fn a_window_with_no_focus_leaves_the_mark() {
 
 #[tokio::test]
 async fn a_terminal_that_reports_nothing() {
-    let (mut session, _desk, laptop) = two_screens(desk()).await;
+    let (mut session, _desk, laptop, _device) = two_screens(desk()).await;
     let seq = game_says(&mut session, "alpha/aria", "hello").await;
     wait_position(&session.server.client(), "alpha/aria", "main", seq).await;
     // The laptop has the line of alpha/aria when it shows the next one.
@@ -190,7 +191,7 @@ async fn a_scrolled_pane_leaves_the_mark() {
         "[outputs.chat]",
         r#"show = ["chat"]"#,
     ]);
-    let (mut session, mut desk, laptop) = two_screens(builder).await;
+    let (mut session, mut desk, laptop, _device) = two_screens(builder).await;
     for number in 1..=30 {
         game_says(&mut session, "alpha/aria", &format!("line {number}.")).await;
     }
@@ -224,7 +225,7 @@ async fn a_pane_behind_another_one() {
         "[outputs.chat]",
         r#"show = ["chat"]"#,
     ]);
-    let (mut session, mut desk, laptop) = two_screens(builder).await;
+    let (mut session, mut desk, laptop, _device) = two_screens(builder).await;
     let chat = game_says(&mut session, "alpha/aria", "[ooc] hi").await;
     // Only the line of chat can give this mark, because the game did not send the next line yet.
     wait_tabs(&laptop, "alpha/aria* [beta/bryn]").await;

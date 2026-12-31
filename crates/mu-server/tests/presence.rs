@@ -1739,12 +1739,11 @@ async fn a_client_on_the_host_reports_with_a_device_file_that_fails() {
     let (home, journal, _laptop) = home_with_laptop().await;
     fs::set_permissions(home.devices(), fs::Permissions::from_mode(0o644)).unwrap();
     let server = home.start(journal.clone());
-    let _desk = server.report(a_report(journal.as_ref(), &[("main", 10)]));
+    // The file already holds the position 10 of the person.
+    let _desk = server.report(a_report(journal.as_ref(), &[("main", 20)]));
     let mut reader = server.watch().await;
-    let first = position(ARIA, "main", 10);
-    reader
-        .until(|message| named(message).contains(&first))
-        .await;
+    let new = position(ARIA, "main", 20);
+    reader.until(|message| named(message).contains(&new)).await;
 }
 
 #[tokio::test]

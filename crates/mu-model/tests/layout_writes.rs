@@ -186,11 +186,14 @@ fn a_rename_of_the_device_names_the_next_saved_layout() {
     let rig = Rig::new();
     rig.feed(ClientEvent::DeviceName("desk".to_owned()));
     // A reply from before the rename still holds the old name.
-    rig.port
-        .feed(Input::Config(Ok(Box::new(GetClientConfigResponse {
+    announce(&rig, "1");
+    configure(
+        &rig,
+        GetClientConfigResponse {
             device_name: "laptop".to_owned(),
-            ..Default::default()
-        }))));
+            ..reply("1")
+        },
+    );
     hide(&rig, "tabs");
     assert_eq!(asked(&rig), [save("desk", NO_TABS, "")]);
 }

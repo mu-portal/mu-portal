@@ -234,8 +234,12 @@ def test_each_mu_uses_the_files_of_its_own_machine(task: Task, servers: dict[Pat
 
 
 def test_each_pairing_names_its_machine(task: Task) -> None:
-    names = {(run.verb, run.flag("--device")) for run in task.runs("mu") if "--device" in run.args}
-    assert names == {("pair", "desk"), ("join", "laptop")}
+    names = {"pair": "desk", "join": "laptop"}
+    runs = [run for run in task.runs("mu") if run.verb in names]
+    assert {run.verb for run in runs} == set(names)
+    for run in runs:
+        assert "--device" in run.args, run.args
+        assert run.flag("--device") == names[run.verb]
 
 
 def test_each_join_gets_the_link_of_the_host(task: Task) -> None:
