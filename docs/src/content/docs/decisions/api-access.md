@@ -66,7 +66,7 @@ A client on another device comes through another listener, and it does not alway
 
 The listener decides the caller, so a new listener cannot forget the check. No handler asks for a scope, so a new handler cannot forget it either.
 
-With one scope for each service, the table of the scopes is short, and one rule covers a new call of a service.
+With one scope for most services, the table of the scopes is short, and one rule covers a new call of such a service. A new call of `SurfaceService` needs a name of its own in the rules, because its calls do not have one scope.
 
 The next rules can be about a device or a world. Cedar can express them in the same language, and the library checks the rules against a schema in a test.
 
