@@ -2893,6 +2893,15 @@ async fn device_edit_keeps_a_refused_text() {
 }
 
 #[tokio::test]
+async fn device_edit_keeps_the_text_of_a_new_file_private() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let editor = r#"echo "echo = \"loud\"" > "$1.new"; chmod 644 "$1.new"; mv -f "$1.new" "$1""#;
+    let output = edited(&server, editor).await;
+    assert_eq!(kept(&output), "echo = \"loud\"\n");
+}
+
+#[tokio::test]
 async fn device_edit_refuses_a_change_in_the_meantime() {
     let dir = ConfigDir::empty().file(HOST_FILE, "echo = \"hide\"\n");
     let server = start(dir.path()).await;

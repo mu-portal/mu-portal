@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Output;
 
 use support::pairing::{
-    Device, NO_RELAYS, config_in, devices, give_settings, joined_host, on_host_dir, settings_of,
+    Device, NO_RELAYS, config_in, devices, give_settings, joined_host, on, on_host_dir, settings_of,
 };
 use support::process::{
     Answers, BOUND, PtyClient, PtyVerb, ServerBuilder, ServerProcess, private_tempdir, server_url,
@@ -298,6 +298,36 @@ async fn the_settings_of_a_paired_device() {
     give_settings(&server, "laptop", "echo = \"hide\"\n").await;
     let file = settings_of(&server, "laptop").await;
     hides_by(&show_on(&device, &[]).await, &file);
+}
+
+/// Asserts that `mu config show --device <name>` on `server` gives one notice about `file`, which
+/// holds `name` and `cause`.
+async fn notice_names(server: &ServerProcess, name: &str, file: &str, cause: &str) {
+    let output = on(server, &["config", "show", "--device", name]).await;
+    let text = stderr(&output);
+    let lines: Vec<&str> = text.lines().filter(|line| line.contains(file)).collect();
+    assert!(
+        lines.len() == 1 && lines[0].contains(name) && lines[0].contains(cause),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn a_missing_layout_in_the_settings_names_the_device() {
+    let (server, _device) = joined_host(&[]).await;
+    let file = settings_of(&server, "laptop").await;
+    give_settings(&server, "laptop", "layout = \"gone\"\n").await;
+    notice_names(&server, "laptop", &file, "gone").await;
+}
+
+#[tokio::test]
+async fn bad_settings_name_the_device_after_a_rename() {
+    let (server, _device) = joined_host(&[]).await;
+    let file = settings_of(&server, "laptop").await;
+    config_in(server.dir().path()).file(&file, "echo = \"loud\"\n");
+    support::reload(server.socket()).await;
+    support::succeeded(&on(&server, &["device", "rename", "laptop", "tablet"]).await);
+    notice_names(&server, "tablet", &file, "echo").await;
 }
 
 #[tokio::test]

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use connectrpc::{ConnectError, ErrorCode};
 use futures::{FutureExt as _, Stream, StreamExt as _};
+use mu_config::DeviceName;
 use mu_core::world::DirSnapshot;
 use mu_proto::WatchConfigResponse;
 use mu_server::devices::id::DeviceId;
@@ -56,6 +57,12 @@ fn watch_of(
     ))
 }
 
+/// The device `laptop` with its id.
+fn laptop() -> (DeviceId, DeviceName) {
+    let id = DeviceId::parse(LAPTOP).unwrap();
+    (id, DeviceName::new("laptop").unwrap())
+}
+
 fn refused(kind: &str, os: &str) -> (ErrorCode, String) {
     let dir = tempfile::tempdir().unwrap();
     let error = client_config(
@@ -74,14 +81,7 @@ fn a_reply_carries_the_hash_of_its_layers() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "clients/global.toml", "echo = \"hide\"\n");
     let part = open(dir.path()).client();
-    let reply = client_config(
-        &part,
-        "tui",
-        "linux",
-        DeviceId::parse(LAPTOP),
-        "laptop".to_owned(),
-    )
-    .unwrap();
+    let reply = client_config(&part, "tui", "linux", Some(&laptop()), "laptop".to_owned()).unwrap();
     assert_eq!(
         (reply.store_hash.as_str(), reply.echo.as_str()),
         (part.store_hash(), "hide")
@@ -167,7 +167,7 @@ async fn a_fetch_on_a_new_hash_gets_the_new_revision() {
         &store.client(),
         "tui",
         "linux",
-        DeviceId::parse(LAPTOP),
+        Some(&laptop()),
         "laptop".to_owned(),
     )
     .unwrap();
@@ -186,7 +186,7 @@ async fn a_fetch_on_a_new_hash_gets_the_new_revision() {
         &store.client(),
         "tui",
         "linux",
-        DeviceId::parse(LAPTOP),
+        Some(&laptop()),
         "laptop".to_owned(),
     )
     .unwrap();

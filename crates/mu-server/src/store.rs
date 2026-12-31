@@ -30,6 +30,7 @@ use mu_core::{
 use sha2::{Digest as _, Sha256};
 use tokio::sync::{Mutex, watch};
 
+pub(crate) use device::of_device;
 use device::write_settings;
 
 use crate::devices::id::DeviceId;
@@ -1405,10 +1406,11 @@ impl Store {
         })?;
         let (global_rules, global_scripts, global_quote) =
             (global.rules, global.scripts, global.quote);
+        let names = device_names();
         let part = ClientPart::new(&snapshot)
             .with_old_forms(steps)
-            .with_device_names(device_names().as_ref());
-        let notices = part.notices();
+            .with_device_names(names.as_ref());
+        let notices = part.named_notices(names.as_ref());
         for notice in &notices {
             report(notice);
         }
@@ -1770,12 +1772,13 @@ impl Store {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
+        let names = (self.device_names)();
         let part = ClientPart::new(snapshot)
             .with_layout_steps(layout_steps)
             .with_old_forms(self.steps)
-            .with_device_names((self.device_names)().as_ref())
+            .with_device_names(names.as_ref())
             .with_world_notices(world_notices);
-        notices.extend(part.notices());
+        notices.extend(part.named_notices(names.as_ref()));
         // The hash does not count the layout steps. So the part goes in place each time, and only
         // another hash wakes the watchers.
         self.client.send_if_modified(|current| {
@@ -1962,20 +1965,20 @@ fn put_layout(root: &Path, name: &LayoutName, layout: &Layout) -> Result<FileVer
 }
 
 /// The text of the settings of `device` under `root` with the choice `choice` set to the layout
-/// `name`, or with no such choice for no name. It writes no file and makes no directory, and no
-/// `device` is the host before its first use, which has no settings. The layer must be good before
-/// the change and after it, and a removal must find its entry. A caller makes this check before its
-/// first write, so a refused request writes nothing.
+/// `name`, or with no such choice for no name. It writes no file and makes no directory. The host
+/// before its first use has no settings. The layer must be good before the change and after it, and
+/// a removal must find its entry. A caller makes this check before its first write, so a refused
+/// request writes nothing.
 fn with_choice(
     root: &Path,
     part: &ClientPart,
-    device: Option<DeviceId>,
+    device: &SettingsOf,
     choice: &Choice,
     name: Option<&str>,
 ) -> Result<String, WriteError> {
-    let path = device.map(settings_path);
+    let path = device.known()?.map(settings_path);
     if let Some(notice) = path.as_deref().and_then(|path| part.bad_at(path)) {
-        return Err(WriteError::Refused(notice.text));
+        return Err(WriteError::Refused(of_device(notice, &device.name()?).text));
     }
     let text = match path
         .as_ref()
@@ -2177,8 +2180,7 @@ impl Store {
             // Each check runs before the first write.
             let chosen = device
                 .map(|device| {
-                    let id = device.known()?;
-                    let text = with_choice(root, part, id, &choice, Some(name.as_str()))?;
+                    let text = with_choice(root, part, &device, &choice, Some(name.as_str()))?;
                     Ok((device, text))
                 })
                 .transpose()?;
@@ -2235,8 +2237,7 @@ impl Store {
             {
                 return Err(no_layout(part, name));
             }
-            let id = device.known()?;
-            let text = with_choice(root, part, id, &choice, name.as_deref())?;
+            let text = with_choice(root, part, &device, &choice, name.as_deref())?;
             ensure_dirs(root)?;
             write_settings(root, device.made()?, &text)
         })
@@ -2310,7 +2311,7 @@ impl Store {
                 let target = save_target(&choice, &name, Some(device_name.as_str()))
                     .map_err(|error| refused(&error))?;
                 let new = target.name().as_str();
-                let text = with_choice(root, part, id, &choice, Some(new))?;
+                let text = with_choice(root, part, &device, &choice, Some(new))?;
                 (target, Some(text))
             } else {
                 let target = LayoutName::new(&name).map_err(|error| refused(&error))?;

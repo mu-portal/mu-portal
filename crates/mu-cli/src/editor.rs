@@ -1,7 +1,9 @@
 //! The editor of the person: it opens a text in a file of its own and gives the changed text.
 
 use std::ffi::{OsStr, OsString};
+use std::fs::Permissions;
 use std::io::{self, Write as _};
+use std::os::unix::fs::PermissionsExt as _;
 use std::process::Command;
 
 use tempfile::{NamedTempFile, TempPath};
@@ -83,11 +85,19 @@ fn run(editor: &OsStr, file: &OsStr) -> Result<(), String> {
     }
 }
 
-/// Keeps `file`, and gives `error` with its place.
+/// Keeps `file`, and gives `error` with its place. Only this user can read the file, also if the
+/// editor made it with another mode.
 fn kept(file: TempPath, error: &str) -> String {
     let path = file.to_path_buf();
+    let private = std::fs::set_permissions(&path, Permissions::from_mode(0o600));
     match file.keep() {
-        Ok(path) => format!("{error}. Your text is in {}", path.display()),
+        Ok(path) => {
+            let path = path.display();
+            match private {
+                Ok(()) => format!("{error}. Your text is in {path}"),
+                Err(open) => format!("{error}. Your text in {path} can be open to others: {open}"),
+            }
+        }
         Err(failed) => format!(
             "{error}. Your text in {} does not stay: {}",
             path.display(),

@@ -33,7 +33,7 @@ use crate::host::WorldRecipe;
 use crate::images::Images;
 use crate::migrate::Outcome;
 use crate::presence::{self, Presence};
-use mu_config::{Kind, NameError, Os};
+use mu_config::{DeviceName, Kind, NameError, Os};
 use mu_convert::{group_of, layout_file, plan_message};
 
 use crate::secrets::{
@@ -41,7 +41,7 @@ use crate::secrets::{
 };
 use crate::store::{
     AddWorld, ClientPart, ConflictKind, FileVersion, LayoutStep, NamedLayout, Notice, Reloaded,
-    SaveFrom, SettingsOf, Store, WorldAdded, WorldChange, WriteError,
+    SaveFrom, SettingsOf, Store, WorldAdded, WorldChange, WriteError, of_device, settings_path,
 };
 use mu_config::WorldPatterns;
 use mu_config::layout::{
@@ -373,9 +373,9 @@ pub fn event_stream(
     Box::pin(head.chain(events))
 }
 
-/// The configuration of the client of `kind` and `os` in `part`, with the settings of `device`. A bad
-/// name is `invalid_argument`, and its message names it. `device_name` is the name of the device of
-/// the caller.
+/// The configuration of the client of `kind` and `os` in `part`, with the settings of `device`. A
+/// notice about these settings holds the name of `device`. A bad kind or OS is `invalid_argument`,
+/// and its message names it. `device_name` is the name of the device of the caller.
 ///
 /// # Errors
 ///
@@ -384,13 +384,21 @@ pub fn client_config(
     part: &ClientPart,
     kind: &str,
     os: &str,
-    device: Option<DeviceId>,
+    device: Option<&(DeviceId, DeviceName)>,
     device_name: String,
 ) -> Result<proto::GetClientConfigResponse, ConnectError> {
     let refused = |error: NameError| ConnectError::invalid_argument(error.to_string());
     let kind = Kind::parse(kind).map_err(refused)?;
     let os = Os::parse(os).map_err(refused)?;
-    let config = part.resolve(kind, os, device);
+    let mut config = part.resolve(kind, os, device.map(|(id, _)| *id));
+    if let Some((id, name)) = device {
+        let settings = settings_path(*id);
+        for notice in &mut config.notices {
+            if notice.path == settings {
+                *notice = of_device(notice.clone(), name);
+            }
+        }
+    }
     Ok(proto::GetClientConfigResponse {
         device_name,
         store_hash: config.store_hash,
@@ -1464,20 +1472,21 @@ impl proto::ViewService for PortalApi {
             // settings of the caller, and an error for a named device.
             let (device, is_unknown) = if request.device.is_empty() {
                 let host = || Some(self.devices.host().ok()??.id);
-                (caller.and_then(Caller::id).or_else(host), false)
+                let id = caller.and_then(Caller::id).or_else(host);
+                (id.map(|id| (id, self.devices.name_of(caller))), false)
             } else {
                 let name = devices::api::device_name(request.device)?;
                 let id = self
                     .devices
                     .id_of(name.as_str())
                     .map_err(|error| ConnectError::failed_precondition(error.to_string()))?;
-                (id, id.is_none())
+                (id.map(|id| (id, name)), id.is_none())
             };
             let mut reply = client_config(
                 &self.store.client(),
                 request.kind,
                 request.os,
-                device,
+                device.as_ref(),
                 self.devices.name_of(caller).to_string(),
             )?;
             if is_unknown {

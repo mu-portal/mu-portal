@@ -3,11 +3,14 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::pin::pin;
 use std::sync::Arc;
 
 use data_encoding::{BASE32_NOPAD, BASE64_NOPAD, BASE64URL_NOPAD, HEXLOWER, HEXUPPER};
+use futures::{Stream, StreamExt as _};
 use iroh::Endpoint;
 use iroh::endpoint::{Connection, RecvStream, SendStream};
+use mu_client::ClientEvent;
 use mu_identity::code::agree_as_device;
 use mu_identity::endpoint::{self, ALPN};
 use mu_identity::key::PrivateKey;
@@ -105,7 +108,6 @@ async fn offer(verb: &Verb) -> String {
 async fn a_pairing_from_start_to_end() {
     let (server, device) = joined_host(&[]).await;
     assert_eq!(row(&server, "laptop").await.scope, "play");
-    has_mode(&device_file(&server), 0o600);
     has_mode(&device.file(), 0o600);
     has_mode(&device.data.path().join("mu"), 0o700);
     shows(&device, &[]).await;
@@ -138,6 +140,8 @@ async fn mu_pair_starts_a_server() {
     let device = Device::new();
     let mut join = join(&device, &link, &[]).await;
     agree(&mut pair, &mut join).await;
+    // No test helper made this file.
+    has_mode(&machine.data.path().join("mu/journal.db.devices"), 0o600);
 }
 
 #[tokio::test]
@@ -706,6 +710,23 @@ async fn a_rename_reaches_an_open_client() {
     assert!(!client.contents().contains("lost the server"));
 }
 
+/// Waits until `events` gives `name` as the name of the device.
+async fn names_the_device(events: &mut (impl Stream<Item = ClientEvent> + Unpin), name: &str) {
+    wait_until(BOUND, format_args!("the name {name}"), async {
+        while events.next().await.unwrap() != ClientEvent::DeviceName(name.to_owned()) {}
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_rename_alone_sends_the_new_name() {
+    let server = desk().start().await;
+    let mut events = pin!(server.client().config_hashes());
+    names_the_device(&mut events, "desk").await;
+    support::succeeded(&on(&server, &["device", "rename", "desk", "attic"]).await);
+    names_the_device(&mut events, "attic").await;
+}
+
 #[tokio::test]
 async fn an_owner_device_revokes_another() {
     let (server, laptop) = joined_host(&[]).await;
@@ -770,17 +791,29 @@ async fn the_end_of_stdin_revokes_nothing() {
     row(&server, "laptop").await;
 }
 
-#[tokio::test]
-async fn device_revoke_with_settings_that_stay() {
+/// Revokes `laptop` while the directory of its settings has the mode `mode`, so that the server
+/// cannot delete them. The error names the file, and the device is gone.
+async fn revokes_with_settings_that_stay(mode: u32) {
     let (server, _device) = joined_host(&[]).await;
     let file = give_settings(&server, "laptop", "echo = \"hide\"\n").await;
     let dir = file.parent().unwrap();
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o500)).unwrap();
+    fs::set_permissions(dir, fs::Permissions::from_mode(mode)).unwrap();
     let text = revoke_with(&server, "y").await.fails().await;
     fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
     let name = file.file_name().unwrap().to_str().unwrap();
     assert!(text.contains(&format!("clients/devices/{name}")), "{text}");
+    assert!(file.exists());
     assert_eq!(devices(&server).await, NO_DEVICES);
+}
+
+#[tokio::test]
+async fn device_revoke_with_settings_that_stay() {
+    revokes_with_settings_that_stay(0o500).await;
+}
+
+#[tokio::test]
+async fn device_revoke_with_settings_that_the_server_cannot_look_for() {
+    revokes_with_settings_that_stay(0o000).await;
 }
 
 #[tokio::test]

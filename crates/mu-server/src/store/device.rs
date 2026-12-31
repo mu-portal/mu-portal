@@ -108,10 +108,37 @@ fn of_file(error: &PrivateFileError) -> WriteError {
     WriteError::State(error.to_string())
 }
 
+/// `notice`, which is about the settings of the device `name`, with that name.
+pub(crate) fn of_device(notice: Notice, name: &DeviceName) -> Notice {
+    let text = format!("{}; these are the settings of {name}", notice.text);
+    Notice { text, ..notice }
+}
+
+/// The device whose settings are at `path`, a path under the configuration directory.
+fn device_at(path: &str) -> Option<DeviceId> {
+    DeviceId::parse(name_in(path, DEVICES_DIR)?)
+}
+
 impl ClientPart {
-    /// The same part with what `names` tells of each file of the device layers. The notice of a bad
-    /// layer names its device. A file whose name is the name of a device gives the path of the
-    /// settings of that device. A file with an id that no device has is bad.
+    /// The notices of [`Self::notices`]. A notice about the settings of a device names the device.
+    /// The part itself holds no name of a device that has settings, because a rename changes it.
+    pub(super) fn named_notices(
+        &self,
+        names: Option<&HashMap<DeviceId, DeviceName>>,
+    ) -> Vec<Notice> {
+        let name_of = |notice: &Notice| names?.get(&device_at(&notice.path)?);
+        let notices = self.notices().into_iter();
+        notices
+            .map(|notice| match name_of(&notice) {
+                Some(name) => of_device(notice, name),
+                None => notice,
+            })
+            .collect()
+    }
+
+    /// The same part with what `names` tells of each file of the device layers. A file whose name
+    /// is the name of a device gives the path of the settings of that device. A file with an id
+    /// that no device has is bad.
     pub(super) fn with_device_names(
         mut self,
         names: Option<&HashMap<DeviceId, DeviceName>>,
@@ -133,16 +160,9 @@ impl ClientPart {
                 }
                 continue;
             };
-            match (names.get(&id), &mut *state) {
-                (None, _) => {
-                    let reason = "no device has this id, so the server does not use the file";
-                    *state = State::Bad(Notice::new(path, reason));
-                }
-                (Some(name), State::Bad(notice)) => {
-                    let text = format!("{}; these are the settings of {name}", notice.text);
-                    *notice = Notice::whole(path, &text);
-                }
-                (Some(_), State::Good(_) | State::Layout(_)) => {}
+            if !names.contains_key(&id) {
+                let reason = "no device has this id, so the server does not use the file";
+                *state = State::Bad(Notice::new(path, reason));
             }
         }
         self
@@ -233,22 +253,35 @@ impl Store {
     /// link names. The device is gone from the device file before, so each later write of its
     /// settings is refused.
     pub(crate) async fn delete_settings(self: &Arc<Self>, id: DeviceId) -> Result<(), WriteError> {
+        let Some(root) = self.root() else {
+            return Ok(());
+        };
+        let path = settings_path(id);
         // A write that began before the revoke ends first, because it can make the file.
         drop(self.reload.lock().await);
-        if !self.has_settings(id) {
-            return Ok(());
+        match root.join(&path).symlink_metadata() {
+            Ok(_) => {}
+            Err(error) if is_absent(&error) => return Ok(()),
+            Err(error) => return Err(WriteError::Failed(format!("{path}: {error}"))),
         }
-        self.write(move |root, _| {
-            let path = settings_path(id);
-            match std::fs::remove_file(root.join(&path)) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+        self.write(
+            move |root, _| match std::fs::remove_file(root.join(&path)) {
+                Err(error) if !is_absent(&error) => {
                     Err(WriteError::Failed(format!("{path}: {error}")))
                 }
                 Ok(()) | Err(_) => Ok(()),
-            }
-        })
+            },
+        )
         .await
     }
+}
+
+/// Whether `error` says that nothing is at the path.
+fn is_absent(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
 }
 
 /// Writes `text` as the settings of the device `id` under `root`.
