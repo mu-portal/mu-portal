@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use mu_client::{NO_WORLD_ID, NamedWorld, WorldId};
+use mu_client::{NO_ID, NamedWorld, WorldId};
 use mu_config::layout::BlockName;
 
 use crate::edge::{
@@ -33,7 +33,7 @@ pub(crate) fn unknown_world(world: &str) -> String {
 /// The warning of a list of the worlds with an entry whose id is no id of a world. The core does
 /// not list such an entry.
 pub(crate) fn no_world_id() -> String {
-    format!("the server gave no id for a world, {NO_WORLD_ID}")
+    format!("the server gave no id for a world, {NO_ID}")
 }
 
 /// The warning after the server refused a call for the world with the name `world` because it
