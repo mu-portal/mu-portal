@@ -389,7 +389,8 @@ impl Devices {
         }
     }
 
-    /// Runs `before`, removes the paired device `id`, runs `removed`, and ends its connections. The host and the device `caller` stay.
+    /// Runs `before`, removes the paired device `id`, runs `removed`, and ends its connections. The
+    /// host and the device `caller` stay.
     ///
     /// # Errors
     ///
