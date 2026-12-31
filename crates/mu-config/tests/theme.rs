@@ -139,6 +139,15 @@ fn style(fg: Option<Color>, bold: bool, italic: bool) -> Style {
     }
 }
 
+/// The built-in styles of the parts of arrange mode, and of the two parts of the counts of an
+/// editor, which set no field.
+fn other_values() -> impl Iterator<Item = (Part, Style)> {
+    [Part::EditorCount, Part::EditorCountOver]
+        .map(|part| (part, Style::default()))
+        .into_iter()
+        .chain(arrange_values())
+}
+
 #[test]
 fn the_built_in_values() {
     let rgb = |red, green, blue| Some(Color::Rgb(red, green, blue));
@@ -233,13 +242,7 @@ fn the_built_in_values() {
             style(rgb(0x5c, 0x63, 0x70), false, false),
         ),
     ];
-    // The two parts of the counts of an editor set no field of their own.
-    let unset = [Part::EditorCount, Part::EditorCountOver].map(|part| (part, Style::default()));
-    let wanted: Vec<(Part, Style)> = wanted
-        .into_iter()
-        .chain(unset)
-        .chain(arrange_values())
-        .collect();
+    let wanted: Vec<(Part, Style)> = wanted.into_iter().chain(other_values()).collect();
     assert_eq!(wanted.len(), Part::ALL.len());
     for (part, style) in wanted {
         assert_eq!(theme.style(part), &style, "{}", part.name());

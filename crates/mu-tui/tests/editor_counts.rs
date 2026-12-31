@@ -46,7 +46,7 @@ impl Set<'_> {
             ..Default::default()
         };
         if let Some(lines) = self.lines {
-            reply.layout_name = "mine".to_owned();
+            "mine".clone_into(&mut reply.layout_name);
             reply.layout = support::plan(lines).into();
         }
         reply.editor_counts = self
