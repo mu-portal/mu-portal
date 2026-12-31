@@ -677,7 +677,7 @@ pub const EXCLUDE_BUDGET: Duration = Duration::from_millis(1000);
 pub struct IcSettings {
     /// The quote values of the world, which hold the exclude patterns.
     pub quote: Quote,
-    /// The line rules that decide whether a line is an IC line, as [`Rules::ic`] gives them.
+    /// The line rules that decide whether a line is an IC line, as `Rules::ic` gives them.
     pub rules: IcRules,
     /// The table `ic`.
     pub ic: Ic,
