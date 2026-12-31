@@ -39,7 +39,7 @@ A client with the scope `read` cannot report. So an agent that only watches mark
 
 ### The file
 
-The records are in the file `<journal>.presence`, beside the journal. The page [Stored data](/contributing/stored-data/#the-presence-file) gives its format. Only a person removes a record, with `mu device revoke`. No record goes by its age. The host is one device, so it has one record, and nothing has to remove old records of the host.
+The records are in the file `<journal>.presence`, beside the journal. The page [Stored data](/contributing/stored-data/#the-presence-file) gives its format. A person removes a record with `mu device revoke`. A start of the server also removes the record of a device that is not in the device file, and the move of an older file to the format 3 drops each record. No record goes by its age. The host is one device, so it has one record, and nothing has to remove old records of the host.
 
 ### A world in the presence
 

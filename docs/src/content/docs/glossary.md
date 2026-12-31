@@ -453,7 +453,7 @@ A client layer is a file in the directory `clients/` of the configuration of the
 A device is a machine, or an account on a machine, that a client runs on. It has an id that never changes, which picks its [client layer](#client-layer), and a name that `mu device rename` changes. The [host](#host) is one device, and each client on the socket of the server runs on it. A device on another machine must have a [pairing](#pairing) with the server before it can connect. `mu device list` shows the host and the paired devices, and `mu device revoke` removes a paired device. The guide [Devices on other machines](/guides/devices/) describes them.
 
 - Not: a [client](#client), which is the program. Not a [surface](#surface): one device can run several surfaces.
-- Not: the [host](#host), which is the machine of the server. The host is a device too, after a client first ran on it.
+- Not: the [host](#host), which is the machine of the server. The host is a device too, after a client first ran on it or a verb first wrote its settings.
 
 ## attached
 

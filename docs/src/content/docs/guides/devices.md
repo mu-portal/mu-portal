@@ -105,7 +105,7 @@ The columns are:
 
 A `-` shows that the device has no such value. If the network of a device fails, the device shows `attached` for about 15 seconds more. If there is nothing to list, the verb prints `no devices`.
 
-`mu device show <name>` shows one device with its [settings](#change-the-settings-of-a-device). With `--json`, both verbs print the same facts for a program, and the id of each device too.
+`mu device show <name>` shows one device with its [settings](#change-the-settings-of-a-device). With `--json`, both verbs print the name, the id, the scope, the last use and the current world of each device for a program. The output also says whether the device is the host and whether it is attached. `mu device show --json` adds the settings. The output does not hold the day of the pairing or the hash of the key.
 
 The verbs of `mu device` also work on a paired device with the scope `owner`. So you can manage the devices of a server with no shell on its host. Only `mu pair` needs the host.
 

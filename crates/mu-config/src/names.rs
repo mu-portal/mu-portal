@@ -27,7 +27,8 @@ pub(crate) fn by_name<T: Copy>(all: &[T], name_of: fn(T) -> &'static str, name: 
 }
 
 /// `base`, or `base` with the first free number at its end, such as `base-2`. The result has at
-/// most `max` bytes, so a long `base` loses its end. `is_taken` tells whether a name is in use.
+/// most `max` bytes, so a long `base` loses its end. `max` must have room for the number.
+/// `is_taken` tells whether a name is in use.
 #[must_use]
 pub fn free_name(base: &str, max: usize, is_taken: impl Fn(&str) -> bool) -> String {
     let cut = |length: usize| match base.get(..base.floor_char_boundary(length)) {
