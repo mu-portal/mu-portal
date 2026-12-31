@@ -15,7 +15,9 @@ use crate::arrange::{
 use crate::geometry::{content, title_cells_of};
 use crate::keymap::{Keymap, first_key};
 use crate::model::Model;
+use crate::text_row::ELLIPSIS;
 use crate::update::ArrangeAct;
+use crate::width::Profile;
 
 /// The lines of the frame of a pane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +122,16 @@ pub struct Point {
 /// The least columns of a pane with no frame that shows arrows.
 const ARROWS_COLUMNS: u16 = 18;
 
+/// A row of a pane that lists the streams that the picked output shows or leaves out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListRow {
+    /// The text, with a space on each side if the pane has the columns. A list that is too wide
+    /// ends with `…`.
+    pub text: String,
+    /// The cells of the text, one row.
+    pub area: Area,
+}
+
 /// A pane in arrange mode.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaneView {
@@ -150,6 +162,9 @@ pub struct PaneView {
     pub mark: Option<Mark>,
     /// The mark of each block of a stack, in the title row.
     pub titles: Vec<Mark>,
+    /// The rows `shows` and `omits` of a picked output, below the mark, or from the middle of a
+    /// pane with no mark.
+    pub lists: Vec<ListRow>,
 }
 
 impl PaneView {
@@ -167,6 +182,7 @@ impl PaneView {
         on_frame
             || self.mark.as_ref().is_some_and(|mark| mark.area.holds(x, y))
             || self.points.iter().any(|point| point.cell == (x, y))
+            || self.lists.iter().any(|row| row.area.holds(x, y))
     }
 
     /// Whether the cell is in the title row of the pane.
@@ -189,6 +205,8 @@ pub enum Hit {
     },
     /// The last row, and what its part or its key name in the cell runs.
     Row(Option<ArrangeAct>),
+    /// The row of the streams that no pane shows.
+    Unshown,
     /// A title row.
     Title {
         /// The first block of the pane.
@@ -495,34 +513,45 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
     }
     let parts = match pick {
         Pick::New(..) => vec![onto, drop],
-        Pick::Shown(block) => {
-            let output = scene.layout.holds(BlockKind::Output, block);
-            let shows = output.then(|| {
-                let entries = [("arrange-show", ArrangeAct::Show)];
-                part_of(keymap, &entries, "shows", false)
-            });
-            let shows = shows.flatten();
-            let sizes = [
-                ("arrange-shrink", ArrangeAct::Shrink),
-                ("arrange-grow", ArrangeAct::Grow),
-            ];
-            vec![
-                part_of(keymap, &MOVES, "move", false),
-                onto,
-                part_of(
-                    keymap,
-                    &[("arrange-rename", ArrangeAct::Rename)],
-                    "name",
-                    false,
-                ),
-                shows,
-                part_of(keymap, &sizes, "size", false),
-                part_of(keymap, &[("arrange-hide", ArrangeAct::Hide)], "hide", false),
-                drop,
-            ]
-        }
+        Pick::Shown(block) => shown_parts(scene, block, onto, drop),
     };
     (picked, parts)
+}
+
+/// The parts of the last row for the picked block `block` of the screen, with no second block.
+/// `onto` and `drop` are the parts that each pick has.
+fn shown_parts(
+    scene: &Scene,
+    block: &BlockName,
+    onto: Option<RowPart>,
+    drop: Option<RowPart>,
+) -> Vec<Option<RowPart>> {
+    let keymap = scene.keymap;
+    let output = scene.layout.holds(BlockKind::Output, block);
+    let streams = |entry: &str, act: ArrangeAct, word: &str| {
+        output
+            .then(|| part_of(keymap, &[(entry, act)], word, false))
+            .flatten()
+    };
+    let sizes = [
+        ("arrange-shrink", ArrangeAct::Shrink),
+        ("arrange-grow", ArrangeAct::Grow),
+    ];
+    vec![
+        part_of(keymap, &MOVES, "move", false),
+        onto,
+        part_of(
+            keymap,
+            &[("arrange-rename", ArrangeAct::Rename)],
+            "name",
+            false,
+        ),
+        streams("arrange-show", ArrangeAct::Show, "shows"),
+        streams("arrange-omit", ArrangeAct::Omit, "omits"),
+        part_of(keymap, &[("arrange-hide", ArrangeAct::Hide)], "hide", false),
+        part_of(keymap, &sizes, "size", false),
+        drop,
+    ]
 }
 
 /// The last row of `scene`. `label_part` is the part of the theme under its label. While the
@@ -643,6 +672,75 @@ fn shorten(label: &mut String, width: u16, screen: u16) {
         .join(" ");
 }
 
+/// The start of the row of the streams that no pane shows.
+const UNSHOWN_LABEL: &str = " No pane shows: ";
+
+/// The word after the key on the row of the streams that no pane shows.
+pub(crate) const UNSHOWN_WORD: &str = " list";
+
+/// The row above the last row, while a stream shows in no pane.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnshownRow {
+    /// The start of the row and the names. Names with no room are counted as `+N`.
+    pub names: String,
+    /// The key that opens the box, if one is bound.
+    pub key: Option<String>,
+}
+
+/// The row of the streams that no pane shows, fit to the width of the screen.
+fn unshown_row(scene: &Scene) -> Option<UnshownRow> {
+    let unshown = scene.mode.unshown();
+    if unshown.is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = unshown.iter().map(|each| each.name.as_str()).collect();
+    let width = scene.screen.0.saturating_sub(columns_of(UNSHOWN_LABEL));
+    // The key goes first: the label and the count stay whole.
+    let count = columns_of(&format!("+{}", names.len()));
+    let (key, room) = first_key(scene.keymap, "arrange-list-unshown")
+        .map(shown_key)
+        .map(|key| {
+            let tail = columns_of(SEPARATOR) + columns_of(&key) + columns_of(UNSHOWN_WORD);
+            (key, width.saturating_sub(tail))
+        })
+        .filter(|(_, room)| *room >= count)
+        .map_or((None, width), |(key, room)| (Some(key), room));
+    // The first `count` names, and the count of the others.
+    let text = |count: usize| match (count, names.len() - count) {
+        (_, 0) => names.join(", "),
+        (0, rest) => format!("+{rest}"),
+        (_, rest) => format!("{} +{rest}", names[..count].join(", ")),
+    };
+    Some(UnshownRow {
+        names: format!("{UNSHOWN_LABEL}{}", text(fitting(&names, room))),
+        key,
+    })
+}
+
+/// The most of the first `names` that fit in `room` columns with the count of the others. It adds
+/// each width one time, so a long list costs no text for each shorter start.
+fn fitting(names: &[&str], room: u16) -> usize {
+    let mut used = 0_u16;
+    let mut fits = 0;
+    for (at, name) in names.iter().enumerate() {
+        let gap = if at == 0 { 0 } else { columns_of(", ") };
+        used = used.saturating_add(gap).saturating_add(columns_of(name));
+        if used > room {
+            break;
+        }
+        let rest = names.len() - at - 1;
+        let count = if rest == 0 {
+            0
+        } else {
+            columns_of(&format!(" +{rest}"))
+        };
+        if used.saturating_add(count) <= room {
+            fits = at + 1;
+        }
+    }
+    fits
+}
+
 /// Each element of arrange mode on the screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Overlay {
@@ -651,6 +749,8 @@ pub struct Overlay {
     /// The cells where the block of a drag lands, or the block of the touch point under the
     /// mouse.
     pub landing: Option<Area>,
+    /// The row above the last row, while a stream shows in no pane.
+    pub unshown: Option<UnshownRow>,
     /// The last row.
     pub row: Row,
     /// The row of the screen that shows [`Overlay::row`].
@@ -672,6 +772,9 @@ impl Overlay {
     pub fn hit(&self, column: u16, row: u16) -> Hit {
         if row == self.last {
             return Hit::Row(self.row.act_at(column));
+        }
+        if self.unshown.is_some() && row.checked_add(1) == Some(self.last) {
+            return Hit::Unshown;
         }
         let Some((pane, first)) = self.panes.iter().find_map(|pane| {
             let first = pane.blocks.first()?;
@@ -914,6 +1017,8 @@ pub(crate) struct Scene<'a> {
     pub(crate) mouse: Option<(u16, u16)>,
     /// The block in front of a pane.
     pub(crate) front: &'a dyn Fn(&Placed) -> Option<BlockName>,
+    /// The widths of the characters on the terminal.
+    pub(crate) profile: &'a Profile,
 }
 
 /// The part of the first row of `pane`, if it has one.
@@ -924,6 +1029,53 @@ fn row_part(pane: &Placed) -> Option<Part> {
         BlockKind::Output => pane.title.then_some(Part::PaneTabRow),
         BlockKind::Editor => None,
     }
+}
+
+/// The rows of the lists of the output `block` in its pane `view`: below the mark, or from the
+/// middle with no mark, inside the frame, in the center of the row. A block that is no output has none, and so does a pane with
+/// no room for each row.
+fn list_rows(scene: &Scene, block: &BlockName, view: &PaneView) -> Vec<ListRow> {
+    if !scene.layout.holds(BlockKind::Output, block) {
+        return Vec::new();
+    }
+    let table = scene.layout.table(block);
+    let mut texts = vec![format!("shows {}", table.shown_patterns(block).join(" "))];
+    if !table.omit.is_empty() {
+        texts.push(format!("omits {}", table.omit.to_texts().join(" ")));
+    }
+    let inner = view.inner;
+    let edge = u16::from(view.frame.is_some());
+    let width = inner.width.saturating_sub(2 * edge);
+    let bottom = (inner.y + inner.height).saturating_sub(edge);
+    let top = view.mark.as_ref().map_or_else(
+        || inner.y + inner.height / 2,
+        |mark| mark.area.y + mark.area.height,
+    );
+    let count = u16::try_from(texts.len()).unwrap_or(u16::MAX);
+    if width == 0 || bottom.saturating_sub(top) < count {
+        return Vec::new();
+    }
+    texts
+        .into_iter()
+        .zip(top..)
+        .map(|(mut text, y)| {
+            if columns_of(&text) > width {
+                let room = usize::from(width).saturating_sub(scene.profile.width(ELLIPSIS));
+                let (kept, _) = scene.profile.cut(&text, room, false);
+                text = format!("{kept}{ELLIPSIS}");
+            } else if columns_of(&text).saturating_add(2) <= width {
+                text = format!(" {text} ");
+            }
+            let columns = columns_of(&text).min(width);
+            let area = Area {
+                x: inner.x + edge + (width - columns) / 2,
+                y,
+                width: columns,
+                height: 1,
+            };
+            ListRow { text, area }
+        })
+        .collect()
 }
 
 /// The view of `pane`, which has the part `part` of the theme. `order` holds the blocks of the
@@ -1005,7 +1157,13 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
         state,
         mark,
         titles,
+        lists: Vec::new(),
     };
+    if state == PaneState::Picked
+        && let Some(block) = picked
+    {
+        view.lists = list_rows(scene, block, &view);
+    }
     if scene.mode.picked().is_some() {
         view.points = points_of(scene, order, pane, &view);
     }
@@ -1042,6 +1200,7 @@ pub(crate) fn build(scene: &Scene) -> Overlay {
     Overlay {
         panes,
         landing,
+        unshown: unshown_row(scene),
         row,
         last: scene.screen.1.saturating_sub(1),
     }
@@ -1062,6 +1221,7 @@ pub fn overlay(model: &Model) -> Option<Overlay> {
         screen: model.screen.unwrap_or_default(),
         mouse: mode.mouse(),
         front: &|pane| crate::geometry::front(model, pane).map(|block| block.name.clone()),
+        profile: &model.caps.profile,
     }))
 }
 

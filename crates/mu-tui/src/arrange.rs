@@ -1,11 +1,12 @@
 //! Arrange mode: the player moves, stacks, adds, hides, resizes and names the blocks of the
-//! screen, and sets what an output shows, with keys or with a drag, and sees each step. Ctrl+S
+//! screen, and sets what an output shows and leaves out, with keys or with a drag, and sees each
+//! step. Ctrl+S
 //! saves, `w` saves under another name, and Esc restores.
 
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockKind, BlockName, Border, Change, Changed, LINES_MAX, Layout,
     LayoutError, LostSize, Place, Placed, REWRITTEN, Side, Solved, Step, TableChange,
-    leftover_notice, lost_notice, new_block_name,
+    UnshownStream, leftover_notice, lost_notice, new_block_name,
 };
 use mu_config::stream::Patterns;
 use mu_config::{KeyContext, LayoutName, PICK_PREFIX, PICK_SLOTS};
@@ -17,6 +18,7 @@ use termina::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind}
 use crate::arrange_view::{Hit, overlay, shown_key};
 use crate::editor::EditorState;
 use crate::keymap::{Bound, Keymap, first_key};
+use crate::modal::{Modal, ModalKind};
 use crate::model::{Level, Model, Release};
 use crate::registry::EntryId;
 use crate::update::{Action, ArrangeAct, Effect, edit_line, input_key, printable};
@@ -113,6 +115,8 @@ pub(crate) enum LineKind {
     Name(BlockName),
     /// The patterns of `show` of this output.
     Show(BlockName),
+    /// The patterns of `omit` of this output.
+    Omit(BlockName),
     /// The name under which the layout is saved.
     SaveAs,
 }
@@ -123,6 +127,7 @@ impl LineKind {
         match self {
             Self::Name(block) => format!("NAME {block}"),
             Self::Show(block) => format!("SHOW {block}"),
+            Self::Omit(block) => format!("OMIT {block}"),
             Self::SaveAs => "SAVE AS".to_owned(),
         }
     }
@@ -134,7 +139,7 @@ pub(crate) struct TextLine {
     pub(crate) kind: LineKind,
     /// The text and its cursor.
     pub(crate) editor: EditorState,
-    /// The streams that the line of `show` lists and completes.
+    /// The streams that the lines of `show` and `omit` list and complete.
     pub(crate) streams: Vec<String>,
     /// Why the last accept was refused, until the next key.
     pub(crate) reason: Option<String>,
@@ -171,6 +176,20 @@ enum Accepted {
     SaveAs(LayoutName),
 }
 
+/// The layout with the patterns of `text` in the field of the table of `block` that `change`
+/// sets, or why it is refused.
+fn with_patterns(
+    layout: &Layout,
+    block: &BlockName,
+    text: &str,
+    change: fn(Patterns) -> TableChange,
+) -> Result<Changed, String> {
+    let patterns = Patterns::read(text).map_err(|(word, reason)| format!("{word}: {reason}"))?;
+    layout
+        .apply(Change::Output(block.clone(), change(patterns)))
+        .map_err(|error| error.to_string())
+}
+
 /// The state of arrange mode.
 #[derive(Clone, Debug)]
 pub(crate) struct Arrange {
@@ -195,13 +214,18 @@ pub(crate) struct Arrange {
     message: Option<String>,
     /// Each size that the changes of the mode up to the layout on the screen dropped.
     lost: Vec<LostSize>,
+    /// The streams that no pane shows, as [`Model::follow_unshown`] last computed them.
+    unshown: Vec<UnshownStream>,
     /// The block of a drag, and the cell of the mouse.
     drag: Option<(BlockName, u16, u16)>,
     /// What the press of the left button was on, until its release.
-    press: Option<Hit>,
+    press: Option<(Hit, (u16, u16))>,
     /// The cell of the mouse, while no button is down.
     mouse: Option<(u16, u16)>,
 }
+
+/// The message of the last row while the box has nothing to list.
+const EACH_SHOWS: &str = "each stream shows in a pane";
 
 /// The key name of the first key that picks the block of `slot`, or else the name of its first
 /// wheel step.
@@ -388,6 +412,7 @@ impl Arrange {
             adding: false,
             message: None,
             lost: Vec::new(),
+            unshown: Vec::new(),
             drag: None,
             press: None,
             mouse: None,
@@ -456,6 +481,11 @@ impl Arrange {
         }
     }
 
+    /// The streams that no pane shows.
+    pub(crate) fn unshown(&self) -> &[UnshownStream] {
+        &self.unshown
+    }
+
     /// Adds `layout`, the state before a change, to the undo list.
     fn keep(&mut self, layout: Layout) {
         self.undo.push(Before {
@@ -485,18 +515,16 @@ impl Arrange {
                             .map_err(|error| error.to_string())
                     })
             }
-            LineKind::Show(block) => Patterns::read(text)
-                .map_err(|(word, reason)| format!("{word}: {reason}"))
-                .and_then(|show| {
-                    let change = TableChange {
-                        show: Some(show),
-                        ..TableChange::default()
-                    };
-                    layout
-                        .apply(Change::Output(block.clone(), change))
-                        .map(|changed| (changed, None))
-                        .map_err(|error| error.to_string())
-                }),
+            LineKind::Show(block) => with_patterns(layout, block, text, |show| TableChange {
+                show: Some(show),
+                ..TableChange::default()
+            })
+            .map(|changed| (changed, None)),
+            LineKind::Omit(block) => with_patterns(layout, block, text, |omit| TableChange {
+                omit: Some(omit),
+                ..TableChange::default()
+            })
+            .map(|changed| (changed, None)),
             LineKind::SaveAs => match LayoutName::new(text) {
                 Ok(name) => {
                     let taken = name.as_str() != seen.name
@@ -836,6 +864,32 @@ impl Model {
         self.edits.arrange().is_some()
     }
 
+    /// Computes again the streams that no pane shows, while arrange mode is on: from the layout
+    /// on the screen and the lines of the current world.
+    pub(crate) fn follow_unshown(&mut self) {
+        if !self.arranges() {
+            return;
+        }
+        let sets = self.core().stream_sets();
+        let unshown = self.layout().unshown_streams(self.focused(), &sets);
+        let Some(mode) = self.edits.arrange_mut() else {
+            return;
+        };
+        if let Some(open) = self
+            .modal
+            .as_mut()
+            .filter(|open| open.kind() == ModalKind::Unshown)
+        {
+            if unshown.is_empty() {
+                self.modal = None;
+                mode.message = Some(EACH_SHOWS.to_owned());
+            } else {
+                open.set_unshown(&unshown);
+            }
+        }
+        mode.unshown = unshown;
+    }
+
     /// Leaves the mode and saves the layout, if the mode changed it.
     fn arrange_save(&mut self) {
         let Some(mode) = self.edits.take_arrange() else {
@@ -949,7 +1003,7 @@ impl Model {
         let mut editor = EditorState::with_caps(std::sync::Arc::clone(&self.caps));
         editor.set_text(text);
         let streams = match kind {
-            LineKind::Show(_) => self.core().snapshot().streams,
+            LineKind::Show(_) | LineKind::Omit(_) => self.core().snapshot().streams,
             _ => Vec::new(),
         };
         if let Some(mode) = self.edits.arrange_mut() {
@@ -962,8 +1016,8 @@ impl Model {
         }
     }
 
-    /// Opens the line of `arrange-rename`, `arrange-show` or `arrange-save-as`, if the pick can
-    /// take it. If not, the last row says why.
+    /// Opens the line of `arrange-rename`, `arrange-show`, `arrange-omit` or `arrange-save-as`,
+    /// if the pick can take it. If not, the last row says why.
     fn start_line(&mut self, step: ArrangeAct) {
         let layout = &self.seen.layout.layout;
         let Some(mode) = self.edits.arrange_mut() else {
@@ -971,7 +1025,7 @@ impl Model {
         };
         let (kind, text) = match step {
             ArrangeAct::SaveAs => (LineKind::SaveAs, String::new()),
-            ArrangeAct::Show => {
+            ArrangeAct::Show | ArrangeAct::Omit => {
                 let Some(block) = mode.placed_pick() else {
                     return;
                 };
@@ -979,9 +1033,13 @@ impl Model {
                     mode.message = Some(format!("{block} shows no streams"));
                     return;
                 }
-                let show = layout.table(&block).show;
-                let text = show.map(|show| show.to_texts().join(" "));
-                (LineKind::Show(block), text.unwrap_or_default())
+                let table = layout.table(&block);
+                if step == ArrangeAct::Omit {
+                    (LineKind::Omit(block), table.omit.to_texts().join(" "))
+                } else {
+                    let text = table.show.map(|show| show.to_texts().join(" "));
+                    (LineKind::Show(block), text.unwrap_or_default())
+                }
             }
             _ => {
                 let Some(block) = mode.placed_pick() else {
@@ -1080,7 +1138,18 @@ impl Model {
                 None
             }
             ArrangeAct::Undo => mode.undo(),
-            ArrangeAct::Rename | ArrangeAct::Show | ArrangeAct::SaveAs => {
+            ArrangeAct::ListUnshown => {
+                if mode.unshown.is_empty() {
+                    mode.message = Some(EACH_SHOWS.to_owned());
+                } else {
+                    // The box takes the release of a drag, so the drag ends here.
+                    mode.end_drag();
+                    mode.press = None;
+                    self.modal = Some(Modal::unshown(&mode.unshown));
+                }
+                None
+            }
+            ArrangeAct::Rename | ArrangeAct::Show | ArrangeAct::Omit | ArrangeAct::SaveAs => {
                 return self.start_line(step);
             }
         };
@@ -1134,7 +1203,7 @@ impl Model {
                 if let Some(from) = from {
                     mode.start_drag(from, column, row);
                 }
-                mode.press = Some(hit);
+                mode.press = Some((hit, (column, row)));
             }
             MouseEventKind::Drag(MouseButton::Left) => {
                 if let Some(drag) = self.edits.drag_mut() {
@@ -1187,8 +1256,14 @@ impl Model {
             return;
         };
         mode.mouse = Some((column, row));
-        let Some(press) = mode.press.take() else {
+        let Some((press, pressed)) = mode.press.take() else {
             return mode.end_drag();
+        };
+        // A release on the cell of the press is a click, also if the panes moved since then.
+        let at = if pressed == (column, row) {
+            press.clone()
+        } else {
+            at
         };
         // A border that moved is one step of the undo list, and the mode saves nothing.
         if let (Some(Release::Moved(refused)), Some(from)) = (released, from) {
@@ -1209,6 +1284,7 @@ impl Model {
                 }
             }
             (Hit::Row(Some(act)), Hit::Row(Some(at))) if act == at => self.arrange_act(act),
+            (Hit::Unshown, Hit::Unshown) => self.arrange_act(ArrangeAct::ListUnshown),
             (Hit::Title { pane, block }, Hit::Title { pane: at, .. }) if pane == at => {
                 mode.end_drag();
                 let Some(view) = overlay.pane(&pane) else {

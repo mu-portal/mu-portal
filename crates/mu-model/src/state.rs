@@ -442,6 +442,12 @@ impl State {
         self.layouts.of(self.name_of(world)).table(&key.block).group
     }
 
+    /// The sets of streams of the lines of the current world.
+    pub(crate) fn stream_sets(&self) -> Vec<Vec<StreamName>> {
+        self.focused()
+            .map_or_else(Vec::new, |world| self.streams.sets_of(world))
+    }
+
     /// The present state with no pane, no number and no id of the layout.
     fn parts(&self) -> Snapshot {
         let focused = self.focused();
@@ -985,7 +991,7 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Search => a.search != b.search || a.search_failed != b.search_failed,
         StatePart::Around => a.around != b.around,
         // The snapshot holds no history, so a mark is a change.
-        StatePart::History | StatePart::Pane(_) => true,
+        StatePart::Streams | StatePart::History | StatePart::Pane(_) => true,
     }
 }
 
@@ -1085,10 +1091,6 @@ fn route(
         .showing(name, names)
         .map(|block| key_of(layout, world, block))
         .collect();
-    let missing = if keys.is_empty() {
-        layout.unshown(name, names).into_iter().cloned().collect()
-    } else {
-        Vec::new()
-    };
+    let missing = layout.missing(name, names).into_iter().cloned().collect();
     (keys, missing)
 }

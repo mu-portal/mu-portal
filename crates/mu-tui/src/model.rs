@@ -26,7 +26,7 @@ use crate::editor::EditorState;
 use crate::geometry;
 use crate::keymap::Keymap;
 use crate::links::Targets;
-use crate::modal::Modal;
+use crate::modal::{Modal, ModalKind};
 use crate::pane::{Caps, PaneState};
 use crate::question::Losses;
 use crate::search_view::LINES_MAX;
@@ -255,6 +255,16 @@ impl Model {
         }
         self.follow_search(&last);
         self.take_returned();
+        self.follow_unshown();
+        // The box of arrange mode ends with the mode.
+        if !self.arranges()
+            && self
+                .modal
+                .as_ref()
+                .is_some_and(|open| open.kind() == ModalKind::Unshown)
+        {
+            self.modal = None;
+        }
     }
 
     /// Gives the new id of a world what the client holds for its id before. This is its editors with

@@ -306,6 +306,8 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     arrange("arrange-add"),
     arrange("arrange-rename"),
     arrange("arrange-show"),
+    arrange("arrange-omit"),
+    arrange("arrange-list-unshown"),
     arrange("arrange-save-as"),
     answer("modal-close"),
     menu("modal-up"),
