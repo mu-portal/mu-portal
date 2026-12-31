@@ -104,7 +104,7 @@ WHEN a migration succeeds, the server SHALL write one line to stderr. The line S
 #### Scenario: No line for a current file
 - **GIVEN** `<dir>/j.db` is a journal file of the format 5
 - **WHEN** the user runs `mu server --socket <dir>/s.sock --journal-file <dir>/j.db`
-- **THEN** stderr holds no line with `format 4`, and no file `<dir>/j.db.format-4` exists
+- **THEN** stderr holds no line with `moved from format`, and no file `<dir>/j.db.format-5` exists
 
 ### Requirement: The move of a file before the format 4 removes each prompt with no visible text
 WHEN the server moves a journal file of the format 1, 2 or 3, it SHALL remove each prompt of a game with no visible text, as the capability `event-journal` defines it. The other events SHALL stay in their order. IF the move removes a prompt, THEN the kept events SHALL get sequence numbers with no gap from the first number of the file, and new hashes. A search SHALL find each line under its new number.

@@ -73,7 +73,7 @@ WHEN the server judges lines that the journal holds already, it SHALL record no 
 #### Scenario: A bad name in older lines
 - **GIVEN** a server with a journal file whose last event has the number 6, and events 5 and 6 are the lines `[Role.Play] hi` and `[Role.Play] yo` of the configured world `alpha/aria`
 - **WHEN** the user adds the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`, and runs `mu config reload`
-- **THEN** the last event of the journal still has the number 6
+- **THEN** the journal holds one event after event 6, the echo `settings changed, applied`
 - **AND** the log holds one warning that names `alpha/aria` and `chan`, and it does not hold `hi`, `yo` or `role.play`, in any case of the letters
 
 ### Requirement: A slow rule is off for the rest of the older lines

@@ -625,14 +625,14 @@ async fn a_bad_name_in_older_lines() {
         "pattern = '^\\[([^\\]]+)\\] '\nstream = 'chan-$1'",
     ))
     .await;
-    let new: Vec<EventKind> = read(&rig.server, before + 1)
+    let new: Vec<(EventKind, String)> = read(&rig.server, before + 1)
         .await
         .1
-        .iter()
-        .map(|event| event.kind.as_known().expect("a known kind"))
+        .into_iter()
+        .map(|event| (event.kind.as_known().expect("a known kind"), event.text))
         .collect();
-    // The one new event is the line that says that the settings changed.
-    assert_eq!(new, [EventKind::EVENT_KIND_ECHO]);
+    let echo = "settings changed, applied".to_owned();
+    assert_eq!(new, [(EventKind::EVENT_KIND_ECHO, echo)]);
     let is_warning = |line: &str| line.contains("WARN") && line.contains("rule");
     assert!(rig.server.wait_stderr(is_warning).await.is_some());
     let warnings = warnings(&rig.server);
