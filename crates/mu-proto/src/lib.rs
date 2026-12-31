@@ -242,6 +242,7 @@ mod tests {
         let position = ReportPresenceRequest {
             positions: vec![ReadPosition::default()],
             current: Some(NoCurrentWorld::default().into()),
+            surface_id: ID.to_owned(),
             ..Default::default()
         };
         assert_eq!(broken(&position), ["positions[0].world_id: required"]);
@@ -331,11 +332,15 @@ mod tests {
 
     #[test]
     fn a_choice_with_no_value_breaks_the_rule() {
+        let report = ReportPresenceRequest {
+            surface_id: ID.to_owned(),
+            ..Default::default()
+        };
         assert_eq!(
             (
                 broken(&SearchLinesRequest::default()),
                 broken(&GetSecretStoreRequest::default()),
-                broken(&ReportPresenceRequest::default())
+                broken(&report)
             ),
             (
                 vec!["scope: required".to_owned()],
