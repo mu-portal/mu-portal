@@ -411,6 +411,17 @@ pub fn client_config(
             ..Default::default()
         }
         .into(),
+        editor_counts: proto::EditorCounts {
+            show: config
+                .editor_counts
+                .show
+                .iter()
+                .map(|each| each.name().to_owned())
+                .collect(),
+            labels: config.editor_counts.labels.name().to_owned(),
+            ..Default::default()
+        }
+        .into(),
         world_layouts: config.world_layouts.into_iter().map(named_layout).collect(),
         theme: config.theme.into_iter().collect(),
         ..Default::default()

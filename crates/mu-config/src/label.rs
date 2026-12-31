@@ -226,3 +226,56 @@ impl Segment {
         Ok(segments)
     }
 }
+
+/// One count of the readout of an editor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CountPart {
+    /// The characters of the text.
+    Chars,
+    /// The words of the text.
+    Words,
+    /// The lines of the text.
+    Lines,
+    /// The part of the draft limit that the text uses.
+    Limit,
+}
+
+impl CountPart {
+    /// Every count, in the order of a readout whose configuration gives none.
+    pub const ALL: [Self; 4] = [Self::Chars, Self::Words, Self::Lines, Self::Limit];
+
+    /// The name of the count in a list.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Chars => "chars",
+            Self::Words => "words",
+            Self::Lines => "lines",
+            Self::Limit => "limit",
+        }
+    }
+
+    /// Checks a list of count names.
+    ///
+    /// # Errors
+    ///
+    /// A [`FieldError`] for an unknown count, and for a count twice in the list.
+    pub fn check<S: AsRef<str>>(names: &[S]) -> Result<Vec<Self>, FieldError> {
+        let mut parts = Vec::new();
+        for name in names {
+            let name = name.as_ref();
+            let Some(part) = Self::ALL.into_iter().find(|each| each.name() == name) else {
+                let all = Self::ALL.map(Self::name);
+                return bad(format!(
+                    "no count is named {name}: the counts are {}",
+                    listed(&all)
+                ));
+            };
+            if parts.contains(&part) {
+                return bad(format!("the count {name} is in the list twice"));
+            }
+            parts.push(part);
+        }
+        Ok(parts)
+    }
+}

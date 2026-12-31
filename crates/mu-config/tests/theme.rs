@@ -233,7 +233,13 @@ fn the_built_in_values() {
             style(rgb(0x5c, 0x63, 0x70), false, false),
         ),
     ];
-    let wanted: Vec<(Part, Style)> = wanted.into_iter().chain(arrange_values()).collect();
+    // The two parts of the counts of an editor set no field of their own.
+    let unset = [Part::EditorCount, Part::EditorCountOver].map(|part| (part, Style::default()));
+    let wanted: Vec<(Part, Style)> = wanted
+        .into_iter()
+        .chain(unset)
+        .chain(arrange_values())
+        .collect();
     assert_eq!(wanted.len(), Part::ALL.len());
     for (part, style) in wanted {
         assert_eq!(theme.style(part), &style, "{}", part.name());

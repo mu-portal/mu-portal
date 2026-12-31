@@ -463,6 +463,16 @@ message GetClientConfigResponse {
   TimeDividers time_dividers = 22;
   // Each key of the confirm context, by its canonical name, and what it runs.
   repeated Binding confirm_bindings = 23;
+  // The readout that each editor shows about its text.
+  EditorCounts editor_counts = 24;
+}
+
+// The table `[editor-counts]` of a client: the readout of the text of an editor.
+message EditorCounts {
+  // The names of the counts, in the order that they show. An empty list shows no readout.
+  repeated string show = 1;
+  // How the counts are labeled: `words`, `letters` or `none`.
+  string labels = 2;
 }
 
 // The table `[seen]` of a client: when a line on its screen counts as seen.
