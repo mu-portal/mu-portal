@@ -1,0 +1,3 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: "A player sees and edits both what a pane shows and what it leaves out, for the picked pane, without leaving arrange mode. Why not a status bar line in layout mode that lists unmapped streams, perhaps up to N number, and a pop up or modal to show them all with a key/mouse click?"

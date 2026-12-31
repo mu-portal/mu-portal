@@ -338,6 +338,7 @@ impl Follower {
                 (mine.search, mine.search_failed) = (now.search, now.search_failed);
             }
             StatePart::Around => mine.around = now.around,
+            StatePart::Streams => mine.streams.clone_from(&now.streams),
             // The snapshot holds no history.
             StatePart::History => {}
             StatePart::Pane(id) => {

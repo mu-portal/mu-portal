@@ -573,3 +573,18 @@ fn a_reply_of_the_new_server_before_the_reset() {
         (Some(id(ARIA)), Some(other_id(ARIA)), 2)
     );
 }
+
+#[test]
+fn a_restore_keeps_the_seen_sets() {
+    let rig = aria_and_bryn();
+    rig.line_in(ARIA, "x", &["chan-public"]);
+    rig.reset(0);
+    list(&rig, vec![listed(BRYN), listed_as(ARIA, other_id(ARIA))]);
+    let sets = rig.core.stream_sets();
+    assert!(
+        sets.iter()
+            .flatten()
+            .any(|name| name.as_str() == "chan-public"),
+        "{sets:?}"
+    );
+}

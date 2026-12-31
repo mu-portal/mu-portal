@@ -747,14 +747,14 @@ underline = true
 | `modal-description` | The description of an entry, and the age of a draft in the list of the drafts |
 | `completion-ghost` | The suggestion of completion and the hint of an argument, after the cursor of the editor |
 | `arrange-pane-1` to `arrange-pane-6` | The frame and the mark of a pane in arrange mode. The first pane takes `arrange-pane-1`, the second `arrange-pane-2`, and the seventh `arrange-pane-1` again. If a pane touches an earlier pane with the same part, it takes the next free part |
-| `arrange-badge` | A mark in the small form, which is a badge, and the label of the last row of arrange mode. Its fields add to the style of the pane |
+| `arrange-badge` | A mark in the small form, which is a badge, the label of the last row of arrange mode, and the rows `shows` and `omits` of the picked output. Its fields add to the style of the pane |
 | `arrange-picked` | The mark of the picked block. Its fields add to the style of its pane |
 | `arrange-content` | Each cell of text of a pane while arrange mode is on. Its fields add to the style of the cell |
 | `arrange-drop` | The part of a pane where the picked block lands. Its fields add to the style of each cell |
 | `arrange-touch` | An arrow or a stack point of arrange mode. Its fields add to the style of the pane |
 | `arrange-touch-active` | The arrow or the stack point under the mouse. Its fields add to the style of the pane |
-| `arrange-row` | The last row of arrange mode |
-| `arrange-key` | A key name in the last row of arrange mode. Its fields add to the style of `arrange-row` |
+| `arrange-row` | The last row of arrange mode, and the row of the streams that no pane shows |
+| `arrange-key` | A key name in those two rows. Its fields add to the style of `arrange-row` |
 
 The table of a part holds any of these fields:
 
@@ -938,7 +938,7 @@ Earlier versions of the client switched to a place with Alt and a digit. To get 
 
 ### The keys of a modal
 
-A modal is a box that the client draws over its panes, such as the help. While a modal is open, the keys of `[keys]` do not apply. The table `[keys.modal]` applies instead. It binds the keys of the help, the list of commands, the history search, the search view and the list of the drafts. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does.
+A modal is a box that the client draws over its panes, such as the help. While a modal is open, the keys of `[keys]` do not apply. The table `[keys.modal]` applies instead. It binds the keys of the help, the list of commands, the history search, the search view, the list of the drafts and the box `not shown` of arrange mode. It uses the same key names and the value `none`, and it merges key by key, as `[keys]` does.
 
 ```toml
 # clients/global.toml
@@ -1012,9 +1012,11 @@ These are the arrange entries:
 | `arrange-add` | Lists the blocks that the layout can take. A pick key of the list picks one |
 | `arrange-rename` | Gives the pick another name |
 | `arrange-show` | Sets the streams that the picked output shows |
+| `arrange-omit` | Sets the streams that the picked output leaves out |
+| `arrange-list-unshown` | Lists the streams that no pane shows |
 | `arrange-save-as` | Saves the layout under another name |
 
-By default, Ctrl+S runs `arrange-save` and Esc runs `arrange-cancel`. Enter does nothing, and the last row then names the save key. The keys `,`, `.` (key name `period`) and `w` run `arrange-rename`, `arrange-show` and `arrange-save-as`. The letters `h`, `j`, `k` and `l` run `arrange-left`, `arrange-below`, `arrange-above` and `arrange-right`. The arrow keys are the second key of the same four entries. The other letters but `w`, in the order of the alphabet, run `arrange-pick-1` to `arrange-pick-21`. So `g` picks the block of slot 7, and `i` picks the block of slot 8. The entries `arrange-pick-22` to `arrange-pick-26` have no default key, and a layout holds fewer blocks than that. A binding of `[keys.arrange]` still replaces the default of its key, so a table that you saved before keeps its meaning.
+By default, Ctrl+S runs `arrange-save` and Esc runs `arrange-cancel`. Enter does nothing, and the last row then names the save key. The keys `,`, `.` (key name `period`), `;`, `'` and `w` run `arrange-rename`, `arrange-show`, `arrange-omit`, `arrange-list-unshown` and `arrange-save-as`. The letters `h`, `j`, `k` and `l` run `arrange-left`, `arrange-below`, `arrange-above` and `arrange-right`. The arrow keys are the second key of the same four entries. The other letters but `w`, in the order of the alphabet, run `arrange-pick-1` to `arrange-pick-21`. So `g` picks the block of slot 7, and `i` picks the block of slot 8. The entries `arrange-pick-22` to `arrange-pick-26` have no default key, and a layout holds fewer blocks than that. A binding of `[keys.arrange]` still replaces the default of its key, so a table that you saved before keeps its meaning.
 
 The slots of the pick entries follow the blocks in the order of the screen. Each block shows the first key of its pick entry as its mark, in uppercase, such as `A` or `F2`. A block whose pick entry has no key shows no mark, but a drag can still move it. The last row of the mode names the keys of the arrange keymap. In the mode, `editor-undo` takes back the last change of the mode, and not the text of the editor.
 
@@ -1206,6 +1208,8 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 | `plus` | `arrange-add` |
 | `,` | `arrange-rename` |
 | `period` | `arrange-show` |
+| `;` | `arrange-omit` |
+| `'` | `arrange-list-unshown` |
 | `w` | `arrange-save-as` |
 | `a` | `arrange-pick-1` |
 | `b` | `arrange-pick-2` |

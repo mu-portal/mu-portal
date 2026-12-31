@@ -4,6 +4,7 @@ use mu_proto::{Binding, GetClientConfigResponse};
 use mu_tui::arrange_view::{FrameKind, Hit, PointKind, overlay};
 use mu_tui::probe::Outcome;
 use mu_tui::view;
+use mu_tui::width::Profile;
 use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -1893,7 +1894,7 @@ fn the_row_of_a_pick() {
     keys(&mut app, "c");
     assert_eq!(
         last_row(&mut app),
-        " C notices  h/j/k/l move · , name · . shows · </> size · - hide · esc drop"
+        " C notices  h/j/k/l move · , name · . shows · ; omits · - hide · esc drop"
     );
 }
 
@@ -2159,10 +2160,9 @@ fn a_pick_at_80_columns() {
     arrange(&mut app);
     keys(&mut app, "b");
     let row = last_row(&mut app);
-    assert!(
-        row.contains(", name") && row.contains(". shows") && !row.contains("mark onto"),
-        "{row}"
-    );
+    let holds = [", name", ". shows", "; omits", "- hide"].map(|part| row.contains(part));
+    let lacks = ["mark onto", "</> size"].map(|part| row.contains(part));
+    assert_eq!((holds, lacks), ([true; 4], [false; 2]), "{row}");
 }
 
 #[test]
@@ -2722,7 +2722,11 @@ fn add_with_the_mouse_alone() {
 fn a_click_on_one_key_of_a_part() {
     let mut app = sidebar();
     keys(&mut app, "c");
-    assert_eq!(click_row(&mut app, "<"), []);
+    // The part `size` does not fit 80 columns.
+    let row = rows_sized(&mut app, 90)[23].clone();
+    let column = row.chars().position(|symbol| symbol == '<').expect("a key");
+    let column = u16::try_from(column).expect("a column");
+    assert_eq!(click(&mut app, column + 1, 24), []);
     let lines = app.layout().lines();
     assert!(
         lines
@@ -3503,6 +3507,263 @@ fn the_text_stays() {
     assert_eq!(text.as_deref(), Some("draft!"));
 }
 
+/// The `omit` of the output `block` of the layout on the screen.
+fn omit_of(app: &Client, block: &str) -> Vec<String> {
+    app.layout().table(&support::block(block)).omit.to_texts()
+}
+
+#[test]
+fn the_omit_line_leaves_pages_out_of_main() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    keys(&mut app, ";");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" OMIT main "), "{row}");
+    keys(&mut app, "pages");
+    enter(&mut app);
+    let effects = save_key(&mut app);
+    let [Effect::SaveLayout { plan, .. }] = effects.as_slice() else {
+        panic!("not one save: {effects:?}");
+    };
+    let omit = plan.outputs.get("main").map(|table| table.omit.clone());
+    assert_eq!(omit, Some(vec!["pages".to_owned()]), "{plan:?}");
+}
+
+#[test]
+fn an_empty_omit_line_leaves_out_nothing() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as side right of main",
+        "[outputs.side]",
+        r#"omit = ["pages"]"#,
+    ];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    click_pane(&mut app, "side");
+    keys(&mut app, ";");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" OMIT side  pages  "), "{row}");
+    for _ in "pages".chars() {
+        key(&mut app, KeyCode::Backspace, Modifiers::NONE);
+    }
+    enter(&mut app);
+    assert!(
+        app.layout().tables_text().is_empty(),
+        "{:?}",
+        app.layout().tables_text()
+    );
+}
+
+#[test]
+fn an_undo_takes_the_omit_back() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    keys(&mut app, ";pages");
+    enter(&mut app);
+    assert_eq!(omit_of(&app, "main"), ["pages"]);
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_eq!(omit_of(&app, "main"), Vec::<String>::new());
+}
+
+/// Types `text` on the omit line of `main` of the built-in layout `default`, and gives the last
+/// row after Enter. Checks that the line stays open and that the layout does not change.
+fn refused_omit(text: &str) -> String {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    let before = app.layout().clone();
+    keys(&mut app, ";");
+    keys(&mut app, text);
+    enter(&mut app);
+    assert_eq!(app.layout(), &before);
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" OMIT main "), "{row}");
+    row
+}
+
+#[test]
+fn a_refused_omit_keeps_the_line() {
+    let row = refused_omit("!pages");
+    assert!(row.contains("!pages:"), "{row}");
+}
+
+#[test]
+fn an_omit_of_the_notices_keeps_the_line() {
+    let row = refused_omit("notices");
+    assert!(row.contains("`notices`"), "{row}");
+}
+
+#[test]
+fn an_editor_leaves_out_nothing() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "editor");
+    keys(&mut app, ";");
+    let row = last_row(&mut app);
+    assert!(
+        row.contains("shows no streams") && !row.contains("OMIT"),
+        "{row}"
+    );
+}
+
+#[test]
+fn the_omit_line_completes_a_stream() {
+    let mut app = laptop_with(NAMED);
+    update(
+        &mut app,
+        game_line("alpha/aria", "[Public] Bob: hi", &["chan-public"]),
+    );
+    arrange(&mut app);
+    click_pane(&mut app, "main-2");
+    keys(&mut app, ";chan-p");
+    key(&mut app, KeyCode::Tab, Modifiers::NONE);
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" OMIT main-2  chan-public  "), "{row}");
+}
+
+#[test]
+fn a_new_block_opens_no_line() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    keys(&mut app, "+d;");
+    let row = last_row(&mut app);
+    assert!(row.contains("place") && !row.contains("OMIT"), "{row}");
+}
+
+const OMIT_PAGES: &[&str] = &[
+    "output",
+    "editor below main",
+    "[outputs.main]",
+    r#"omit = ["pages"]"#,
+];
+
+/// The rows of the pane of `name` that hold `shows` or `omits`, each with its row from 1 and
+/// its text.
+fn lists_of(app: &mut Client, name: &str) -> Vec<(u16, String)> {
+    let buffer = draw(app);
+    let (x, y, width, height) = area_of(app, name);
+    (y + 1..=y + height)
+        .filter_map(|row| {
+            let text = text_at(&buffer, row, x + 1..=x + width);
+            let at = text.find("shows ").or_else(|| text.find("omits "))?;
+            let text = text[at..].trim_end_matches([' ', '┃', '│']).to_owned();
+            Some((row, text))
+        })
+        .collect()
+}
+
+#[test]
+fn the_picked_pane_shows_both_lists() {
+    let mut app = laptop_with(OMIT_PAGES);
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    let lists = lists_of(&mut app, "main");
+    let [(first, shows), (second, omits)] = lists.as_slice() else {
+        panic!("not two rows: {lists:?}");
+    };
+    assert_eq!(
+        (shows.as_str(), omits.as_str(), *second),
+        ("shows main notices", "omits pages", first + 1)
+    );
+    let overlay = overlay(&app).expect("the mode is on");
+    let pane = overlay.pane(&block("main")).expect("the pane of main");
+    let mark = pane.mark.as_ref().expect("a mark").area;
+    assert!(*first > mark.y + mark.height, "{first} {mark:?}");
+    let buffer = draw(&mut app);
+    for row in &pane.lists {
+        for column in row.area.x..row.area.x + row.area.width {
+            let cell = &buffer[(column, row.area.y)];
+            assert!(!cell.modifier.contains(Modifier::DIM), "{cell:?}");
+            // `arrange-badge` over the part of the pane.
+            let badge = Modifier::BOLD | Modifier::REVERSED;
+            let part = buffer[(mark.x, mark.y)].fg;
+            assert!(cell.fg == part && cell.modifier.contains(badge), "{cell:?}");
+        }
+    }
+}
+
+#[test]
+fn a_pane_with_no_omit_shows_one_list() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    let lists: Vec<String> = lists_of(&mut app, "main")
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    assert_eq!(lists, ["shows main notices"]);
+}
+
+#[test]
+fn no_pick_shows_no_list() {
+    let mut app = laptop();
+    arrange(&mut app);
+    let rows = rows(&mut app);
+    assert!(
+        rows.iter().all(|row| !row.contains("shows main")),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn a_wide_list_ends_with_dots() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as side right of main, 20",
+        "[outputs.side]",
+        r#"show = ["chan-public", "chan-newbie"]"#,
+    ];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    click_pane(&mut app, "side");
+    let lists = lists_of(&mut app, "side");
+    let [(_, shows)] = lists.as_slice() else {
+        panic!("not one row: {lists:?}");
+    };
+    assert!(
+        shows.starts_with("shows chan-public") && shows.ends_with('…'),
+        "{shows}"
+    );
+}
+
+#[test]
+fn a_small_pane_shows_no_list() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as side below main, 2",
+    ];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    click_pane(&mut app, "side");
+    assert_eq!(lists_of(&mut app, "side"), []);
+}
+
+/// The count of the list rows of the output `side` with an `omit`, in a pane of `rows` rows.
+fn lists_at(rows: u16) -> usize {
+    let side = format!("output as side below main, {rows}");
+    let lines = [
+        "output",
+        "editor below main",
+        side.as_str(),
+        "[outputs.side]",
+        r#"omit = ["pages"]"#,
+    ];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    click_pane(&mut app, "side");
+    lists_of(&mut app, "side").len()
+}
+
+#[test]
+fn both_lists_need_room_for_both() {
+    assert_eq!((lists_at(9), lists_at(10)), (0, 2));
+}
+
 #[test]
 fn point_a_pane_at_the_channels() {
     let mut app = picked_main_2(&[]);
@@ -3718,4 +3979,567 @@ fn arrange_mode_on_a_tabs_pane_of_many_rows() {
     assert_eq!(first[0].symbol(), "┌");
     assert!(below.iter().any(|cell| is_block(cell)));
     assert!(below.iter().all(|cell| cell.bg == Color::Reset));
+}
+
+/// The layout with one output and the editor, with `sent` quiet.
+const ONE_PANE: &[&str] = &["output", "editor below main", r#"quiet = ["sent"]"#];
+
+/// [`ONE_PANE`] with a `main` that leaves out the pages.
+const MAIN_OMITS_PAGES: &[&str] = &[
+    "output",
+    "editor below main",
+    r#"quiet = ["sent"]"#,
+    "[outputs.main]",
+    r#"omit = ["pages"]"#,
+];
+
+/// Gives `app` one line of `alpha/aria` in `streams`.
+fn line_in(app: &mut Client, streams: &[&str]) {
+    update(app, game_line("alpha/aria", "a line", streams));
+}
+
+/// The row of the streams that no pane shows, if the screen holds one.
+fn named_row(app: &mut Client) -> Option<String> {
+    rows(app)
+        .into_iter()
+        .find(|row| row.contains("No pane shows"))
+}
+
+/// Whether the box of the streams that no pane shows is on the screen.
+fn box_shows(app: &mut Client) -> bool {
+    rows(app).iter().any(|row| row.contains("╭not shown"))
+}
+
+/// Arrange mode on [`ONE_PANE`], after a line of the stream `chan-public` alone.
+fn with_an_unshown_channel() -> Client {
+    let mut app = laptop_with(ONE_PANE);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    app
+}
+
+/// [`with_an_unshown_channel`], with the box open.
+fn with_the_box() -> Client {
+    let mut app = with_an_unshown_channel();
+    keys(&mut app, "'");
+    assert!(box_shows(&mut app));
+    app
+}
+
+#[test]
+fn a_channel_with_no_pane_is_named() {
+    let mut app = laptop();
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    assert_eq!(rows(&mut app)[22], " No pane shows: chan-public · ' list");
+}
+
+#[test]
+fn no_row_when_each_stream_shows() {
+    let mut app = laptop();
+    line_in(&mut app, &["main"]);
+    arrange(&mut app);
+    assert_eq!(named_row(&mut app), None);
+}
+
+#[test]
+fn the_row_goes_away_with_an_undo() {
+    let mut app = laptop();
+    line_in(&mut app, &["pages", "main"]);
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    keys(&mut app, ";pages");
+    enter(&mut app);
+    assert_eq!(
+        named_row(&mut app).as_deref(),
+        Some(" No pane shows: pages · ' list")
+    );
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_eq!(named_row(&mut app), None);
+}
+
+#[test]
+fn names_with_no_room_are_counted() {
+    let mut app = laptop_with(ONE_PANE);
+    for stream in ["chan-a", "chan-b", "chan-c"] {
+        line_in(&mut app, &[stream]);
+    }
+    let buffer = arrange_at(&mut app, 40, 24);
+    let row = text_at(&buffer, 23, 1..=40);
+    assert_eq!(row.trim_end(), " No pane shows: chan-a +2 · ' list");
+}
+
+#[test]
+fn names_show_at_their_exact_width() {
+    let mut app = laptop_with(ONE_PANE);
+    for stream in ["chan-a", "chan-b", "chan-c"] {
+        line_in(&mut app, &[stream]);
+    }
+    arrange_at(&mut app, 47, 24);
+    let rows = [47, 46].map(|width| {
+        let buffer = draw_at(&mut app, width, 24);
+        text_at(&buffer, 23, 1..=width).trim_end().to_owned()
+    });
+    assert_eq!(
+        rows,
+        [
+            " No pane shows: chan-a, chan-b, chan-c · ' list",
+            " No pane shows: chan-a, chan-b +1 · ' list",
+        ]
+    );
+}
+
+#[test]
+fn the_row_shows_the_bound_key() {
+    let bound = [("'", "none"), ("f8", "arrange-list-unshown")];
+    let mut app = laptop_set(Some(ONE_PANE), &bound, &[]);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    assert_eq!(
+        named_row(&mut app).as_deref(),
+        Some(" No pane shows: chan-public · f8 list")
+    );
+    let mut app = laptop_set(Some(ONE_PANE), &[("'", "none")], &[]);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    assert_eq!(
+        named_row(&mut app).as_deref(),
+        Some(" No pane shows: chan-public")
+    );
+}
+
+/// The row of the unshown streams on the layout of `lines`, after a line in `streams`.
+fn row_after(lines: &[&str], streams: &[&str]) -> Option<String> {
+    let mut app = laptop_with(lines);
+    line_in(&mut app, streams);
+    arrange(&mut app);
+    named_row(&mut app)
+}
+
+#[test]
+fn a_page_that_main_shows_is_not_named() {
+    assert_eq!(row_after(ONE_PANE, &["pages", "main"]), None);
+}
+
+#[test]
+fn a_page_that_main_omits_is_named() {
+    assert_eq!(
+        row_after(MAIN_OMITS_PAGES, &["pages", "main"]).as_deref(),
+        Some(" No pane shows: pages · ' list")
+    );
+}
+
+#[test]
+fn a_page_in_another_pane_is_not_named() {
+    let mut lines = MAIN_OMITS_PAGES.to_vec();
+    lines.insert(2, "output as pages right of main");
+    assert_eq!(row_after(&lines, &["pages", "main"]), None);
+}
+
+#[test]
+fn a_typed_omit_name_is_named() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    keys(&mut app, ";pages");
+    enter(&mut app);
+    assert_eq!(
+        named_row(&mut app).as_deref(),
+        Some(" No pane shows: pages · ' list")
+    );
+}
+
+/// [`ONE_PANE`] with an output `side` with the table of `worlds`, `show` and `omit` lines.
+fn with_side<'a>(table: &[&'a str]) -> Vec<&'a str> {
+    let mut lines = vec![
+        "output",
+        "editor below main",
+        "output as side right of main",
+        r#"quiet = ["sent"]"#,
+        "[outputs.side]",
+    ];
+    lines.extend(table);
+    lines
+}
+
+#[test]
+fn a_page_that_main_shows_is_not_named_for_another_omit() {
+    let lines = with_side(&[r#"show = ["*"]"#, r#"omit = ["pages"]"#]);
+    assert_eq!(row_after(&lines, &["pages", "main"]), None);
+}
+
+#[test]
+fn an_omit_of_another_world_is_not_named() {
+    let lines = with_side(&[r#"worlds = ["beta/*"]"#, r#"omit = ["pages"]"#]);
+    assert_eq!(row_after(&lines, &["main"]), None);
+}
+
+#[test]
+fn a_stream_of_another_world_is_not_named() {
+    let mut app = laptop_with(ONE_PANE);
+    update(&mut app, game_line("beta/bryn", "a line", &["chan-public"]));
+    arrange(&mut app);
+    assert_eq!(named_row(&mut app), None);
+}
+
+#[test]
+fn a_new_line_adds_its_stream() {
+    let mut app = laptop_with(ONE_PANE);
+    arrange(&mut app);
+    assert_eq!(named_row(&mut app), None);
+    line_in(&mut app, &["chan-public"]);
+    assert_eq!(
+        named_row(&mut app).as_deref(),
+        Some(" No pane shows: chan-public · ' list")
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+    #[test]
+    fn the_row_of_unshown_streams_fits_each_width(
+        width in mu_tui::MIN_COLUMNS..=200,
+        names in prop::collection::btree_set("[a-z]{1,30}", 1..12),
+    ) {
+        let mut app = laptop_with(ONE_PANE);
+        let names: Vec<String> = names.iter().map(|name| format!("x{name}")).collect();
+        for name in &names {
+            line_in(&mut app, &[name]);
+        }
+        let buffer = arrange_at(&mut app, width, 24);
+        let row = text_at(&buffer, 23, 1..=width);
+        let listed = row
+            .trim_end()
+            .strip_prefix(" No pane shows: ")
+            .and_then(|rest| rest.strip_suffix(" · ' list"));
+        let Some(listed) = listed else {
+            panic!("the row is cut: {row}");
+        };
+        // The count of the names that the row holds.
+        let shown = (0..=names.len()).find(|&count| {
+            let rest = names.len() - count;
+            listed
+                == match (count, rest) {
+                    (_, 0) => names.join(", "),
+                    (0, _) => format!("+{rest}"),
+                    _ => format!("{} +{rest}", names[..count].join(", ")),
+                }
+        });
+        let Some(shown) = shown else {
+            panic!("not the names in their order: {row}");
+        };
+        // One more name does not fit.
+        if shown < names.len() {
+            let rest = names.len() - shown - 1;
+            let tail = if rest == 0 { String::new() } else { format!(" +{rest}") };
+            let longer = format!(
+                " No pane shows: {}{tail} · ' list",
+                names[..=shown].join(", ")
+            );
+            prop_assert!(longer.chars().count() > usize::from(width), "{longer}");
+        }
+    }
+}
+
+#[test]
+fn the_box_names_the_reason() {
+    let mut app = laptop_with(MAIN_OMITS_PAGES);
+    line_in(&mut app, &["pages", "main"]);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    keys(&mut app, "'");
+    assert!(box_shows(&mut app));
+    let rows = rows(&mut app);
+    for line in [
+        "chan-public  no pane shows it",
+        "pages        main omits it",
+    ] {
+        assert!(rows.iter().any(|row| row.contains(line)), "{rows:?}");
+    }
+}
+
+#[test]
+fn a_click_on_the_row_opens_the_box() {
+    let mut app = with_an_unshown_channel();
+    assert_eq!(click(&mut app, 2, 23), []);
+    assert!(box_shows(&mut app));
+}
+
+#[test]
+fn the_box_of_unshown_streams_changes_nothing() {
+    let mut app = with_an_unshown_channel();
+    let before = app.layout().clone();
+    keys(&mut app, "'");
+    enter(&mut app);
+    for code in [KeyCode::Down, KeyCode::PageDown, KeyCode::Backspace] {
+        assert_eq!(key(&mut app, code, Modifiers::NONE), []);
+    }
+    assert!(box_shows(&mut app));
+    assert_eq!(app.layout(), &before);
+}
+
+#[test]
+fn no_box_with_nothing_to_list() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "'");
+    assert_eq!(last_row(&mut app), " each stream shows in a pane");
+    assert!(!box_shows(&mut app));
+}
+
+#[test]
+fn the_end_of_the_mode_closes_the_box() {
+    // A new configuration.
+    let mut app = with_the_box();
+    app.apply_config(mine_config(&[
+        "output",
+        "tabs above main",
+        "editor below main",
+    ]));
+    assert_eq!((app.arranges(), box_shows(&mut app)), (false, false));
+
+    // A failed save of a change from before the mode.
+    let mut app = laptop_with(ONE_PANE);
+    run_command(&mut app, "/block-place tabs at top");
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    keys(&mut app, "'");
+    assert!(box_shows(&mut app));
+    update(
+        &mut app,
+        Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
+    );
+    assert_eq!((app.arranges(), box_shows(&mut app)), (false, false));
+
+    // A change of the current world.
+    let mut app = with_the_box();
+    update(
+        &mut app,
+        Msg::Run {
+            entry: mu_tui::EntryId::named("world-next").expect("an entry"),
+            arg: None,
+        },
+    );
+    assert_eq!((app.arranges(), box_shows(&mut app)), (false, false));
+}
+
+#[test]
+fn a_letter_under_the_box_picks_no_block() {
+    let mut app = with_the_box();
+    keys(&mut app, "a");
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    assert!(!box_shows(&mut app));
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" ARRANGE "), "{row}");
+}
+
+#[test]
+fn no_key_under_the_box_reaches_the_editor() {
+    let mut app = with_the_box();
+    keys(&mut app, "abc");
+    enter(&mut app);
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    assert_eq!((app.input().as_str(), app.arranges()), ("", false));
+}
+
+#[test]
+fn esc_under_the_box_goes_back_to_the_mode() {
+    let mut app = with_the_box();
+    let before = app.layout().clone();
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    assert!(!box_shows(&mut app));
+    assert_eq!(app.layout(), &before);
+    keys(&mut app, "+");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" ADD"), "{row}");
+}
+
+#[test]
+fn the_open_box_takes_a_new_stream() {
+    let mut app = with_the_box();
+    line_in(&mut app, &["chan-newbie"]);
+    let rows = rows(&mut app);
+    let line = "chan-newbie  no pane shows it";
+    assert!(rows.iter().any(|row| row.contains(line)), "{rows:?}");
+}
+
+#[test]
+fn a_long_name_is_cut_and_the_reason_stays() {
+    let mut app = laptop_with(ONE_PANE);
+    line_in(&mut app, &["chan-a-very-long-name-of-a-channel"]);
+    arrange_at(&mut app, 40, 24);
+    keys(&mut app, "'");
+    let rows = rows_sized(&mut app, 40);
+    assert!(
+        rows.iter().any(|row| row.contains("…  no pane shows it")),
+        "{rows:?}"
+    );
+}
+
+/// Two outputs, `side` below `main`, with `sent` quiet.
+const TWO_PANES: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as side below main",
+    r#"quiet = ["sent"]"#,
+];
+
+#[test]
+fn a_box_ends_a_drag_of_a_block() {
+    let mut app = laptop_with(TWO_PANES);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    let (x, y, width, height) = area_of(&app, "main");
+    let (column, row) = (x + width / 2, y + height / 2);
+    let (_, side_y, _, side_height) = area_of(&app, "side");
+    let to = side_y + side_height - 1;
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column, row);
+    mouse(&mut app, MouseEventKind::Drag(left), column, to);
+    keys(&mut app, "'");
+    mouse(&mut app, MouseEventKind::Up(left), column, to);
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    draw(&mut app);
+    assert_eq!(overlay(&app).and_then(|shown| shown.landing), None);
+}
+
+#[test]
+fn a_click_stays_a_click_when_the_row_appears() {
+    let mut app = laptop_with(ONE_PANE);
+    arrange(&mut app);
+    let (x, y, width, height) = area_of(&app, "main");
+    // The last row of `main`, which is no pane when the row appears.
+    let (column, row) = (x + width / 2, y + height - 1);
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column, row);
+    line_in(&mut app, &["chan-public"]);
+    draw(&mut app);
+    mouse(&mut app, MouseEventKind::Up(left), column, row);
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" A main "), "{row}");
+}
+
+#[test]
+fn the_unshown_row_has_the_style_of_the_last_row() {
+    let mut app = laptop_set(None, &[], &[]);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let label = cells(&buffer, 23..=23, 2..=14);
+    assert_eq!(text_at(&buffer, 23, 2..=14), "No pane shows");
+    let grey = Color::Rgb(157, 165, 180);
+    assert!(label.iter().all(|cell| cell.fg == grey), "{label:?}");
+}
+
+#[test]
+fn a_long_key_name_leaves_out_the_key() {
+    let bound = [
+        ("'", "none"),
+        ("ctrl+alt+shift+backspace", "arrange-list-unshown"),
+    ];
+    let mut app = laptop_set(None, &bound, &[]);
+    line_in(&mut app, &["chan-public"]);
+    let buffer = arrange_at(&mut app, 40, 24);
+    let row = text_at(&buffer, 23, 1..=40);
+    assert_eq!(row.trim_end(), " No pane shows: chan-public");
+}
+
+/// Tells `app` that its terminal draws `…` in 2 cells.
+fn wide_ellipsis(app: &mut Client) {
+    let outcome = Outcome {
+        profile: Profile::learn(&[("…", 2)]),
+        complete: true,
+        measured: true,
+        ..Outcome::default()
+    };
+    assert_eq!(update(app, Msg::Probe(outcome)), []);
+}
+
+#[test]
+fn a_wide_ellipsis_leaves_the_reason_whole() {
+    let mut app = laptop_set(None, &[], &[]);
+    wide_ellipsis(&mut app);
+    line_in(&mut app, &["chan-a-very-long-name-of-a-channel"]);
+    arrange_at(&mut app, 40, 24);
+    keys(&mut app, "'");
+    let rows = rows_of(&draw_at(&mut app, 40, 24));
+    assert!(
+        rows.iter().any(|row| row.contains("no pane shows it")),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn a_wide_ellipsis_takes_one_cell_more_of_a_list() {
+    let shown = |wide: bool| {
+        let lines = [
+            "output",
+            "editor below main",
+            "output as side right of main, 20",
+            "[outputs.side]",
+            r#"show = ["chan-public", "chan-newbie"]"#,
+        ];
+        let mut app = laptop_with(&lines);
+        if wide {
+            wide_ellipsis(&mut app);
+        }
+        arrange(&mut app);
+        click_pane(&mut app, "side");
+        lists_of(&mut app, "side")[0].1.chars().count()
+    };
+    assert_eq!(shown(true), shown(false) - 1);
+}
+
+/// The cell of the first character of `text`, at its first place on the screen.
+fn cell_of<'a>(buffer: &'a Buffer, text: &str) -> &'a Cell {
+    let rows = rows_of(buffer);
+    let found = rows.iter().enumerate().find_map(|(row, line)| {
+        let column = line[..line.find(text)?].chars().count();
+        Some((u16::try_from(column).ok()?, u16::try_from(row).ok()?))
+    });
+    &buffer[found.unwrap_or_else(|| panic!("no `{text}`: {rows:#?}"))]
+}
+
+#[test]
+fn the_unshown_box_and_the_key_of_its_row_have_their_parts() {
+    let theme = [
+        ("modal.fg", "\"#010101\""),
+        ("modal-frame.fg", "\"#020202\""),
+        ("modal-title.fg", "\"#030303\""),
+        ("arrange-key.underline", "true"),
+    ];
+    let mut app = laptop_set(None, &[], &theme);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    keys(&mut app, "'");
+    let buffer = draw(&mut app);
+    let colors =
+        ["chan-public  no pane", "╭not", "not shown"].map(|text| cell_of(&buffer, text).fg);
+    assert_eq!(colors, [1, 2, 3].map(|grey| Color::Rgb(grey, grey, grey)));
+    let underlined = ["' list", "No pane shows"].map(|text| {
+        cell_of(&buffer, text)
+            .modifier
+            .contains(Modifier::UNDERLINED)
+    });
+    assert_eq!(underlined, [true, false]);
+}
+
+#[test]
+fn the_look_of_the_omit_line() {
+    let mut app = laptop_with(OMIT_PAGES);
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    keys(&mut app, ";");
+    insta::assert_snapshot!(look(&mut app));
+}
+
+#[test]
+fn the_look_of_the_unshown_box() {
+    let mut app = laptop_with(MAIN_OMITS_PAGES);
+    line_in(&mut app, &["pages", "main"]);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    keys(&mut app, "'");
+    insta::assert_snapshot!(look(&mut app));
 }
