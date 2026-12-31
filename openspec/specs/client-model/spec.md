@@ -1550,7 +1550,7 @@ IF no output shows a disconnect event that gives the mark, THEN the core SHALL c
 - **THEN** the core reports the position 20 for the stream `main` of `beta/bryn`
 
 ### Requirement: The core reports its presence
-The core SHALL report the device name, the age of the last use, the current world and each new position. The first report of a call SHALL hold each position that the core has. The core SHALL send at most one report each second. IF only the time of the last use changed, THEN it SHALL wait 10 seconds from the report before. It SHALL send nothing while nothing changes.
+The core SHALL report the age of the last use, the current world and each new position. The first report of a call SHALL hold each position that the core has. The core SHALL send at most one report each second. IF only the time of the last use changed, THEN it SHALL wait 10 seconds from the report before. It SHALL send nothing while nothing changes.
 
 #### Scenario: Many lines in one second
 - **GIVEN** a core that sent a report
