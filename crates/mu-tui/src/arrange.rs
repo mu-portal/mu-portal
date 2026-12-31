@@ -17,7 +17,7 @@ use termina::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind}
 use crate::arrange_view::{Hit, overlay, shown_key};
 use crate::editor::EditorState;
 use crate::keymap::{Bound, Keymap, first_key};
-use crate::modal::Modal;
+use crate::modal::{Modal, ModalKind};
 use crate::model::{Level, Model, Release};
 use crate::registry::EntryId;
 use crate::update::{Action, ArrangeAct, Effect, edit_line, input_key, printable};
@@ -218,10 +218,13 @@ pub(crate) struct Arrange {
     /// The block of a drag, and the cell of the mouse.
     drag: Option<(BlockName, u16, u16)>,
     /// What the press of the left button was on, until its release.
-    press: Option<Hit>,
+    press: Option<(Hit, (u16, u16))>,
     /// The cell of the mouse, while no button is down.
     mouse: Option<(u16, u16)>,
 }
+
+/// The message of the last row while the box has nothing to list.
+const EACH_SHOWS: &str = "each stream shows in a pane";
 
 /// The key name of the first key that picks the block of `slot`, or else the name of its first
 /// wheel step.
@@ -868,9 +871,22 @@ impl Model {
         }
         let sets = self.core().stream_sets();
         let unshown = self.layout().unshown_streams(self.focused(), &sets);
-        if let Some(mode) = self.edits.arrange_mut() {
-            mode.unshown = unshown;
+        let Some(mode) = self.edits.arrange_mut() else {
+            return;
+        };
+        if let Some(open) = self
+            .modal
+            .as_mut()
+            .filter(|open| open.kind() == ModalKind::Unshown)
+        {
+            if unshown.is_empty() {
+                self.modal = None;
+                mode.message = Some(EACH_SHOWS.to_owned());
+            } else {
+                open.set_unshown(&unshown);
+            }
         }
+        mode.unshown = unshown;
     }
 
     /// Leaves the mode and saves the layout, if the mode changed it.
@@ -1123,8 +1139,11 @@ impl Model {
             ArrangeAct::Undo => mode.undo(),
             ArrangeAct::ListUnshown => {
                 if mode.unshown.is_empty() {
-                    mode.message = Some("each stream shows in a pane".to_owned());
+                    mode.message = Some(EACH_SHOWS.to_owned());
                 } else {
+                    // The box takes the release of a drag, so the drag ends here.
+                    mode.end_drag();
+                    mode.press = None;
                     self.modal = Some(Modal::unshown(&mode.unshown));
                 }
                 None
@@ -1183,7 +1202,7 @@ impl Model {
                 if let Some(from) = from {
                     mode.start_drag(from, column, row);
                 }
-                mode.press = Some(hit);
+                mode.press = Some((hit, (column, row)));
             }
             MouseEventKind::Drag(MouseButton::Left) => {
                 if let Some(drag) = self.edits.drag_mut() {
@@ -1236,8 +1255,14 @@ impl Model {
             return;
         };
         mode.mouse = Some((column, row));
-        let Some(press) = mode.press.take() else {
+        let Some((press, pressed)) = mode.press.take() else {
             return mode.end_drag();
+        };
+        // A release on the cell of the press is a click, also if the panes moved since then.
+        let at = if pressed == (column, row) {
+            press.clone()
+        } else {
+            at
         };
         // A border that moved is one step of the undo list, and the mode saves nothing.
         if let (Some(Release::Moved(refused)), Some(from)) = (released, from) {

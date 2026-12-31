@@ -15,6 +15,8 @@ use crate::history_search::{self, Search};
 use crate::links::split;
 use crate::pane::page_step;
 use crate::search_view::SearchView;
+use crate::text_row::ELLIPSIS;
+use crate::width::Profile;
 
 /// The columns that the entry view leaves free on the left and on the right of the screen.
 const MARGIN_X: u16 = 2;
@@ -29,6 +31,19 @@ const SEARCH_ROWS: u16 = 10;
 
 /// The title of the box of the streams that no pane shows.
 const UNSHOWN_TITLE: &str = "not shown";
+
+/// The columns between a name and its reason in the box of the unshown streams.
+const GAP: usize = 2;
+/// The least columns of a cut name in that box, also where the reason then gets cut.
+const LEAST_NAME: usize = 8;
+
+/// Why no pane shows the stream of `each`.
+fn reason(each: &UnshownStream) -> String {
+    each.omitted_by.as_ref().map_or_else(
+        || "no pane shows it".to_owned(),
+        |block| format!("{block} omits it"),
+    )
+}
 
 /// What a modal shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,8 +75,8 @@ enum Content {
     Search(Box<SearchView>),
     /// The draft list.
     Drafts(Box<DraftList>),
-    /// A line for each stream that no pane shows.
-    Unshown(Vec<String>),
+    /// The streams that no pane shows.
+    Unshown(Vec<UnshownStream>),
 }
 
 /// A move of the selection of a modal.
@@ -182,41 +197,50 @@ impl Modal {
 
     /// The modal of the streams `unshown`, which no pane shows: each name and its reason.
     pub(crate) fn unshown(unshown: &[UnshownStream]) -> Self {
-        let longest = unshown
-            .iter()
-            .map(|each| each.name.as_str().width())
-            .max()
-            .unwrap_or(0);
-        let lines: Vec<String> = unshown
-            .iter()
-            .map(|each| {
-                let reason = each.omitted_by.as_ref().map_or_else(
-                    || "no pane shows it".to_owned(),
-                    |block| format!("{block} omits it"),
-                );
-                format!("{:<longest$}  {reason}", each.name.as_str())
-            })
-            .collect();
-        let width = lines
-            .iter()
-            .map(|line| line.width())
-            .chain([UNSHOWN_TITLE.width()])
-            .max()
-            .unwrap_or(0);
+        let longest = |of: fn(&UnshownStream) -> usize| unshown.iter().map(of).max();
+        let name = longest(|each| each.name.as_str().width()).unwrap_or(0);
+        let reason = longest(|each| reason(each).width()).unwrap_or(0);
         Self {
             offset: 0,
-            width,
-            height: lines.len(),
-            content: Content::Unshown(lines),
+            width: (name + GAP + reason).max(UNSHOWN_TITLE.width()),
+            height: unshown.len(),
+            content: Content::Unshown(unshown.to_vec()),
         }
     }
 
-    /// The lines of the box of the streams that no pane shows, if the modal is that box.
-    pub(crate) fn unshown_lines(&self) -> Option<&[String]> {
-        match &self.content {
-            Content::Unshown(lines) => Some(lines),
-            _ => None,
-        }
+    /// Takes the new list of the box of the streams that no pane shows, at the same offset.
+    pub(crate) fn set_unshown(&mut self, unshown: &[UnshownStream]) {
+        let offset = self.offset;
+        *self = Self::unshown(unshown);
+        self.offset = offset;
+    }
+
+    /// The lines of the box of the streams that no pane shows in `width` columns, if the modal is
+    /// that box. A name that leaves no room for the reasons is cut.
+    pub(crate) fn unshown_lines(&self, width: usize, profile: &Profile) -> Option<Vec<String>> {
+        let Content::Unshown(unshown) = &self.content else {
+            return None;
+        };
+        let cut = |text: &str, room: usize| {
+            if profile.width_of(text) <= room {
+                return text.to_owned();
+            }
+            let (kept, _) = profile.cut(text, room.saturating_sub(1), false);
+            format!("{kept}{ELLIPSIS}")
+        };
+        let reasons: Vec<String> = unshown.iter().map(reason).collect();
+        let longest = reasons.iter().map(|each| profile.width_of(each)).max()?;
+        let room = width.saturating_sub(GAP + longest).max(LEAST_NAME);
+        let names: Vec<String> = unshown
+            .iter()
+            .map(|each| cut(each.name.as_str(), room))
+            .collect();
+        let column = names.iter().map(|name| profile.width_of(name)).max()?;
+        let lines = names.iter().zip(&reasons).map(|(name, reason)| {
+            let pad = " ".repeat(column + GAP - profile.width_of(name));
+            cut(&format!("{name}{pad}{reason}"), width)
+        });
+        Some(lines.collect())
     }
 
     /// What the modal shows.

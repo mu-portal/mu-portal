@@ -57,6 +57,15 @@ impl SeenStreams {
         keep(&mut self.sets, &(world, set), SETS_MAX);
     }
 
+    /// Gives the sets of the world `from` to the world `to`. A set that `to` has too stays one
+    /// time.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
+        for (world, set) in std::mem::take(&mut self.sets) {
+            let world = if world == from { to } else { world };
+            keep(&mut self.sets, &(world, set), SETS_MAX);
+        }
+    }
+
     /// The names in their order as text.
     pub(crate) fn sorted(&self) -> Vec<String> {
         let mut names: Vec<String> = self.names.iter().cloned().collect();

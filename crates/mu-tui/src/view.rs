@@ -365,10 +365,17 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         draw_menu(frame, menu, area, offset, (lines, border, title, selected));
         return;
     }
-    if let Some(unshown) = open.unshown_lines() {
+    let width = usize::from(area.width.saturating_sub(4));
+    if let Some(unshown) = open.unshown_lines(width, &model.caps.profile) {
         crate::modal::lay_backdrop(frame.buffer_mut(), backdrop);
         let styles = (lines, border, title);
-        draw_unshown_box(frame, (open.title(), unshown), area, (offset, rows), styles);
+        draw_unshown_box(
+            frame,
+            (open.title(), &unshown),
+            area,
+            (offset, rows),
+            styles,
+        );
         return;
     }
     let profile = &model.caps.profile;

@@ -4350,3 +4350,68 @@ fn esc_under_the_box_goes_back_to_the_mode() {
     let row = last_row(&mut app);
     assert!(row.starts_with(" ADD"), "{row}");
 }
+
+#[test]
+fn the_open_box_takes_a_new_stream() {
+    let mut app = with_the_box();
+    line_in(&mut app, &["chan-newbie"]);
+    let rows = rows(&mut app);
+    let line = "chan-newbie  no pane shows it";
+    assert!(rows.iter().any(|row| row.contains(line)), "{rows:?}");
+}
+
+#[test]
+fn a_long_name_is_cut_and_the_reason_stays() {
+    let mut app = laptop_with(ONE_PANE);
+    line_in(&mut app, &["chan-a-very-long-name-of-a-channel"]);
+    arrange_at(&mut app, 40, 24);
+    keys(&mut app, "'");
+    let rows = rows_sized(&mut app, 40);
+    assert!(
+        rows.iter().any(|row| row.contains("…  no pane shows it")),
+        "{rows:?}"
+    );
+}
+
+/// Two outputs, `side` below `main`, with `sent` quiet.
+const TWO_PANES: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as side below main",
+    r#"quiet = ["sent"]"#,
+];
+
+#[test]
+fn a_box_ends_a_drag_of_a_block() {
+    let mut app = laptop_with(TWO_PANES);
+    line_in(&mut app, &["chan-public"]);
+    arrange(&mut app);
+    let (x, y, width, height) = area_of(&app, "main");
+    let (column, row) = (x + width / 2, y + height / 2);
+    let (_, side_y, _, side_height) = area_of(&app, "side");
+    let to = side_y + side_height - 1;
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column, row);
+    mouse(&mut app, MouseEventKind::Drag(left), column, to);
+    keys(&mut app, "'");
+    mouse(&mut app, MouseEventKind::Up(left), column, to);
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    draw(&mut app);
+    assert_eq!(overlay(&app).and_then(|shown| shown.landing), None);
+}
+
+#[test]
+fn a_click_stays_a_click_when_the_row_appears() {
+    let mut app = laptop_with(ONE_PANE);
+    arrange(&mut app);
+    let (x, y, width, height) = area_of(&app, "main");
+    // The last row of `main`, which is no pane when the row appears.
+    let (column, row) = (x + width / 2, y + height - 1);
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column, row);
+    line_in(&mut app, &["chan-public"]);
+    draw(&mut app);
+    mouse(&mut app, MouseEventKind::Up(left), column, row);
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" A main "), "{row}");
+}
