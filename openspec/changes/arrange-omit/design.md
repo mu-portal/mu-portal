@@ -40,7 +40,7 @@ One method of `Layout` gives the missing streams of a line: none if `showing` fi
 
 ### D6: The box is one more content of a modal
 
-A `Content` of `crates/mu-tui/src/modal.rs` holds the lines. It scrolls as the other contents do, and it uses the modal key context. While it is open in arrange mode, keys and the mouse go to the modal and not to the mode. The mode ends on several paths: `end_edit`, `follow_edit` after a new configuration or a failed save, and `follow_focus` after a change of the current world. Each path runs `Model::sync`, so the end of `sync` closes the box if arrange mode is off. A screen that is too small closes each modal already.
+A `Content` of `crates/mu-tui/src/modal.rs` holds the unshown streams, and the box lays out its lines for its width. `follow_unshown` gives an open box each new list, and it closes a box with nothing left to list. The box scrolls as the other contents do, and it uses the modal key context. While it is open in arrange mode, keys and the mouse go to the modal and not to the mode. The mode ends on several paths: `end_edit`, `follow_edit` after a new configuration or a failed save, and `follow_focus` after a change of the current world. Each path runs `Model::sync`, so the end of `sync` closes the box if arrange mode is off. A screen that is too small closes each modal already.
 
 ### D7: The order of the last row
 
