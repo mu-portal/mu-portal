@@ -4,7 +4,7 @@
 
 The decision "Surfaces" says that a device has an id that never changes and a name that a person can change. Today a device has only a name or a key, and each device name on the host counts as a device of its own. So no verb can rename a device, and the surfaces of issue #751 have nothing to point to.
 
-Issue #906 tracks the work. Issue #751 follows it directly.
+This change is tracked by issue #906. Issue #751 follows it directly.
 
 ## What Changes
 
