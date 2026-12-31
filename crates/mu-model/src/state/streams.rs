@@ -1,5 +1,5 @@
 //! The names of the streams of the lines that the client got, which a client offers while the
-//! player writes what an output shows, and the sets of streams that one line had.
+//! player writes what an output shows or leaves out, and the sets of streams that one line had.
 
 use std::collections::VecDeque;
 
@@ -17,7 +17,7 @@ const SETS_MAX: usize = 256;
 pub(crate) struct SeenStreams {
     /// Each name one time, the one seen last at the back.
     names: VecDeque<String>,
-    /// Each set of a world one time, in the order of the names, the one seen last at the back.
+    /// Each set of a world one time, its names sorted. The set seen last is at the back.
     sets: VecDeque<(WorldId, Vec<StreamName>)>,
 }
 

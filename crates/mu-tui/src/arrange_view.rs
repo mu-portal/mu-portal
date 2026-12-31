@@ -162,7 +162,8 @@ pub struct PaneView {
     pub mark: Option<Mark>,
     /// The mark of each block of a stack, in the title row.
     pub titles: Vec<Mark>,
-    /// The rows `shows` and `omits` of a picked output, below the mark.
+    /// The rows `shows` and `omits` of a picked output, below the mark, or from the middle of a
+    /// pane with no mark.
     pub lists: Vec<ListRow>,
 }
 
@@ -1008,8 +1009,8 @@ fn row_part(pane: &Placed) -> Option<Part> {
     }
 }
 
-/// The rows of the lists of the output `block` in its pane `view`: below the mark, inside the
-/// frame, in the center of the row. A block that is no output has none, and so does a pane with
+/// The rows of the lists of the output `block` in its pane `view`: below the mark, or from the
+/// middle with no mark, inside the frame, in the center of the row. A block that is no output has none, and so does a pane with
 /// no room for each row.
 fn list_rows(scene: &Scene, block: &BlockName, view: &PaneView) -> Vec<ListRow> {
     if !scene.layout.holds(BlockKind::Output, block) {

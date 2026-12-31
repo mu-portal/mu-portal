@@ -1,5 +1,6 @@
 //! Arrange mode: the player moves, stacks, adds, hides, resizes and names the blocks of the
-//! screen, and sets what an output shows, with keys or with a drag, and sees each step. Ctrl+S
+//! screen, and sets what an output shows and leaves out, with keys or with a drag, and sees each
+//! step. Ctrl+S
 //! saves, `w` saves under another name, and Esc restores.
 
 use mu_config::layout::{

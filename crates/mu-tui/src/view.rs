@@ -314,8 +314,8 @@ fn entry_styles(model: &Model) -> crate::entry_view::Styles {
 }
 
 /// The open modal over the panes. [`draw_menu`] draws the completion menu, [`draw_history`] the
-/// history search, and [`draw_draft_list`] the draft list, with no backdrop. The rest is the entry
-/// view. Each cell outside it first takes the style of `modal-backdrop`. Then the box of the modal
+/// history search, and [`draw_draft_list`] the draft list, with no backdrop.
+/// [`draw_unshown_box`] draws the box of the unshown streams. The rest is the entry view. Each cell outside it first takes the style of `modal-backdrop`. Then the box of the modal
 /// is cleared and drawn: a rounded frame in
 /// `modal-frame` and the title in `modal-title`. Inside one column of padding on each side, the
 /// first row is the filter row, with the cursor of the terminal at the end of the filter. The rows
@@ -1151,7 +1151,8 @@ fn draw_pane_of_mode(model: &Model, pane: &PaneView, frame: &mut Frame) {
 
 /// The overlay of arrange mode, as [`crate::arrange_view::overlay`] gives it: the dim text of
 /// each pane, then its frame, its mark, the marks of its title row and its touch points, then
-/// the part where the block lands, and the keys of the mode on the last row.
+/// the lists of the picked output, the part where the block lands, the row of the unshown streams,
+/// and the keys of the mode on the last row.
 fn draw_arrange(model: &mut Model, frame: &mut Frame) {
     let Some(overlay) = crate::arrange_view::overlay(model) else {
         return;
@@ -1239,7 +1240,7 @@ fn draw_unshown_row(model: &Model, unshown: &UnshownRow, y: u16, frame: &mut Fra
 const TEXT_MIN: u16 = 12;
 
 /// Draws the text line of arrange mode after the label of the last row, and at the right of it
-/// the reason of a refused text, or the streams of a line of `show`. The terminal cursor goes to
+/// the reason of a refused text, or the streams of a line of `show` or `omit`. The terminal cursor goes to
 /// the line, but not while a quit waits for its answer.
 fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
     let warning = model.part(Part::NoticeWarning);

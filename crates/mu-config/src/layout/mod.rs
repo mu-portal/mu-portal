@@ -99,7 +99,7 @@ impl fmt::Display for LayoutError {
 
 impl std::error::Error for LayoutError {}
 
-/// A stream that no output shows.
+/// A stream of a line that no output shows, which the notice of the line names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnshownStream {
     /// The name of the stream.
@@ -264,9 +264,9 @@ impl Layout {
         }
     }
 
-    /// Each stream that no output shows for `world`, in the order of the alphabet: the streams
-    /// of [`Layout::missing`] for each set of `seen`, and for each plain name of an `omit` that
-    /// no set holds.
+    /// Each stream that a notice would name for `world`, in the order of the alphabet: the
+    /// streams of [`Layout::missing`] for each set of `seen`, and for each plain name of an
+    /// `omit` that no set holds.
     #[must_use]
     pub fn unshown_streams<S: AsRef<[StreamName]>>(
         &self,
@@ -278,7 +278,7 @@ impl Layout {
             .map(|block| (block, self.table(block)))
             .filter(|(_, table)| table.admits(world))
             .collect();
-        // A pattern with `*` or `?` is no stream name, and no name of an internal stream is one.
+        // `StreamName::new` refuses a pattern with `*` or `?`, and the name of an internal stream.
         let typed: Vec<StreamName> = tables
             .iter()
             .flat_map(|(_, table)| table.omit.to_texts())

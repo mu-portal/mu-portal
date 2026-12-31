@@ -18,9 +18,9 @@ use crate::search_view::SearchView;
 use crate::text_row::ELLIPSIS;
 use crate::width::Profile;
 
-/// The columns that the entry view leaves free on the left and on the right of the screen.
+/// The columns that a box in the center leaves free on the left and on the right of the screen.
 const MARGIN_X: u16 = 2;
-/// The rows that the entry view leaves free above and below it.
+/// The rows that a box in the center leaves free above and below it.
 const MARGIN_Y: u16 = 1;
 /// The columns of a modal around its content: the frame and one column of padding on each side.
 const CHROME_X: u16 = 4;
@@ -127,8 +127,8 @@ impl ModalMove {
     }
 }
 
-/// The open modal: its content, the row of the list on its first row, and the size of the
-/// entry view.
+/// The open modal: its content, the row of the list on its first row, and the size of a
+/// box in the center.
 #[derive(Clone, Debug)]
 pub struct Modal {
     content: Content,
@@ -346,7 +346,7 @@ impl Modal {
         }
     }
 
-    /// Puts a modal that sits next to the editor at `anchor`. The entry view keeps its place.
+    /// Puts a modal that sits next to the editor at `anchor`. A box in the center keeps its place.
     pub(crate) const fn set_anchor(&mut self, anchor: Anchor) {
         match &mut self.content {
             Content::Entries(_) | Content::Unshown(_) => {}
@@ -358,7 +358,8 @@ impl Modal {
     }
 
     /// Adds `text`, which holds no line break, to the filter or the search text of the modal. The
-    /// filter of the entry view gets no tab. The completion menu has no filter.
+    /// filter of the entry view gets no tab. The completion menu and the box of the unshown streams
+    /// have no filter.
     pub(crate) fn type_text(&mut self, text: &str) {
         match &mut self.content {
             Content::Entries(view) => view.type_text(&text.replace('\t', "")),
@@ -369,8 +370,8 @@ impl Modal {
         }
     }
 
-    /// Removes the last character of the filter or of the search text. The completion menu has no
-    /// filter.
+    /// Removes the last character of the filter or of the search text. The completion menu and the
+    /// box of the unshown streams have no filter.
     pub(crate) fn erase(&mut self) {
         match &mut self.content {
             Content::Entries(view) => view.erase(),
@@ -421,8 +422,9 @@ impl Modal {
         matches!(self.content, Content::Entries(_) | Content::Unshown(_))
     }
 
-    /// The box of the frame on a screen of `screen`. The entry view takes the size of its
-    /// content, inside the margin, in the center. Each other modal sits above or below its editor.
+    /// The box of the frame on a screen of `screen`. The entry view and the box of the
+    /// unshown streams take the size of their content, inside the margin, in the center. Each other
+    /// modal sits above or below its editor.
     /// Each of them always has room, because `view` closes one with
     /// none. In a release build, one with no room has an empty box.
     #[must_use]
@@ -448,8 +450,8 @@ impl Modal {
         }
     }
 
-    /// The box of a modal that sits next to the editor. `None` for the entry view, and for a modal
-    /// with no room.
+    /// The box of a modal that sits next to the editor. `None` for a box in the center, and for a
+    /// modal with no room.
     fn area_at_editor(&self, screen: Rect) -> Option<Rect> {
         match &self.content {
             Content::Entries(_) | Content::Unshown(_) => None,
@@ -460,8 +462,8 @@ impl Modal {
         }
     }
 
-    /// Whether the modal has room on a screen of `screen`. The entry view always has room. A
-    /// modal next to the editor has none if the screen has under 3 columns, or if its least rows
+    /// Whether the modal has room on a screen of `screen`. A box in the center always has room.
+    /// A modal next to the editor has none if the screen has under 3 columns, or if its least rows
     /// fit neither above nor below the editor.
     #[must_use]
     pub fn has_room(&self, screen: Rect) -> bool {
@@ -484,8 +486,8 @@ impl Modal {
     }
 
     /// The rows of the list that the modal shows on a screen of `screen`: the rows inside the
-    /// frame less the filter row and the detail area, and at least 1. The completion menu has no
-    /// filter row and no detail area.
+    /// frame less the filter row and the detail area, and at least 1. The completion menu and the
+    /// box of the unshown streams have no filter row and no detail area.
     #[must_use]
     pub fn rows_in_view(&self, screen: Rect) -> usize {
         let inner = usize::from(self.area(screen).height.saturating_sub(CHROME_Y));

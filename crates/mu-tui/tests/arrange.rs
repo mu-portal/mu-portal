@@ -4104,7 +4104,7 @@ fn the_row_shows_the_bound_key() {
     );
 }
 
-/// The row of arrange mode on the layout of `lines`, after a line in `streams`.
+/// The row of the unshown streams on the layout of `lines`, after a line in `streams`.
 fn row_after(lines: &[&str], streams: &[&str]) -> Option<String> {
     let mut app = laptop_with(lines);
     line_in(&mut app, streams);
