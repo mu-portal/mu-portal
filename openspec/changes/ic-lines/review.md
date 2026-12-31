@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: plan
-reviewed_at: 2026-12-31T00:25:46+00:00
-head: 6a09cb3a882262d25a22dabbadd4d41aa467592a
-round: 2
+reviewed_at: 2026-12-31T01:38:27+00:00
+head: 34411732d8cb0e9c9048afc10194c9e6f2b23ec8
+round: 3
 next_id: 18
 lenses:
   spec-lint: ok
@@ -50,6 +50,7 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | 1de99cacc4a8bfd507437ab10caf97756d91ef06 | ae0d21d9d7c84f8cbde66a482170f0b964540aab169c3847147ec30fbe706a1a | 5d5ccc0d9367 | changes-requested | 17 | 0 | 0 | 0 |  |
 | 2 | plan | check | 6a09cb3a882262d25a22dabbadd4d41aa467592a | ce6b4ea5b0a334ba172a9a5706838f4ab7918dba7d5962511088f3a9da719627 | 2adc99bc6ca4 | approve | 0 | 0 | 0 | 0 |  |
+| 3 | plan | check | 34411732d8cb0e9c9048afc10194c9e6f2b23ec8 | 1fe8596209f9506ad6011834ee928bfa7601f74f43cdde5655dc07d83f225f53 | 23407a563391 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -100,10 +101,10 @@ None.
 |---|---|---|
 | openspec/changes/ic-lines/.openspec.yaml | 8e6b5c131a343fcb2783a83c5e2e777ab7b08f17 |  |
 | openspec/changes/ic-lines/clarify.md | c3828e2cc57e7e029acc58512bbbd7dafec03399 |  |
-| openspec/changes/ic-lines/design.md | 14fa298ab0b153765605b3e07dc626cdfadc90c0 |  |
+| openspec/changes/ic-lines/design.md | 634d32495d5f9d263dcb2bd60d77676603068e10 |  |
 | openspec/changes/ic-lines/explore.md | c96ed70fec604de2eccf2be2b2685ef4df65a901 |  |
 | openspec/changes/ic-lines/proposal.md | f0e23214eef36a706cd4b7637baa6fec8a9dd606 |  |
-| openspec/changes/ic-lines/specs/line-rules/spec.md | b2bea4619578320a3bfe27586cbf9f056886d768 |  |
-| openspec/changes/ic-lines/specs/line-search/spec.md | 71ae422af170b439865462a156648f4385f40a56 |  |
-| openspec/changes/ic-lines/specs/world-config/spec.md | cd674e24e89f93c4d2ea7049843766187f6bb505 |  |
-| openspec/changes/ic-lines/tasks.md | sha256:839e0c5def4c06babf1f4e0d3377db58dd95d0946ed38cddb2486ffe0d0bbe83 |  |
+| openspec/changes/ic-lines/specs/line-rules/spec.md | 1b42226ee44e33beef0ca566a5065df5672289cd |  |
+| openspec/changes/ic-lines/specs/line-search/spec.md | 0ca876aead6d8750318cbfb4297010a3029fe6ab |  |
+| openspec/changes/ic-lines/specs/world-config/spec.md | 774b2bc2ca8e2cf0ccd50ea189bff6d0a3689493 |  |
+| openspec/changes/ic-lines/tasks.md | sha256:5fae7348f1fb701f7200c3ac4092b6fd162a149d48d42d4bf08c6a90027d9858 |  |
