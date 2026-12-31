@@ -10,12 +10,12 @@ The server keeps what it knows about the use of each device: whether it is attac
 WHILE a client holds the call `ReportPresence` open, the server SHALL show its device as attached. WHEN the last such call of a device ends, the server SHALL show the device as not attached. No other call SHALL attach a device.
 
 #### Scenario: A client attaches and leaves
-- **GIVEN** a client with the device name `desk` on the Unix socket that sent a first report
+- **GIVEN** a client on the device `desk` on the Unix socket that sent a first report
 - **WHEN** the client ends its call
 - **THEN** the record of `desk` was attached before the end of the call, and it is not attached after it
 
 #### Scenario: Two clients of one device
-- **GIVEN** two clients with the device name `desk` that each sent a report
+- **GIVEN** two clients on the device `desk` that each sent a report
 - **WHEN** one of them ends its call
 - **THEN** the record of `desk` is attached
 
@@ -52,28 +52,6 @@ A report SHALL give the time of the last use as an age. The server SHALL subtrac
 #### Scenario: The highest age
 - **WHEN** a client reports the highest age that the message can hold, and then an age of 0
 - **THEN** the call is still open, and the time of the last use is the time of the second report
-
-### Requirement: The connection identifies a paired device
-The server SHALL take the device of a report over iroh from its connection, by the hash of its key, and SHALL ignore a name in the report. On the Unix socket it SHALL take the device name of the first report. A paired device and a client on the host SHALL NOT share a record.
-
-#### Scenario: A paired device that names another one
-- **GIVEN** the paired device `laptop` with the scope `play`
-- **WHEN** it reports with the device name `desk`
-- **THEN** the record of `laptop` is attached, and no record `desk` exists
-
-#### Scenario: One name on the host and on a paired device
-- **GIVEN** the paired device `desk`, and a client on the Unix socket with the device name `desk`
-- **WHEN** both report
-- **THEN** two records exist
-
-#### Scenario: A pairing with a new name
-- **GIVEN** the paired device `laptop` with a record
-- **WHEN** the same key pairs again with the name `tablet`
-- **THEN** the record has the name `tablet` and keeps its current world
-
-#### Scenario: A bad device name
-- **WHEN** a client on the Unix socket sends a first report with the device name `My Laptop`
-- **THEN** the call ends with the code `invalid_argument`, and its message contains `My Laptop`
 
 ### Requirement: A read position only goes forward
 The server SHALL keep a read position of the person and one of each device, for each world and stream. A position SHALL be the number of an event. WHEN a report holds a higher position, the server SHALL raise the position of the device, and that of the person if it is lower. A report SHALL NOT lower a position.
@@ -124,7 +102,7 @@ The server SHALL keep the positions of at most 256 streams for each world, for t
 - **THEN** the new stream has no position, and the first stream has the higher one
 
 ### Requirement: WatchPresence gives the records and the positions
-The first message of `WatchPresence` SHALL hold the id of the journal, each record and each position of the person. A later message SHALL hold each record that exists then, and each position that changed. A record SHALL hold the name, whether it is a paired device, whether it is attached, the time of the last use and the current world. It SHALL hold no key hash and no position of the device.
+The first message of `WatchPresence` SHALL hold the id of the journal, each record and each position of the person. A later message SHALL hold each record that exists then, and each position that changed. A record SHALL hold the id and the name of the device, whether it is a paired device, whether it is attached, the time of the last use and the current world. It SHALL hold no key hash and no position of the device.
 
 #### Scenario: A change
 - **GIVEN** a client that read the first message of `WatchPresence`
@@ -132,9 +110,9 @@ The first message of `WatchPresence` SHALL hold the id of the journal, each reco
 - **THEN** the next messages give the position 10 for that stream and the record of the other client
 
 #### Scenario: A record that went
-- **GIVEN** a client that read the record `test-1` in the first message of `WatchPresence`
-- **WHEN** the user runs `mu device forget test-1 --yes`
-- **THEN** the next message holds no record `test-1`
+- **GIVEN** a client that read the record of the paired device `laptop` in the first message of `WatchPresence`
+- **WHEN** the user runs `mu device revoke laptop --yes`
+- **THEN** the next message holds no record of `laptop`
 
 #### Scenario: A slow reader
 - **GIVEN** a client that opened `WatchPresence` and reads nothing
@@ -218,11 +196,11 @@ WHEN a world gets a new name, the server SHALL give its positions under the new 
 - **THEN** each row holds the same values as before the rename
 
 ### Requirement: A revoke removes the record of the device
-WHEN the owner revokes a device, the server SHALL remove the record and the positions of that device. It SHALL keep the positions of the person. WHEN the server starts, it SHALL remove each record of a paired device that its device file does not hold. IF it cannot read the device file, THEN it SHALL remove none.
+WHEN the owner revokes a device, the server SHALL remove the record and the positions of that device. It SHALL keep the positions of the person. WHEN the server starts, it SHALL remove each record with the id of a device that its device file does not hold. IF it cannot read the device file, THEN it SHALL remove none.
 
 #### Scenario: A revoke of an attached device
 - **GIVEN** `laptop` is attached and reported 10 for the stream `main` of `alpha/aria`
-- **WHEN** the owner runs `mu device revoke laptop`
+- **WHEN** the owner runs `mu device revoke laptop --yes`
 - **THEN** no record of `laptop` exists, also after its connection ended
 - **AND** the position of the person is 10
 
@@ -236,113 +214,14 @@ WHEN the owner revokes a device, the server SHALL remove the record and the posi
 - **WHEN** the server starts
 - **THEN** the record of `laptop` exists
 
-### Requirement: mu device forget removes records of the host
-`mu device forget` SHALL take one or more patterns, or `--all`. It SHALL match the names of the records of clients on the host that are not attached. A pattern SHALL take `*` for any text and `?` for one character. After a yes, it SHALL remove each match and print `<name>: forgotten` for each one. The exit status SHALL be 0 if nothing that a pattern named stays. The positions of the person SHALL stay.
-
-#### Scenario: A pattern
-- **GIVEN** the host has the records `desk`, `test-1` and `test-2`, and none is attached
-- **WHEN** the user runs `mu device forget 'test-*' --yes`
-- **THEN** stdout is `test-1: forgotten` and `test-2: forgotten`, each with a line end
-- **AND** the exit status is 0, and `mu device list` still shows `desk`
-
-#### Scenario: One character
-- **GIVEN** the host has the records `test-1` and `test-10`, and none is attached
-- **WHEN** the user runs `mu device forget 'test-?' --yes`
-- **THEN** stdout is `test-1: forgotten` and a line end
-
-#### Scenario: Each record of the host
-- **GIVEN** the host has the records `desk` and `test-1`, `desk` is attached, and the device `laptop` is paired
-- **WHEN** the user runs `mu device forget --all --yes`
-- **THEN** stdout is `test-1: forgotten` and a line end, and the exit status is 0
-- **AND** `mu device list` still shows `desk` and `laptop`
-
-#### Scenario: No pattern and no flag
-- **WHEN** the user runs `mu device forget`
-- **THEN** the exit status is 2
-
-#### Scenario: A pattern and the flag
-- **WHEN** the user runs `mu device forget 'test-*' --all`
-- **THEN** the exit status is 2
-
-### Requirement: mu device forget asks first
-Without `--yes`, `mu device forget` SHALL print each match with its last use, and ask one question that names the count. Only `y` or `yes` SHALL count as a yes. IF the answer is another text, or stdin ends, THEN it SHALL remove nothing and exit with status 1.
-
-#### Scenario: A no
-- **GIVEN** the host has the record `test-1`, which is not attached
-- **WHEN** the user runs `mu device forget test-1` and answers `n`
-- **THEN** the output holds `test-1` and `Forget this device? [y/N]`, the exit status is 1, and `mu device list` still shows `test-1`
-
-#### Scenario: The end of stdin
-- **GIVEN** the host has the record `test-1`, which is not attached
-- **WHEN** the user runs `mu device forget test-1` with an empty stdin
-- **THEN** the exit status is 1, and `mu device list` still shows `test-1`
-
-#### Scenario: A yes
-- **GIVEN** the host has the records `test-1` and `test-2`, which are not attached
-- **WHEN** the user runs `mu device forget 'test-*'` and answers `y`
-- **THEN** the output holds `Forget these 2 devices? [y/N]`, and both records are gone
-
-### Requirement: mu device forget names what it cannot remove
-IF a pattern matches nothing, an attached client or a paired device, THEN `mu device forget` SHALL still remove each other match, SHALL exit with status 1, and SHALL name on stderr what stays and why. For a paired device, stderr SHALL name `mu device revoke`. IF a client attaches after the question and is still attached at the answer, THEN the server SHALL keep its record. `--all` SHALL leave out attached clients and paired devices with no message.
-
-#### Scenario: An attached client
-- **GIVEN** `desk` is attached
-- **WHEN** the user runs `mu device forget desk --yes`
-- **THEN** the exit status is 1, and stderr contains `desk` and `attached`
-
-#### Scenario: A paired device
-- **GIVEN** the device `laptop` is paired, and the host has no record `laptop`
-- **WHEN** the user runs `mu device forget laptop --yes`
-- **THEN** the exit status is 1, and stderr contains `laptop` and `mu device revoke`
-
-#### Scenario: An unknown name
-- **WHEN** the user runs `mu device forget attic --yes`
-- **THEN** the exit status is 1, and stderr contains `attic`
-
-#### Scenario: One match goes and one stays
-- **GIVEN** the host has the record `test-1`, which is not attached, and `desk` is attached
-- **WHEN** the user runs `mu device forget 'test-*' desk --yes`
-- **THEN** stdout is `test-1: forgotten` and a line end, stderr contains `desk` and `attached`, and the exit status is 1
-
-#### Scenario: A client that attaches during the question
-- **GIVEN** `mu device forget test-1` asks its question
-- **WHEN** a client with the device name `test-1` attaches, and the user then answers `y`
-- **THEN** the exit status is 1, stderr contains `test-1` and `attached`, and the record exists
-
 ### Requirement: The presence file names a world by its id
-The presence file of the format 2 SHALL hold the id of the current world of each record, and the id of the world of each position, as text of 26 characters. It SHALL hold no name of a world.
+The presence file of the format 3 SHALL hold the id of the current world of each record, and the id of the world of each position, as text of 26 characters. It SHALL hold no name of a world.
 
 #### Scenario: The rows of a report
 - **GIVEN** a server with a journal file and the fake world `alpha/aria`
 - **WHEN** the client `desk` reports the current world `alpha/aria` and the position 10 for the stream `main`, the server stops, and a test reads each row of `<journal>.presence`
 - **THEN** the row of the record and the row of the position each hold the field `id` of `alpha/aria` from `ListWorlds`
-- **AND** no row holds the text `alpha/aria`, and the format of the file is 2
-
-### Requirement: The server moves a presence file of the format 1
-WHEN the server opens a presence file of the format 1, it SHALL move the file to the format 2. It SHALL keep each record with its time of the last use. For each current world and each position, it SHALL write the id that the journal holds for the name. IF the journal holds no id for a name, THEN the value SHALL go, and its record SHALL stay. The move SHALL keep each value or change nothing.
-
-#### Scenario: The records and the positions of the format 1
-- **GIVEN** a journal file with events 1 to 20 of `alpha/aria`
-- **AND** a presence file of the format 1 with the record of `desk`, whose current world is `alpha/aria`, and the position 10 for the stream `main` of `alpha/aria`
-- **WHEN** the server starts with the world `alpha/aria`
-- **THEN** the record of `desk` holds `alpha/aria` and the same time of the last use, and the position of the person is 10
-- **AND** the format of the file is 2
-
-#### Scenario: A current world with no event
-- **GIVEN** a journal file with no event, and a presence file of the format 1 with the record of `desk`, whose current world is `alpha/aria`
-- **WHEN** the server starts with the world `alpha/aria`
-- **THEN** the record of `desk` holds the current world `alpha/aria`
-
-#### Scenario: A name that the journal does not hold
-- **GIVEN** a presence file of the format 1 with the record of `attic`, whose current world is `gamma/gone`, and a position for the stream `main` of `gamma/gone`
-- **AND** the journal holds no world `gamma/gone`
-- **WHEN** the server starts
-- **THEN** the record of `attic` exists with the same time of the last use and no current world, and the person has no position
-
-#### Scenario: A removed world that the journal holds
-- **GIVEN** a journal file with events of the removed world `alpha/bryn`, and a presence file of the format 1 with the position 5 for the stream `main` of `alpha/bryn`
-- **WHEN** the server starts with no world `alpha/bryn`, and the user then adds a world with the name `alpha/bryn`
-- **THEN** the position of the person for the stream `main` of `alpha/bryn` is 5
+- **AND** no row holds the text `alpha/aria`, and the format of the file is 3
 
 ### Requirement: The server copies a presence file before it moves it
 Before the server moves a presence file of the format `<n>` to a later format, it SHALL keep a copy of the file, with the mode 0600, at `<journal>.presence.format-<n>`. IF that path is in use, THEN the server SHALL leave what is there and take the first free path with `.2`, `.3` and so on after it, unless a copy with the same data exists. IF the server cannot write the copy, THEN it SHALL NOT move the file, and the file SHALL count as a presence file that the server cannot use.
@@ -355,7 +234,7 @@ Before the server moves a presence file of the format `<n>` to a later format, i
 #### Scenario: A copy from an earlier start
 - **GIVEN** a presence file of the format 1 with the record of `desk`, and `<journal>.presence.format-1` is a presence file of the format 1 with the record of `attic` only
 - **WHEN** the server starts
-- **THEN** the bytes of `<journal>.presence.format-1` did not change, and the format of the presence file is 2
+- **THEN** the bytes of `<journal>.presence.format-1` did not change, and the format of the presence file is 3
 - **AND** `<journal>.presence.format-1.2` has the mode 0600 and the format 1, and it holds the record of `desk` only
 
 #### Scenario: Two copies from earlier starts
@@ -366,12 +245,12 @@ Before the server moves a presence file of the format `<n>` to a later format, i
 #### Scenario: A copy with the same data
 - **GIVEN** a server moved a presence file of the format 1 and wrote `<journal>.presence.format-1`, and then the same file of the format 1 is put back
 - **WHEN** the server starts
-- **THEN** `<journal>.presence.format-1` is the only copy, and the format of the presence file is 2
+- **THEN** `<journal>.presence.format-1` is the only copy, and the format of the presence file is 3
 
 #### Scenario: Another thing at the path of the copy
 - **GIVEN** a presence file of the format 1 with the record of `desk`, and `<journal>.presence.format-1` is a directory
 - **WHEN** the server starts
-- **THEN** the directory is still there, `<journal>.presence.format-1.2` holds the record of `desk`, and the format of the presence file is 2
+- **THEN** the directory is still there, `<journal>.presence.format-1.2` holds the record of `desk`, and the format of the presence file is 3
 
 #### Scenario: A path that the server cannot write
 - **GIVEN** a presence file of the format 1, and `<journal>.presence.format-1.part` is a directory
@@ -379,9 +258,9 @@ Before the server moves a presence file of the format `<n>` to a later format, i
 - **THEN** the log has one warning that names the copy, the presence file holds the same bytes, and the record of the client is attached
 
 #### Scenario: A file of the current format
-- **GIVEN** a presence file of the format 2
+- **GIVEN** a presence file of the format 3
 - **WHEN** the server starts
-- **THEN** no file `<journal>.presence.format-2` and no file `<journal>.presence.format-1` exists
+- **THEN** no file `<journal>.presence.format-3` and no file `<journal>.presence.format-1` exists
 
 ### Requirement: A value with an id that the journal does not hold goes
 WHEN the server reads the presence file, and after a restore, it SHALL drop the current world of each record and each position whose id the journal does not hold. It SHALL keep each record. An answer SHALL hold no current world and no position for an id that the journal does not hold.
@@ -434,54 +313,6 @@ WHILE one open of a presence file copies the file and moves it to a later format
 - **THEN** each open succeeds and reads the records of `desk` and `attic`
 - **AND** the only copy is `<journal>.presence.format-1`, with the format 1 and the records of `desk` and `attic`
 
-### Requirement: A removed record leaves no copy
-WHEN the owner forgets a record or revokes a device, the server SHALL also delete each copy of the presence file that a move to a later format left, and the part file of a stopped copy. It SHALL leave each other thing at such a path as it is. IF it cannot delete a copy, THEN it SHALL still remove the record or the device, write one warning that names the copy into its log, and try again at its next write.
-
-#### Scenario: A forget
-- **GIVEN** `<journal>.presence.format-1` and `<journal>.presence.format-1.2` are copies with the record of `desk`, `<journal>.presence.format-1.part` is the part file of a stopped copy, and `desk` is not attached
-- **WHEN** the owner forgets `desk`, and the server stops
-- **THEN** none of the three files exists, and the presence file holds no record of `desk`
-
-#### Scenario: A revoke
-- **GIVEN** `<journal>.presence.format-1` is a copy, and the paired device `laptop` has a record
-- **WHEN** the owner revokes `laptop`, and the server stops
-- **THEN** `<journal>.presence.format-1` does not exist
-
-#### Scenario: A file that is no copy
-- **GIVEN** `<journal>.presence.format-1` is a text file, `<journal>.presence.format-1.2` is a directory, and `<journal>.presence.format-1.old` is a presence file
-- **WHEN** the owner forgets `desk`, and the server stops
-- **THEN** the three things are still there
-
-#### Scenario: A copy that the server cannot delete
-- **GIVEN** `<journal>.presence.format-1` is a file that the server cannot read
-- **WHEN** the owner forgets `desk`, and the server stops
-- **THEN** the presence file holds no record of `desk`, and the log has one warning that names `<journal>.presence.format-1`
-
-#### Scenario: A second try
-- **GIVEN** the server could not read `<journal>.presence.format-1` at a forget of `desk`, and can read it now
-- **WHEN** `desk` reports again, and the server stops
-- **THEN** `<journal>.presence.format-1` does not exist, and the presence file holds the record of `desk`
-
-#### Scenario: A write that fails after a copy that stays
-- **GIVEN** the server could not delete `<journal>.presence.format-1` and wrote a warning
-- **WHEN** a client reports, and the write into the presence file fails
-- **THEN** the log also has one warning that says that the server cannot keep the presence
-
-#### Scenario: A copy that stays after a write that failed
-- **GIVEN** a write into the presence file failed, the server wrote a warning, and `<journal>.presence.format-1` is a file that the server cannot read
-- **WHEN** the presence file works again, the owner forgets `desk`, and the server stops
-- **THEN** the log also has one warning that names `<journal>.presence.format-1`
-
-#### Scenario: A write that removes no record
-- **GIVEN** the server moved a presence file of the format 1 and wrote `<journal>.presence.format-1`
-- **WHEN** a client reports a position, and the server stops
-- **THEN** the bytes of `<journal>.presence.format-1` did not change
-
-#### Scenario: A revoke of a device with no record
-- **GIVEN** `<journal>.presence.format-1` is a copy, and the paired device `laptop` has no record
-- **WHEN** the owner revokes `laptop`, and the server stops
-- **THEN** `<journal>.presence.format-1` does not exist
-
 ### Requirement: A revoke that stops early can run again
 At a revoke, the server SHALL delete the copies of the presence file before it removes the device from the device file. So IF the revoke stops before that removal, THEN the device is still paired, and a second revoke does the whole work.
 
@@ -500,7 +331,7 @@ WHEN the server starts and removes the record of a device that is no longer pair
 - **THEN** the presence file holds no record of the device, and `<journal>.presence.format-1` holds it
 
 ### Requirement: A presence file that the server cannot use keeps its copies
-WHILE the server cannot use the presence file, it SHALL leave each copy of the file as it is. WHEN the owner forgets a record or revokes a device in that state, it SHALL write one warning into its log that names the presence file and says that the file and its copies can still hold the device.
+WHILE the server cannot use the presence file, it SHALL leave each copy of the file as it is. WHEN the owner revokes a device in that state, it SHALL write one warning into its log that names the presence file and says that the file and its copies can still hold the device.
 
 #### Scenario: A revoke with a damaged file
 - **GIVEN** the presence file is damaged, and `<journal>.presence.format-1` is a copy
@@ -519,3 +350,77 @@ WHEN a device reports after a restore replaced the journal and before the server
 - **GIVEN** the same restore and the same report, and the client of the restore left after the server replaced the journal
 - **WHEN** the server has the new ids
 - **THEN** the person has the position 10 for `main` of `alpha/aria`
+
+### Requirement: The connection identifies the device of a report
+The server SHALL take the device of a report from its connection. For a report on the Unix socket, it SHALL be the host. For a report over iroh, it SHALL be the device whose key the connection proved. A report SHALL hold no name and no id of a device.
+
+#### Scenario: The host and a paired device
+- **GIVEN** the host is a device with the name `desk`, and the device `laptop` is paired with the scope `play`
+- **WHEN** a client on the Unix socket and a client on `laptop` each report
+- **THEN** `WatchPresence` gives two records, one for `desk` and one for `laptop`, and both are attached
+
+#### Scenario: A pairing with a new name
+- **GIVEN** the paired device `laptop` has a record with the current world `alpha/aria`
+- **WHEN** the same key pairs again with the name `tablet`
+- **THEN** the record has the name `tablet`, the same id and the current world `alpha/aria`
+
+### Requirement: The positions of a presence file of the format 1 stay
+WHEN the server moves a presence file of the format 1, it SHALL write the id that the journal holds for the name of the world of each position of the person. IF the journal holds no id for a name, THEN the position SHALL go.
+
+#### Scenario: A name that the journal holds
+- **GIVEN** a journal file with events 1 to 20 of `alpha/aria`, and a presence file of the format 1 with the position 10 of the person for the stream `main` of `alpha/aria`
+- **WHEN** the server starts with the world `alpha/aria`
+- **THEN** the position of the person for the stream `main` of `alpha/aria` is 10
+
+#### Scenario: A name that the journal does not hold
+- **GIVEN** a presence file of the format 1 with a position of the person for the stream `main` of `gamma/gone`, and the journal holds no world `gamma/gone`
+- **WHEN** the server starts
+- **THEN** the person has no position
+
+### Requirement: A revoked device leaves no copy of the presence file
+WHEN the owner revokes a device, the server SHALL also delete each copy of the presence file that a move to a later format left, and the part file of a stopped copy. It SHALL leave each other thing at such a path as it is. IF it cannot delete a copy, THEN it SHALL still revoke the device, write one warning that names the copy into its log, and try again at its next write.
+
+#### Scenario: Two copies and a part file
+- **GIVEN** `<journal>.presence.format-1` and `<journal>.presence.format-1.2` are copies with the record of `laptop`, and `<journal>.presence.format-1.part` is the part file of a stopped copy
+- **WHEN** the owner revokes the paired device `laptop`, and the server stops
+- **THEN** none of the three files exists, and the presence file holds no record of `laptop`
+
+#### Scenario: One copy
+- **GIVEN** `<journal>.presence.format-1` is a copy, and the paired device `laptop` has a record
+- **WHEN** the owner revokes `laptop`, and the server stops
+- **THEN** `<journal>.presence.format-1` does not exist
+
+#### Scenario: A file that is no copy
+- **GIVEN** `<journal>.presence.format-1` is a text file, `<journal>.presence.format-1.2` is a directory, and `<journal>.presence.format-1.old` is a presence file
+- **WHEN** the owner revokes the paired device `laptop`, and the server stops
+- **THEN** the three things are still there
+
+#### Scenario: A copy that the server cannot delete
+- **GIVEN** `<journal>.presence.format-1` is a file that the server cannot read
+- **WHEN** the owner revokes the paired device `laptop`, and the server stops
+- **THEN** the presence file holds no record of `laptop`, and the log has one warning that names `<journal>.presence.format-1`
+
+#### Scenario: A second try
+- **GIVEN** the server could not read `<journal>.presence.format-1` at the revoke of `laptop`, and can read it now
+- **WHEN** a client on the host reports, and the server stops
+- **THEN** `<journal>.presence.format-1` does not exist
+
+#### Scenario: A write that fails after a copy that stays
+- **GIVEN** the server could not delete `<journal>.presence.format-1` and wrote a warning
+- **WHEN** a client reports, and the write into the presence file fails
+- **THEN** the log also has one warning that says that the server cannot keep the presence
+
+#### Scenario: A copy that stays after a write that failed
+- **GIVEN** a write into the presence file failed, the server wrote a warning, and `<journal>.presence.format-1` is a file that the server cannot read
+- **WHEN** the presence file works again, the owner revokes the paired device `laptop`, and the server stops
+- **THEN** the log also has one warning that names `<journal>.presence.format-1`
+
+#### Scenario: A write that removes no record
+- **GIVEN** the server moved a presence file of the format 1 and wrote `<journal>.presence.format-1`
+- **WHEN** a client reports a position, and the server stops
+- **THEN** the bytes of `<journal>.presence.format-1` did not change
+
+#### Scenario: A revoke of a device with no record
+- **GIVEN** `<journal>.presence.format-1` is a copy, and the paired device `laptop` has no record
+- **WHEN** the owner revokes `laptop`, and the server stops
+- **THEN** `<journal>.presence.format-1` does not exist

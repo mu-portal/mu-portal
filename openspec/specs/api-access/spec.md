@@ -135,7 +135,7 @@ The calls of this table SHALL work only for a caller on the Unix socket.
 
 | Service | Calls |
 |---|---|
-| `mu.v1.DeviceService` | `OpenPairing`, `AnswerPairing`, `ListDevices`, `RevokeDevice`, `ForgetDevices` |
+| `mu.v1.PairingService` | `OpenPairing`, `AnswerPairing` |
 
 IF a caller over another listener makes one of them, THEN the server SHALL refuse it with the code `permission_denied` and the message `this works only on the host of the server`.
 
@@ -150,7 +150,7 @@ IF a caller over another listener makes one of them, THEN the server SHALL refus
 - **THEN** each refusal has the message `this works only on the host of the server`
 
 #### Scenario: The Unix socket
-- **WHEN** a caller on the Unix socket calls `ListDevices`
+- **WHEN** a caller on the Unix socket calls `OpenPairing`
 - **THEN** the server does not refuse the call for its scope
 
 ### Requirement: A secret reference comes only from the host
@@ -195,3 +195,20 @@ IF the policy engine cannot decide a call, or reports an error of a rule, THEN t
 - **WHEN** a caller with the scope `owner` calls `ListWorlds`
 - **THEN** the answer has the code `internal`
 - **AND** the log holds one error with the text of the engine, and no warning of a refusal
+
+### Requirement: The calls about the devices need the scope owner
+The calls of this table SHALL need the scope `owner`. They SHALL work for a caller on the Unix socket and for a paired device.
+
+| Service | Calls |
+|---|---|
+| `mu.v1.DeviceService` | `ListDevices`, `RenameDevice`, `GetDeviceSettings`, `SaveDeviceSettings`, `RevokeDevice` |
+
+#### Scenario: A paired device with the scope owner
+- **GIVEN** a device that is paired with the scope `owner`
+- **WHEN** it makes each call of the table
+- **THEN** the server refuses none of them for its scope
+
+#### Scenario: A device with a lower scope
+- **GIVEN** a device that is paired with the scope `read`, and one with the scope `play`
+- **WHEN** each of them makes each call of the table
+- **THEN** the server refuses each of them with the code `permission_denied`

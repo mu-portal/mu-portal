@@ -268,17 +268,17 @@ The client SHALL save the layout after each of these: a command that changed it,
 - **THEN** the client asks the server for no save, and the plan holds the same five lines
 
 #### Scenario: A save from a built-in layout
-- **GIVEN** `clients/` holds no layout, and `mu client --device laptop` shows the layout `default`
+- **GIVEN** `clients/` holds no layout, and `mu client` on the device `laptop` shows the layout `default`
 - **WHEN** the user runs the command `/block-hide tabs`
 - **THEN** `clients/layouts/laptop.toml` holds the lines `output`, `editor below main` and `statusline below editor`
 - **AND** the layout holds `quiet = ["sent"]`
-- **AND** `mu config show --device laptop` holds `layout = "laptop"` with the source `clients/devices/laptop.toml`
+- **AND** `mu config show --device laptop` holds `layout = "laptop"` with the source `clients/devices/<id of laptop>.toml`
 
 #### Scenario: A save to a player layout
 - **GIVEN** `clients/global.toml` holds `layout = "mine"`, and `clients/layouts/mine.toml` holds the lines `output` and `editor below main`
-- **WHEN** the user of `mu client --device laptop` runs the command `/block-place tabs at top`
+- **WHEN** the user of `mu client` on the device `laptop` runs the command `/block-place tabs at top`
 - **THEN** `clients/layouts/mine.toml` holds three lines, and the last is `tabs at top`
-- **AND** no file `clients/devices/laptop.toml` exists
+- **AND** no file `clients/devices/<id of laptop>.toml` exists
 
 #### Scenario: A second client gets the change
 - **GIVEN** two clients show the player layout `mine`
@@ -342,9 +342,9 @@ A resize of a block SHALL be refused if no percent from 10 to 90 leaves the bloc
 If the server refuses a save or does not answer, the client SHALL show a notice with the reason. It SHALL put back the layouts that its last configuration gave, with each later save that the server took. It SHALL then ask the server for its configuration again. So the screen shows what the server holds, and the next change saves as a first change does.
 
 #### Scenario: The server refuses
-- **GIVEN** `clients/devices/laptop.toml` holds `echo = `, and `mu client --device laptop` shows the layout `default`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `echo = `, and `mu client` on the device `laptop` shows the layout `default`
 - **WHEN** the user runs the command `/block-hide tabs`
-- **THEN** the screen shows a warning line that contains `clients/devices/laptop.toml`
+- **THEN** the screen shows a warning line that contains `clients/devices/<id of laptop>.toml`
 - **AND** the screen shows the tabs again, and `clients/layouts/laptop.toml` does not exist
 
 #### Scenario: The last good layout comes back
@@ -366,18 +366,18 @@ If the server refuses a save or does not answer, the client SHALL show a notice 
 `/layout-use <name>` SHALL set the field `layout` of the device layer. `/layout-save <name>` SHALL save the layout on the screen under that name if the name is free, and SHALL set the choice in use to it. `/layout-list` SHALL show the name of each layout. The entry `layout-next` SHALL set the choice in use to the next layout in the order of the names, and after the last the first. An unknown name and the name of a built-in layout in a save SHALL give a notice and change nothing.
 
 #### Scenario: Use a built-in layout
-- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and `mu client --device laptop` shows the layout `bare`
+- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and `mu client` on the device `laptop` shows the layout `bare`
 - **WHEN** the user runs the command `/layout-use default`
 - **THEN** the bottom row is the statusline
 - **AND** `mu config show --device laptop` holds `layout = "default"`
 
 #### Scenario: Save under a name
-- **GIVEN** `mu client --device laptop` shows the layout `default`
+- **GIVEN** `mu client` on the device `laptop` shows the layout `default`
 - **WHEN** the user runs the command `/layout-save evening`
 - **THEN** `clients/layouts/evening.toml` holds the lines of `default`
 
 #### Scenario: A save over a built-in name
-- **GIVEN** `mu client --device laptop` shows the layout `default`
+- **GIVEN** `mu client` on the device `laptop` shows the layout `default`
 - **WHEN** the user runs the command `/layout-save default`
 - **THEN** the screen shows a warning line that contains `default`
 - **AND** no file `clients/layouts/default.toml` exists
@@ -387,10 +387,10 @@ If the field `layout` is the choice in use, the new layout SHALL have the name o
 
 #### Scenario: A save from the built-in layout of one world
 - **GIVEN** `clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "default"`, and a server has the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user of `mu client --device laptop` runs the command `/block-hide tabs`
+- **WHEN** the user of `mu client` on the device `laptop` runs the command `/block-hide tabs`
 - **THEN** `clients/layouts/laptop.alpha.aria.toml` holds the lines `output`, `editor below main` and `statusline below editor`
 - **AND** the layout holds `quiet = ["sent"]`
-- **AND** `mu config show --device laptop` holds `world-layouts."alpha/aria" = "laptop.alpha.aria"` with the source `clients/devices/laptop.toml`
+- **AND** `mu config show --device laptop` holds `world-layouts."alpha/aria" = "laptop.alpha.aria"` with the source `clients/devices/<id of laptop>.toml`
 - **AND** it holds `layout = "default"` with the source `default`
 
 #### Scenario: The other world keeps its layout
@@ -414,10 +414,10 @@ If the field `layout` is the choice in use, the new layout SHALL have the name o
 `/layout-use-world <name>` SHALL set the entry of the current world in `[world-layouts]` of the device layer, and the client SHALL draw that layout. `/layout-forget` SHALL remove that entry. `layout-forget` SHALL take no argument. With no current world, and for an unknown name, each command SHALL give a notice and change nothing. If an entry is the choice in use, `/layout-use` SHALL also show a notice that names `/layout-forget`.
 
 #### Scenario: A layout for this world
-- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `mu client --device laptop` shows the fake worlds `alpha/aria` and `beta/bryn` with the layout `default`, and `alpha/aria` is the current world
+- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `mu client` on the device `laptop` shows the fake worlds `alpha/aria` and `beta/bryn` with the layout `default`, and `alpha/aria` is the current world
 - **WHEN** the user runs the command `/layout-use-world bare`
 - **THEN** row 1 shows no tab
-- **AND** `mu config show --device laptop` holds `world-layouts."alpha/aria" = "bare"` with the source `clients/devices/laptop.toml`
+- **AND** `mu config show --device laptop` holds `world-layouts."alpha/aria" = "bare"` with the source `clients/devices/<id of laptop>.toml`
 
 #### Scenario: Remove the layout of this world
 - **GIVEN** the client of the scenario "A layout for this world", after the command
@@ -426,32 +426,32 @@ If the field `layout` is the choice in use, the new layout SHALL have the name o
 - **AND** `mu config show --device laptop` holds no line that starts with `world-layouts`
 
 #### Scenario: No world in focus
-- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and `mu client --device laptop` on a server with no world
+- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and `mu client` on the device `laptop` on a server with no world
 - **WHEN** the user runs the command `/layout-use-world bare`
 - **THEN** the screen shows a warning line that contains `world`
-- **AND** no file `clients/devices/laptop.toml` exists
+- **AND** no file `clients/devices/<id of laptop>.toml` exists
 
 #### Scenario: An unknown layout for this world
-- **GIVEN** `mu client --device laptop` shows the fake world `alpha/aria`
+- **GIVEN** `mu client` on the device `laptop` shows the fake world `alpha/aria`
 - **WHEN** the user runs the command `/layout-use-world gone`
 - **THEN** the screen shows a warning line that contains `gone`
-- **AND** no file `clients/devices/laptop.toml` exists
+- **AND** no file `clients/devices/<id of laptop>.toml` exists
 
 #### Scenario: The old command is unknown
-- **GIVEN** `mu client --device laptop` shows the fake world `alpha/aria`
+- **GIVEN** `mu client` on the device `laptop` shows the fake world `alpha/aria`
 - **WHEN** the user runs the command `/layout-here bare`
 - **THEN** the screen shows a warning line that contains `layout-here`
-- **AND** no file `clients/devices/laptop.toml` exists
+- **AND** no file `clients/devices/<id of laptop>.toml` exists
 
 #### Scenario: A use behind an entry
-- **GIVEN** `clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "bare"`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and `mu client --device laptop` shows the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "bare"`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and `mu client` on the device `laptop` shows the fake world `alpha/aria`
 - **WHEN** the user runs the command `/layout-use default`
-- **THEN** `mu config show --device laptop` holds `layout = "default"` with the source `clients/devices/laptop.toml`
+- **THEN** `mu config show --device laptop` holds `layout = "default"` with the source `clients/devices/<id of laptop>.toml`
 - **AND** the screen shows a warning line that contains `/layout-forget`
 - **AND** row 1 shows no tab
 
 #### Scenario: The next layout of a world entry
-- **GIVEN** `clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "default"`, the server holds only the layout file `bare`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and `mu client --device laptop` shows the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "default"`, the server holds only the layout file `bare`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and `mu client` on the device `laptop` shows the fake world `alpha/aria`
 - **WHEN** the user runs the entry `layout-next`
 - **THEN** `mu config show --device laptop` holds `world-layouts."alpha/aria" = "bare"` and `layout = "default"`
 
@@ -652,7 +652,7 @@ The mark of the block in slot N, in the order of the screen, SHALL be the first 
 IF the server holds another version of a player layout than the one that a save started from, THEN the client SHALL show the warning `the layout <name> changed on the server first, so this change is not saved`. The screen SHALL then show the layout of the server. The client SHALL NOT make the change again by itself.
 
 #### Scenario: A hand edit came first
-- **GIVEN** `mu client --device laptop` shows the player layout `mine` with the lines `output`, `tabs above main` and `editor below main`, and then the user writes only `output` and `editor below main` to the file and runs no reload
+- **GIVEN** `mu client` on the device `laptop` shows the player layout `mine` with the lines `output`, `tabs above main` and `editor below main`, and then the user writes only `output` and `editor below main` to the file and runs no reload
 - **WHEN** the user of the client runs the command `/block-place output as side right of main`
 - **THEN** the screen shows a warning that contains `the layout mine changed on the server first`
 - **AND** the screen shows no tabs and no pane `side`, and the file holds the two lines of the user
@@ -663,7 +663,7 @@ IF the server holds another version of a player layout than the one that a save 
 - **THEN** the file holds the two lines of the user and the line `output as side right of main`
 
 #### Scenario: The layout is gone
-- **GIVEN** `mu client --device laptop` shows the player layout `mine`, and then the user deletes its file and runs no reload
+- **GIVEN** `mu client` on the device `laptop` shows the player layout `mine`, and then the user deletes its file and runs no reload
 - **WHEN** the user of the client runs the command `/block-hide tabs`
 - **THEN** the screen shows a warning that contains `mine`, and the layout `default`
 - **AND** the file does not exist
@@ -672,10 +672,10 @@ IF the server holds another version of a player layout than the one that a save 
 IF a save makes a new layout, and a layout with that name exists on the server, THEN the server SHALL keep that layout and the choice of the device. The client SHALL put its layouts back, and SHALL show the warning `a layout named <name> exists. Do the same again to replace it, or use /layout-save <name>`. This SHALL hold for a change of a built-in layout, and for `/layout-save` with a name that is not the one of the layout on the screen.
 
 #### Scenario: A change of a built-in layout
-- **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client --device laptop` shows the layout `default`
+- **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client` on the device `laptop` shows the layout `default`
 - **WHEN** the user runs the command `/block-hide tabs`
 - **THEN** the screen shows the tabs, and a warning that contains `a layout named laptop exists`
-- **AND** `clients/layouts/laptop.toml` still holds its two lines, and no file `clients/devices/laptop.toml` exists
+- **AND** `clients/layouts/laptop.toml` still holds its two lines, and no file `clients/devices/<id of laptop>.toml` exists
 
 #### Scenario: A save under a taken name
 - **GIVEN** the server has the layout file `evening`, and the client shows the layout `default`
@@ -1826,14 +1826,14 @@ By default, Alt+period SHALL run `pane-tab-next` with no name, and Alt+comma SHA
 The server refuses a first save whose name is taken, and the client then warns. A choice that the user makes after the first save and before its warning shows SHALL count as one between the first save and the next one, so the next save SHALL wait for a confirmation again. A save that the user makes in that time is dropped and SHALL NOT count.
 
 #### Scenario: A choice before the warning shows
-- **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client --device laptop` shows the layout `default`
+- **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client` on the device `laptop` shows the layout `default`
 - **AND** the user ran the command `/block-hide tabs`, then ran `/layout-use default` before the server answered, and then got the warning `a layout named laptop exists. Do the same again to replace it, or use /layout-save <name>`
 - **WHEN** the user runs the command `/block-hide tabs` again
 - **THEN** the same warning comes again
 - **AND** `clients/layouts/laptop.toml` still holds its two lines
 
 #### Scenario: A save before the warning shows
-- **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client --device laptop` shows the layout `default`
+- **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client` on the device `laptop` shows the layout `default`
 - **AND** the user ran the command `/block-hide tabs`, then ran `/block-hide statusline` before the server answered, and then got the warning `a layout named laptop exists. Do the same again to replace it, or use /layout-save <name>`
 - **WHEN** the user runs the command `/block-hide tabs` again
 - **THEN** `clients/layouts/laptop.toml` holds the lines `output`, `editor below main` and `statusline below editor`

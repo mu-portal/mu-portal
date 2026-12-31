@@ -118,14 +118,14 @@ WHEN a rename succeeds, each client layer file SHALL hold for the key `<new>` of
 - **AND** `clients/global.toml` still holds the comment line
 
 #### Scenario: An entry of each layer
-- **GIVEN** `clients/global.toml` and `clients/devices/laptop.toml` each hold an entry of `alpha/aria` in `[world-layouts]`
+- **GIVEN** `clients/global.toml` and `clients/devices/<id of laptop>.toml` each hold an entry of `alpha/aria` in `[world-layouts]`
 - **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
 - **THEN** each of the two files holds an entry of `alpha/bryn` with the layout that it held for `alpha/aria`, and no entry of `alpha/aria`
 
 #### Scenario: An old entry of the new id
-- **GIVEN** `clients/global.toml` holds `"alpha/aria" = "bare"` and `"alpha/bryn" = "side"`, and `clients/devices/laptop.toml` holds only `"alpha/bryn" = "wide"`
+- **GIVEN** `clients/global.toml` holds `"alpha/aria" = "bare"` and `"alpha/bryn" = "side"`, and `clients/devices/<id of laptop>.toml` holds only `"alpha/bryn" = "wide"`
 - **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
-- **THEN** `clients/global.toml` holds `"alpha/bryn" = "bare"`, and `clients/devices/laptop.toml` holds no entry of `alpha/bryn`
+- **THEN** `clients/global.toml` holds `"alpha/bryn" = "bare"`, and `clients/devices/<id of laptop>.toml` holds no entry of `alpha/bryn`
 
 #### Scenario: A layer file that is not TOML
 - **GIVEN** `clients/global.toml` holds the text `[world-layouts`, and the world `alpha/aria` is disconnected
@@ -488,10 +488,10 @@ WHEN a rename succeeds, each binding in `[keys]` of each client layer file that 
 #### Scenario: A binding in each client layer file
 - **GIVEN** the world `alpha/aria` is disconnected
 - **AND** `clients/global.toml` holds in `[keys]` the comment line `# Aria` and the binding `"f8" = "world-switch alpha/aria"`
-- **AND** `clients/devices/laptop.toml` holds in `[keys]` the binding `"f9" = "world-connect alpha/aria"`
+- **AND** `clients/devices/<id of laptop>.toml` holds in `[keys]` the binding `"f9" = "world-connect alpha/aria"`
 - **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
 - **THEN** `clients/global.toml` holds the comment line `# Aria` and the binding `"f8" = "world-switch alpha/bryn"`
-- **AND** `clients/devices/laptop.toml` holds the binding `"f9" = "world-connect alpha/bryn"`
+- **AND** `clients/devices/<id of laptop>.toml` holds the binding `"f9" = "world-connect alpha/bryn"`
 
 #### Scenario: Each entry that takes a world
 - **GIVEN** the world `alpha/aria` is disconnected
