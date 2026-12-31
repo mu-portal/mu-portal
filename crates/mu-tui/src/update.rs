@@ -1074,11 +1074,13 @@ fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
     if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
         model.edits.take_pressed_tab();
     }
-    // A changed line rule loads the journal and keeps the drag that runs, so the release must end it.
-    let ends_drag = mouse.kind == MouseEventKind::Up(MouseButton::Left)
-        && (model.arranges() || model.edits.drag().is_some());
-    let loads = model.seen.load.is_some() && !ends_drag;
-    if model.asks_to_leave || model.too_small() || loads {
+    if model.seen.load.is_some() {
+        if mouse.kind == MouseEventKind::Up(MouseButton::Left) {
+            end_drag_in_load(model, mouse);
+        }
+        return Vec::new();
+    }
+    if model.asks_to_leave || model.too_small() {
         return Vec::new();
     }
     let step = match mouse.kind {
@@ -1130,6 +1132,30 @@ fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
         }
         MouseEventKind::Up(MouseButton::Left) => release_left(model, mouse.column, mouse.row),
         _ => Vec::new(),
+    }
+}
+
+/// The release of the left button while the journal loads. A load for a changed line rule keeps the
+/// drag that runs, so the release ends it. It is no click, and it drops no block.
+fn end_drag_in_load(model: &mut Model, mouse: MouseEvent) {
+    if model.arranges() {
+        // No pane and no entry is at this cell, so the mode keeps only a border that moved.
+        model.arrange_mouse(MouseEvent {
+            column: u16::MAX,
+            row: u16::MAX,
+            ..mouse
+        });
+    } else if let Some(Release::Moved(refused)) = model.edits.release(&model.seen.layout.layout) {
+        end_border(model, refused);
+    }
+}
+
+/// Saves the border that a drag moved. A reason in `refused` shows as a warning.
+fn end_border(model: &mut Model, refused: Option<String>) {
+    // A drag that ends on the plan of its start changed nothing, so the core saves nothing.
+    model.end_edit(true);
+    if let Some(reason) = refused {
+        model.say(Level::Warning, &reason, false);
     }
 }
 
@@ -1233,11 +1259,7 @@ fn release_left(model: &mut Model, column: u16, row: u16) -> Vec<Effect> {
     }
     match model.edits.release(&model.seen.layout.layout) {
         Some(Release::Moved(refused)) => {
-            // A drag that ends on the plan of its start changed nothing, so the core saves nothing.
-            model.end_edit(true);
-            if let Some(reason) = refused {
-                model.say(Level::Warning, &reason, false);
-            }
+            end_border(model, refused);
             return Vec::new();
         }
         Some(Release::Click(column, row)) => {

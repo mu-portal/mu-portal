@@ -357,6 +357,19 @@ mod tests {
     }
 
     #[test]
+    fn a_pass_moves_only_the_lines_that_change() {
+        let journal = journal_of([Put::Line("a page"), Put::Line("a beep")]);
+        let page = "pattern = 'page'\nstream = 'pages'";
+        let beep = "pattern = 'beep'\nstream = 'beeps'";
+        stored(&mut Fake::default(), &journal, &rules(&[("page", page)]));
+        let both = rules(&[("page", page), ("beep", beep)]);
+        let pass = stored(&mut Fake::default(), &journal, &both);
+        let seqs: Vec<Seq> = pass.lines.iter().map(|line| line.seq).collect();
+        assert_eq!(seqs, [Seq(2)]);
+        assert_eq!(streams(&journal), ["pages", "beeps"]);
+    }
+
+    #[test]
     fn a_pass_at_the_edges_of_a_page() {
         for count in [PAGE - 1, PAGE, PAGE + 1] {
             let journal = journal_of(std::iter::repeat_n(Put::Line("a"), count));

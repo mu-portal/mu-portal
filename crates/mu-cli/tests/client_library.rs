@@ -32,10 +32,11 @@ use tracing::Dispatch;
 use tracing_subscriber::layer::SubscriberExt as _;
 
 use mu_client::SaveFrom;
-use support::driven;
+use mu_fake_server::{Script, ScriptedGame};
 use support::process::{
     BOUND, Relay, ServerBuilder, ServerProcess, private_tempdir, unlisted, wait_until,
 };
+use support::{ConfigDir, driven, reload, rule, succeeded};
 
 mod support;
 
@@ -541,6 +542,27 @@ fn a_server_that_refuses_the_stream_reports_one_loss() {
         memory.sum("mu.client.stream.losses", ("mu.stream.end", "failed")),
         Some(1)
     );
+}
+
+#[test]
+fn a_change_of_the_streams_counts_no_loss() {
+    let (memory, ()) = Memory::run(async {
+        let game = ScriptedGame::new(Script::new().send("Bob beeps you.\r\n"));
+        let listening = game.listen().await.unwrap();
+        let config = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n");
+        let builder = ServerBuilder::new().arg("--config").arg(config.path());
+        let server = builder.start().await;
+        let mut events = Box::pin(server.client().events(None));
+        let is_beep = |item: &ClientEvent| matches!(item, ClientEvent::Event(event) if event.text == "Bob beeps you.");
+        read_to(&mut events, "the line", is_beep).await;
+        let beep = rule("beep", "pattern = 'beeps you'\nstream = \"pages\"");
+        std::fs::write(config.path().join("global.toml"), beep).unwrap();
+        succeeded(&reload(server.socket()).await);
+        read_to(&mut events, "the second reset", reset).await;
+        read_to(&mut events, "the line again", is_beep).await;
+    });
+    let losses = |end| memory.sum("mu.client.stream.losses", ("mu.stream.end", end));
+    assert_eq!((losses("ended"), losses("failed")), (None, None));
 }
 
 #[test]

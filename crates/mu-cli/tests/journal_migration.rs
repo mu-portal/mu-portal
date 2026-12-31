@@ -855,10 +855,10 @@ async fn no_line_for_a_current_file() {
     let lines: Vec<String> = server
         .stderr()
         .into_iter()
-        .filter(|line| line.contains("format 4"))
+        .filter(|line| line.contains("moved from format"))
         .collect();
     assert_eq!(lines, Vec::<String>::new());
-    assert!(!beside(&path, ".format-4").exists());
+    assert!(!beside(&path, ".format-5").exists());
 }
 
 // A journal file of a later format stops the start

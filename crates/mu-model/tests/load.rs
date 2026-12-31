@@ -259,11 +259,11 @@ fn a_waiting_text_stays() {
     assert_eq!(rig.send("two"), Sent::Taken);
     rig.streams_changed(1);
     rig.line(ARIA, "a line");
-    assert_eq!(rig.take_returned(&[]), []);
+    assert_eq!(rig.take_returned(&[(ARIA, "")]), []);
     rig.take();
     rig.accept(&first);
     let sends = support::sends_of(&rig.take().0);
-    assert_eq!(sends.len(), 1, "{sends:?}");
+    assert_eq!(sends, [(ARIA.to_owned(), "two".to_owned())]);
 }
 
 #[test]

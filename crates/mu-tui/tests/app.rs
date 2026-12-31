@@ -1002,11 +1002,15 @@ fn read_40_again(app: &mut Client) {
 fn a_change_of_the_streams_while_scrolled_back() {
     let mut app = numbered(40);
     let newest = pane_rows(&mut app);
+    type_text(&mut app, "say hi");
     press(&mut app, key(KeyCode::PageUp));
     assert_ne!(pane_rows(&mut app), newest);
     read_40_again(&mut app);
-    assert_eq!(pane_rows(&mut app).len(), newest.len());
-    assert!(app.pane(app.focused_pane()).unwrap().anchor().is_none());
+    let rows = pane_rows(&mut app);
+    assert_eq!(
+        (rows[0].as_str(), rows[17].as_str(), app.input()),
+        ("line 23", "line 40", "say hi".to_owned())
+    );
 }
 
 #[test]
@@ -1058,6 +1062,55 @@ fn a_release_of_a_border_during_a_change_of_the_streams() {
     assert_eq!(saved(&effects, "mine"), dragged);
     stream(&mut app, events);
     assert_eq!(app.layout().lines(), dragged);
+}
+
+#[test]
+fn a_release_of_a_border_while_a_quit_asks_during_a_change_of_the_streams() {
+    let mut app = laptop_with(sidebar_lines());
+    let border = u16::try_from(divider_column(&mut app).unwrap() - 1).unwrap();
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), border, 8);
+    mouse(&mut app, MouseEventKind::Drag(left), border - 9, 8);
+    let dragged = app.layout().lines();
+    update(&mut app, Msg::Client(streams_changed_to(2).remove(0)));
+    press(&mut app, ctrl('c'));
+    let effects = mouse(&mut app, MouseEventKind::Up(left), border - 9, 8);
+    assert_eq!(saved(&effects, "mine"), dragged);
+}
+
+/// Presses the left button on the name `notices` of a title row, and releases it while the lines
+/// come again with other streams. Gives the title row and the last row before and after.
+fn click_during_a_change_of_the_streams(app: &mut Client) -> [(String, String); 2] {
+    let left = MouseButton::Left;
+    let rows = |app: &mut Client| {
+        let mut rows = screen(app);
+        (rows.remove(0), rows.pop().unwrap())
+    };
+    let before = rows(app);
+    let column = u16::try_from(before.0.find("notices").unwrap()).unwrap();
+    let mut events = streams_changed_to(2);
+    mouse(app, MouseEventKind::Down(left), column, 0);
+    update(app, Msg::Client(events.remove(0)));
+    mouse(app, MouseEventKind::Up(left), column, 0);
+    stream(app, events);
+    [before, rows(app)]
+}
+
+const STACK: &[&str] = &["output", "editor below main", "output as notices with main"];
+
+#[test]
+fn a_click_on_a_title_during_a_change_of_the_streams() {
+    let mut app = laptop_with(STACK);
+    let [before, after] = click_during_a_change_of_the_streams(&mut app);
+    assert_eq!(after.0, before.0);
+}
+
+#[test]
+fn a_click_in_arrange_mode_during_a_change_of_the_streams() {
+    let mut app = laptop_with(STACK);
+    press(&mut app, alt(KeyCode::Char('l')));
+    let [before, after] = click_during_a_change_of_the_streams(&mut app);
+    assert_eq!(after, before);
 }
 
 #[test]
