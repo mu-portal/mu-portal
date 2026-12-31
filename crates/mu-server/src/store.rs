@@ -13,10 +13,10 @@ use mu_config::layout::{
 };
 use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
-    Choice, ClientLayer, DeviceName, Echo, FIELD_PATHS, KeyContext, KeyError, KeyTables, KeyValue,
-    Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules, Segment,
-    TimeDividers, WORLD_LAYOUTS_TABLE, WorldKey, WorldName, check_fields, check_keys,
-    drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
+    Choice, ClientLayer, Echo, FIELD_PATHS, KeyContext, KeyError, KeyTables, KeyValue, Kind,
+    LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules, Segment, TimeDividers,
+    WORLD_LAYOUTS_TABLE, WorldKey, WorldName, check_fields, check_keys, drop_shadowed, filter,
+    key_tables, keyed_path, layout_for, save_target,
 };
 use mu_core::rules::Rules;
 use mu_core::world::{
@@ -30,14 +30,19 @@ use mu_core::{
 use sha2::{Digest as _, Sha256};
 use tokio::sync::{Mutex, watch};
 
+use device::write_settings;
+
+use crate::devices::id::DeviceId;
 use crate::host::WorldRecipe;
 use crate::migrate::{self, Outcome, Step, old_form_text, old_forms};
 use crate::write;
 
+mod device;
 mod edit;
 mod rename;
 mod worlds;
 
+pub use device::{DeviceNames, SettingsOf, settings_path};
 pub use rename::WorldRenamed;
 pub use worlds::{AddChange, AddWorld, RemoveChange, WorldAdded, WorldRemoved};
 
@@ -63,6 +68,14 @@ impl Notice {
     /// A notice of `path` with `reason`, each control character written as U+FFFD.
     fn new(path: &str, reason: &str) -> Self {
         Self::whole(path, &format!("{path}: {reason}"))
+    }
+
+    /// The notice of a request that names the device `name`, which no device has.
+    pub(crate) fn no_device(name: &str) -> Self {
+        Self::new(
+            DEVICES_DIR,
+            &format!("no device has the name {name}, so no settings of a device apply"),
+        )
     }
 
     /// A notice of `path` with the whole text `text`.
@@ -114,9 +127,9 @@ pub struct LayoutStep {
     /// The name of the layout that the write started from.
     pub started_from: String,
     /// The version of the file before the write. None for a new file.
-    pub before: Option<LayoutVersion>,
+    pub before: Option<FileVersion>,
     /// The version of the file after the write.
-    pub after: LayoutVersion,
+    pub after: FileVersion,
     /// The names of blocks that the write changed, old and new, in their order.
     pub renames: Vec<(BlockName, BlockName)>,
 }
@@ -184,7 +197,7 @@ pub struct ClientConfig {
     /// The plan of that layout.
     pub layout: LayoutFile,
     /// The version of the file of that layout. None for a built-in layout.
-    pub layout_version: Option<LayoutVersion>,
+    pub layout_version: Option<FileVersion>,
     /// The steps of that layout that the store keeps, the oldest first.
     pub layout_steps: Vec<LayoutStep>,
     /// The layout of a world or of a game, for each entry of `[world-layouts]` with a good
@@ -217,7 +230,7 @@ struct Chosen {
     /// Its plan, quiet streams and tables.
     plan: LayoutFile,
     /// The version of its file. None for a built-in layout.
-    version: Option<LayoutVersion>,
+    version: Option<FileVersion>,
     /// The layout of each world entry with a good layout.
     worlds: Vec<NamedLayout>,
     /// Each layout name that the layers give, good or not.
@@ -235,7 +248,7 @@ pub struct NamedLayout {
     /// The plan, the quiet streams and the tables of the layout.
     pub plan: LayoutFile,
     /// The version of the layout file. None for a built-in layout, which has no file.
-    pub version: Option<LayoutVersion>,
+    pub version: Option<FileVersion>,
     /// The steps of this layout that the store keeps, the oldest first.
     pub steps: Vec<LayoutStep>,
 }
@@ -248,12 +261,13 @@ impl NamedLayout {
     }
 }
 
-/// The version of a layout file, which comes from its bytes alone. Two files with the same bytes
+/// The version of a layout file or of the settings of a device, which comes from its bytes alone.
+/// Two files with the same bytes
 /// have the same version.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LayoutVersion(String);
+pub struct FileVersion(String);
 
-impl LayoutVersion {
+impl FileVersion {
     /// The version of a file that holds `bytes`.
     fn of(bytes: &[u8]) -> Self {
         Self(digest(bytes))
@@ -335,7 +349,15 @@ const GLOBAL: &str = "clients/global.toml";
 struct Place {
     dir: &'static str,
     shown: &'static str,
-    check: fn(&str) -> Result<(), NameError>,
+    check: fn(&str) -> Result<(), String>,
+}
+
+/// The reason of a file of a device layer whose name is no id.
+const NOT_AN_ID: &str = "the name is not the id of a device, so the server does not use the file";
+
+/// Whether `parsed` is good, or the text of its error.
+fn named<T>(parsed: Result<T, NameError>) -> Result<(), String> {
+    parsed.map(drop).map_err(|error| error.to_string())
 }
 
 /// The directories of the kind, the OS and the device layers, in the order of the merge.
@@ -343,17 +365,20 @@ const PLACES: [Place; 3] = [
     Place {
         dir: "clients/kinds",
         shown: "<kind>",
-        check: |name| Kind::parse(name).map(drop),
+        check: |name| named(Kind::parse(name)),
     },
     Place {
         dir: "clients/os",
         shown: "<os>",
-        check: |name| Os::parse(name).map(drop),
+        check: |name| named(Os::parse(name)),
     },
     Place {
         dir: DEVICES_DIR,
-        shown: "<device>",
-        check: |name| DeviceName::new(name).map(drop),
+        shown: "<id>",
+        check: |name| match DeviceId::parse(name) {
+            Some(_) => Ok(()),
+            None => Err(NOT_AN_ID.to_owned()),
+        },
     },
 ];
 
@@ -433,7 +458,7 @@ fn layer_rule(path: &str) -> Result<(), String> {
     }
     for place in &PLACES {
         if let Some(name) = name_in(path, place.dir) {
-            return (place.check)(name).map_err(|error| error.to_string());
+            return (place.check)(name);
         }
     }
     Err(not_a_layer())
@@ -520,15 +545,20 @@ pub(crate) fn is_layer_path(path: &str) -> bool {
 
 /// What the entry at `path` under `clients/` holds.
 fn state(path: &str, entry: &SnapEntry) -> State {
-    let bad = |reason: &str| State::Bad(Notice::new(path, reason));
     if let Some(name) = layout_file(path) {
         return layout_state(path, name, entry).map_or_else(State::Bad, State::Layout);
     }
     if let SnapEntry::File(_) = entry
         && let Err(reason) = layer_rule(path)
     {
-        return bad(&reason);
+        return State::Bad(Notice::new(path, &reason));
     }
+    layer_state(path, entry)
+}
+
+/// The state of the text of a client layer, with `path` as its name in a notice.
+fn layer_state(path: &str, entry: &SnapEntry) -> State {
+    let bad = |reason: &str| State::Bad(Notice::new(path, reason));
     let text = match entry.text() {
         Ok(text) => text,
         Err(reason) => return bad(&reason),
@@ -683,14 +713,14 @@ impl ClientPart {
 
     /// The content of the good layout `name`, and the version of its file. A layout that mu ships
     /// has no version.
-    fn layout_named(&self, name: &str) -> Option<(LayoutFile, Option<LayoutVersion>)> {
+    fn layout_named(&self, name: &str) -> Option<(LayoutFile, Option<FileVersion>)> {
         if let Some(built_in) = BuiltIn::named(name) {
             return Some((built_in.file(), None));
         }
         let path = layout_path(name);
         match (self.states.get(&path), self.entries.get(&path)) {
             (Some(State::Layout(layout)), Some(SnapEntry::File(bytes))) => {
-                Some((layout.file(), Some(LayoutVersion::of(bytes))))
+                Some((layout.file(), Some(FileVersion::of(bytes))))
             }
             _ => None,
         }
@@ -805,16 +835,17 @@ impl ClientPart {
         }
     }
 
-    /// The configuration of a client of `kind` on `os` with the name `device`.
+    /// The configuration of a client of `kind` on `os`, with the settings of `device`.
     #[must_use]
-    pub fn resolve(&self, kind: Kind, os: Os, device: &DeviceName) -> ClientConfig {
-        let names = [kind.name(), os.name(), device.as_str()];
+    pub fn resolve(&self, kind: Kind, os: Os, device: Option<DeviceId>) -> ClientConfig {
+        let device = device.map(|id| id.to_string());
+        let names = [Some(kind.name()), Some(os.name()), device.as_deref()];
         let files: Vec<String> = std::iter::once(GLOBAL.to_owned())
             .chain(
                 PLACES
                     .iter()
                     .zip(names)
-                    .map(|(place, name)| path_in(place.dir, name)),
+                    .filter_map(|(place, name)| Some(path_in(place.dir, name?))),
             )
             .collect();
         let mut notices = self.world_notices.clone();
@@ -1326,6 +1357,7 @@ pub struct Store {
     /// The names of the fake worlds, which no configured world can take.
     fake_worlds: BTreeSet<WorldName>,
     server_check: ServerCheck,
+    device_names: DeviceNames,
     report: NoticeSink,
     /// The steps of the layouts since the start. Only a holder of the `reload` lock changes it.
     layout_steps: Arc<Mutexed>,
@@ -1347,11 +1379,12 @@ impl Store {
         server_check: ServerCheck,
         report: NoticeSink,
     ) -> Result<Opened, ConfigError> {
-        Self::open_with_steps(root, snapshot, server_check, report, &[])
+        Self::open_with_steps(root, snapshot, server_check, Box::new(|| None), report, &[])
     }
 
     /// The store of [`Self::open`], whose errors and notices name each step of `steps` that
-    /// finds an old form in a bad file.
+    /// finds an old form in a bad file. A notice of the settings of a device takes the name of the
+    /// device from `device_names`.
     ///
     /// # Errors
     ///
@@ -1360,6 +1393,7 @@ impl Store {
         root: Option<&Path>,
         snapshot: DirSnapshot,
         server_check: ServerCheck,
+        device_names: DeviceNames,
         report: NoticeSink,
         steps: &'static [Step],
     ) -> Result<Opened, ConfigError> {
@@ -1371,7 +1405,9 @@ impl Store {
         })?;
         let (global_rules, global_scripts, global_quote) =
             (global.rules, global.scripts, global.quote);
-        let part = ClientPart::new(&snapshot).with_old_forms(steps);
+        let part = ClientPart::new(&snapshot)
+            .with_old_forms(steps)
+            .with_device_names(device_names().as_ref());
         let notices = part.notices();
         for notice in &notices {
             report(notice);
@@ -1390,6 +1426,7 @@ impl Store {
             script_file_errors: std::sync::Mutex::default(),
             fake_worlds: BTreeSet::new(),
             server_check,
+            device_names,
             report,
             layout_steps: Arc::default(),
             steps,
@@ -1736,6 +1773,7 @@ impl Store {
         let part = ClientPart::new(snapshot)
             .with_layout_steps(layout_steps)
             .with_old_forms(self.steps)
+            .with_device_names((self.device_names)().as_ref())
             .with_world_notices(world_notices);
         notices.extend(part.notices());
         // The hash does not count the layout steps. So the part goes in place each time, and only
@@ -1784,6 +1822,11 @@ pub enum WriteError {
     /// The world of this name does not have the id of the request: another write gave the name
     /// to another world, or took its world away. The store changed nothing.
     OtherWorld(WorldName),
+    /// The device of the settings is gone. The store wrote no file.
+    UnknownDevice,
+    /// What the server holds now refuses the request: the settings are not the ones that the save
+    /// replaces, or a file cannot be read. The store wrote no file.
+    State(String),
     /// The server could not write.
     Failed(String),
 }
@@ -1801,9 +1844,9 @@ pub struct LayoutConflict {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConflictKind {
     /// A file with this version, for a save of a new layout.
-    Exists(LayoutVersion),
+    Exists(FileVersion),
     /// A file with this version, which is not the one that the save names.
-    Changed(LayoutVersion),
+    Changed(FileVersion),
     /// No file, for a save that names a version.
     Gone,
 }
@@ -1811,7 +1854,7 @@ pub enum ConflictKind {
 impl LayoutConflict {
     /// The version of the file that exists.
     #[must_use]
-    pub const fn existing(&self) -> Option<&LayoutVersion> {
+    pub const fn existing(&self) -> Option<&FileVersion> {
         match &self.kind {
             ConflictKind::Exists(version) | ConflictKind::Changed(version) => Some(version),
             ConflictKind::Gone => None,
@@ -1838,7 +1881,9 @@ impl fmt::Display for WriteError {
             Self::Refused(reason)
             | Self::Exists(reason)
             | Self::OnlyOnHost(reason)
+            | Self::State(reason)
             | Self::Failed(reason) => f.write_str(reason),
+            Self::UnknownDevice => f.write_str("the device is not paired, so nothing is written"),
             Self::Conflict(conflict) => conflict.fmt(f),
             Self::OtherWorld(name) => write!(f, "unknown world {:?}", name.as_str()),
         }
@@ -1866,7 +1911,7 @@ pub struct Edited {
     pub lost: Vec<LostSize>,
     /// The version of the file that the edit wrote, or of the file that it left as it is. None
     /// for a built-in layout that the edit left as it is.
-    pub version: Option<LayoutVersion>,
+    pub version: Option<FileVersion>,
 }
 
 /// Makes the directories of the client configuration under `root`.
@@ -1886,90 +1931,64 @@ fn layout_bytes(root: &Path, name: &LayoutName) -> Result<Option<Vec<u8>>, Write
     write::read_whole(&root.join(&path), &path).map_err(WriteError::Failed)
 }
 
-/// Writes the layout file `name` of `layout` under `root` over the file with the version `base`, or
-/// as a new file for no version. It gives the version of the file that it wrote. If another file
-/// is there, or none for a version, it writes nothing.
-fn put_layout(
+/// Makes sure that the layout file `name` under `root` is the one with the version `base`, or that
+/// no file is there for no version.
+fn check_base(
     root: &Path,
     name: &LayoutName,
-    layout: &Layout,
-    base: Option<&LayoutVersion>,
-) -> Result<LayoutVersion, WriteError> {
-    let found = layout_bytes(root, name)?.map(|bytes| LayoutVersion::of(&bytes));
+    base: Option<&FileVersion>,
+) -> Result<(), WriteError> {
+    let found = layout_bytes(root, name)?.map(|bytes| FileVersion::of(&bytes));
     let conflict = match (base, found) {
         (None, Some(found)) => Some(ConflictKind::Exists(found)),
         (Some(base), Some(found)) if *base != found => Some(ConflictKind::Changed(found)),
         (Some(_), None) => Some(ConflictKind::Gone),
         (None, None) | (Some(_), Some(_)) => None,
     };
-    if let Some(kind) = conflict {
-        return Err(WriteError::Conflict(LayoutConflict {
+    conflict.map_or(Ok(()), |kind| {
+        Err(WriteError::Conflict(LayoutConflict {
             name: name.clone(),
             kind,
-        }));
-    }
-    ensure_dirs(root)?;
+        }))
+    })
+}
+
+/// Writes the layout file `name` of `layout` under `root`. It gives the version of the file.
+fn put_layout(root: &Path, name: &LayoutName, layout: &Layout) -> Result<FileVersion, WriteError> {
     let path = layout_path(name.as_str());
     let text = layout.file_text();
     write::write_whole(&root.join(&path), &path, &text).map_err(WriteError::Failed)?;
-    Ok(LayoutVersion::of(text.as_bytes()))
+    Ok(FileVersion::of(text.as_bytes()))
 }
 
-/// A checked change of a device layer that is not written yet.
-struct ChoiceEdit {
-    /// The file of the layer.
-    target: PathBuf,
-    /// The path of the file under the configuration directory.
-    path: String,
-    /// The text of the layer after the change.
-    text: String,
-}
-
-impl ChoiceEdit {
-    /// Writes the layer, and makes its directory first if it is missing.
-    fn write(&self, root: &Path) -> Result<(), WriteError> {
-        ensure_dirs(root)?;
-        write::write_whole(&self.target, &self.path, &self.text).map_err(WriteError::Failed)
-    }
-
-    /// Writes the layer after the write of the layout file at `layout`. An error says that
-    /// the layout file is written, because the call fails with one of its two files changed.
-    fn write_after(&self, root: &Path, layout: &str) -> Result<(), WriteError> {
-        self.write(root).map_err(|error| match error {
-            WriteError::Failed(reason) => {
-                WriteError::Failed(format!("{reason}. The layout file {layout} is written"))
-            }
-            refused @ (WriteError::Refused(_)
-            | WriteError::Exists(_)
-            | WriteError::OnlyOnHost(_)
-            | WriteError::Conflict(_)
-            | WriteError::OtherWorld(_)) => refused,
-        })
-    }
-}
-
-/// The change that sets the choice `choice` of the device layer of `device` under `root` to
-/// the layout `name`, or removes it for no name. It writes no file and makes no directory. The
-/// layer
-/// must be good before the change and after it, and a removal must find its entry. A caller
-/// makes this check before its first write, so a refused request writes nothing.
-fn choice_edit(
+/// The text of the settings of `device` under `root` with the choice `choice` set to the layout
+/// `name`, or with no such choice for no name. It writes no file and makes no directory, and no
+/// `device` is the host before its first use, which has no settings. The layer must be good before
+/// the change and after it, and a removal must find its entry. A caller makes this check before its
+/// first write, so a refused request writes nothing.
+fn with_choice(
     root: &Path,
     part: &ClientPart,
-    device: &DeviceName,
+    device: Option<DeviceId>,
     choice: &Choice,
     name: Option<&str>,
-) -> Result<ChoiceEdit, WriteError> {
-    let path = path_in(DEVICES_DIR, device.as_str());
-    if let Some(notice) = part.bad_at(&path) {
+) -> Result<String, WriteError> {
+    let path = device.map(settings_path);
+    if let Some(notice) = path.as_deref().and_then(|path| part.bad_at(path)) {
         return Err(WriteError::Refused(notice.text));
     }
-    let target = root.join(&path);
-    let text = match std::fs::read_to_string(&target) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(WriteError::Failed(format!("{path}: {error}"))),
+    let text = match path
+        .as_ref()
+        .map(|path| std::fs::read_to_string(root.join(path)))
+    {
+        Some(Ok(text)) => text,
+        Some(Err(error)) if error.kind() != std::io::ErrorKind::NotFound => {
+            let path = path.unwrap_or_default();
+            return Err(WriteError::Failed(format!("{path}: {error}")));
+        }
+        Some(Err(_)) | None => String::new(),
     };
+    let shown = path.as_deref().unwrap_or("the settings of the host");
     let edit = name.map_or(write::FieldEdit::Remove, |name| {
         write::FieldEdit::Set(name.to_owned())
     });
@@ -1977,23 +1996,36 @@ fn choice_edit(
         Choice::Default => write::edit_field(&text, &["layout"], &edit),
         Choice::Entry(key) => write::edit_field(&text, &[WORLD_LAYOUTS_TABLE, key.as_str()], &edit),
     }
-    .map_err(|error| WriteError::Refused(format!("{path}: {error}")))?;
+    .map_err(|error| WriteError::Refused(format!("{shown}: {error}")))?;
     if let (None, Choice::Entry(key)) = (name, choice)
         && !write::has_field(&text, &[WORLD_LAYOUTS_TABLE, key.as_str()])
-            .map_err(|error| WriteError::Refused(format!("{path}: {error}")))?
+            .map_err(|error| WriteError::Refused(format!("{shown}: {error}")))?
     {
         return Err(WriteError::Refused(format!(
-            "{path} holds no entry {:?} of [{WORLD_LAYOUTS_TABLE}]",
+            "{shown}: no entry {:?} in [{WORLD_LAYOUTS_TABLE}]",
             key.as_str()
         )));
     }
-    if let State::Bad(notice) = state(&path, &SnapEntry::File(edited.clone().into_bytes())) {
+    if let Some(path) = &path
+        && let State::Bad(notice) = state(path, &SnapEntry::File(edited.clone().into_bytes()))
+    {
         return Err(WriteError::Refused(notice.text));
     }
-    Ok(ChoiceEdit {
-        target,
-        path,
-        text: edited,
+    Ok(edited)
+}
+
+/// Writes `text` as the settings of the device `id` after the write of the layout file `layout`. An
+/// error says that the layout file is written, because the call fails with one of its two files
+/// changed.
+fn write_choice(
+    root: &Path,
+    id: DeviceId,
+    text: &str,
+    layout: &LayoutName,
+) -> Result<(), WriteError> {
+    write_settings(root, id, text).map_err(|error| {
+        let layout = layout_path(layout.as_str());
+        WriteError::Failed(format!("{error}. The layout file {layout} is written"))
     })
 }
 
@@ -2016,11 +2048,11 @@ fn layout_now(
     root: &Path,
     part: &ClientPart,
     name: &str,
-) -> Result<(Layout, LayoutVersion), WriteError> {
+) -> Result<(Layout, FileVersion), WriteError> {
     // A name that is no name of a layout can lead to another directory.
     let file = LayoutName::new(name).map_err(|_| no_layout(part, name))?;
     let bytes = layout_bytes(root, &file)?.ok_or_else(|| unknown_layout(name))?;
-    let version = LayoutVersion::of(&bytes);
+    let version = FileVersion::of(&bytes);
     layout_state(&layout_path(name), name, &SnapEntry::File(bytes))
         .map(|layout| (layout, version))
         .map_err(|notice| WriteError::Refused(notice.text))
@@ -2106,24 +2138,24 @@ impl Store {
     }
 
     /// Writes the layout file `name` with `plan` over the file with the version `base`, or as a new
-    /// file for no version. With `device`, the layer of that device then names it: in the field
+    /// file for no version. With `device`, the settings of that device then name it: in the field
     /// `layout`, or with `key` in the entry of that key of `[world-layouts]`. It gives the version
     /// of the file that it wrote.
     ///
     /// # Errors
     ///
-    /// A [`WriteError`] for a bad name, a bad plan, a bad device, a bad key, a key with no
+    /// A [`WriteError`] for a bad name, a bad plan, a device that is gone, a bad key, a key with no
     /// device, a bad device layer, a layout file that is not the one of `base`, and for a failed
     /// write.
     pub async fn save_layout(
         self: &Arc<Self>,
         name: &str,
         plan: LayoutFile,
-        base: Option<LayoutVersion>,
-        device: Option<&str>,
+        base: Option<FileVersion>,
+        device: Option<SettingsOf>,
         key: Option<&str>,
         from: SaveFrom,
-    ) -> Result<LayoutVersion, WriteError> {
+    ) -> Result<FileVersion, WriteError> {
         if from.renames.len() > RENAMES_MAX {
             return Err(WriteError::Refused(format!(
                 "a save has at most {RENAMES_MAX} renames"
@@ -2133,23 +2165,29 @@ impl Store {
         // The file holds the layout as mu writes it, not the text of the request.
         let layout =
             Layout::from_file(&plan).map_err(|error| refused(&format!("{name}: {error}")))?;
-        let device = device
-            .map(DeviceName::new)
-            .transpose()
-            .map_err(|error| refused(&error))?;
         let choice = choice_of(key)?;
         if device.is_none() && choice != Choice::Default {
             return Err(WriteError::Refused(
-                "a key needs a device: the entry of a key is in the layer of a device".to_owned(),
+                "a key needs a device: the entry of a key is in the settings of a device"
+                    .to_owned(),
             ));
         }
         let steps = Arc::clone(&self.layout_steps);
         self.write(move |root, part| {
             // Each check runs before the first write.
             let chosen = device
-                .map(|device| choice_edit(root, part, &device, &choice, Some(name.as_str())))
+                .map(|device| {
+                    let id = device.known()?;
+                    let text = with_choice(root, part, id, &choice, Some(name.as_str()))?;
+                    Ok((device, text))
+                })
                 .transpose()?;
-            let version = put_layout(root, &name, &layout, base.as_ref())?;
+            check_base(root, &name, base.as_ref())?;
+            ensure_dirs(root)?;
+            let chosen = chosen
+                .map(|(device, text)| Ok((device.made()?, text)))
+                .transpose()?;
+            let version = put_layout(root, &name, &layout)?;
             let started_from = if from.started_from.is_empty() {
                 name.as_str().to_owned()
             } else {
@@ -2162,8 +2200,8 @@ impl Store {
                 renames: from.renames,
             };
             keep_step(&steps, name.as_str(), step);
-            if let Some(edit) = chosen {
-                edit.write_after(root, &layout_path(name.as_str()))?;
+            if let Some((id, text)) = chosen {
+                write_choice(root, id, &text, &name)?;
             }
             Ok(version)
         })
@@ -2175,15 +2213,14 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// A [`WriteError`] for an unknown layout, a bad device, a bad key, a bad device layer, and
-    /// a failed write.
+    /// A [`WriteError`] for an unknown layout, a device that is gone, a bad key, a bad device layer,
+    /// and a failed write.
     pub async fn use_layout(
         self: &Arc<Self>,
-        device: &str,
+        device: SettingsOf,
         name: &str,
         key: Option<&str>,
     ) -> Result<(), WriteError> {
-        let device = DeviceName::new(device).map_err(|error| refused(&error))?;
         let choice = choice_of(key)?;
         let name = (!name.is_empty()).then(|| name.to_owned());
         if name.is_none() && choice == Choice::Default {
@@ -2198,33 +2235,32 @@ impl Store {
             {
                 return Err(no_layout(part, name));
             }
-            choice_edit(root, part, &device, &choice, name.as_deref())?.write(root)
+            let id = device.known()?;
+            let text = with_choice(root, part, id, &choice, name.as_deref())?;
+            ensure_dirs(root)?;
+            write_settings(root, device.made()?, &text)
         })
         .await
     }
 
     /// Applies `change` to the layout `name`, as its file is now, and saves the result. A change of
-    /// a built-in layout needs `device`: it saves a new layout, and the choice of that device then
+    /// a built-in layout saves a new layout with the name of `device`, and the choice of that device then
     /// names it. If a layout file has the name of the new layout, only `replace` writes over it.
     /// With `world`, the choice is the one that gives the layout of that world. A rename to the
-    /// same name writes nothing and needs no device.
+    /// same name writes nothing.
     ///
     /// # Errors
     ///
     /// A [`WriteError`] for an unknown layout, a bad layout file, a change that the layout rules
-    /// refuse, a bad device, a bad world, a new layout whose name is taken, and a failed write.
+    /// refuse, a device that is gone, a bad world, a new layout whose name is taken, and a failed write.
     pub async fn edit_layout(
         self: &Arc<Self>,
         name: &str,
         change: Change,
-        device: Option<&str>,
+        device: SettingsOf,
         world: Option<&str>,
         replace: bool,
     ) -> Result<Edited, WriteError> {
-        let device = device
-            .map(DeviceName::new)
-            .transpose()
-            .map_err(|error| refused(&error))?;
         let world = world
             .map(str::parse::<WorldName>)
             .transpose()
@@ -2259,39 +2295,38 @@ impl Store {
                     version,
                 });
             }
-            let entries: BTreeMap<String, String> = match &device {
-                Some(device) if built_in => part
-                    .resolve(Kind::Tui, Os::current(), device)
+            // Each check runs before the first write. A layout of the player keeps its name and its
+            // choice, so it asks for no device.
+            let (target, chosen) = if built_in {
+                let id = device.known()?;
+                let entries: BTreeMap<String, String> = part
+                    .resolve(Kind::Tui, Os::current(), id)
                     .world_layouts
                     .into_iter()
                     .filter_map(|entry| Some((entry.key?, entry.name)))
-                    .collect(),
-                _ => BTreeMap::new(),
-            };
-            let choice = layout_for(world.as_ref(), &entries);
-            if built_in && device.is_none() {
-                return Err(WriteError::Refused(format!(
-                    "{name} is a built-in layout: a change of it needs a device, and saves a new layout for that device"
-                )));
-            }
-            let device_name = device.as_ref().map(DeviceName::as_str);
-            let target =
-                save_target(&choice, &name, device_name).map_err(|error| refused(&error))?;
-            // Each check runs before the first write.
-            let chosen = match (&target, &device) {
-                (SaveTarget::New(new), Some(device)) => {
-                    Some(choice_edit(root, part, device, &choice, Some(new.as_str()))?)
-                }
-                _ => None,
+                    .collect();
+                let choice = layout_for(world.as_ref(), &entries);
+                let device_name = device.name()?;
+                let target = save_target(&choice, &name, Some(device_name.as_str()))
+                    .map_err(|error| refused(&error))?;
+                let new = target.name().as_str();
+                let text = with_choice(root, part, id, &choice, Some(new))?;
+                (target, Some(text))
+            } else {
+                let target = LayoutName::new(&name).map_err(|error| refused(&error))?;
+                (SaveTarget::Same(target), None)
             };
             let base = match &target {
                 SaveTarget::New(new) if replace => {
-                    layout_bytes(root, new)?.map(|bytes| LayoutVersion::of(&bytes))
+                    layout_bytes(root, new)?.map(|bytes| FileVersion::of(&bytes))
                 }
                 SaveTarget::New(_) => None,
                 SaveTarget::Same(_) => version,
             };
-            let version = put_layout(root, target.name(), &changed.layout, base.as_ref())?;
+            check_base(root, target.name(), base.as_ref())?;
+            ensure_dirs(root)?;
+            let chosen = chosen.map(|text| Ok((device.made()?, text))).transpose()?;
+            let version = put_layout(root, target.name(), &changed.layout)?;
             let step = LayoutStep {
                 started_from: name.clone(),
                 before: base,
@@ -2299,8 +2334,8 @@ impl Store {
                 renames,
             };
             keep_step(&steps, target.name().as_str(), step);
-            if let Some(edit) = chosen {
-                edit.write_after(root, &layout_path(target.name().as_str()))?;
+            if let Some((id, text)) = chosen {
+                write_choice(root, id, &text, target.name())?;
             }
             let saved = target.name().as_str().to_owned();
             Ok(Edited {

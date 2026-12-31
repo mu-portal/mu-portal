@@ -132,6 +132,7 @@ impl State {
                 let stale = self.follow.hash(hash);
                 self.fetch_if(stale);
             }
+            ClientEvent::DeviceName(name) => self.device = name,
             ClientEvent::Lost(cause) => {
                 let cause = match cause {
                     LostCause::Ended => "the server closed the stream".to_owned(),
@@ -1012,13 +1013,7 @@ mod tests {
     fn a_client_that_is_not_accepted_shows_the_repair() {
         let text = "the server desk does not accept this device: run mu pair on its host, and then mu join here";
         let refused = NotAccepted(text.to_owned());
-        let mut state = State::new(
-            String::new(),
-            jiff::tz::TimeZone::UTC,
-            None,
-            Some(Vec::new()),
-            0,
-        );
+        let mut state = State::new(jiff::tz::TimeZone::UTC, None, Some(Vec::new()), 0);
         let line = Event {
             seq: 1,
             world: "alpha/aria".to_owned(),

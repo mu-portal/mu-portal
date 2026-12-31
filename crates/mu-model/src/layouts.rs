@@ -97,7 +97,6 @@ impl State {
         let Some(write) = self.writes.release() else {
             return;
         };
-        let device = self.device.clone();
         let effect = match write {
             Write::Save(save) => Effect::SaveLayout {
                 started_from: save.from().started_from().to_owned(),
@@ -109,11 +108,9 @@ impl State {
                     Start::Shown => self.layouts.version_of(save.name()).cloned(),
                     Start::New { replaces } => replaces.clone(),
                 },
-                device,
                 then: save.then().cloned(),
             },
             Write::Use { name, choice } => Effect::UseLayout {
-                device,
                 name: name.clone(),
                 choice: choice.clone(),
             },

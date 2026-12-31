@@ -457,7 +457,7 @@ mod tests {
             let world = WorldId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("an id");
             let (core, port) = mu_model::core(Setup {
                 worlds: Some(vec![NamedWorld::new(world, "alpha/aria")]),
-                ..Setup::new(Kind::Tui, String::new())
+                ..Setup::new(Kind::Tui)
             });
             let pane = core.snapshot().pane(&PaneKey::main(Some(world)));
             Self {

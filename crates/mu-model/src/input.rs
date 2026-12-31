@@ -393,9 +393,7 @@ pub enum Effect {
         plan: LayoutFile,
         /// The version of the file that the save replaces, or none if no file may exist.
         base: Option<LayoutVersion>,
-        /// The name of this device.
-        device: String,
-        /// The choice of the device layer that then names the layout, or none if the layers
+        /// The choice of the settings of this device that then names the layout, or none if they
         /// stay as they are.
         then: Option<Choice>,
         /// The name of the layout that was on the screen.
@@ -406,8 +404,6 @@ pub enum Effect {
     /// Ask the server to set a layout choice of the device layer, and give the result back as an
     /// [`Input::LayoutSaved`].
     UseLayout {
-        /// The name of this device.
-        device: String,
         /// The name of the layout, or none to remove the entry.
         name: Option<String>,
         /// The choice that takes the name.

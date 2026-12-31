@@ -7,16 +7,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use mu_config::DeviceName;
 use mu_config::sqlite::sqlite_header;
 use mu_config::stream::StreamName;
 use mu_core::{Ulid, WorldName};
-use mu_identity::key::KeyHash;
 use mu_identity::private_file::{self, CopiesStay, Kind, PrivateFileError};
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 use rusqlite_migration::{HookResult, M};
 
-use super::{Key, Owner};
+use super::Owner;
+use crate::devices::id::DeviceId;
 
 /// The format 1.
 const FORMAT_1: &str = "
@@ -55,16 +54,23 @@ CREATE TABLE positions_2 (
 ) STRICT, WITHOUT ROWID;
 ";
 
+/// The format 3, which names a device by its id. The older formats name it by its name or by the
+/// hash of its key, so only the positions of the person stay.
+const FORMAT_3: &str = "
+DELETE FROM records;
+DELETE FROM positions WHERE kind <> 'person';
+";
+
 /// The id of each world that the journal holds, by its name.
 pub(super) type Names = BTreeMap<WorldName, Ulid>;
 
 /// Moves the rows of the format 1 to the format 2, in the transaction of the migration. Each
 /// current world and each position gets the id that `names` holds for its name. A value whose name
-/// is not in there goes, and its record stays. `gone` gets the count of the values that went.
+/// is not in there goes, and its record stays. `gone` gets the count of the positions of the person
+/// that went.
 fn to_ids(tx: &Transaction<'_>, names: &Names, gone: &OnceLock<i64>) -> HookResult {
     let count = |query: &str| tx.query_row(query, [], |row| row.get::<_, i64>(0));
-    let before = count("SELECT count(*) FROM records WHERE current_world IS NOT NULL")?
-        + count("SELECT count(*) FROM positions")?;
+    let before = count("SELECT count(*) FROM positions WHERE kind = 'person'")?;
     for (name, id) in names {
         let (name, id) = (name.as_str(), id.to_string());
         tx.execute(
@@ -77,8 +83,7 @@ fn to_ids(tx: &Transaction<'_>, names: &Names, gone: &OnceLock<i64>) -> HookResu
             params![id, name],
         )?;
     }
-    let after = count("SELECT count(*) FROM records WHERE current_world_id IS NOT NULL")?
-        + count("SELECT count(*) FROM positions_2")?;
+    let after = count("SELECT count(*) FROM positions_2 WHERE kind = 'person'")?;
     tx.execute_batch(
         "ALTER TABLE records DROP COLUMN current_world;
          DROP TABLE positions;
@@ -98,7 +103,7 @@ const BUSY_TIME: Duration = Duration::from_millis(500);
 const APPLICATION_ID: i32 = 0x6d75_7073;
 
 /// The format that this build writes.
-const FORMAT: i64 = 2;
+const FORMAT: i64 = 3;
 
 /// The time of the last use and the id of the current world of a device.
 pub(super) type RecordRow = (i64, Option<Ulid>);
@@ -108,7 +113,7 @@ pub(super) type RecordRow = (i64, Option<Ulid>);
 pub(super) struct Saved {
     /// The journal of the positions, or none for a file with no write.
     pub(super) journal: Option<Ulid>,
-    pub(super) records: Vec<(Key, i64, Option<Ulid>)>,
+    pub(super) records: Vec<(DeviceId, i64, Option<Ulid>)>,
     pub(super) positions: Vec<(Owner, Ulid, StreamName, u64)>,
 }
 
@@ -116,9 +121,9 @@ pub(super) struct Saved {
 #[derive(Debug)]
 pub(super) struct Changes {
     pub(super) journal: Ulid,
-    pub(super) records: Vec<(Key, Option<RecordRow>)>,
+    pub(super) records: Vec<(DeviceId, Option<RecordRow>)>,
     pub(super) positions: Vec<(Owner, Ulid, StreamName, Option<u64>)>,
-    /// A forget or a revoke ran, so the write deletes the copies of the file.
+    /// A revoke ran, so the write deletes the copies of the file.
     pub(super) removal: bool,
 }
 
@@ -187,7 +192,11 @@ fn open_with<T>(
         let (names, gone) = (Arc::clone(names), Arc::clone(&gone));
         move |tx: &Transaction<'_>| to_ids(tx, &names, &gone)
     };
-    let migrations = [M::up(FORMAT_1), M::up_with_hook(FORMAT_2, to_ids)];
+    let migrations = [
+        M::up(FORMAT_1),
+        M::up_with_hook(FORMAT_2, to_ids),
+        M::up(FORMAT_3),
+    ];
     let opened = open(&Kind {
         application_id: APPLICATION_ID,
         migrations: &migrations,
@@ -199,7 +208,7 @@ fn open_with<T>(
     {
         tracing::info!(
             "the presence file {} moved from the format {from} to the format {FORMAT}, and {gone} \
-             values went, because the journal holds no world of their name",
+             read positions went, because the journal holds no world of their name",
             path.display()
         );
     }
@@ -314,8 +323,8 @@ impl PresenceFile {
              WHERE journal_id <> excluded.journal_id",
             [changes.journal.to_string()],
         )?;
-        for (key, row) in &changes.records {
-            let (kind, key) = columns(key);
+        for (device, row) in &changes.records {
+            let (kind, key) = columns(Owner::Device(*device));
             match row {
                 Some((last_used_ms, world)) => transaction.execute(
                     "INSERT OR REPLACE INTO records (kind, key, last_used_ms, current_world_id)
@@ -329,10 +338,7 @@ impl PresenceFile {
             };
         }
         for (owner, world, stream, seq) in &changes.positions {
-            let (kind, key) = match owner {
-                Owner::Person => (PERSON, String::new()),
-                Owner::Device(key) => columns(key),
-            };
+            let (kind, key) = columns(*owner);
             let (world, stream) = (world.to_string(), stream.as_str());
             match seq {
                 // The numbers of a journal are the row ids of SQLite, so each one fits.
@@ -359,27 +365,22 @@ impl PresenceFile {
     }
 }
 
-/// The column `kind` of a client on the host, of a paired device and of the person.
-const HOST: &str = "host";
-const PAIRED: &str = "paired";
+/// The column `kind` of a device and of the person.
+const DEVICE: &str = "device";
 const PERSON: &str = "person";
 
-/// The columns `kind` and `key` of a device.
-fn columns(key: &Key) -> (&'static str, String) {
-    match key {
-        Key::Host(name) => (HOST, name.to_string()),
-        Key::Paired(hash) => (PAIRED, hash.to_string()),
+/// The columns `kind` and `key` of `owner`.
+fn columns(owner: Owner) -> (&'static str, String) {
+    match owner {
+        Owner::Person => (PERSON, String::new()),
+        Owner::Device(id) => (DEVICE, id.to_string()),
     }
 }
 
 /// The owner with the columns `kind` and `key`.
 fn owner_of(kind: &str, key: &str) -> Option<Owner> {
     match kind {
-        HOST => DeviceName::new(key).ok().map(Key::Host).map(Owner::Device),
-        PAIRED => {
-            let bytes: [u8; 32] = hex::decode(key).ok()?.try_into().ok()?;
-            Some(Owner::Device(Key::Paired(KeyHash::new(bytes))))
-        }
+        DEVICE => DeviceId::parse(key).map(Owner::Device),
         PERSON => key.is_empty().then_some(Owner::Person),
         _ => None,
     }
@@ -415,7 +416,7 @@ mod tests {
                     let _here = tracing::dispatcher::set_default(&logs.dispatch());
                     start.wait();
                     let file = PresenceFile::open(&path, &names).unwrap().unwrap();
-                    assert_eq!(file.load().unwrap().records.len(), 2);
+                    assert_eq!(file.load().unwrap().records.len(), 0);
                 });
             }
         });
@@ -438,10 +439,9 @@ mod tests {
         // A directory at the path of the file makes the open fail.
         let path = dir.path().join("j.presence");
         std::fs::create_dir(&path).unwrap();
-        let desk = Key::Host(DeviceName::new("desk").unwrap());
         let changes = Changes {
             journal: Ulid::generate(),
-            records: vec![(desk, None)],
+            records: vec![(DeviceId::generate(), None)],
             positions: Vec::new(),
             removal: true,
         };
@@ -454,10 +454,9 @@ mod tests {
     fn a_removal_that_moves_the_file_leaves_no_copy() {
         let dir = tempfile::tempdir().unwrap();
         let path = format_1(dir.path());
-        let desk = Key::Host(DeviceName::new("desk").unwrap());
         let changes = Changes {
             journal: Ulid::generate(),
-            records: vec![(desk, None)],
+            records: vec![(DeviceId::generate(), None)],
             positions: Vec::new(),
             removal: true,
         };
@@ -465,7 +464,7 @@ mod tests {
         let written = write(&path, &mut file, &Arc::new(Names::new()), &changes);
         written.rows.unwrap();
         written.copies.unwrap().unwrap();
-        assert_eq!(file.unwrap().load().unwrap().records.len(), 1);
+        assert!(file.is_some());
         assert_eq!(copies_of(&path), [] as [PathBuf; 0]);
     }
 

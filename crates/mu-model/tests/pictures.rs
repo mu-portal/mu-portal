@@ -263,7 +263,7 @@ impl Listener for Heard {
 async fn a_lost_server_can_be_asked_again() {
     let (core, port) = core(Setup {
         worlds: Some(vec![named(ARIA)]),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     });
     let (sender, mut changes) = mpsc::unbounded_channel();
     let client = PortalClient::over(Gone);

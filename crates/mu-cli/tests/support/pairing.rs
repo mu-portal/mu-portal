@@ -12,14 +12,19 @@ use mu_identity::link::START;
 use mu_identity::relays::{Reach, RelayChoice};
 use mu_remote::store::{JoinedServer, PairingFile};
 use mu_remote::transport::RemoteTransport;
+use mu_server::devices::store::DeviceFile;
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt as _, AsyncRead, AsyncWriteExt as _, BufReader};
 use tokio::sync::watch;
 
 use super::process::{
-    BOUND, ServerBuilder, ServerProcess, private_tempdir, server_url, wait_until,
+    Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, private_tempdir, server_url,
+    wait_until,
 };
-use super::{ConfigDir, apply_env, apply_test_env, mode, mu_async, stderr, stdout};
+use super::{
+    ConfigDir, apply_env, apply_test_env, host_device, mode, mu_async, reload, stderr, stdout,
+    succeeded,
+};
 
 /// A `server.toml` with no relay, so that no test leaves the machine.
 pub const NO_RELAYS: &str = "[iroh]\nrelays = []\n";
@@ -39,9 +44,23 @@ pub fn host() -> ServerBuilder {
     host_with(NO_RELAYS)
 }
 
-/// `builder` with the journal and the configuration in its own directory.
+/// A server of [`host`] whose host is the device `desk`.
+pub fn desk() -> ServerBuilder {
+    let builder = host();
+    host_device(&builder.dir().join("j.db"), "desk");
+    builder
+}
+
+/// `builder` with the journal and the configuration in its own directory. Its links hold the name
+/// `test-host`, unless the directory has a device file already.
 pub fn on_host_dir(builder: ServerBuilder, text: &str) -> ServerBuilder {
     let dir = builder.dir().to_owned();
+    let devices = dir.join("j.db.devices");
+    if !devices.exists() {
+        let file = DeviceFile::open_or_create(&devices).unwrap();
+        file.set_name(&DeviceName::new("test-host").unwrap())
+            .unwrap();
+    }
     let config = config_in(&dir).file("server.toml", text);
     builder.arg("--config").arg(config.path()).journal_in(&dir)
 }
@@ -62,6 +81,29 @@ pub async fn devices(server: &ServerProcess) -> String {
     let output = on(server, &["device", "list"]).await;
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     stdout(&output)
+}
+
+/// The path of the settings of the device `name` of `server`, from the configuration directory.
+pub async fn settings_of(server: &ServerProcess, name: &str) -> String {
+    let devices = server.client().list_devices().await.unwrap();
+    let device = devices.iter().find(|device| device.name == name);
+    format!("clients/devices/{}.toml", device.expect("a device").id)
+}
+
+/// Writes `text` as the settings of the device `name` of `server`, which then reloads them. Gives
+/// the path of the file.
+pub async fn give_settings(server: &ServerProcess, name: &str, text: &str) -> PathBuf {
+    let file = settings_of(server, name).await;
+    let config = config_in(server.dir().path()).file(&file, text);
+    succeeded(&reload(server.socket()).await);
+    config.path().join(file)
+}
+
+/// The entries of `mu device list --json` on `server`.
+pub async fn entries(server: &ServerProcess) -> Vec<serde_json::Value> {
+    let output = on(server, &["device", "list", "--json"]).await;
+    succeeded(&output);
+    serde_json::from_str(&stdout(&output)).unwrap()
 }
 
 /// The value of the line `iroh:` of `mu server status` on `server`.
@@ -262,6 +304,11 @@ impl Verb {
         self.out.borrow().0.clone()
     }
 
+    /// The lines of stderr so far.
+    pub fn err_lines(&self) -> Vec<String> {
+        self.err.borrow().0.clone()
+    }
+
     /// Sends `signal`.
     pub fn signal(&self, signal: rustix::process::Signal) {
         let id = self.child.id().expect("the verb runs");
@@ -305,9 +352,15 @@ pub async fn open_pairing(server: &ServerProcess, args: &[&str]) -> (Verb, Strin
     (verb, link)
 }
 
-/// Starts `mu join <args>` on `device`, and gives it `link`.
+/// Starts `mu join <args>` on `device`, and gives it `link`. With no name in `args`, the name of
+/// the device is `test-device`.
 pub async fn join(device: &Device, link: &str, args: &[&str]) -> Verb {
-    let mut verb = Verb::start(&[&["join"], args].concat(), &device.env());
+    let name: &[&str] = if args.contains(&"--device") {
+        &[]
+    } else {
+        &["--device", "test-device"]
+    };
+    let mut verb = Verb::start(&[&["join"], args, name].concat(), &device.env());
     verb.answer(link).await;
     verb
 }
@@ -345,6 +398,25 @@ pub async fn joined_host(args: &[&str]) -> (ServerProcess, Device) {
     let device = Device::new();
     paired_with(&server, &device, "laptop", args).await;
     (server, device)
+}
+
+/// A server of [`desk`], and a device `laptop` that joined it as `desk`.
+pub async fn desk_and_laptop(args: &[&str]) -> (ServerProcess, Device) {
+    let server = desk().start().await;
+    let device = Device::new();
+    paired_with(&server, &device, "laptop", args).await;
+    (server, device)
+}
+
+/// `mu client` on `device`, after it showed the greeting of the world.
+pub async fn client_on(device: &Device) -> PtyClient {
+    let env = device
+        .env()
+        .map(|(name, value)| (name, value.map(OsStr::new)));
+    let cwd = device.data.path();
+    let client = PtyClient::start_url("mu://desk", cwd, Answers::Default, &[], &env);
+    client.wait_greeting().await;
+    client
 }
 
 /// Asserts that `path` has the mode `expected`.

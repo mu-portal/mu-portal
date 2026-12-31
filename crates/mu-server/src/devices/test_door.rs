@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use super::listener::{DeviceStream, Door, HANDSHAKES_MAX, Outcome, other_error};
 use super::pairing::Pairings;
 use super::registry::{Closer, Registry};
-use super::store::Device;
+use super::store::{Device, NewDevice};
 use crate::access::{Caller, Scope};
 
 /// The reasons that a server gave to one connection.
@@ -61,11 +61,8 @@ pub(crate) struct Knock {
 impl TestDoor {
     pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let registry = Arc::new(Registry::new(Some(dir.path().join("j.devices"))));
-        let server = registry
-            .write(|file| Ok(file.keys().key.clone()))
-            .unwrap()
-            .unwrap();
+        let registry = Arc::new(Registry::new(Some(dir.path().join("j.devices")), "desk"));
+        let server = registry.write(|file| Ok(file.keys().key.clone())).unwrap();
         let pairings = Arc::new(Pairings::new(
             Arc::clone(&registry),
             Arc::new(Notify::new()),
@@ -106,13 +103,13 @@ impl TestDoor {
     /// Stores a device with a new key.
     pub(crate) fn paired(&self, name: &str, scope: Scope) -> (PrivateKey, Device) {
         let key = PrivateKey::generate().unwrap();
-        let device = Device {
+        let device = NewDevice {
             name: DeviceName::new(name).unwrap(),
             key: key.public().clone(),
             scope,
             paired_ms: 1,
         };
-        self.registry.write(|file| file.put(&device)).unwrap();
+        let device = self.registry.write(|file| file.put(&device)).unwrap();
         (key, device)
     }
 

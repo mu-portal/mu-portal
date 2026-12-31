@@ -21,9 +21,9 @@ use mu_core::{
 use super::edit::FileEdit;
 use super::worlds::{blocking, only_character, resolved, still_named, task_failed};
 use super::{
-    EditDone, LAYOUTS_DIR, LayoutStep, LayoutVersion, Notice, Served, Store, WorldChange,
-    WorldEdit, WorldNotices, WriteError, keep_step, layer_dirs, layer_rule, layout_file,
-    layout_state, with_note,
+    EditDone, FileVersion, LAYOUTS_DIR, LayoutStep, Notice, Served, Store, WorldChange, WorldEdit,
+    WorldNotices, WriteError, keep_step, layer_dirs, layer_rule, layout_file, layout_state,
+    with_note,
 };
 use crate::host::WorldRecipe;
 use crate::migrate;
@@ -286,8 +286,8 @@ impl Store {
             };
             let step = LayoutStep {
                 started_from: name.to_owned(),
-                before: Some(LayoutVersion::of(edit.old.as_bytes())),
-                after: LayoutVersion::of(edit.new.as_bytes()),
+                before: Some(FileVersion::of(edit.old.as_bytes())),
+                after: FileVersion::of(edit.new.as_bytes()),
                 renames: Vec::new(),
             };
             keep_step(&self.layout_steps, name, step);

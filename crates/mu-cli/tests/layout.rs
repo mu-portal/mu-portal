@@ -9,13 +9,20 @@ use connectrpc::ErrorCode;
 use connectrpc::client::{ClientConfig, Http2Connection};
 use mu_client::SaveFrom;
 use support::process::{ServerBuilder, ServerProcess, server_url};
-use support::{BARE, ConfigDir, layout_file, mu_async, place_of, stderr, stdout};
+use support::{
+    BARE, ConfigDir, HOST_FILE, layout_file, mu_async, of_host, place_of, stderr, stdout,
+};
 
 mod support;
 
-/// Starts a server over `dir` and waits until it serves.
+/// Starts a server over `dir`, whose host is `laptop`, and waits until it serves.
 async fn start(dir: &Path) -> ServerProcess {
-    ServerBuilder::new().arg("--config").arg(dir).start().await
+    ServerBuilder::new()
+        .host_device("laptop")
+        .arg("--config")
+        .arg(dir)
+        .start()
+        .await
 }
 
 /// Runs `mu layout` with `args` on `server`.
@@ -700,19 +707,15 @@ fn lines(lines: &[&str]) -> mu_proto::Plan {
     })
 }
 
-/// Runs `mu config show --device laptop` on `server`.
+/// Runs `mu config show` on `server`.
 async fn show_config(server: &ServerProcess) -> String {
     let url = server_url(server.socket());
-    let output = mu_async(
-        &["config", "show", "--server", &url, "--device", "laptop"],
-        &[],
-    )
-    .await;
+    let output = mu_async(&["config", "show", "--server", &url], &[]).await;
     stdout(&output)
 }
 
 fn device_file(dir: &Path) -> std::path::PathBuf {
-    dir.join("clients/devices/laptop.toml")
+    dir.join(HOST_FILE)
 }
 
 #[tokio::test]
@@ -725,7 +728,7 @@ async fn a_save_writes_the_file() {
             "mine",
             lines(&["output", "editor below main"]),
             None,
-            None,
+            false,
             None,
             SaveFrom::default(),
         )
@@ -753,7 +756,7 @@ async fn a_save_of_a_bad_layout() {
             "mine",
             lines(&["output"]),
             None,
-            None,
+            false,
             None,
             SaveFrom::default(),
         )
@@ -774,7 +777,7 @@ async fn a_save_with_a_built_in_name() {
             "default",
             lines(&["editor"]),
             None,
-            None,
+            false,
             None,
             SaveFrom::default(),
         )
@@ -794,7 +797,7 @@ async fn a_save_with_a_bad_name() {
             "../x",
             lines(&["editor"]),
             None,
-            None,
+            false,
             None,
             SaveFrom::default(),
         )
@@ -814,7 +817,7 @@ async fn a_save_with_the_name_of_two_dots() {
             "..",
             lines(&["output", "editor below main"]),
             None,
-            None,
+            false,
             None,
             SaveFrom::default(),
         )
@@ -837,7 +840,7 @@ async fn a_clients_path_that_is_a_file() {
             "mine",
             lines(&["output", "editor below main"]),
             None,
-            None,
+            false,
             None,
             SaveFrom::default(),
         )
@@ -850,14 +853,11 @@ async fn a_clients_path_that_is_a_file() {
 
 #[tokio::test]
 async fn a_device_file_with_a_comment() {
-    let dir = ConfigDir::empty().file(
-        "clients/devices/laptop.toml",
-        "# my laptop\necho = \"show\"\n",
-    );
+    let dir = ConfigDir::empty().file(HOST_FILE, "# my laptop\necho = \"show\"\n");
     let server = start(dir.path()).await;
     server
         .client()
-        .use_layout("laptop", "default", None)
+        .use_layout("default", None)
         .await
         .expect("the use");
     let text = fs::read_to_string(device_file(dir.path())).unwrap();
@@ -870,7 +870,7 @@ async fn a_device_file_with_a_comment() {
 async fn no_device_file() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(&server, &["use", "default", "--device", "laptop"]).await;
+    let output = layout(&server, &["use", "default"]).await;
     support::succeeded(&output);
     let text = fs::read_to_string(device_file(dir.path())).unwrap();
     assert_eq!(text.trim(), "layout = \"default\"");
@@ -880,7 +880,7 @@ async fn no_device_file() {
 async fn an_unknown_layout() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(&server, &["use", "gone", "--device", "laptop"]).await;
+    let output = layout(&server, &["use", "gone"]).await;
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("gone"),
         "{}",
@@ -891,15 +891,15 @@ async fn an_unknown_layout() {
 
 #[tokio::test]
 async fn a_bad_device_layer() {
-    let dir = ConfigDir::empty().file("clients/devices/laptop.toml", "echo = ");
+    let dir = ConfigDir::empty().file(HOST_FILE, "echo = ");
     let server = start(dir.path()).await;
     let error = server
         .client()
-        .use_layout("laptop", "default", None)
+        .use_layout("default", None)
         .await
         .expect_err("a bad layer")
         .to_string();
-    assert!(error.contains("clients/devices/laptop.toml"), "{error}");
+    assert!(error.contains(HOST_FILE), "{error}");
     assert_eq!(
         fs::read_to_string(device_file(dir.path())).unwrap(),
         "echo = "
@@ -910,9 +910,10 @@ async fn a_bad_device_layer() {
 async fn a_use_from_the_command_line() {
     let config = ConfigDir::empty()
         .file("clients/layouts/bare.toml", &layout_file(BARE))
-        .file("clients/devices/laptop.toml", "layout = \"bare\"\n");
+        .file(HOST_FILE, "layout = \"bare\"\n");
     let mut session = Session::start(
         ServerBuilder::new()
+            .host_device("laptop")
             .fake_worlds(&["alpha/aria"])
             .arg("--config")
             .arg(config.path()),
@@ -923,11 +924,11 @@ async fn a_use_from_the_command_line() {
         session.server.socket(),
         session.server.dir().path(),
         Answers::Default,
-        &["--device".as_ref(), "laptop".as_ref()],
+        &[],
         &[],
     );
     client.wait_greeting().await;
-    let output = layout(&session.server, &["use", "default", "--device", "laptop"]).await;
+    let output = layout(&session.server, &["use", "default"]).await;
     support::succeeded(&output);
     client
         .wait_rows("the statusline", |rows| {
@@ -941,16 +942,9 @@ async fn a_use_from_the_command_line() {
 async fn a_use_for_one_world() {
     let dir = ConfigDir::empty()
         .file("clients/layouts/bare.toml", &layout_file(BARE))
-        .file(
-            "clients/devices/laptop.toml",
-            "# my laptop\nlayout = \"default\"\n",
-        );
+        .file(HOST_FILE, "# my laptop\nlayout = \"default\"\n");
     let server = start(dir.path()).await;
-    let output = layout(
-        &server,
-        &["use", "bare", "--world", "alpha/aria", "--device", "laptop"],
-    )
-    .await;
+    let output = layout(&server, &["use", "bare", "--world", "alpha/aria"]).await;
     support::succeeded(&output);
     let text = fs::read_to_string(device_file(dir.path())).unwrap();
     for line in [
@@ -967,15 +961,11 @@ async fn a_use_for_one_world() {
 async fn a_use_for_a_game() {
     let dir = ConfigDir::empty().file("clients/layouts/bare.toml", &layout_file(BARE));
     let server = start(dir.path()).await;
-    let output = layout(
-        &server,
-        &["use", "bare", "--game", "alpha", "--device", "laptop"],
-    )
-    .await;
+    let output = layout(&server, &["use", "bare", "--game", "alpha"]).await;
     support::succeeded(&output);
     let shown = show_config(&server).await;
     for line in [
-        "world-layouts.alpha = \"bare\" # clients/devices/laptop.toml",
+        &of_host("world-layouts.alpha = \"bare\""),
         "layout = \"default\" # default",
     ] {
         assert!(shown.lines().any(|each| each == line), "{shown}");
@@ -987,15 +977,11 @@ async fn forget_the_layout_of_a_world() {
     let dir = ConfigDir::empty()
         .file("clients/layouts/bare.toml", &layout_file(BARE))
         .file(
-            "clients/devices/laptop.toml",
+            HOST_FILE,
             "[world-layouts]\n\"alpha/aria\" = \"bare\"\nalpha = \"default\"\n",
         );
     let server = start(dir.path()).await;
-    let output = layout(
-        &server,
-        &["forget", "--world", "alpha/aria", "--device", "laptop"],
-    )
-    .await;
+    let output = layout(&server, &["forget", "--world", "alpha/aria"]).await;
     support::succeeded(&output);
     let text = fs::read_to_string(device_file(dir.path())).unwrap();
     assert!(
@@ -1008,11 +994,7 @@ async fn forget_the_layout_of_a_world() {
 async fn a_use_with_a_bad_world_id() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(
-        &server,
-        &["use", "bare", "--world", "a/b/c", "--device", "laptop"],
-    )
-    .await;
+    let output = layout(&server, &["use", "bare", "--world", "a/b/c"]).await;
     assert!(
         output.status.code() == Some(1) && stderr(&output).contains("a/b/c"),
         "{}",
@@ -1025,7 +1007,7 @@ async fn a_use_with_a_bad_world_id() {
 async fn a_use_with_an_empty_name_and_no_key() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let result = server.client().use_layout("laptop", "", None).await;
+    let result = server.client().use_layout("", None).await;
     assert!(result.is_err());
     assert!(!device_file(dir.path()).exists());
 }
@@ -1060,11 +1042,7 @@ async fn an_edit_places_a_block() {
 async fn an_edit_of_a_built_in_layout() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(
-        &server,
-        &["block-hide", "default", "tabs", "--device", "laptop"],
-    )
-    .await;
+    let output = layout(&server, &["block-hide", "default", "tabs"]).await;
     support::succeeded(&output);
     assert_eq!(
         place_of(dir.path(), "laptop"),
@@ -1079,7 +1057,7 @@ async fn an_edit_of_a_built_in_layout() {
     assert!(
         shown
             .lines()
-            .any(|line| line == "layout = \"laptop\" # clients/devices/laptop.toml"),
+            .any(|line| line == of_host("layout = \"laptop\"")),
         "{shown}"
     );
 }
@@ -1097,8 +1075,6 @@ async fn an_edit_of_the_built_in_layout_of_one_world() {
             "block-place",
             "default",
             "tabs at top",
-            "--device",
-            "laptop",
             "--world",
             "alpha/aria",
         ],
@@ -1108,7 +1084,7 @@ async fn an_edit_of_the_built_in_layout_of_one_world() {
     assert_eq!(place_of(dir.path(), "laptop.alpha.aria").len(), 4);
     let shown = show_config(&server).await;
     for line in [
-        "world-layouts.\"alpha/aria\" = \"laptop.alpha.aria\" # clients/devices/laptop.toml",
+        &of_host("world-layouts.\"alpha/aria\" = \"laptop.alpha.aria\""),
         "layout = \"default\" # default",
     ] {
         assert!(shown.lines().any(|each| each == line), "{shown}");
@@ -1400,7 +1376,7 @@ async fn a_save_writes_the_tables() {
     );
     server
         .client()
-        .save_layout("mine", plan, None, None, None, SaveFrom::default())
+        .save_layout("mine", plan, None, false, None, SaveFrom::default())
         .await
         .expect("the save");
     let file = fs::read_to_string(dir.path().join(FILE)).unwrap();
@@ -1550,6 +1526,7 @@ async fn an_edit_gives_the_same_file_as_the_command() {
     let first = with_mine();
     let mut session = Session::start(
         ServerBuilder::new()
+            .host_device("laptop")
             .fake_worlds(&["alpha/aria"])
             .arg("--config")
             .arg(first.path()),
@@ -1560,7 +1537,7 @@ async fn an_edit_gives_the_same_file_as_the_command() {
         session.server.socket(),
         session.server.dir().path(),
         Answers::Default,
-        &["--device".as_ref(), "laptop".as_ref()],
+        &[],
         &[],
     );
     client.wait_greeting().await;
@@ -1678,7 +1655,7 @@ async fn a_save_with_a_key_sets_the_entry_in_one_call() {
             "mine",
             lines(&["output", "editor below main"]),
             None,
-            Some("laptop"),
+            true,
             Some("alpha/aria"),
             SaveFrom::default(),
         )
@@ -1688,7 +1665,7 @@ async fn a_save_with_a_key_sets_the_entry_in_one_call() {
         place_of(dir.path(), "mine"),
         ["output", "editor below main"]
     );
-    let device = fs::read_to_string(dir.path().join("clients/devices/laptop.toml")).unwrap();
+    let device = fs::read_to_string(dir.path().join(HOST_FILE)).unwrap();
     let device: toml::Table = device.parse().expect("the device layer is TOML");
     assert_eq!(device["world-layouts"]["alpha/aria"].as_str(), Some("mine"));
     assert!(!device.contains_key("layout"), "{device:?}");
@@ -1704,7 +1681,7 @@ async fn a_save_with_a_key_and_no_device_is_refused() {
             "mine",
             lines(&["output", "editor below main"]),
             None,
-            None,
+            false,
             Some("alpha/aria"),
             SaveFrom::default(),
         )
@@ -1765,14 +1742,10 @@ async fn describe_refuses_a_width_over_65535() {
 async fn forget_of_an_entry_that_is_not_there_fails() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let output = layout(
-        &server,
-        &["forget", "--world", "alpha/ari", "--device", "laptop"],
-    )
-    .await;
+    let output = layout(&server, &["forget", "--world", "alpha/ari"]).await;
     assert_eq!(output.status.code(), Some(1), "{}", support::ended(&output));
     assert!(stderr(&output).contains("alpha/ari"), "{}", stderr(&output));
-    assert!(!dir.path().join("clients/devices/laptop.toml").exists());
+    assert!(!dir.path().join(HOST_FILE).exists());
 }
 
 // The version of a layout file.
@@ -1792,11 +1765,11 @@ async fn version_of(server: &ServerProcess, name: &str) -> String {
     version.to_owned()
 }
 
-/// The configuration of the terminal client of the device `laptop`.
+/// The configuration of the terminal client of the host.
 async fn config_of(server: &ServerProcess) -> mu_proto::GetClientConfigResponse {
     server
         .client()
-        .client_config("tui", "linux", "laptop")
+        .client_config("tui", "linux", None)
         .await
         .expect("the configuration")
 }
@@ -1889,7 +1862,7 @@ async fn a_save_gives_the_new_version() {
             "mine",
             lines(TWO_LINES),
             None,
-            None,
+            false,
             None,
             SaveFrom::default(),
         )
@@ -1909,7 +1882,7 @@ async fn conflict_of(
             "mine",
             lines(TWO_LINES),
             base,
-            None,
+            false,
             None,
             SaveFrom::default(),
         )
@@ -2043,9 +2016,9 @@ async fn an_edit_reads_only_a_layout_file() {
 
 // An edit of a built-in layout whose new name is taken.
 
-/// Runs `mu layout block-hide default tabs --device laptop` with `flags`.
+/// Runs `mu layout block-hide default tabs` with `flags`.
 async fn hide_tabs(server: &ServerProcess, flags: &[&str]) -> Output {
-    let args = ["block-hide", "default", "tabs", "--device", "laptop"];
+    let args = ["block-hide", "default", "tabs"];
     layout(server, &[&args[..], flags].concat()).await
 }
 
@@ -2245,12 +2218,12 @@ async fn a_rename_to_the_same_name_writes_nothing() {
     let server = start(dir.path()).await;
     for (name, block) in [("mine", "side"), ("default", "main")] {
         let new = block.to_uppercase();
-        let args = ["block-rename", name, block, &new, "--device", "laptop"];
+        let args = ["block-rename", name, block, &new];
         let output = layout(&server, &args).await;
         support::succeeded(&output);
     }
     assert_eq!(std::fs::read_to_string(&file).unwrap(), commented);
-    assert!(!dir.path().join("clients/devices/laptop.toml").exists());
+    assert!(!dir.path().join(HOST_FILE).exists());
 }
 
 #[tokio::test]

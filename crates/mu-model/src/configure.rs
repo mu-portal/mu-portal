@@ -24,10 +24,15 @@ impl State {
     ///   `mu-config`. Else the old value stays, and a notice names the field. The layouts of
     ///   the world entries replace the old ones, and a bad one gives a notice and no entry.
     /// - The keys and the theme go to the client as they are, and the client checks them.
+    /// - The name of the device is the first one of this client. Later names come from the watch of
+    ///   the configuration, so a reply from before a rename cannot bring the old name back.
     /// - Each of its notices that the last applied reply did not hold becomes a notice line.
     pub(crate) fn apply(&mut self, reply: GetClientConfigResponse) {
         self.follow.applied(reply.store_hash.clone().into());
         self.configuration.store_hash.clone_from(&reply.store_hash);
+        if self.device.is_empty() {
+            self.device.clone_from(&reply.device_name);
+        }
         let owed = std::mem::take(&mut self.owes_configuration);
         if !owed && self.configuration.revision == reply.revision {
             return;

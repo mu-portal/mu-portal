@@ -15,8 +15,8 @@ use support::process::{
     private_tempdir, screen_after_reads, server_url,
 };
 use support::{
-    BARE, BASE_GAME, ConfigDir, game_file, layout_file, mode, mu_async, place_of, reload, rule,
-    stderr,
+    BARE, BASE_GAME, ConfigDir, HOST_FILE, game_file, layout_file, mode, mu_async, of_host,
+    place_of, reload, rule, stderr,
 };
 
 mod support;
@@ -1322,7 +1322,7 @@ async fn a_command_with_no_world_in_focus() {
 
 // The client layers of the server.
 
-/// A server with `worlds` over `config`, and a client on it with `--device laptop`, after the
+/// A server with `worlds` over `config`, whose host is `laptop`, and a client on it, after the
 /// greeting of the first world, with `answers` to the probe.
 async fn attached_with(
     worlds: &[&str],
@@ -1341,6 +1341,7 @@ async fn attached_env(
 ) -> (Session, PtyClient) {
     let mut session = Session::start(
         ServerBuilder::new()
+            .host_device("laptop")
             .fake_worlds(worlds)
             .arg("--config")
             .arg(config.path()),
@@ -1353,7 +1354,7 @@ async fn attached_env(
         session.server.socket(),
         session.server.dir().path(),
         answers,
-        &["--device".as_ref(), "laptop".as_ref()],
+        &[],
         env,
     );
     if worlds.is_empty() {
@@ -1431,7 +1432,7 @@ async fn hide() {
     assert!(!has_echo(&client), "{:?}", client.rows());
 }
 
-/// Asserts that the layer `path` with `echo = "hide"` applies to `mu client --device laptop`.
+/// Asserts that the layer `path` with `echo = "hide"` applies to `mu client` on the host.
 async fn hides_with(path: &str) {
     let config = sent_dir("").file(path, "echo = \"hide\"\n");
     let (_session, mut client) = attached_showing(&["alpha/aria"], &config).await;
@@ -1446,7 +1447,7 @@ async fn the_kind_layer_applies() {
 
 #[tokio::test]
 async fn the_device_layer_applies() {
-    hides_with("clients/devices/laptop.toml").await;
+    hides_with(HOST_FILE).await;
 }
 
 #[tokio::test]
@@ -1460,14 +1461,13 @@ async fn the_os_layer_applies() {
 
 #[tokio::test]
 async fn a_bad_device_layer_at_attach() {
-    let config =
-        sent_dir("echo = \"show\"\n").file("clients/devices/laptop.toml", "echo = \"loud\"\n");
+    let config = sent_dir("echo = \"show\"\n").file(HOST_FILE, "echo = \"loud\"\n");
     let (_session, mut client) = attached_showing(&["alpha/aria"], &config).await;
     hello(&mut client).await;
-    let screen: String = client.contents().split_whitespace().collect();
+    let notice = packed(&sides(&client.rows()).0);
     assert!(
-        screen.contains("clients/devices/laptop.toml") && screen.contains("echo"),
-        "{screen}"
+        notice.contains(HOST_FILE) && notice.contains("echo"),
+        "{notice}"
     );
     assert_eq!(client.dims_right_of_the_divider("> hello"), [false; 7]);
 }
@@ -1750,8 +1750,6 @@ async fn a_wrong_argument_shows_at_the_run() {
             "show",
             "--server",
             &server_url(session.server.socket()),
-            "--device",
-            "laptop",
         ],
         &[],
     )
@@ -1895,11 +1893,7 @@ async fn wait_notice(client: &PtyClient, texts: &[&str]) {
 /// Writes the binding Alt+N to `world-next` for `laptop`, and a bad `clients/global.toml`. The
 /// notice of the bad file shows when the client applied the configuration with the binding.
 fn bind_alt_n(config: &ConfigDir) {
-    write_layer(
-        config,
-        "clients/devices/laptop.toml",
-        "[keys]\n\"alt+n\" = \"world-next\"\n",
-    );
+    write_layer(config, HOST_FILE, "[keys]\n\"alt+n\" = \"world-next\"\n");
     write_layer(config, "clients/global.toml", "colour = \"red\"\n");
 }
 
@@ -1926,6 +1920,7 @@ async fn a_new_binding_works_without_a_restart() {
 async fn a_reload_while_the_stream_is_down() {
     let config = ConfigDir::empty();
     let server = ServerBuilder::new()
+        .host_device("laptop")
         .fake_worlds(TWO_WORLDS)
         .arg("--config")
         .arg(config.path())
@@ -1936,7 +1931,7 @@ async fn a_reload_while_the_stream_is_down() {
         relay.socket(),
         server.dir().path(),
         Answers::Default,
-        &["--device".as_ref(), "laptop".as_ref()],
+        &[],
         &[],
     );
     client.wait_greeting().await;
@@ -1967,6 +1962,7 @@ async fn a_reload_across_a_server_restart() {
     let dir = std::sync::Arc::clone(session.server.dir());
     let _server = ServerBuilder::new()
         .in_dir(&dir)
+        .journal_in(dir.path())
         .fake_worlds(TWO_WORLDS)
         .arg("--config")
         .arg(config.path())
@@ -1982,11 +1978,16 @@ async fn a_reload_across_a_server_restart() {
 
 #[tokio::test]
 async fn a_bad_layer_after_a_reload() {
-    let config = sent_dir("").file("clients/devices/laptop.toml", "echo = \"hide\"\n");
+    let config = sent_dir("").file(HOST_FILE, "echo = \"hide\"\n");
     let (session, mut client) = attached_showing(&["alpha/aria"], &config).await;
-    write_layer(&config, "clients/devices/laptop.toml", "echo = \"loud\"\n");
+    write_layer(&config, HOST_FILE, "echo = \"loud\"\n");
     reload(session.server.socket()).await;
-    wait_notice(&client, &["clients/devices/laptop.toml", "echo"]).await;
+    client
+        .wait_rows("the notice", |rows| {
+            let notice = packed(&sides(rows).0);
+            notice.contains(HOST_FILE) && notice.contains("echo")
+        })
+        .await;
     hello(&mut client).await;
     assert_eq!(client.dims_right_of_the_divider("> hello"), [true; 7]);
 }
@@ -2038,6 +2039,7 @@ async fn attached_showing_env(
 ) -> (Session, PtyClient) {
     let mut session = Session::start(
         ServerBuilder::new()
+            .host_device("laptop")
             .fake_worlds(worlds)
             .arg("--config")
             .arg(config.path()),
@@ -2050,7 +2052,7 @@ async fn attached_showing_env(
         session.server.socket(),
         session.server.dir().path(),
         Answers::Default,
-        &["--device".as_ref(), "laptop".as_ref()],
+        &[],
         env,
     );
     let first = greeting(worlds[0]);
@@ -2630,7 +2632,7 @@ async fn the_input_focus_after_a_change_of_the_world() {
 
 use support::process::wait_until;
 
-/// The output of `mu config show --device laptop` on the server of `session`.
+/// The output of `mu config show` on the server of `session`.
 async fn config_of(session: &Session) -> String {
     let output = mu_async(
         &[
@@ -2638,8 +2640,6 @@ async fn config_of(session: &Session) -> String {
             "show",
             "--server",
             &server_url(session.server.socket()),
-            "--device",
-            "laptop",
         ],
         &[],
     )
@@ -2647,7 +2647,7 @@ async fn config_of(session: &Session) -> String {
     support::stdout(&output)
 }
 
-/// Types `keys` into the client, then waits until the configuration of `laptop` passes
+/// Types `keys` into the client, then waits until the configuration of the host passes
 /// `check`. It reads the configuration again after each new store hash of the server.
 async fn after_save(
     session: &Session,
@@ -2689,7 +2689,7 @@ async fn a_save_from_a_built_in_layout() {
         &mut client,
         b"/block-hide tabs\r",
         "the layout of the device",
-        |shown| has_config_line(shown, "layout = \"laptop\" # clients/devices/laptop.toml"),
+        |shown| has_config_line(shown, &of_host("layout = \"laptop\"")),
     )
     .await;
     assert!(shown.contains("#   1. output"), "{shown}");
@@ -2715,7 +2715,7 @@ async fn a_save_to_a_player_layout() {
         place_of(config.path(), "mine"),
         ["output", "editor below main", "tabs at top"]
     );
-    assert!(!config.path().join("clients/devices/laptop.toml").exists());
+    assert!(!config.path().join(HOST_FILE).exists());
 }
 
 #[tokio::test]
@@ -2726,7 +2726,7 @@ async fn a_second_client_gets_the_change() {
         session.server.socket(),
         session.server.dir().path(),
         Answers::Default,
-        &["--device".as_ref(), "desk".as_ref()],
+        &[],
         &[],
     );
     second
@@ -2746,7 +2746,7 @@ async fn a_second_client_gets_the_change() {
 
 #[tokio::test]
 async fn the_server_refuses() {
-    let config = ConfigDir::empty().file("clients/devices/laptop.toml", "echo = ");
+    let config = ConfigDir::empty().file(HOST_FILE, "echo = ");
     let (_session, mut client) = attached_showing(&["alpha/aria"], &config).await;
     client.send(b"/block-hide tabs\r");
     client
@@ -2757,7 +2757,7 @@ async fn the_server_refuses() {
             rows.iter().any(|row| {
                 starts_a_warning(row) && row.contains("the server did not take the change")
             }) && shown.contains("the server did not take the change of the layout")
-                && shown.contains("clients/devices/laptop.toml")
+                && shown.contains(HOST_FILE)
                 && rows[0].starts_with("[alpha/aria]")
         })
         .await;
@@ -2782,7 +2782,7 @@ async fn a_save_from_the_built_in_layout_of_one_world() {
         |shown| {
             has_config_line(
                 shown,
-                "world-layouts.\"alpha/aria\" = \"laptop.alpha.aria\" # clients/devices/laptop.toml",
+                &of_host("world-layouts.\"alpha/aria\" = \"laptop.alpha.aria\""),
             )
         },
     )
@@ -2814,10 +2814,11 @@ async fn the_other_world_keeps_its_layout() {
         .await;
 }
 
-/// A server with `worlds` over `config`, and a client with the device name `device` on it.
+/// A server with `worlds` over `config`, whose host is `device`, and a client on it.
 async fn attached_as(worlds: &[&str], config: &ConfigDir, device: &str) -> (Session, PtyClient) {
     let mut session = Session::start(
         ServerBuilder::new()
+            .host_device(device)
             .fake_worlds(worlds)
             .arg("--config")
             .arg(config.path()),
@@ -2830,7 +2831,7 @@ async fn attached_as(worlds: &[&str], config: &ConfigDir, device: &str) -> (Sess
         session.server.socket(),
         session.server.dir().path(),
         Answers::Default,
-        &["--device".as_ref(), device.as_ref()],
+        &[],
         &[],
     );
     client.wait_greeting().await;
@@ -2921,7 +2922,7 @@ async fn replace_laptop(session: &Session, client: &mut PtyClient) {
         client,
         b"/block-hide tabs\r",
         "the layout of the device",
-        |shown| has_config_line(shown, "layout = \"laptop\" # clients/devices/laptop.toml"),
+        |shown| has_config_line(shown, &of_host("layout = \"laptop\"")),
     )
     .await;
 }
@@ -2930,7 +2931,7 @@ async fn replace_laptop(session: &Session, client: &mut PtyClient) {
 async fn a_taken_name_is_replaced_by_the_same_change() {
     let (session, mut client, config) = warned().await;
     assert_eq!(place_of(config.path(), "laptop"), BARE);
-    assert!(!config.path().join("clients/devices/laptop.toml").exists());
+    assert!(!config.path().join(HOST_FILE).exists());
     replace_laptop(&session, &mut client).await;
     assert_eq!(place_of(config.path(), "laptop"), NO_TABS);
 }
@@ -3047,7 +3048,7 @@ async fn use_a_built_in_layout() {
     )
     .await;
     assert!(
-        has_config_line(&shown, "layout = \"default\" # clients/devices/laptop.toml"),
+        has_config_line(&shown, &of_host("layout = \"default\"")),
         "{shown}"
     );
     wait_row(&client, 24, "the statusline", |row| {
@@ -3103,10 +3104,7 @@ async fn a_layout_for_this_world() {
     )
     .await;
     assert!(
-        has_config_line(
-            &shown,
-            "world-layouts.\"alpha/aria\" = \"bare\" # clients/devices/laptop.toml"
-        ),
+        has_config_line(&shown, &of_host("world-layouts.\"alpha/aria\" = \"bare\"")),
         "{shown}"
     );
     client
@@ -3152,7 +3150,7 @@ async fn no_current_world_for_layout_use_world() {
                 .any(|row| support::is_warning(row) && row.contains("there is no current world"))
         })
         .await;
-    assert!(!config.path().join("clients/devices/laptop.toml").exists());
+    assert!(!config.path().join(HOST_FILE).exists());
 }
 
 #[tokio::test]
@@ -3166,7 +3164,7 @@ async fn an_unknown_layout_for_this_world() {
                 && joined(rows).contains("gone")
         })
         .await;
-    assert!(!config.path().join("clients/devices/laptop.toml").exists());
+    assert!(!config.path().join(HOST_FILE).exists());
 }
 
 #[tokio::test]
@@ -3179,7 +3177,7 @@ async fn the_old_command_is_unknown() {
                 .any(|row| support::is_warning(row) && row.contains("layout-here"))
         })
         .await;
-    assert!(!config.path().join("clients/devices/laptop.toml").exists());
+    assert!(!config.path().join(HOST_FILE).exists());
 }
 
 #[tokio::test]
@@ -3194,7 +3192,7 @@ async fn a_use_behind_an_entry() {
     )
     .await;
     assert!(
-        has_config_line(&shown, "layout = \"default\" # clients/devices/laptop.toml"),
+        has_config_line(&shown, &of_host("layout = \"default\"")),
         "{shown}"
     );
     client
@@ -3250,7 +3248,7 @@ async fn arrange_mode_saves_through_the_server() {
         &mut client,
         b"\x13",
         "the layout of the device",
-        |shown| has_config_line(shown, "layout = \"laptop\" # clients/devices/laptop.toml"),
+        |shown| has_config_line(shown, &of_host("layout = \"laptop\"")),
     )
     .await;
     assert_eq!(
@@ -5015,7 +5013,7 @@ async fn a_rebound_save_key() {
         &mut client,
         b"s",
         "the layout of the device",
-        |shown| has_config_line(shown, "layout = \"laptop\" # clients/devices/laptop.toml"),
+        |shown| has_config_line(shown, &of_host("layout = \"laptop\"")),
     )
     .await;
     assert_eq!(
@@ -5654,10 +5652,7 @@ async fn a_shadowed_binding_keeps_its_defaults_out() {
             "clients/global.toml",
             "[keys]\n\"leader w\" = \"help-toggle\"\n",
         )
-        .file(
-            "clients/devices/laptop.toml",
-            "[keys]\n\"leader w n\" = \"editor-redo\"\n",
-        );
+        .file(HOST_FILE, "[keys]\n\"leader w n\" = \"editor-redo\"\n");
     let (_session, mut client) = attached_with(TWO_WORLDS, &config, Answers::Default).await;
     // With no shadowed `leader w`, the default `leader w p` runs world-prev. Here `p` ends the
     // wait and does nothing. The `x` shows that the client read the keys.
@@ -5988,6 +5983,7 @@ fn page_rule() -> String {
 async fn attached_side(worlds: &[&str], config: &ConfigDir) -> (Session, PtyClient) {
     let mut session = Session::start(
         ServerBuilder::new()
+            .host_device("side")
             .fake_worlds(worlds)
             .arg("--config")
             .arg(config.path()),
@@ -6000,7 +5996,7 @@ async fn attached_side(worlds: &[&str], config: &ConfigDir) -> (Session, PtyClie
         session.server.socket(),
         session.server.dir().path(),
         Answers::Default,
-        &["--device".as_ref(), "side".as_ref()],
+        &[],
         &[],
     );
     (session, client)
@@ -6040,7 +6036,7 @@ async fn a_second_screen_with_no_main() {
                 r#"show = ["pages", "chan-*", "notices"]"#,
             ]),
         )
-        .file("clients/devices/side.toml", "layout = \"side\"\n");
+        .file(HOST_FILE, "layout = \"side\"\n");
     let (session, mut client) = attached_side(&["alpha/aria"], &config).await;
     page_from_elsewhere(&session, &client, "hi").await;
     let rows = client.rows();
@@ -6068,7 +6064,7 @@ async fn a_world_entry_of_the_global_layer_beats_the_layout_of_a_device() {
                 r#"show = ["pages", "notices"]"#,
             ]),
         )
-        .file("clients/devices/side.toml", "layout = \"side\"\n")
+        .file(HOST_FILE, "layout = \"side\"\n")
         .file("clients/global.toml", "[world-layouts]\nalpha = \"bare\"\n");
     let (session, mut client) = attached_side(TWO_WORLDS, &config).await;
     // The greeting shows only in the output `main` of `bare`, so it proves that `bare` shows.
@@ -6085,18 +6081,13 @@ async fn a_world_entry_of_the_global_layer_beats_the_layout_of_a_device() {
             "show",
             "--server",
             &server_url(session.server.socket()),
-            "--device",
-            "side",
         ],
         &[],
     )
     .await;
     let shown = support::stdout(&output);
     assert!(
-        has_config_line(
-            &shown,
-            "world-layouts.\"alpha/aria\" = \"side\" # clients/devices/side.toml"
-        ),
+        has_config_line(&shown, &of_host("world-layouts.\"alpha/aria\" = \"side\"")),
         "{shown}"
     );
 }
@@ -6809,9 +6800,9 @@ async fn a_new_configuration_with_a_good_keymap() {
         "[keys.arrange]\n\"x\" = \"arrange-hide\"\n",
     );
     // The notice of this bad file shows when the client applied the new configuration.
-    write_layer(&config, "clients/devices/laptop.toml", "colour = \"red\"\n");
+    write_layer(&config, HOST_FILE, "colour = \"red\"\n");
     reload(session.server.socket()).await;
-    wait_notice(&client, &["clients/devices/laptop.toml", "colour"]).await;
+    wait_notice(&client, &[HOST_FILE, "colour"]).await;
     start_arrange(&mut client).await;
     client.send(b"ax");
     wait_row(&client, 1, "the output on the first row", |row| {
@@ -6926,7 +6917,7 @@ async fn save_as_from_arrange_mode() {
         &mut client,
         b"wevening\r",
         "the layout of the device",
-        |shown| has_config_line(shown, "layout = \"evening\" # clients/devices/laptop.toml"),
+        |shown| has_config_line(shown, &of_host("layout = \"evening\"")),
     )
     .await;
     assert_eq!(

@@ -1,5 +1,4 @@
-//! The verbs `mu device list`, `mu device revoke` and `mu device forget`: the paired devices of a
-//! server, and the clients on its host.
+//! The verbs of `mu device`: the host and the paired devices of a server, and their settings.
 
 use std::fmt::Write as _;
 use std::io::{self, Write as _};
@@ -9,11 +8,12 @@ use clap::{Args, Subcommand};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use mu_client::PortalClient;
-use mu_config::DevicePattern;
 use mu_proto as proto;
+use serde_json::{Value, json};
 
-use crate::bootstrap::{SERVER_ENV, Server, host_server_of};
+use crate::bootstrap::{BootstrapArgs, Server};
 use crate::client::answered;
+use crate::editor;
 use crate::question::yes_from_stdin;
 use crate::remote::{self, call};
 
@@ -34,57 +34,72 @@ pub struct DeviceArgs {
 
 #[derive(Clone, Debug, Subcommand)]
 enum DeviceCommand {
-    /// List the paired devices and the clients on the host, with their last use
-    List(HostArgs),
-    /// Remove a paired device, and end its connections
-    Revoke {
+    /// List the host and the paired devices, with their last use
+    List {
+        /// Print a JSON array, with the id of each device
+        #[arg(long)]
+        json: bool,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
+    /// Print one device and its settings
+    Show {
+        /// The name of the device
+        name: String,
+        /// Print a JSON object, with the id of the device
+        #[arg(long)]
+        json: bool,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
+    /// Give a device another name
+    Rename {
+        /// The name of the device
+        old: String,
+        /// The new name
+        new: String,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
+    /// Change the settings of a device in the editor of VISUAL or EDITOR
+    Edit {
         /// The name of the device
         name: String,
         #[command(flatten)]
-        host: HostArgs,
+        bootstrap: BootstrapArgs,
     },
-    /// Remove what the server keeps about clients on the host that are not attached
-    Forget(ForgetArgs),
-}
-
-#[derive(Clone, Debug, Args)]
-struct ForgetArgs {
-    #[arg(
-        value_name = "PATTERN",
-        value_parser = DevicePattern::new,
-        required_unless_present = "all",
-        help = "The device names. In a pattern, * is any text and ? is one character. Put quotes \
-                around such a pattern, because a shell reads * and ? first"
-    )]
-    patterns: Vec<DevicePattern>,
-    /// Remove each client on the host that is not attached
-    #[arg(long, conflicts_with = "patterns")]
-    all: bool,
-    /// Ask no question
-    #[arg(long)]
-    yes: bool,
-    #[command(flatten)]
-    host: HostArgs,
-}
-
-#[derive(Clone, Debug, Args)]
-struct HostArgs {
-    #[arg(
-        long,
-        env = SERVER_ENV,
-        value_name = "URL",
-        help = "The URL of the server: unix:// and the path of its socket. The query option \
-                connect_wait sets the seconds to wait for an answer"
-    )]
-    server: Option<String>,
+    /// Remove a paired device and its settings, and end its connections
+    Revoke {
+        /// The name of the device
+        name: String,
+        /// Ask no question
+        #[arg(long)]
+        yes: bool,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
 }
 
 /// Runs one verb of `mu device`.
 pub fn run(args: &DeviceArgs) -> ExitCode {
     let text = match &args.command {
-        DeviceCommand::List(host) => list(host),
-        DeviceCommand::Revoke { name, host } => revoke(name, host),
-        DeviceCommand::Forget(args) => return forget(args),
+        DeviceCommand::List { json, bootstrap } => list(*json, bootstrap),
+        DeviceCommand::Show {
+            name,
+            json,
+            bootstrap,
+        } => show(name, *json, bootstrap),
+        DeviceCommand::Rename {
+            old,
+            new,
+            bootstrap,
+        } => rename(old, new, bootstrap),
+        DeviceCommand::Edit { name, bootstrap } => edit(name, bootstrap),
+        DeviceCommand::Revoke {
+            name,
+            yes,
+            bootstrap,
+        } => revoke(name, *yes, bootstrap),
     };
     match text {
         Ok(text) => crate::print_filtered(VERB, &text),
@@ -92,137 +107,147 @@ pub fn run(args: &DeviceArgs) -> ExitCode {
     }
 }
 
-fn list(host: &HostArgs) -> Result<String, String> {
-    let server = host_server_of(host.server.as_deref())?.server;
+fn list(is_json: bool, bootstrap: &BootstrapArgs) -> Result<String, String> {
+    let server = bootstrap.server()?;
     let devices = call(&server, async |client| client.list_devices().await)?;
+    if is_json {
+        let entries = devices.iter().map(entry).collect::<Result<Vec<_>, _>>()?;
+        return json_text(&Value::Array(entries));
+    }
     Ok(table(&devices, &TimeZone::system()))
 }
 
-fn revoke(name: &str, host: &HostArgs) -> Result<String, String> {
-    let server = host_server_of(host.server.as_deref())?.server;
-    call(&server, async |client| client.revoke_device(name).await)?;
-    Ok(format!("{name}: revoked\n"))
+fn show(name: &str, is_json: bool, bootstrap: &BootstrapArgs) -> Result<String, String> {
+    let server = bootstrap.server()?;
+    let (device, settings) = remote::run(&server, async |client| {
+        let device = Box::pin(named(&server, &client, name)).await?;
+        let settings = Box::pin(answered(&server, client.device_settings(name))).await?;
+        Ok((device, settings.text))
+    })?;
+    if is_json {
+        let mut entry = entry(&device)?;
+        entry["settings"] = json!(settings);
+        return json_text(&entry);
+    }
+    let mut text = format!(
+        "name: {name}\nscope: {}\npresence: {}\n",
+        scope(&device),
+        presence(&device, &TimeZone::system())
+    );
+    match settings {
+        None => text.push_str("no settings\n"),
+        Some(settings) => {
+            let _ = write!(text, "settings:\n{settings}");
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+        }
+    }
+    Ok(text)
 }
 
-/// Removes the records that `args` names, and says what stays.
-fn forget(args: &ForgetArgs) -> ExitCode {
-    let forgotten = host_server_of(args.host.server.as_deref())
-        .map_err(String::from)
-        .and_then(|host| {
-            let server = host.server;
-            remote::run(&server, async |client| {
-                Box::pin(forget_on(&server, &client, args)).await
-            })
-        });
-    let Forgotten { names, stays } = match forgotten {
-        Ok(forgotten) => forgotten,
-        Err(error) => return crate::fail(VERB, &error),
-    };
-    let mut text = String::new();
-    for name in &names {
-        let _ = writeln!(text, "{name}: forgotten");
-    }
-    let printed = crate::print_filtered(VERB, &text);
-    if stays { ExitCode::from(1) } else { printed }
+fn rename(old: &str, new: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
+    let server = bootstrap.server()?;
+    call(&server, async |client| client.rename_device(old, new).await)?;
+    Ok(format!("{old}: renamed to {new}\n"))
 }
 
-/// What `mu device forget` did.
-struct Forgotten {
-    /// The names whose records are gone.
-    names: Vec<String>,
-    /// Whether something stays that a pattern named.
-    stays: bool,
-}
-
-async fn forget_on(
-    server: &Server,
-    client: &PortalClient,
-    args: &ForgetArgs,
-) -> Result<Forgotten, String> {
-    let devices = Box::pin(answered(server, client.list_devices())).await?;
-    let (found, kept) = if args.all {
-        let found = devices.iter().filter(|device| is_removable(device));
-        (found.collect(), Vec::new())
-    } else {
-        chosen(&devices, &args.patterns)
-    };
-    for line in &kept {
-        crate::report(&format_args!("mu {VERB}: {line}"));
-    }
-    let mut stays = !kept.is_empty();
-    if found.is_empty() {
-        return Ok(Forgotten {
-            names: Vec::new(),
-            stays,
-        });
-    }
-    if !args.yes && !is_wanted(&found).await {
-        return Err("nothing is forgotten".to_owned());
-    }
-    let names = found.iter().map(|device| device.name.clone()).collect();
-    let answer = Box::pin(answered(server, client.forget_devices(names))).await?;
-    for name in &answer.attached {
-        stays = true;
-        crate::report(&format_args!("mu {VERB}: {}", attached(name)));
-    }
-    Ok(Forgotten {
-        names: answer.forgotten,
-        stays,
+fn edit(name: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
+    let server = bootstrap.server()?;
+    remote::run(&server, async |client| {
+        let settings = Box::pin(answered(&server, client.device_settings(name))).await?;
+        let text = settings.text.unwrap_or_default();
+        // The editor of the person takes as long as it takes, and the tasks of the connection go
+        // on meanwhile.
+        let edited = tokio::task::block_in_place(|| editor::edit(&text))?;
+        let Some(changed) = edited else {
+            return Ok(format!("{name}: not changed\n"));
+        };
+        let save = client.save_device_settings(name, &changed.text, &settings.version);
+        match Box::pin(answered(&server, save)).await {
+            Ok(()) => Ok(format!("{name}: saved\n")),
+            Err(error) => Err(changed.kept(&error)),
+        }
     })
 }
 
-/// Whether `mu device forget` can remove the record of `device`.
-const fn is_removable(device: &proto::Device) -> bool {
-    device.on_host && !device.attached
-}
-
-/// The devices of `devices` that `patterns` name and that can go, and a line for each thing that
-/// the patterns name and that stays.
-fn chosen<'a>(
-    devices: &'a [proto::Device],
-    patterns: &[DevicePattern],
-) -> (Vec<&'a proto::Device>, Vec<String>) {
-    let named =
-        |device: &proto::Device| patterns.iter().any(|pattern| pattern.matches(&device.name));
-    let (found, stay): (Vec<_>, Vec<_>) = devices
-        .iter()
-        .filter(|device| named(device))
-        .partition(|device| is_removable(device));
-    let stay = stay.into_iter().map(|device| {
-        let name = &device.name;
+fn revoke(name: &str, yes: bool, bootstrap: &BootstrapArgs) -> Result<String, String> {
+    let server = bootstrap.server()?;
+    remote::run(&server, async |client| {
+        let device = Box::pin(named(&server, &client, name)).await?;
         if device.on_host {
-            attached(name)
-        } else {
-            format!("{name}: a paired device stays, and mu device revoke {name} removes it")
+            return Err(format!(
+                "{name}: this is the host of the server, and it stays"
+            ));
         }
-    });
-    let unknown = patterns
-        .iter()
-        .filter(|pattern| !devices.iter().any(|device| pattern.matches(&device.name)))
-        .map(|pattern| format!("{}: no client on the host has this name", pattern.as_str()));
-    (found, stay.chain(unknown).collect())
+        if !yes && !is_wanted(&device).await {
+            return Err(format!("{name}: not revoked"));
+        }
+        Box::pin(answered(&server, client.revoke_device(name))).await?;
+        Ok(format!("{name}: revoked\n"))
+    })
 }
 
-/// The line for the client `name` that stays because it is attached.
-fn attached(name: &str) -> String {
-    format!("{name}: a client is attached, so its record stays")
+/// The device of `server` with the name `name`.
+async fn named(
+    server: &Server,
+    client: &PortalClient,
+    name: &str,
+) -> Result<proto::Device, String> {
+    let devices = Box::pin(answered(server, client.list_devices())).await?;
+    let mut devices = devices.into_iter();
+    devices
+        .find(|device| device.name == name)
+        .ok_or_else(|| format!("{name}: no device has this name"))
 }
 
-/// Shows `devices` with their last use, and asks whether they go.
-async fn is_wanted(devices: &[&proto::Device]) -> bool {
-    let zone = TimeZone::system();
-    let width = width_of(devices.iter().map(|device| device.name.as_str()));
-    for device in devices {
-        let name = &device.name;
-        crate::report(&format_args!("{name:width$}  {}", presence(device, &zone)));
-    }
-    let question = match devices.len() {
-        1 => "Forget this device?".to_owned(),
-        count => format!("Forget these {count} devices?"),
+/// Asks whether `device` goes.
+async fn is_wanted(device: &proto::Device) -> bool {
+    let name = &device.name;
+    let what = if device.has_settings {
+        format!("Revoke {name} and delete its settings?")
+    } else {
+        format!("Revoke {name}?")
     };
     // A closed stderr hides the question, and the read still works.
-    let _ = write!(io::stderr(), "{question} [y/N] ");
+    let _ = write!(io::stderr(), "{what} [y/N] ");
     yes_from_stdin(VERB).await
+}
+
+/// `value` as text for a person and a program, with a line end.
+fn json_text(value: &Value) -> Result<String, String> {
+    let mut text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
+    text.push('\n');
+    Ok(text)
+}
+
+/// The JSON entry of `device`.
+fn entry(device: &proto::Device) -> Result<Value, String> {
+    let name = &device.name;
+    let last_used = device
+        .last_used_ms
+        .map(Timestamp::from_millisecond)
+        .transpose()
+        .map_err(|error| format!("{name}: the server gave a bad time of the last use: {error}"))?;
+    Ok(json!({
+        "name": name,
+        "id": device.id,
+        "host": device.on_host,
+        "scope": scope(device),
+        "attached": device.attached,
+        "last_used": last_used.map(|time| time.to_string()),
+        "current_world": device.current_world,
+    }))
+}
+
+/// The scope of `device` in words.
+fn scope(device: &proto::Device) -> &'static str {
+    match device.scope.as_known() {
+        Some(proto::DeviceScope::Read) => "read",
+        Some(proto::DeviceScope::Play) => "play",
+        Some(proto::DeviceScope::Owner) => "owner",
+        Some(proto::DeviceScope::Unspecified) | None => "?",
+    }
 }
 
 /// The width of the longest of `texts`.
@@ -273,12 +298,10 @@ fn table(devices: &[proto::Device], zone: &TimeZone) -> String {
 /// `device`.
 fn row(device: &proto::Device, zone: &TimeZone) -> [String; 6] {
     let none = || NONE.to_owned();
-    let scope = match device.scope.as_known() {
-        _ if device.on_host => "host",
-        Some(proto::DeviceScope::Read) => "read",
-        Some(proto::DeviceScope::Play) => "play",
-        Some(proto::DeviceScope::Owner) => "owner",
-        Some(proto::DeviceScope::Unspecified) | None => "?",
+    let scope = if device.on_host {
+        "host"
+    } else {
+        scope(device)
     };
     let day = if device.on_host {
         none()

@@ -8,8 +8,8 @@ use std::process::ExitCode;
 use clap::{Args, Subcommand};
 use mu_config::theme::{FIELDS, Part, THEME_TABLE};
 use mu_config::{
-    FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE, SeenRules, TimeDividers, WORLD_LAYOUTS_TABLE,
-    filter, keyed_path,
+    DeviceName, FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE, SeenRules, TimeDividers,
+    WORLD_LAYOUTS_TABLE, filter, keyed_path,
 };
 use mu_proto as proto;
 
@@ -30,6 +30,9 @@ enum ConfigCommand {
     Show {
         #[command(flatten)]
         bootstrap: BootstrapArgs,
+        /// The name of the device of the client. The default is this device
+        #[arg(long, value_name = "NAME")]
+        device: Option<String>,
         /// The kind of the client
         #[arg(long, default_value = "tui")]
         kind: String,
@@ -55,24 +58,37 @@ pub fn run(args: &ConfigVerbArgs) -> ExitCode {
     let result = match &args.command {
         ConfigCommand::Show {
             bootstrap,
+            device,
             kind,
             os,
-        } => show(bootstrap, kind, os.as_deref()),
+        } => show(bootstrap, device.as_deref(), kind, os.as_deref()),
         ConfigCommand::Reload { bootstrap } => reload(bootstrap),
     };
     result.unwrap_or_else(|error| fail(&error))
 }
 
-fn show(bootstrap: &BootstrapArgs, kind: &str, os: Option<&str>) -> Result<ExitCode, String> {
+fn show(
+    bootstrap: &BootstrapArgs,
+    device: Option<&str>,
+    kind: &str,
+    os: Option<&str>,
+) -> Result<ExitCode, String> {
     let server = bootstrap.server()?;
-    let device = bootstrap.device()?;
+    let device = device
+        .map(DeviceName::new)
+        .transpose()
+        .map_err(|error| error.to_string())?;
     let kind = Kind::parse(kind).map_err(|error| error.to_string())?;
     let os = os
         .map_or(Ok(Os::current()), Os::parse)
         .map_err(|error| error.to_string())?;
     let reply = call(&server, |client| async move {
         client
-            .client_config(kind.name(), os.name(), device.as_str())
+            .client_config(
+                kind.name(),
+                os.name(),
+                device.as_ref().map(DeviceName::as_str),
+            )
             .await
     })?;
     for notice in &reply.notices {

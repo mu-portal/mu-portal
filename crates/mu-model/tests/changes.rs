@@ -49,7 +49,7 @@ fn with_two_pages() -> Rig {
 fn with_a_kept_notice() -> Rig {
     let rig = Rig::of(Setup {
         worlds: Some(Vec::new()),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     });
     rig.core.say(Level::Warning, "kept".to_owned(), true);
     rig.take();

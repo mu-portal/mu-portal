@@ -83,7 +83,7 @@ proptest! {
         let world = WorldId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("an id");
         let (core, _port) = mu_model::core(Setup {
             worlds: Some(vec![NamedWorld::new(world, "game0/ann")]),
-            ..Setup::new(Kind::Tui, String::new())
+            ..Setup::new(Kind::Tui)
         });
         let mut model = Model::new(core);
         if let Some(entry) = modal {

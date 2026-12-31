@@ -16,8 +16,9 @@ use support::process::{
     wait_until,
 };
 use support::{
-    BARE, BASE_GAME, ConfigDir, OP_TOKEN, fake_op, files_under, game, game_file, layout_file,
-    mu_async, mu_command, mu_with, op_table, output_with_stdin, reload, stderr, stdout,
+    BARE, BASE_GAME, ConfigDir, HOST_FILE, OP_TOKEN, fake_op, files_under, game, game_file,
+    layout_file, mu_async, mu_command, mu_with, op_table, output_with_stdin, reload, stderr,
+    stdout,
 };
 
 mod support;
@@ -1151,10 +1152,10 @@ async fn an_old_item_that_stays_is_a_notice() {
     assert_eq!(names(&server).await, ["alpha/bryn"]);
 }
 
-/// Runs `mu config show` on `server` for the device `laptop`.
+/// Runs `mu config show` on `server`.
 async fn config_lines(server: &ServerProcess) -> Vec<String> {
     let url = server_url(server.socket());
-    let args = ["config", "show", "--server", &url, "--device", "laptop"];
+    let args = ["config", "show", "--server", &url];
     let output = mu_async(&args, &[]).await;
     ok(&output);
     stdout(&output).lines().map(str::to_owned).collect()
@@ -1192,16 +1193,13 @@ async fn an_entry_of_each_layer_moves() {
             "clients/global.toml",
             "[world-layouts]\n\"alpha/aria\" = \"bare\"\n",
         )
-        .file(
-            "clients/devices/laptop.toml",
-            "[world-layouts]\n\"alpha/aria\" = \"side\"\n",
-        );
-    let server = serving(dir.path()).start().await;
+        .file(HOST_FILE, "[world-layouts]\n\"alpha/aria\" = \"side\"\n");
+    let server = serving(dir.path()).host_device("laptop").start().await;
     ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
     assert_eq!(
         (
             read(dir.path(), "clients/global.toml"),
-            read(dir.path(), "clients/devices/laptop.toml")
+            read(dir.path(), HOST_FILE)
         ),
         (
             "[world-layouts]\n\"alpha/bryn\" = \"bare\"\n".to_owned(),
@@ -1218,13 +1216,13 @@ async fn the_bindings_and_the_entry_of_a_layer_get_the_new_name() {
     let laptop = "[keys]\n\"f9\" = \"world-connect alpha/aria\"\n";
     let dir = with_layouts(&["bare"])
         .file("clients/global.toml", global)
-        .file("clients/devices/laptop.toml", laptop);
-    let server = serving(dir.path()).start().await;
+        .file(HOST_FILE, laptop);
+    let server = serving(dir.path()).host_device("laptop").start().await;
     ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
     assert_eq!(
         (
             read(dir.path(), "clients/global.toml"),
-            read(dir.path(), "clients/devices/laptop.toml")
+            read(dir.path(), HOST_FILE)
         ),
         (
             global
@@ -1264,13 +1262,13 @@ async fn an_old_entry_of_the_new_name_is_replaced() {
             "[world-layouts]\n\"alpha/aria\" = \"bare\"\n\"alpha/bryn\" = \"side\"\n",
         )
         .file(
-            "clients/devices/laptop.toml",
+            HOST_FILE,
             "echo = \"on\"\n[world-layouts]\n\"alpha/bryn\" = \"wide\"\n",
         );
-    let server = serving(dir.path()).start().await;
+    let server = serving(dir.path()).host_device("laptop").start().await;
     ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
     let global = read(dir.path(), "clients/global.toml");
-    let laptop = read(dir.path(), "clients/devices/laptop.toml");
+    let laptop = read(dir.path(), HOST_FILE);
     assert_eq!(global, "[world-layouts]\n\"alpha/bryn\" = \"bare\"\n");
     assert!(
         !laptop.contains("alpha/bryn") && laptop.contains("echo = \"on\""),

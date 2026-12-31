@@ -10,9 +10,13 @@ use std::process::{Command, Output};
 use std::sync::Arc;
 
 use mu_client::{ClientError, NamedWorld, PortalClient, SendAnswer, Sends};
-use mu_config::Kind;
+use mu_config::{DeviceName, Kind};
 use mu_fake_server::{Listening, Script, ScriptedGame};
+use mu_identity::key::PrivateKey;
 use mu_model::{Change, Core, Listener, Setup};
+use mu_server::Scope;
+use mu_server::devices::id::DeviceId;
+use mu_server::devices::store::{DeviceFile, Host, NewDevice};
 use tempfile::TempDir;
 use tokio::sync::mpsc;
 
@@ -74,7 +78,7 @@ impl Listener for Heard {
 pub fn driven(client: PortalClient) -> (Core, mpsc::UnboundedReceiver<Change>) {
     let (core, port) = mu_model::core(Setup {
         worlds: Some(vec![process::unlisted("alpha/aria")]),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     });
     let (sender, receiver) = mpsc::unbounded_channel();
     tokio::spawn(mu_model::drive(port, client, Arc::new(Heard(sender))));
@@ -86,18 +90,55 @@ pub fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-/// The device of each `mu` that a test starts, unless the test sets another.
-pub const TEST_DEVICE: &str = "test-device";
+/// The id of the host that [`host_device`] makes.
+pub const HOST_ID: &str = "01JG3ZK0A1B2C3D4E5F6G7H8JA";
+
+/// The settings of the host that [`host_device`] makes.
+pub const HOST_FILE: &str = "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JA.toml";
+
+/// Makes the host of the server with the journal `journal` a device with the name `name` and the id
+/// [`HOST_ID`], before that server starts.
+pub fn host_device(journal: &Path, name: &str) {
+    device_file(journal)
+        .add_host(&Host {
+            id: DeviceId::parse(HOST_ID).expect("an id"),
+            name: DeviceName::new(name).expect("a device name"),
+        })
+        .expect("the host is a device");
+}
+
+/// Pairs the device `name`, which no test runs, with the server with the journal `journal`, before
+/// that server starts.
+pub fn paired_device(journal: &Path, name: &str) {
+    device_file(journal)
+        .put(&NewDevice {
+            name: DeviceName::new(name).expect("a device name"),
+            key: PrivateKey::generate().expect("a key").public().clone(),
+            scope: Scope::Play,
+            paired_ms: 0,
+        })
+        .expect("the device is paired");
+}
+
+/// The device file of the server with the journal `journal`.
+fn device_file(journal: &Path) -> DeviceFile {
+    let mut path = journal.as_os_str().to_owned();
+    path.push(".devices");
+    DeviceFile::open_or_create(Path::new(&path)).expect("a device file")
+}
+
+/// The line of `mu config show` for `field` from the settings of [`HOST_FILE`].
+pub fn of_host(field: &str) -> String {
+    format!("{field} # {HOST_FILE}")
+}
 
 /// The variable that ties a server to the process whose end stops it.
 pub const STOP_WITH_PID: &str = "MU_STOP_WITH_PID";
 
 /// The changes to the environment of each `mu` that a test starts, in the shape
 /// `(name, Some(value))` to set a variable and `(name, None)` to remove one. They remove
-/// `MU_SOCKET` and `MU_SERVER`, set `MU_DEVICE` to [`TEST_DEVICE`] and point `MU_CONFIG` at an
-/// empty directory, so that the socket, the server, the device and the configuration of the
-/// developer never reach a test, and the host name of the machine is never the device. They also
-/// remove each variable whose name starts with `OTEL_`, so that the telemetry of the developer
+/// `MU_SOCKET` and `MU_SERVER` and point `MU_CONFIG` at an empty directory, so that the socket, the
+/// server and the configuration of the developer never reach a test. They also remove each variable whose name starts with `OTEL_`, so that the telemetry of the developer
 /// never reaches a test, and `COLORTERM`, so that each test of 24-bit colors sets it. They point
 /// `XDG_CACHE_HOME` and `XDG_DATA_HOME` at directories of the tests. They set
 /// [`STOP_WITH_PID`] to the id of the test process, so that each server stops when the test ends.
@@ -116,7 +157,6 @@ pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
             "XDG_DATA_HOME".into(),
             Some(empty_data_dir().into_os_string()),
         ),
-        ("MU_DEVICE".into(), Some(TEST_DEVICE.into())),
         // A test that writes a script and then reloads never races a pass of the watcher. The
         // tests of the watcher turn it on.
         ("MU_SCRIPT_WATCH".into(), Some("off".into())),

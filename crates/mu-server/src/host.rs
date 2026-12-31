@@ -141,7 +141,7 @@ pub struct HostBuilder {
     wait_for_restore: bool,
     picture_file: Option<PathBuf>,
     presence_file: Option<PathBuf>,
-    devices: Devices,
+    devices: Arc<Devices>,
     steps: &'static [Step],
 }
 
@@ -163,7 +163,7 @@ impl HostBuilder {
             wait_for_restore: false,
             picture_file: None,
             presence_file: None,
-            devices: Devices::new(None, None, Sockets::default()),
+            devices: Arc::new(Devices::new(None, None, Sockets::default(), "")),
             steps: &[],
         }
     }
@@ -258,7 +258,7 @@ impl HostBuilder {
     /// The devices on other machines. The default takes none.
     #[must_use]
     pub fn devices(mut self, devices: Devices) -> Self {
-        self.devices = devices;
+        self.devices = Arc::new(devices);
         self
     }
 
@@ -288,6 +288,10 @@ impl HostBuilder {
             self.dir.as_deref(),
             self.snapshot,
             self.server_check,
+            Box::new({
+                let devices = Arc::clone(&self.devices);
+                move || devices.names().ok()
+            }),
             self.notices,
             self.steps,
         )?;
@@ -370,7 +374,7 @@ pub struct Host {
     wait_for_restore: bool,
     picture_file: Option<PathBuf>,
     presence_file: Option<PathBuf>,
-    devices: Devices,
+    devices: Arc<Devices>,
 }
 
 impl Host {
@@ -508,7 +512,7 @@ impl Host {
             wait_for_restore: self.wait_for_restore,
             picture_file: self.picture_file,
             presence_file: self.presence_file,
-            devices: Arc::new(self.devices),
+            devices: self.devices,
         };
         serve::serve(socket, parts, Arc::new(control), shutdown).await
     }

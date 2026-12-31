@@ -258,6 +258,14 @@ impl ServerBuilder {
             .env("MU_JOURNAL_KIND", None::<OsString>)
     }
 
+    /// Keeps the journal in the directory of the server, and makes the host a device with the name
+    /// `name` and the settings [`super::HOST_FILE`].
+    pub fn host_device(self, name: &str) -> Self {
+        let dir = self.dir().to_owned();
+        super::host_device(&dir.join("j.db"), name);
+        self.journal_in(&dir)
+    }
+
     /// The temporary directory of the server.
     pub fn dir(&self) -> &Path {
         self.dir.path()

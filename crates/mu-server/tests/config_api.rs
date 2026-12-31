@@ -2,13 +2,18 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
-use connectrpc::ErrorCode;
-use futures::{FutureExt as _, StreamExt as _};
+use connectrpc::{ConnectError, ErrorCode};
+use futures::{FutureExt as _, Stream, StreamExt as _};
 use mu_core::world::DirSnapshot;
+use mu_proto::WatchConfigResponse;
+use mu_server::devices::id::DeviceId;
 use mu_server::service::{client_config, watch_stream};
 use mu_server::store::Store;
 use tokio::sync::watch;
+
+const LAPTOP: &str = "01JG3ZK0A1B2C3D4E5F6G7H8JB";
 
 fn write(root: &Path, path: &str, text: &str) {
     let path = root.join(path);
@@ -27,9 +32,40 @@ fn open(root: &Path) -> Store {
     .store
 }
 
-fn refused(kind: &str, os: &str, device: &str) -> (ErrorCode, String) {
+/// The stream of a watcher whose device keeps the name `laptop`.
+fn watch_of(
+    instance_id: &str,
+    store: &Store,
+    lists: watch::Receiver<u64>,
+    stopping: watch::Receiver<bool>,
+) -> impl Stream<Item = Result<WatchConfigResponse, ConnectError>> + Unpin + use<> {
+    let (names, devices) = watch::channel(());
+    let name = move || {
+        // The sender lives as long as the stream.
+        let _ = &names;
+        "laptop".to_owned()
+    };
+    let parts = store.watch();
+    Box::pin(watch_stream(
+        instance_id.to_owned(),
+        parts,
+        lists,
+        devices,
+        name,
+        stopping,
+    ))
+}
+
+fn refused(kind: &str, os: &str) -> (ErrorCode, String) {
     let dir = tempfile::tempdir().unwrap();
-    let error = client_config(&open(dir.path()).client(), kind, os, device).unwrap_err();
+    let error = client_config(
+        &open(dir.path()).client(),
+        kind,
+        os,
+        None,
+        "desk".to_owned(),
+    )
+    .unwrap_err();
     (error.code, error.message.unwrap_or_default())
 }
 
@@ -38,7 +74,14 @@ fn a_reply_carries_the_hash_of_its_layers() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "clients/global.toml", "echo = \"hide\"\n");
     let part = open(dir.path()).client();
-    let reply = client_config(&part, "tui", "linux", "laptop").unwrap();
+    let reply = client_config(
+        &part,
+        "tui",
+        "linux",
+        DeviceId::parse(LAPTOP),
+        "laptop".to_owned(),
+    )
+    .unwrap();
     assert_eq!(
         (reply.store_hash.as_str(), reply.echo.as_str()),
         (part.store_hash(), "hide")
@@ -46,17 +89,8 @@ fn a_reply_carries_the_hash_of_its_layers() {
 }
 
 #[test]
-fn a_bad_device_name_in_a_call() {
-    let (code, message) = refused("tui", "linux", "My Laptop");
-    assert!(
-        code == ErrorCode::InvalidArgument && message.contains("My Laptop"),
-        "{message}"
-    );
-}
-
-#[test]
 fn a_bad_kind_in_a_call() {
-    let (code, message) = refused("gui", "linux", "laptop");
+    let (code, message) = refused("gui", "linux");
     assert!(
         code == ErrorCode::InvalidArgument && message.contains("gui"),
         "{message}"
@@ -65,7 +99,7 @@ fn a_bad_kind_in_a_call() {
 
 #[test]
 fn a_bad_os_in_a_call() {
-    let (code, message) = refused("tui", "windows", "laptop");
+    let (code, message) = refused("tui", "windows");
     assert!(
         code == ErrorCode::InvalidArgument && message.contains("windows"),
         "{message}"
@@ -79,7 +113,7 @@ async fn a_watch_sends_the_current_hash() {
     let store = open(dir.path());
     let (_stop, stopping) = watch::channel(false);
     let (_count, lists) = watch::channel(0);
-    let mut stream = watch_stream("i".to_owned(), store.watch(), lists, stopping);
+    let mut stream = watch_of("i", &store, lists, stopping);
     let first = stream.next().await.unwrap().unwrap();
     assert_eq!(first.store_hash, store.client().store_hash());
 }
@@ -90,7 +124,7 @@ async fn a_watch_names_the_instance() {
     let store = open(dir.path());
     let (_stop, stopping) = watch::channel(false);
     let (_count, lists) = watch::channel(0);
-    let mut stream = watch_stream("instance-a".to_owned(), store.watch(), lists, stopping);
+    let mut stream = watch_of("instance-a", &store, lists, stopping);
     let first = stream.next().await.unwrap().unwrap();
     assert_eq!(first.instance_id, "instance-a");
 }
@@ -101,7 +135,7 @@ async fn a_reload_sends_a_new_hash() {
     let store = open(dir.path());
     let (_stop, stopping) = watch::channel(false);
     let (_count, lists) = watch::channel(0);
-    let mut stream = watch_stream("i".to_owned(), store.watch(), lists, stopping);
+    let mut stream = watch_of("i", &store, lists, stopping);
     let first = stream.next().await.unwrap().unwrap();
     write(dir.path(), "clients/global.toml", "echo = \"hide\"\n");
     store.reload().await;
@@ -118,7 +152,7 @@ async fn a_reload_with_no_change_sends_nothing() {
     let store = open(dir.path());
     let (_stop, stopping) = watch::channel(false);
     let (_count, lists) = watch::channel(0);
-    let mut stream = watch_stream("i".to_owned(), store.watch(), lists, stopping);
+    let mut stream = watch_of("i", &store, lists, stopping);
     stream.next().await.unwrap().unwrap();
     write(dir.path(), "games/alpha.toml", "extends = \"tinymux\"\n");
     store.reload().await;
@@ -129,19 +163,33 @@ async fn a_reload_with_no_change_sends_nothing() {
 async fn a_fetch_on_a_new_hash_gets_the_new_revision() {
     let dir = tempfile::tempdir().unwrap();
     let store = open(dir.path());
-    let before = client_config(&store.client(), "tui", "linux", "laptop").unwrap();
+    let before = client_config(
+        &store.client(),
+        "tui",
+        "linux",
+        DeviceId::parse(LAPTOP),
+        "laptop".to_owned(),
+    )
+    .unwrap();
     let (_stop, stopping) = watch::channel(false);
     let (_count, lists) = watch::channel(0);
-    let mut stream = watch_stream("i".to_owned(), store.watch(), lists, stopping);
+    let mut stream = watch_of("i", &store, lists, stopping);
     stream.next().await.unwrap().unwrap();
     write(
         dir.path(),
-        "clients/devices/laptop.toml",
+        "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml",
         "echo = \"show\"\n",
     );
     store.reload().await;
     let hash = stream.next().await.unwrap().unwrap().store_hash;
-    let after = client_config(&store.client(), "tui", "linux", "laptop").unwrap();
+    let after = client_config(
+        &store.client(),
+        "tui",
+        "linux",
+        DeviceId::parse(LAPTOP),
+        "laptop".to_owned(),
+    )
+    .unwrap();
     assert!(
         after.store_hash == hash && after.revision != before.revision && after.echo == "show",
         "{hash} {after:?}"
@@ -154,8 +202,33 @@ async fn a_watch_ends_at_shutdown() {
     let store = open(dir.path());
     let (stop, stopping) = watch::channel(false);
     let (_count, lists) = watch::channel(0);
-    let mut stream = watch_stream("i".to_owned(), store.watch(), lists, stopping);
+    let mut stream = watch_of("i", &store, lists, stopping);
     stream.next().await.unwrap().unwrap();
     stop.send_replace(true);
     assert!(stream.next().await.is_none());
+}
+
+#[tokio::test]
+async fn a_rename_sends_the_new_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    let (_stop, stopping) = watch::channel(false);
+    let (_count, lists) = watch::channel(0);
+    let (changes, devices) = watch::channel(());
+    let name = Arc::new(Mutex::new("laptop".to_owned()));
+    let read = Arc::clone(&name);
+    let name_of = move || read.lock().unwrap().clone();
+    let stream = watch_stream(
+        "i".to_owned(),
+        store.watch(),
+        lists,
+        devices,
+        name_of,
+        stopping,
+    );
+    let mut stream = Box::pin(stream);
+    assert_eq!(stream.next().await.unwrap().unwrap().device_name, "laptop");
+    "tablet".clone_into(&mut name.lock().unwrap());
+    changes.send_replace(());
+    assert_eq!(stream.next().await.unwrap().unwrap().device_name, "tablet");
 }

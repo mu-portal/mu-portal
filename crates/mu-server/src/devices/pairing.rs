@@ -18,7 +18,7 @@ use tracing::Span;
 use uuid::Uuid;
 
 use super::registry::Registry;
-use super::store::Device;
+use super::store::NewDevice;
 use crate::access::Scope;
 use crate::convert::time_ms;
 
@@ -376,7 +376,7 @@ impl Pairings {
             Ok(None) => (Ending::Gone(name), FromServer::Refused(Refusal::Stopped)),
             Ok(Some(false)) => (Ending::Refused(name), FromServer::Refused(Refusal::No)),
             Ok(Some(true)) => {
-                let device = Device {
+                let device = NewDevice {
                     name,
                     key,
                     scope: claim.scope,

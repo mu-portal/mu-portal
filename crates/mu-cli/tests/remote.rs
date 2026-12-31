@@ -7,11 +7,13 @@ use std::os::unix::fs::symlink;
 use mu_server::devices::store::DeviceFile;
 use rustix::process::Signal;
 
-use support::pairing::{Device, config_in, device_file, host, on, on_host_dir, paired_with};
+use support::pairing::{
+    Device, client_on, config_in, device_file, host, on, on_host_dir, paired_with,
+};
 use support::presence::{game_says, wait_position, wait_tabs, wait_text};
 use support::process::{
-    Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, lists_no_world,
-    restart, wait_until,
+    BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, lists_no_world, restart,
+    wait_until,
 };
 use support::{ConfigDir, fails_naming, game_file, stderr, stdout};
 
@@ -42,17 +44,6 @@ async fn with_fake_world(args: &[&str]) -> (ServerProcess, Device) {
     let device = Device::new();
     paired_with(&server, &device, "laptop", args).await;
     (server, device)
-}
-
-/// `mu client` on `device`, after it showed the greeting of the world.
-async fn client_on(device: &Device) -> PtyClient {
-    let env = device
-        .env()
-        .map(|(name, value)| (name, value.map(std::ffi::OsStr::new)));
-    let cwd = device.data.path();
-    let client = PtyClient::start_url("mu://desk", cwd, Answers::Default, &[], &env);
-    client.wait_greeting().await;
-    client
 }
 
 /// Waits until a row of `client` holds `text`.
@@ -138,7 +129,7 @@ async fn a_verb_of_a_revoked_device() {
     let (server, device) = with_files(&[]).await;
     // A second device keeps iroh running, so the server itself refuses the first one.
     paired_with(&server, &Device::new(), "tablet", &[]).await;
-    ok(&on(&server, &["device", "revoke", "laptop"]).await);
+    ok(&on(&server, &["device", "revoke", "laptop", "--yes"]).await);
     let output = device.mu(&["config", "reload"]).await;
     let text = "the server desk does not accept this device";
     fails_naming(&output, &["mu://desk", text, "mu pair", "mu join"]);
@@ -159,7 +150,7 @@ async fn a_running_client_of_a_revoked_device() {
     let (server, device) = with_fake_world(&[]).await;
     paired_with(&server, &Device::new(), "tablet", &[]).await;
     let client = client_on(&device).await;
-    ok(&on(&server, &["device", "revoke", "laptop"]).await);
+    ok(&on(&server, &["device", "revoke", "laptop", "--yes"]).await);
     shows(&client, "does not accept this device").await;
 }
 

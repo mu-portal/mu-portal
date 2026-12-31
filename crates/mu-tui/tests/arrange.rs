@@ -607,7 +607,6 @@ fn ctrl_s_saves() {
                 r#"quiet = ["sent"]"#,
             ]),
             base: None,
-            device: "laptop".to_owned(),
             then: Some(mu_config::Choice::Default),
         }]
     );

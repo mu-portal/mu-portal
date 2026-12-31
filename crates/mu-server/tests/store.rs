@@ -11,14 +11,70 @@ use std::sync::{Arc, Mutex as StdMutex};
 
 use mu_config::{DeviceName, Echo, Kind, Os};
 use mu_core::world::{DirSnapshot, SnapEntry};
+use mu_identity::endpoint::Sockets;
+use mu_identity::key::{PrivateKey, PublicKey};
+use mu_server::Scope;
+use mu_server::devices::Devices;
+use mu_server::devices::id::DeviceId;
+use mu_server::devices::store::{DeviceFile, NewDevice};
 use mu_server::service::add_request;
 use mu_server::store::{
-    AddChange, AddWorld, ClientConfig, ClientPart, ConflictKind, Content, LayoutVersion, SaveFrom,
-    Store, WorldChange, WriteError, framed,
+    AddChange, AddWorld, ClientConfig, ClientPart, ConflictKind, Content, FileVersion, SaveFrom,
+    SettingsOf, Store, WorldChange, WriteError, framed, settings_path,
 };
 use proptest::prelude::*;
 
 mod support;
+
+const LAPTOP: &str = "01JG3ZK0A1B2C3D4E5F6G7H8JB";
+const LAPTOP_FILE: &str = "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JB.toml";
+const DESK: &str = "01JG3ZK0A1B2C3D4E5F6G7H8JA";
+const DESK_FILE: &str = "clients/devices/01JG3ZK0A1B2C3D4E5F6G7H8JA.toml";
+
+/// The paired device `laptop` with the id [`LAPTOP`].
+struct Laptop {
+    dir: tempfile::TempDir,
+    devices: Arc<Devices>,
+    key: PublicKey,
+}
+
+impl Laptop {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("j.devices");
+        let key = PrivateKey::generate().unwrap().public().clone();
+        let device = NewDevice {
+            name: DeviceName::new("laptop").unwrap(),
+            key: key.clone(),
+            scope: Scope::Play,
+            paired_ms: 1,
+        };
+        DeviceFile::open_or_create(&path)
+            .unwrap()
+            .put(&device)
+            .unwrap();
+        let file = rusqlite::Connection::open(&path).unwrap();
+        file.execute("UPDATE devices SET id = ?1", [LAPTOP])
+            .unwrap();
+        let devices = Devices::new(Some(path), None, Sockets::Loopback, "desk");
+        Self {
+            dir,
+            devices: Arc::new(devices),
+            key,
+        }
+    }
+
+    fn settings(&self) -> SettingsOf {
+        SettingsOf::device(&self.devices, DeviceId::parse(LAPTOP).unwrap())
+    }
+
+    /// Removes the device from the device file, as a revoke does first.
+    fn revoke(&self) {
+        let path = self.dir.path().join("j.devices");
+        let file = DeviceFile::open(&path).unwrap().unwrap();
+        file.remove(&self.key.hash()).unwrap();
+    }
+}
 
 fn write(root: &Path, path: &str, text: &str) {
     let path = root.join(path);
@@ -31,7 +87,7 @@ fn part(root: &Path) -> ClientPart {
 }
 
 fn client(root: &Path, device: &str) -> ClientConfig {
-    part(root).resolve(Kind::Tui, Os::Linux, &DeviceName::new(device).unwrap())
+    part(root).resolve(Kind::Tui, Os::Linux, DeviceId::parse(device))
 }
 
 fn revision(root: &Path, device: &str) -> String {
@@ -72,15 +128,11 @@ fn lock(path: &Path) {
 fn the_device_wins() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "clients/global.toml", "echo = \"show\"\n");
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"hide\"\n",
-    );
-    let config = client(dir.path(), "laptop");
+    write(dir.path(), LAPTOP_FILE, "echo = \"hide\"\n");
+    let config = client(dir.path(), LAPTOP);
     assert_eq!(
         (config.echo, source(&config, "echo")),
-        (Echo::Hide, "clients/devices/laptop.toml")
+        (Echo::Hide, LAPTOP_FILE)
     );
 }
 
@@ -90,10 +142,10 @@ fn an_unset_echo_keeps_the_earlier_echo() {
     write(dir.path(), "clients/global.toml", "echo = \"hide\"\n");
     write(
         dir.path(),
-        "clients/devices/laptop.toml",
+        LAPTOP_FILE,
         "[keys]\n\"alt+n\" = \"world-next\"\n",
     );
-    let config = client(dir.path(), "laptop");
+    let config = client(dir.path(), LAPTOP);
     assert_eq!(
         (config.echo, source(&config, "echo")),
         (Echo::Hide, "clients/global.toml")
@@ -103,7 +155,7 @@ fn an_unset_echo_keeps_the_earlier_echo() {
 #[test]
 fn the_defaults_are_the_source_without_a_layer() {
     let dir = tempfile::tempdir().unwrap();
-    let config = client(dir.path(), "laptop");
+    let config = client(dir.path(), LAPTOP);
     assert_eq!(
         (config.echo, source(&config, "echo")),
         (Echo::Dim, "default")
@@ -123,7 +175,7 @@ fn keys_merge_key_by_key() {
         "clients/os/linux.toml",
         "[keys]\n\"alt+p\" = \"none\"\n",
     );
-    let config = client(dir.path(), "laptop");
+    let config = client(dir.path(), LAPTOP);
     assert_eq!(
         [
             (binding(&config, "alt+n"), source(&config, "keys.alt+n")),
@@ -146,10 +198,10 @@ fn the_confirm_keys_merge_key_by_key() {
     );
     write(
         dir.path(),
-        "clients/devices/laptop.toml",
+        LAPTOP_FILE,
         "[keys.confirm]\n\"y\" = \"none\"\n",
     );
-    let config = client(dir.path(), "laptop");
+    let config = client(dir.path(), LAPTOP);
     let pair = |key: &str, entry: &str| (key.to_owned(), entry.to_owned());
     assert_eq!(
         config.confirm_bindings,
@@ -157,7 +209,7 @@ fn the_confirm_keys_merge_key_by_key() {
     );
     assert_eq!(
         ["keys.confirm.q", "keys.confirm.y"].map(|field| source(&config, field)),
-        ["clients/global.toml", "clients/devices/laptop.toml"]
+        ["clients/global.toml", LAPTOP_FILE]
     );
 }
 
@@ -171,10 +223,10 @@ fn two_names_across_layers_are_one_key() {
     );
     write(
         dir.path(),
-        "clients/devices/laptop.toml",
+        LAPTOP_FILE,
         "[keys]\n\"shift+ctrl+z\" = \"none\"\n",
     );
-    let config = client(dir.path(), "laptop");
+    let config = client(dir.path(), LAPTOP);
     assert_eq!(
         (
             config.bindings.clone(),
@@ -182,7 +234,7 @@ fn two_names_across_layers_are_one_key() {
         ),
         (
             vec![("ctrl+shift+z".to_owned(), "none".to_owned())],
-            "clients/devices/laptop.toml"
+            LAPTOP_FILE
         )
     );
 }
@@ -197,15 +249,15 @@ fn the_key_period_merges_as_one_key() {
     );
     write(
         dir.path(),
-        "clients/devices/laptop.toml",
+        LAPTOP_FILE,
         "[keys]\n\"alt+period\" = \"none\"\n",
     );
-    let config = client(dir.path(), "laptop");
+    let config = client(dir.path(), LAPTOP);
     assert_eq!(
         (config.bindings.clone(), source(&config, "keys.alt+period")),
         (
             vec![("alt+period".to_owned(), "none".to_owned())],
-            "clients/devices/laptop.toml"
+            LAPTOP_FILE
         )
     );
 }
@@ -216,10 +268,10 @@ fn a_bad_layer_adds_nothing() {
     write(dir.path(), "clients/global.toml", "echo = \"show\"\n");
     write(
         dir.path(),
-        "clients/devices/laptop.toml",
+        LAPTOP_FILE,
         "echo = \"hide\"\n[keys]\n\"alt+n\" = \"fly\"\n",
     );
-    let config = client(dir.path(), "laptop");
+    let config = client(dir.path(), LAPTOP);
     assert_eq!(
         (
             config.echo,
@@ -227,19 +279,15 @@ fn a_bad_layer_adds_nothing() {
             config.notices.len(),
             config.notices[0].path.as_str()
         ),
-        (Echo::Show, None, 1, "clients/devices/laptop.toml")
+        (Echo::Show, None, 1, LAPTOP_FILE)
     );
 }
 
 #[test]
 fn a_bad_layer_of_another_device_gives_no_notice() {
     let dir = tempfile::tempdir().unwrap();
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"loud\"\n",
-    );
-    assert_eq!(client(dir.path(), "desk").notices, []);
+    write(dir.path(), LAPTOP_FILE, "echo = \"loud\"\n");
+    assert_eq!(client(dir.path(), DESK).notices, []);
 }
 
 #[test]
@@ -271,43 +319,27 @@ fn a_device_file_with_a_bad_name_is_a_notice() {
 #[test]
 fn the_revision_ignores_other_devices() {
     let dir = tempfile::tempdir().unwrap();
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"hide\"\n",
-    );
-    let before = revision(dir.path(), "laptop");
-    write(dir.path(), "clients/devices/desk.toml", "echo = \"show\"\n");
-    assert_eq!(revision(dir.path(), "laptop"), before);
+    write(dir.path(), LAPTOP_FILE, "echo = \"hide\"\n");
+    let before = revision(dir.path(), LAPTOP);
+    write(dir.path(), DESK_FILE, "echo = \"show\"\n");
+    assert_eq!(revision(dir.path(), LAPTOP), before);
 }
 
 #[test]
 fn a_changed_layer_changes_the_revision() {
     let dir = tempfile::tempdir().unwrap();
-    let before = revision(dir.path(), "laptop");
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"hide\"\n",
-    );
-    assert_ne!(revision(dir.path(), "laptop"), before);
+    let before = revision(dir.path(), LAPTOP);
+    write(dir.path(), LAPTOP_FILE, "echo = \"hide\"\n");
+    assert_ne!(revision(dir.path(), LAPTOP), before);
 }
 
 #[test]
 fn a_bad_layer_changes_the_revision() {
     let dir = tempfile::tempdir().unwrap();
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"hide\"\n",
-    );
-    let before = revision(dir.path(), "laptop");
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"loud\"\n",
-    );
-    assert_ne!(revision(dir.path(), "laptop"), before);
+    write(dir.path(), LAPTOP_FILE, "echo = \"hide\"\n");
+    let before = revision(dir.path(), LAPTOP);
+    write(dir.path(), LAPTOP_FILE, "echo = \"loud\"\n");
+    assert_ne!(revision(dir.path(), LAPTOP), before);
 }
 
 #[test]
@@ -315,24 +347,24 @@ fn a_layer_that_holds_the_next_entry_changes_the_revision() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "clients/global.toml", "echo = \"show\"\n");
     write(dir.path(), "clients/kinds/tui.toml", "[keys]\n");
-    let before = revision(dir.path(), "laptop");
+    let before = revision(dir.path(), LAPTOP);
     write(
         dir.path(),
         "clients/global.toml",
         "echo = \"show\"\nclients/kinds/tui.toml\0[keys]\n",
     );
     fs::remove_file(dir.path().join("clients/kinds/tui.toml")).unwrap();
-    assert_ne!(revision(dir.path(), "laptop"), before);
+    assert_ne!(revision(dir.path(), LAPTOP), before);
 }
 
 #[test]
 fn an_unreadable_layer_changes_the_revision() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "clients/devices/laptop.toml", "");
-    let before = revision(dir.path(), "laptop");
-    let path = dir.path().join("clients/devices/laptop.toml");
+    write(dir.path(), LAPTOP_FILE, "");
+    let before = revision(dir.path(), LAPTOP);
+    let path = dir.path().join(LAPTOP_FILE);
     lock(&path);
-    let after = client(dir.path(), "laptop");
+    let after = client(dir.path(), LAPTOP);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     assert!(
         after.revision != before && after.notices.len() == 1,
@@ -344,10 +376,10 @@ fn an_unreadable_layer_changes_the_revision() {
 fn an_unlistable_clients_directory_changes_the_revision() {
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join("clients")).unwrap();
-    let before = revision(dir.path(), "laptop");
+    let before = revision(dir.path(), LAPTOP);
     let clients = dir.path().join("clients");
     lock(&clients);
-    let after = client(dir.path(), "laptop");
+    let after = client(dir.path(), LAPTOP);
     fs::set_permissions(&clients, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(
         after.revision != before && after.notices.iter().any(|notice| notice.path == "clients"),
@@ -359,10 +391,10 @@ fn an_unlistable_clients_directory_changes_the_revision() {
 fn a_file_at_a_layer_directory_changes_the_revision() {
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir_all(dir.path().join("clients/devices")).unwrap();
-    let before = revision(dir.path(), "laptop");
+    let before = revision(dir.path(), LAPTOP);
     fs::remove_dir(dir.path().join("clients/devices")).unwrap();
     write(dir.path(), "clients/devices", "");
-    let after = client(dir.path(), "laptop");
+    let after = client(dir.path(), LAPTOP);
     assert!(
         after.revision != before
             && after
@@ -376,12 +408,8 @@ fn a_file_at_a_layer_directory_changes_the_revision() {
 #[test]
 fn the_same_files_give_the_same_revision_and_store_hash() {
     let dir = tempfile::tempdir().unwrap();
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"hide\"\n",
-    );
-    let (first, second) = (client(dir.path(), "laptop"), client(dir.path(), "laptop"));
+    write(dir.path(), LAPTOP_FILE, "echo = \"hide\"\n");
+    let (first, second) = (client(dir.path(), LAPTOP), client(dir.path(), LAPTOP));
     assert_eq!(
         (first.revision, first.store_hash),
         (second.revision, second.store_hash)
@@ -458,7 +486,7 @@ fn open(root: &Path) -> Arc<Store> {
 fn laptop(store: &Store) -> ClientConfig {
     store
         .client()
-        .resolve(Kind::Tui, Os::Linux, &DeviceName::new("laptop").unwrap())
+        .resolve(Kind::Tui, Os::Linux, DeviceId::parse(LAPTOP))
 }
 
 #[test]
@@ -671,26 +699,22 @@ use mu_server::write::{FieldEdit, edit_field};
 #[tokio::test]
 async fn a_write_that_makes_a_bad_layer_is_refused() {
     let dir = world_dir();
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"show\"\n",
-    );
+    write(dir.path(), LAPTOP_FILE, "echo = \"show\"\n");
     let store = open(dir.path());
     // The file changes after the server read it, and no reload ran. So the store still holds a
     // good layer, and the text on the disk is a bad one.
     write(
         dir.path(),
-        "clients/devices/laptop.toml",
+        LAPTOP_FILE,
         "[server]\nconnect_wait_seconds = 2\n",
     );
     let error = store
-        .use_layout("laptop", "default", None)
+        .use_layout(Laptop::new().settings(), "default", None)
         .await
         .expect_err("the edited text is a bad layer")
         .to_string();
-    assert!(error.contains("clients/devices/laptop.toml"), "{error}");
-    let text = fs::read_to_string(dir.path().join("clients/devices/laptop.toml")).unwrap();
+    assert!(error.contains(LAPTOP_FILE), "{error}");
+    let text = fs::read_to_string(dir.path().join(LAPTOP_FILE)).unwrap();
     assert_eq!(text, "[server]\nconnect_wait_seconds = 2\n");
 }
 
@@ -704,7 +728,7 @@ async fn a_use_sets_the_layout_of_the_device() {
     );
     let store = open(dir.path());
     store
-        .use_layout("laptop", "bare", None)
+        .use_layout(Laptop::new().settings(), "bare", None)
         .await
         .expect("the use");
     assert_eq!(laptop(&store).layout_name, "bare");
@@ -772,21 +796,21 @@ fn lines_of(lines: &[&str]) -> LayoutFile {
 #[tokio::test]
 async fn a_refused_save_writes_no_layout_file() {
     let dir = world_dir();
-    write(dir.path(), "clients/devices/laptop.toml", BAD_LAYER);
+    write(dir.path(), LAPTOP_FILE, BAD_LAYER);
     let store = open(dir.path());
     let error = store
         .save_layout(
             "mine",
             lines_of(&["output", "editor below main"]),
             None,
-            Some("laptop"),
+            Some(Laptop::new().settings()),
             None,
             SaveFrom::default(),
         )
         .await
         .expect_err("the device layer is bad")
         .to_string();
-    assert!(error.contains("clients/devices/laptop.toml"), "{error}");
+    assert!(error.contains(LAPTOP_FILE), "{error}");
     assert!(!dir.path().join("clients/layouts/mine.toml").exists());
 }
 
@@ -794,21 +818,21 @@ async fn a_refused_save_writes_no_layout_file() {
 async fn a_refused_save_keeps_the_old_layout_file() {
     let text = "place = [\"editor\"]\n";
     let (dir, store, version) = with_mine(text).await;
-    write(dir.path(), "clients/devices/laptop.toml", BAD_LAYER);
+    write(dir.path(), LAPTOP_FILE, BAD_LAYER);
     let plan = lines_of(&["output", "editor below main"]);
     let error = store
         .save_layout(
             "mine",
             plan,
             Some(version),
-            Some("laptop"),
+            Some(Laptop::new().settings()),
             None,
             SaveFrom::default(),
         )
         .await
         .expect_err("the device layer is bad")
         .to_string();
-    assert!(error.contains("clients/devices/laptop.toml"), "{error}");
+    assert!(error.contains(LAPTOP_FILE), "{error}");
     assert_eq!(mine_of(&dir), text);
 }
 
@@ -829,7 +853,7 @@ async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
     let store = open(dir.path());
     let hide = Change::Hide(BlockName::new("tabs").expect("a name"));
     let error = store
-        .edit_layout("Mine", hide, None, None, false)
+        .edit_layout("Mine", hide, Laptop::new().settings(), None, false)
         .await
         .expect_err("Mine is no layout name")
         .to_string();
@@ -840,11 +864,11 @@ async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
 async fn a_refused_edit_of_a_built_in_layout_writes_no_layout_file() {
     use mu_config::layout::{BlockName, Change};
     let dir = world_dir();
-    write(dir.path(), "clients/devices/laptop.toml", BAD_LAYER);
+    write(dir.path(), LAPTOP_FILE, BAD_LAYER);
     let store = open(dir.path());
     let hide = Change::Hide(BlockName::new("tabs").expect("a name"));
     store
-        .edit_layout("default", hide, Some("laptop"), None, false)
+        .edit_layout("default", hide, Laptop::new().settings(), None, false)
         .await
         .expect_err("the device layer is bad");
     assert!(
@@ -858,22 +882,18 @@ async fn a_refused_edit_of_a_built_in_layout_writes_no_layout_file() {
 #[tokio::test]
 async fn a_device_file_that_the_server_cannot_read_writes_no_layout_file() {
     let dir = world_dir();
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"show\"\n",
-    );
+    write(dir.path(), LAPTOP_FILE, "echo = \"show\"\n");
     let store = open(dir.path());
     // The device file becomes a directory after the server read it. The store reads the layer
     // before its first write, so the failure comes before the layout file.
-    fs::remove_file(dir.path().join("clients/devices/laptop.toml")).unwrap();
-    fs::create_dir(dir.path().join("clients/devices/laptop.toml")).unwrap();
+    fs::remove_file(dir.path().join(LAPTOP_FILE)).unwrap();
+    fs::create_dir(dir.path().join(LAPTOP_FILE)).unwrap();
     store
         .save_layout(
             "mine",
             lines_of(&["output", "editor below main"]),
             None,
-            Some("laptop"),
+            Some(Laptop::new().settings()),
             None,
             SaveFrom::default(),
         )
@@ -930,12 +950,12 @@ async fn a_key_with_a_part_over_64_characters_is_refused() {
     let store = open(dir.path());
     let key = format!("{}/{}", "a".repeat(64), "b".repeat(65));
     let error = store
-        .use_layout("laptop", "default", Some(&key))
+        .use_layout(Laptop::new().settings(), "default", Some(&key))
         .await
         .expect_err("a long part")
         .to_string();
     assert!(error.contains("64"), "{error}");
-    assert!(!dir.path().join("clients/devices/laptop.toml").exists());
+    assert!(!dir.path().join(LAPTOP_FILE).exists());
 }
 
 #[tokio::test]
@@ -943,12 +963,12 @@ async fn a_removal_of_an_entry_that_is_not_there_is_refused() {
     let dir = world_dir();
     let store = open(dir.path());
     let error = store
-        .use_layout("laptop", "", Some("alpha/ari"))
+        .use_layout(Laptop::new().settings(), "", Some("alpha/ari"))
         .await
         .expect_err("no such entry")
         .to_string();
     assert!(error.contains("alpha/ari"), "{error}");
-    assert!(!dir.path().join("clients/devices/laptop.toml").exists());
+    assert!(!dir.path().join(LAPTOP_FILE).exists());
 }
 
 #[tokio::test]
@@ -961,7 +981,7 @@ async fn a_use_of_a_bad_layout_file_says_what_is_wrong() {
     );
     let store = open(dir.path());
     let error = store
-        .use_layout("laptop", "mine", None)
+        .use_layout(Laptop::new().settings(), "mine", None)
         .await
         .expect_err("a plan with no editor")
         .to_string();
@@ -978,11 +998,11 @@ async fn a_write_to_a_linked_device_file_keeps_the_link() {
     let real = outside.path().join("laptop.toml");
     fs::write(&real, "# shared\necho = \"show\"\n").unwrap();
     fs::create_dir_all(dir.path().join("clients/devices")).unwrap();
-    let link = dir.path().join("clients/devices/laptop.toml");
+    let link = dir.path().join(LAPTOP_FILE);
     std::os::unix::fs::symlink(&real, &link).expect("a link");
     let store = open(dir.path());
     store
-        .use_layout("laptop", "default", None)
+        .use_layout(Laptop::new().settings(), "default", None)
         .await
         .expect("the write");
     assert!(link.is_symlink());
@@ -994,16 +1014,12 @@ async fn a_write_to_a_linked_device_file_keeps_the_link() {
 #[tokio::test]
 async fn a_write_keeps_the_permissions_of_the_file() {
     let dir = world_dir();
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"show\"\n",
-    );
-    let file = dir.path().join("clients/devices/laptop.toml");
+    write(dir.path(), LAPTOP_FILE, "echo = \"show\"\n");
+    let file = dir.path().join(LAPTOP_FILE);
     fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
     let store = open(dir.path());
     store
-        .use_layout("laptop", "default", None)
+        .use_layout(Laptop::new().settings(), "default", None)
         .await
         .expect("the write");
     assert_eq!(
@@ -1029,17 +1045,13 @@ fn an_error_of_a_text_that_is_no_toml_holds_no_part_of_the_text() {
 #[tokio::test]
 async fn a_save_that_makes_a_good_layer_bad_writes_no_layout_file() {
     let dir = world_dir();
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "echo = \"show\"\n",
-    );
+    write(dir.path(), LAPTOP_FILE, "echo = \"show\"\n");
     let store = open(dir.path());
     // The layer on the disk changes after the server read it. The edit of this text gives a
     // bad layer, which only the check after the edit finds.
     write(
         dir.path(),
-        "clients/devices/laptop.toml",
+        LAPTOP_FILE,
         "[server]\nconnect_wait_seconds = 2\n",
     );
     store
@@ -1047,7 +1059,7 @@ async fn a_save_that_makes_a_good_layer_bad_writes_no_layout_file() {
             "mine",
             lines_of(&["output", "editor below main"]),
             None,
-            Some("laptop"),
+            Some(Laptop::new().settings()),
             None,
             SaveFrom::default(),
         )
@@ -1061,7 +1073,7 @@ async fn a_refused_call_makes_no_directory() {
     let dir = world_dir();
     let store = open(dir.path());
     store
-        .use_layout("laptop", "", Some("alpha/ari"))
+        .use_layout(Laptop::new().settings(), "", Some("alpha/ari"))
         .await
         .expect_err("no such entry");
     assert!(!dir.path().join("clients").exists());
@@ -1076,13 +1088,13 @@ async fn a_removal_of_a_missing_entry_is_refused_for_each_form_of_the_file() {
         "layout = \"default\"\n\n[world-layouts]\n",
     ] {
         let dir = world_dir();
-        write(dir.path(), "clients/devices/laptop.toml", text);
+        write(dir.path(), LAPTOP_FILE, text);
         let store = open(dir.path());
         store
-            .use_layout("laptop", "", Some("alpha/aria"))
+            .use_layout(Laptop::new().settings(), "", Some("alpha/aria"))
             .await
             .expect_err("no such entry");
-        let after = fs::read_to_string(dir.path().join("clients/devices/laptop.toml")).unwrap();
+        let after = fs::read_to_string(dir.path().join(LAPTOP_FILE)).unwrap();
         assert_eq!(after, text);
     }
 }
@@ -1154,8 +1166,8 @@ const TWO_LINES: &[&str] = &["output", "editor below main"];
 async fn save_mine(
     store: &Arc<Store>,
     lines: &[&str],
-    base: Option<LayoutVersion>,
-) -> Result<LayoutVersion, WriteError> {
+    base: Option<FileVersion>,
+) -> Result<FileVersion, WriteError> {
     store
         .save_layout(
             "mine",
@@ -1169,7 +1181,7 @@ async fn save_mine(
 }
 
 /// The kind of the conflict that `result` holds.
-fn conflict(result: Result<LayoutVersion, WriteError>) -> ConflictKind {
+fn conflict(result: Result<FileVersion, WriteError>) -> ConflictKind {
     match result {
         Err(WriteError::Conflict(conflict)) if conflict.name.as_str() == "mine" => conflict.kind,
         other => panic!("no conflict of mine: {other:?}"),
@@ -1182,7 +1194,7 @@ fn mine_of(dir: &tempfile::TempDir) -> String {
 
 /// A store whose layout `mine` is the text `text`, and the version of it. The store can lack the
 /// layout because the file is bad, so the version comes from a refused save.
-async fn with_mine(text: &str) -> (tempfile::TempDir, Arc<Store>, LayoutVersion) {
+async fn with_mine(text: &str) -> (tempfile::TempDir, Arc<Store>, FileVersion) {
     let dir = world_dir();
     write(dir.path(), MINE, text);
     let store = open(dir.path());
@@ -1266,13 +1278,13 @@ async fn a_refused_version_leaves_the_device_file() {
             "mine",
             lines_of(TWO_LINES),
             None,
-            Some("laptop"),
+            Some(Laptop::new().settings()),
             None,
             SaveFrom::default(),
         )
         .await;
     assert!(matches!(conflict(refused), ConflictKind::Exists(_)));
-    assert!(!dir.path().join("clients/devices/laptop.toml").exists());
+    assert!(!dir.path().join(LAPTOP_FILE).exists());
 }
 
 #[tokio::test]
@@ -1400,10 +1412,10 @@ fn the_reply_names_each_shadowed_key() {
     );
     write(
         dir.path(),
-        "clients/devices/laptop.toml",
+        LAPTOP_FILE,
         "[keys]\n\"leader f n\" = \"none\"\n",
     );
-    let config = client(dir.path(), "laptop");
+    let config = client(dir.path(), LAPTOP);
     assert_eq!(
         (config.shadowed_keys, config.bindings),
         (
@@ -2157,7 +2169,7 @@ async fn a_locked_client_directory_refuses_the_rename() {
         write(dir.path(), "clients/layouts/two.toml", OF_ARIA);
         write(
             dir.path(),
-            "clients/devices/laptop.toml",
+            LAPTOP_FILE,
             "[world-layouts]\n\"alpha/aria\" = \"two\"\n",
         );
         let store = open(dir.path());
@@ -2179,11 +2191,7 @@ async fn a_locked_client_directory_refuses_the_rename() {
 async fn a_failed_rename_keeps_no_step() {
     let dir = world_dir();
     write(dir.path(), "clients/layouts/mine.toml", OF_ARIA);
-    write(
-        dir.path(),
-        "clients/devices/laptop.toml",
-        "layout = \"mine\"\n",
-    );
+    write(dir.path(), LAPTOP_FILE, "layout = \"mine\"\n");
     let store = open(dir.path());
     let journal = NoRename::new(false);
     renamed(&store, journal, no_secrets(), ("alpha/aria", "beta/bryn"))
@@ -2936,4 +2944,170 @@ async fn a_reload_during_the_start_of_a_connect_says_that_the_port_waits() {
     let waits: Vec<_> = changes.waits.iter().flatten().copied().collect();
     assert_eq!(waits, ["port"]);
     connect.abort();
+}
+
+// The settings of a device.
+
+/// A server on a machine with the name `desk`, where no client ran.
+fn new_host() -> Arc<Devices> {
+    Arc::new(Devices::new(None, None, Sockets::Loopback, "desk"))
+}
+
+fn hide_tabs() -> mu_config::layout::Change {
+    mu_config::layout::Change::Hide(mu_config::layout::BlockName::new("tabs").unwrap())
+}
+
+#[tokio::test]
+async fn a_refused_layout_call_makes_no_device() {
+    let (dir, store, _) =
+        with_mine("place = [\"output\", \"editor below main\", \"tabs at top\"]\n").await;
+    let host = new_host();
+    let settings = SettingsOf::host(&host);
+    store
+        .use_layout(settings.clone(), "gone", None)
+        .await
+        .unwrap_err();
+    // A layout of the player keeps its name, so its edit writes no settings.
+    store
+        .edit_layout("mine", hide_tabs(), settings.clone(), None, false)
+        .await
+        .expect("the edit");
+    assert_eq!(host.host().unwrap(), None);
+    let mut settings_files = fs::read_dir(dir.path().join("clients/devices")).unwrap();
+    assert!(settings_files.next().is_none());
+
+    store
+        .edit_layout("default", hide_tabs(), settings, None, false)
+        .await
+        .expect("the edit of a built-in layout");
+    let id = host.host().unwrap().unwrap().id;
+    let text = fs::read_to_string(dir.path().join(settings_path(id))).unwrap();
+    assert_eq!(text, "layout = \"desk\"\n");
+    assert!(dir.path().join("clients/layouts/desk.toml").exists());
+}
+
+#[tokio::test]
+async fn a_layout_call_after_a_revoke_writes_nothing() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let laptop = Laptop::new();
+    laptop.revoke();
+    let used = store.use_layout(laptop.settings(), "default", None).await;
+    assert!(matches!(used, Err(WriteError::UnknownDevice)), "{used:?}");
+    let plan = lines_of(TWO_LINES);
+    let from = SaveFrom::default();
+    let saved = store
+        .save_layout("mine", plan, None, Some(laptop.settings()), None, from)
+        .await;
+    assert!(matches!(saved, Err(WriteError::UnknownDevice)), "{saved:?}");
+    assert!(!dir.path().join("clients").exists());
+}
+
+#[tokio::test]
+async fn each_layout_call_acts_on_the_device_of_the_caller() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let laptop = Laptop::new();
+    store
+        .use_layout(laptop.settings(), "default", None)
+        .await
+        .expect("the use");
+    let from = SaveFrom::default();
+    let host = SettingsOf::host(&laptop.devices);
+    store
+        .save_layout("mine", lines_of(TWO_LINES), None, Some(host), None, from)
+        .await
+        .expect("the save");
+    let id = laptop.devices.host().unwrap().unwrap().id;
+    let read = |path: &str| fs::read_to_string(dir.path().join(path)).unwrap();
+    assert_eq!(read(LAPTOP_FILE), "layout = \"default\"\n");
+    assert_eq!(read(&settings_path(id)), "layout = \"mine\"\n");
+}
+
+#[tokio::test]
+async fn a_save_of_settings_applies_at_once() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let id = DeviceId::parse(LAPTOP).unwrap();
+    assert_eq!(store.read_settings(id).await.unwrap(), None);
+    let text = "# my laptop\necho = \"hide\"\n".to_owned();
+    let version = store
+        .save_settings(device.settings(), text.clone(), None)
+        .await
+        .expect("the save");
+    assert_eq!(laptop(&store).echo, Echo::Hide);
+    let read = store.read_settings(id).await.unwrap();
+    assert_eq!(read, Some((text, version)));
+}
+
+#[tokio::test]
+async fn a_refused_save_of_settings_writes_nothing() {
+    let dir = world_dir();
+    write(dir.path(), LAPTOP_FILE, "echo = \"hide\"\n");
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let id = DeviceId::parse(LAPTOP).unwrap();
+    let (_, version) = store.read_settings(id).await.unwrap().unwrap();
+    let save = |text: &str, base| store.save_settings(device.settings(), text.to_owned(), base);
+
+    let bad = save("echo = \"loud\"\n", Some(version.clone())).await;
+    assert!(
+        matches!(&bad, Err(WriteError::Refused(text)) if text.contains("echo")),
+        "{bad:?}"
+    );
+    // The settings exist, so a save of the first settings is out of date.
+    let first = save("echo = \"show\"\n", None).await;
+    assert!(matches!(first, Err(WriteError::State(_))), "{first:?}");
+    let path = dir.path().join(LAPTOP_FILE);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "echo = \"hide\"\n");
+
+    write(dir.path(), LAPTOP_FILE, "echo = \"show\"\n");
+    let late = save("echo = \"dim\"\n", Some(version)).await;
+    assert!(
+        matches!(&late, Err(WriteError::State(text)) if text.contains("changed")),
+        "{late:?}"
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "echo = \"show\"\n");
+}
+
+#[tokio::test]
+async fn a_refused_first_save_of_the_host_makes_no_device() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let host = new_host();
+    let save = |text: &str| store.save_settings(SettingsOf::host(&host), text.to_owned(), None);
+    let bad = save("echo = \"loud\"\n").await;
+    assert!(matches!(bad, Err(WriteError::Refused(_))), "{bad:?}");
+    assert_eq!(host.host().unwrap(), None);
+    assert!(!dir.path().join("clients").exists());
+    save("echo = \"hide\"\n").await.expect("the save");
+    let id = host.host().unwrap().unwrap().id;
+    assert!(dir.path().join(settings_path(id)).exists());
+}
+
+#[tokio::test]
+async fn a_save_after_a_revoke_writes_nothing() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let device = Laptop::new();
+    device.revoke();
+    let text = "echo = \"hide\"\n".to_owned();
+    let saved = store.save_settings(device.settings(), text, None).await;
+    assert!(matches!(saved, Err(WriteError::UnknownDevice)), "{saved:?}");
+    assert!(!dir.path().join("clients").exists());
+}
+
+#[tokio::test]
+async fn settings_that_are_no_text_cannot_be_read() {
+    let dir = world_dir();
+    let path = dir.path().join(LAPTOP_FILE);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, [0xff, 0xfe]).unwrap();
+    let store = open(dir.path());
+    let read = store.read_settings(DeviceId::parse(LAPTOP).unwrap()).await;
+    assert!(
+        matches!(&read, Err(WriteError::State(text)) if text.contains(LAPTOP_FILE)),
+        "{read:?}"
+    );
 }

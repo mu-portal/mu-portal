@@ -409,7 +409,7 @@ async fn a_bad_character_file_beside_a_saved_global_script() {
     let (game_a, game_b, _listening, _dir, session) = bad_file_pass().await;
     assert_eq!(game_gets(&session.client, &game_a, ARIA, "hi").await, "hi!");
     assert_eq!(game_gets(&session.client, &game_b, BEA, "hi").await, "hi?");
-    let config = session.client.client_config("tui", "linux", "laptop").await;
+    let config = session.client.client_config("tui", "linux", None).await;
     let notices = config.unwrap().notices;
     assert!(
         !notices

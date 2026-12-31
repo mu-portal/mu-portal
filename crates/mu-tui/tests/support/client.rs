@@ -114,11 +114,9 @@ pub enum Effect {
         name: String,
         plan: LayoutFile,
         base: Option<LayoutVersion>,
-        device: String,
         then: Option<Choice>,
     },
     UseLayout {
-        device: String,
         name: Option<String>,
         choice: Choice,
     },
@@ -207,25 +205,15 @@ impl From<mu_model::Effect> for Effect {
                 name,
                 plan,
                 base,
-                device,
                 then,
                 ..
             } => Self::SaveLayout {
                 name,
                 plan,
                 base,
-                device,
                 then,
             },
-            Core::UseLayout {
-                device,
-                name,
-                choice,
-            } => Self::UseLayout {
-                device,
-                name,
-                choice,
-            },
+            Core::UseLayout { name, choice } => Self::UseLayout { name, choice },
             Core::ListLayouts { next } => Self::ListLayouts { next },
             Core::LearnLayouts => Self::LearnLayouts,
             Core::Draft(step) => Self::Draft(step),
@@ -366,8 +354,9 @@ impl Client {
             configuration: configuration.clone(),
             worlds: worlds.clone(),
             drafts,
-            ..Setup::new(Kind::Tui, device.to_owned())
+            ..Setup::new(Kind::Tui)
         });
+        port.feed(Input::Event(ClientEvent::DeviceName(device.to_owned())));
         // The driver asks for the first list of the worlds.
         let _ = port.take();
         Self {

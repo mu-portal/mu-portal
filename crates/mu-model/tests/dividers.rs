@@ -44,7 +44,7 @@ fn setup(zone: TimeZone, worlds: &[&str], group: &str) -> Setup {
             ..reply("1")
         }),
         worlds: Some(vec![named(ARIA), named(BRYN)]),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     }
 }
 

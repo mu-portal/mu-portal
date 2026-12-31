@@ -6,13 +6,12 @@ use std::sync::Arc;
 use mu_client::PortalClient;
 use rustix::process::Signal;
 
-use support::pairing::{Verb, joined_host, on};
-use support::presence::{attach, game_says, left, position, wait_position, wait_tabs, wait_text};
+use support::pairing::{Device, client_on, config_in, desk, paired_with};
+use support::presence::{game_says, left, position, wait_position, wait_tabs, wait_text};
 use support::process::{
-    Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, greeting,
-    private_tempdir, server_url, wait_until,
+    BOUND, PtyClient, ServerBuilder, Session, TWO_WORLDS, greeting, private_tempdir, wait_until,
 };
-use support::{BARE, ConfigDir, layout_file, rule, stderr, stdout};
+use support::{BARE, HOST_FILE, host_device, layout_file, rule};
 
 mod support;
 
@@ -23,41 +22,44 @@ const PAGE_DOWN: &[u8] = b"\x1b[6~";
 const FOCUS_IN: &[u8] = b"\x1b[I";
 const FOCUS_OUT: &[u8] = b"\x1b[O";
 
-/// A client on the server of `session` with the device name `device`, after the greeting of
-/// `alpha/aria`.
-async fn screen(session: &Session, device: &str) -> PtyClient {
+/// A client on the host of `session`, after the greeting of `alpha/aria`.
+async fn host_screen(session: &Session) -> PtyClient {
     let server = &session.server;
-    let args = ["--device".as_ref(), device.as_ref()];
-    let client = PtyClient::start_args(
-        server.socket(),
-        server.dir().path(),
-        Answers::Default,
-        &args,
-        &[],
-    );
+    let client = PtyClient::start(server.socket(), server.dir().path());
     wait_text(&client, &greeting("alpha/aria")).await;
     client
 }
 
-/// A server with two worlds over `config`, after the greeting of each world.
-async fn server_over(config: &ConfigDir) -> Session {
-    let builder = ServerBuilder::new()
-        .fake_worlds(TWO_WORLDS)
-        .arg("--config")
-        .arg(config.path());
-    let mut session = Session::start(builder).await;
+/// The server of `builder` with two worlds, after the greeting of each world.
+async fn with_worlds(builder: ServerBuilder) -> Session {
+    let mut session = Session::start(builder.fake_worlds(TWO_WORLDS)).await;
     for world in TWO_WORLDS {
         session.welcome(world).await;
     }
     session
 }
 
-/// A server over `config` with the screen `desk` on `alpha/aria` and the screen `laptop` on
-/// `beta/bryn`. `laptop` shows no mark, and a person used both.
-async fn two_screens(config: &ConfigDir) -> (Session, PtyClient, PtyClient) {
-    let session = server_over(config).await;
-    let mut desk = screen(&session, "desk").await;
-    let mut laptop = screen(&session, "laptop").await;
+/// The server of `builder`, whose host is `desk`, and the paired device `laptop`.
+async fn two_devices(builder: ServerBuilder) -> (Session, Device) {
+    let session = with_worlds(builder).await;
+    let device = Device::new();
+    paired_with(&session.server, &device, "laptop", &[]).await;
+    (session, device)
+}
+
+/// The server of `builder`, whose host is `desk`, with the screen of the host on `alpha/aria` and
+/// the screen of the paired device `laptop` on `beta/bryn`. `laptop` shows no mark, and a person
+/// used both. If the server has the layout `away`, `laptop` uses it.
+async fn two_screens(builder: ServerBuilder) -> (Session, PtyClient, PtyClient) {
+    let away = config_in(builder.dir())
+        .path()
+        .join("clients/layouts/away.toml");
+    let (session, device) = two_devices(builder).await;
+    if away.exists() {
+        support::succeeded(&device.mu(&["layout", "use", "away"]).await);
+    }
+    let mut desk = host_screen(&session).await;
+    let mut laptop = client_on(&device).await;
     laptop.send(ALT_RIGHT);
     wait_tabs(&laptop, "alpha/aria [beta/bryn]").await;
     // A client reads a key after it told its core which panes the last frame drew.
@@ -93,9 +95,9 @@ async fn wait_current(client: &PortalClient, device: &str, world: &str) {
 
 #[tokio::test]
 async fn a_second_screen_loses_the_mark() {
-    let session = Session::with_worlds(TWO_WORLDS).await;
-    let desk = screen(&session, "desk").await;
-    let mut laptop = screen(&session, "laptop").await;
+    let (session, device) = two_devices(desk()).await;
+    let desk = host_screen(&session).await;
+    let mut laptop = client_on(&device).await;
     for client in [&desk, &laptop] {
         wait_tabs(client, "[alpha/aria] beta/bryn*").await;
     }
@@ -105,8 +107,8 @@ async fn a_second_screen_loses_the_mark() {
 
 #[tokio::test]
 async fn a_client_that_starts_again() {
-    let mut session = Session::with_worlds(TWO_WORLDS).await;
-    let mut client = screen(&session, "desk").await;
+    let mut session = with_worlds(ServerBuilder::new().host_device("desk")).await;
+    let mut client = host_screen(&session).await;
     wait_tabs(&client, "[alpha/aria] beta/bryn*").await;
     client.send(ALT_RIGHT);
     wait_tabs(&client, "alpha/aria [beta/bryn]").await;
@@ -119,14 +121,14 @@ async fn a_client_that_starts_again() {
     client.quit().await;
     // The journal gives this line after each line of beta/bryn.
     game_says(&mut session, "alpha/aria", "the end").await;
-    let client = screen(&session, "desk").await;
+    let client = host_screen(&session).await;
     wait_text(&client, "the end").await;
     wait_tabs(&client, "[alpha/aria] beta/bryn").await;
 }
 
 #[tokio::test]
 async fn a_window_with_no_focus_leaves_the_mark() {
-    let (mut session, mut desk, laptop) = two_screens(&ConfigDir::empty()).await;
+    let (mut session, mut desk, laptop) = two_screens(desk()).await;
     desk.send(FOCUS_OUT);
     type_in(&mut desk, " more").await;
     let seq = game_says(&mut session, "alpha/aria", "hello").await;
@@ -145,7 +147,7 @@ async fn a_window_with_no_focus_leaves_the_mark() {
 
 #[tokio::test]
 async fn a_terminal_that_reports_nothing() {
-    let (mut session, _desk, laptop) = two_screens(&ConfigDir::empty()).await;
+    let (mut session, _desk, laptop) = two_screens(desk()).await;
     let seq = game_says(&mut session, "alpha/aria", "hello").await;
     wait_position(&session.server.client(), "alpha/aria", "main", seq).await;
     // The laptop has the line of alpha/aria when it shows the next one.
@@ -154,7 +156,7 @@ async fn a_terminal_that_reports_nothing() {
     wait_tabs(&laptop, "alpha/aria [beta/bryn]").await;
 }
 
-/// The layout of the device `laptop` beside [`with_chat`]: the world tabs on the top row, and an
+/// The layout of the device `laptop` for a server of [`with_chat`]: the world tabs on the top row, and an
 /// output of `chat`. A client marks a world only for a line that an output of its own layout shows.
 const LAPTOP: &[&str] = &[
     "output",
@@ -165,28 +167,29 @@ const LAPTOP: &[&str] = &[
     r#"show = ["chat"]"#,
 ];
 
-/// A configuration that sends each line `You say, "[...` to the stream `chat`, with the layout
-/// `lines` on the device `desk` and [`LAPTOP`] on the device `laptop`.
-fn with_chat(lines: &[&str]) -> ConfigDir {
+/// A server with the host `desk` that sends each line `You say, "[...` to the stream `chat`, with
+/// the layout `lines` on the host, and with the layout [`LAPTOP`] as `away`.
+fn with_chat(lines: &[&str]) -> ServerBuilder {
     let chat = rule("chan", "pattern = '^You say, \"\\['\nstream = \"chat\"");
-    ConfigDir::empty()
+    let builder = desk();
+    config_in(builder.dir())
         .file("global.toml", &chat)
         .file("clients/layouts/two.toml", &layout_file(lines))
-        .file("clients/devices/desk.toml", "layout = \"two\"\n")
-        .file("clients/layouts/away.toml", &layout_file(LAPTOP))
-        .file("clients/devices/laptop.toml", "layout = \"away\"\n")
+        .file(HOST_FILE, "layout = \"two\"\n")
+        .file("clients/layouts/away.toml", &layout_file(LAPTOP));
+    builder
 }
 
 #[tokio::test]
 async fn a_scrolled_pane_leaves_the_mark() {
-    let config = with_chat(&[
+    let builder = with_chat(&[
         BARE[0],
         BARE[1],
         "output as chat right of main, 50%",
         "[outputs.chat]",
         r#"show = ["chat"]"#,
     ]);
-    let (mut session, mut desk, laptop) = two_screens(&config).await;
+    let (mut session, mut desk, laptop) = two_screens(builder).await;
     for number in 1..=30 {
         game_says(&mut session, "alpha/aria", &format!("line {number}.")).await;
     }
@@ -213,14 +216,14 @@ async fn a_scrolled_pane_leaves_the_mark() {
 
 #[tokio::test]
 async fn a_pane_behind_another_one() {
-    let config = with_chat(&[
+    let builder = with_chat(&[
         BARE[0],
         "output as chat with main",
         BARE[1],
         "[outputs.chat]",
         r#"show = ["chat"]"#,
     ]);
-    let (mut session, mut desk, laptop) = two_screens(&config).await;
+    let (mut session, mut desk, laptop) = two_screens(builder).await;
     let chat = game_says(&mut session, "alpha/aria", "[ooc] hi").await;
     // Only the line of chat can give this mark, because the game did not send the next line yet.
     wait_tabs(&laptop, "alpha/aria* [beta/bryn]").await;
@@ -235,26 +238,10 @@ async fn a_pane_behind_another_one() {
     wait_tabs(&laptop, "alpha/aria [beta/bryn]").await;
 }
 
-/// A server, and a client of it, after the clients `devices` on the host left.
-async fn server_with(devices: &[&str]) -> (ServerProcess, PortalClient) {
-    let server = ServerBuilder::new().start().await;
-    let client = server.client();
-    for device in devices {
-        left(&client, device).await;
-    }
-    (server, client)
-}
-
-/// The names of the records on the server of `client`.
-async fn names(client: &PortalClient) -> Vec<String> {
-    let devices = client.list_devices().await.unwrap();
-    devices.into_iter().map(|device| device.name).collect()
-}
-
-/// Starts the server of `builder`, lets the client `desk` report and leave, and stops the server.
+/// Starts the server of `builder`, lets a client of the host report and leave, and stops the server.
 async fn run_with_a_report(builder: ServerBuilder) {
     let mut server = builder.start().await;
-    left(&server.client(), "desk").await;
+    left(&server.client()).await;
     server.signal(Signal::TERM);
     server.wait_exit().await;
 }
@@ -263,6 +250,7 @@ async fn run_with_a_report(builder: ServerBuilder) {
 async fn a_record_outlives_a_restart_of_the_program() {
     let dir = Arc::new(private_tempdir());
     let journal = dir.path().join("j.db");
+    host_device(&journal, "desk");
     let builder = || {
         let builder = ServerBuilder::new().in_dir(&dir);
         builder
@@ -272,7 +260,12 @@ async fn a_record_outlives_a_restart_of_the_program() {
     run_with_a_report(builder()).await;
     assert!(dir.path().join("j.db.presence").is_file());
     let server = builder().start().await;
-    assert_eq!(names(&server.client()).await, ["desk"]);
+    let devices = server.client().list_devices().await.unwrap();
+    let uses: Vec<_> = devices
+        .iter()
+        .map(|device| (&*device.name, device.last_used_ms.is_some()))
+        .collect();
+    assert_eq!(uses, [("desk", true)]);
 }
 
 #[tokio::test]
@@ -289,154 +282,4 @@ async fn a_program_with_a_memory_journal_writes_no_presence() {
         .env("XDG_DATA_HOME", Some(&data));
     run_with_a_report(builder).await;
     assert_eq!(fs::read_dir(&files).unwrap().count(), 0);
-}
-
-/// Runs `mu device forget <args>` on `server`, asserts the exit status `code`, and gives stdout
-/// and stderr.
-async fn forget(server: &ServerProcess, args: &[&str], code: i32) -> (String, String) {
-    let output = on(server, &[&["device", "forget"], args].concat()).await;
-    let texts = (stdout(&output), stderr(&output));
-    assert_eq!(
-        output.status.code(),
-        Some(code),
-        "{texts:?}\n{}",
-        support::ended(&output)
-    );
-    texts
-}
-
-/// Starts `mu device forget <args>` on `server`.
-fn asked(server: &ServerProcess, args: &[&str]) -> Verb {
-    let url = server_url(server.socket());
-    let start = ["device", "forget", "--server", &url];
-    Verb::start(&[&start, args].concat(), &[])
-}
-
-#[tokio::test]
-async fn forget_with_a_pattern() {
-    let (server, client) = server_with(&["desk", "test-1", "test-2"]).await;
-    let (out, err) = forget(&server, &["test-*", "--yes"], 0).await;
-    assert_eq!(out, "test-1: forgotten\ntest-2: forgotten\n");
-    assert_eq!(err, "");
-    assert_eq!(names(&client).await, ["desk"]);
-}
-
-#[tokio::test]
-async fn forget_with_a_question_mark() {
-    let (server, client) = server_with(&["test-1", "test-10"]).await;
-    let (out, _) = forget(&server, &["test-?", "--yes"], 0).await;
-    assert_eq!(out, "test-1: forgotten\n");
-    assert_eq!(names(&client).await, ["test-10"]);
-}
-
-#[tokio::test]
-async fn forget_with_a_bad_pattern() {
-    let (server, client) = server_with(&["test-1"]).await;
-    let (_, err) = forget(&server, &["test-1", "Test*", "--yes"], 2).await;
-    assert!(err.contains("Test*"), "{err}");
-    assert_eq!(names(&client).await, ["test-1"]);
-}
-
-#[tokio::test]
-async fn forget_each_client_of_the_host() {
-    let (server, _device) = joined_host(&[]).await;
-    let client = server.client();
-    left(&client, "test-1").await;
-    let _desk = attach(client.clone(), &client, "desk").await;
-    let (out, err) = forget(&server, &["--all", "--yes"], 0).await;
-    assert_eq!((&*out, &*err), ("test-1: forgotten\n", ""));
-    assert_eq!(names(&client).await, ["desk", "laptop"]);
-}
-
-#[tokio::test]
-async fn forget_needs_a_pattern_or_all() {
-    let (server, client) = server_with(&["test-1"]).await;
-    forget(&server, &["--yes"], 2).await;
-    assert_eq!(names(&client).await, ["test-1"]);
-}
-
-#[tokio::test]
-async fn forget_takes_no_pattern_with_all() {
-    let (server, client) = server_with(&["test-1"]).await;
-    forget(&server, &["test-*", "--all", "--yes"], 2).await;
-    assert_eq!(names(&client).await, ["test-1"]);
-}
-
-#[tokio::test]
-async fn a_no_forgets_nothing() {
-    let (server, client) = server_with(&["test-1"]).await;
-    let mut verb = asked(&server, &["test-1"]);
-    verb.err("test-1  last used ").await;
-    verb.answer("n").await;
-    let text = verb.fails().await;
-    assert!(text.contains("Forget this device? [y/N]"), "{text}");
-    assert_eq!(names(&client).await, ["test-1"]);
-}
-
-#[tokio::test]
-async fn the_end_of_stdin_forgets_nothing() {
-    let (server, client) = server_with(&["test-1"]).await;
-    let mut verb = asked(&server, &["test-1"]);
-    verb.end_stdin();
-    verb.fails().await;
-    assert_eq!(names(&client).await, ["test-1"]);
-}
-
-#[tokio::test]
-async fn a_yes_forgets_the_matches() {
-    let (server, client) = server_with(&["test-1", "test-2"]).await;
-    let mut verb = asked(&server, &["test-*"]);
-    verb.answer("y").await;
-    let (code, text) = verb.exit().await;
-    assert_eq!(code, Some(0), "{text}");
-    assert!(text.contains("Forget these 2 devices? [y/N]"), "{text}");
-    assert_eq!(names(&client).await, Vec::<String>::new());
-}
-
-#[tokio::test]
-async fn forget_of_an_attached_client() {
-    let (server, client) = server_with(&[]).await;
-    let _desk = attach(client.clone(), &client, "desk").await;
-    let (out, err) = forget(&server, &["desk", "--yes"], 1).await;
-    assert_eq!(out, "");
-    assert!(err.contains("desk") && err.contains("attached"), "{err}");
-    assert_eq!(names(&client).await, ["desk"]);
-}
-
-#[tokio::test]
-async fn forget_names_a_paired_device() {
-    let (server, _device) = joined_host(&[]).await;
-    let (out, err) = forget(&server, &["laptop", "--yes"], 1).await;
-    assert_eq!(out, "");
-    assert!(err.contains("mu device revoke laptop"), "{err}");
-}
-
-#[tokio::test]
-async fn forget_of_an_unknown_name() {
-    let (server, _client) = server_with(&["desk"]).await;
-    let (out, err) = forget(&server, &["attic", "--yes"], 1).await;
-    assert_eq!(out, "");
-    assert!(err.contains("attic"), "{err}");
-}
-
-#[tokio::test]
-async fn one_match_goes_and_one_stays() {
-    let (server, client) = server_with(&["test-1"]).await;
-    let _desk = attach(client.clone(), &client, "desk").await;
-    let (out, err) = forget(&server, &["test-*", "desk", "--yes"], 1).await;
-    assert_eq!(out, "test-1: forgotten\n");
-    assert!(err.contains("desk") && err.contains("attached"), "{err}");
-    assert_eq!(names(&client).await, ["desk"]);
-}
-
-#[tokio::test]
-async fn a_client_attaches_during_the_question() {
-    let (server, client) = server_with(&["test-1"]).await;
-    let mut verb = asked(&server, &["test-1"]);
-    verb.err("test-1  last used ").await;
-    let _attached = attach(client.clone(), &client, "test-1").await;
-    verb.answer("y").await;
-    let text = verb.fails().await;
-    assert!(text.contains("test-1: a client is attached"), "{text}");
-    assert_eq!(names(&client).await, ["test-1"]);
 }

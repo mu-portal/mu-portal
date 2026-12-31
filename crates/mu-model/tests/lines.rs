@@ -127,7 +127,7 @@ fn a_count_of_0_gives_an_empty_page() {
 #[test]
 fn an_unknown_pane_has_an_empty_page() {
     let other = World::with_lines(1);
-    let rig = Rig::of(Setup::new(Kind::Tui, "laptop".to_owned()));
+    let rig = Rig::of(Setup::new(Kind::Tui));
     assert_eq!(rig.core.lines(other.main, None, 5), Page::default());
 }
 

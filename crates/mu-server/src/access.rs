@@ -13,9 +13,10 @@ use cedar_policy::{
 };
 use connectrpc::{ConnectError, Interceptor, RequestHead, Spec};
 use mu_config::DeviceName;
-use mu_identity::key::KeyHash;
 use tokio::net::UnixListener;
+use tokio::sync::watch;
 
+use crate::devices::id::DeviceId;
 use crate::service::{call_span, failed};
 use crate::warnings::Warnings;
 
@@ -64,14 +65,14 @@ enum ListenerKind {
 }
 
 /// The caller of each request of one connection. The listener decides it, so no header and no field
-/// of a request can change it. The name and the scope of a device stay for the life of its
-/// connection, so a new pairing must end the old connections.
+/// of a request can change it. The scope of a device stays for the life of its connection, so
+/// a new pairing must end the old connections.
 #[derive(Clone, Debug)]
 pub(crate) struct Caller {
     listener: ListenerKind,
     scope: Scope,
-    /// The name and the key hash of a paired device.
-    device: Option<(DeviceName, KeyHash)>,
+    /// The id of a paired device, and its name, which a rename changes.
+    device: Option<(DeviceId, watch::Receiver<DeviceName>)>,
 }
 
 impl Caller {
@@ -82,12 +83,16 @@ impl Caller {
             .map(|ConnectInfo(caller)| caller)
     }
 
-    /// The paired device `name` with the key hash `key` and the scope `scope`, over iroh.
-    pub(crate) const fn device_over_iroh(name: DeviceName, key: KeyHash, scope: Scope) -> Self {
+    /// The paired device `id` with the scope `scope`, over iroh. `name` gives its current name.
+    pub(crate) const fn device_over_iroh(
+        id: DeviceId,
+        name: watch::Receiver<DeviceName>,
+        scope: Scope,
+    ) -> Self {
         Self {
             listener: ListenerKind::Iroh,
             scope,
-            device: Some((name, key)),
+            device: Some((id, name)),
         }
     }
 
@@ -119,14 +124,14 @@ impl Caller {
         self.scope.as_str()
     }
 
-    /// The name of the paired device, or none on the Unix socket.
-    pub(crate) fn device(&self) -> Option<&str> {
-        self.device.as_ref().map(|(name, _)| name.as_str())
+    /// The name of the paired device now, or none on the Unix socket.
+    pub(crate) fn device(&self) -> Option<DeviceName> {
+        self.device.as_ref().map(|(_, name)| name.borrow().clone())
     }
 
-    /// The key hash of the paired device, or none on the Unix socket.
-    pub(crate) fn key(&self) -> Option<&KeyHash> {
-        self.device.as_ref().map(|(_, key)| key)
+    /// The id of the paired device, or none on the Unix socket.
+    pub(crate) fn id(&self) -> Option<DeviceId> {
+        self.device.as_ref().map(|(id, _)| *id)
     }
 }
 

@@ -14,14 +14,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use mu_config::DeviceName;
 use mu_config::stream::StreamName;
 use mu_core::{Journal, Seq, Ulid, WorldName};
-use mu_identity::key::KeyHash;
 use mu_identity::private_file::CopiesStay;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock, RwLockReadGuard, watch};
 use tokio_util::sync::CancellationToken;
 
+use crate::devices::id::DeviceId;
 use store::{Changes, Names, PresenceFile, Saved, Written};
 
 /// The most streams of one world with a position, for the person and for each device.
@@ -31,20 +30,11 @@ const STREAMS_MAX: usize = 256;
 /// disk.
 const WRITE_WAIT: Duration = Duration::from_millis(750);
 
-/// The device of a record. A paired device and a client on the host share no record.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Key {
-    /// The clients on the host with this device name.
-    Host(DeviceName),
-    /// The paired device whose key has this hash.
-    Paired(KeyHash),
-}
-
 /// Whose position it is.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Owner {
     Person,
-    Device(Key),
+    Device(DeviceId),
 }
 
 /// The highest event that somebody saw of one stream.
@@ -84,7 +74,7 @@ struct Record {
 
 /// One open call of a client.
 struct Client {
-    key: Key,
+    device: DeviceId,
     last_used_ms: i64,
     current_world: Option<Ulid>,
 }
@@ -121,7 +111,7 @@ pub(crate) struct Snapshot {
     pub(crate) journal: Ulid,
     /// The positions are all positions of the person, and not only the changed ones.
     pub(crate) is_whole: bool,
-    pub(crate) records: Vec<(Key, Seen)>,
+    pub(crate) records: Vec<(DeviceId, Seen)>,
     pub(crate) positions: Vec<(Named, StreamName, u64)>,
 }
 
@@ -136,11 +126,11 @@ struct Change {
 /// The rows that the file does not have yet.
 #[derive(Default)]
 struct Unsaved {
-    records: HashSet<Key>,
+    records: HashSet<DeviceId>,
     positions: HashSet<(Owner, Ulid, StreamName)>,
     /// The file has the id of another journal, or none.
     journal: bool,
-    /// A forget or a revoke ran, so the copies of the file must go. A row of `records`
+    /// A revoke ran, so the copies of the file must go. A row of `records`
     /// does not say this, because the device can report again before the write.
     removal: bool,
 }
@@ -148,7 +138,7 @@ struct Unsaved {
 struct Inner {
     journal: Ulid,
     change: Change,
-    records: HashMap<Key, Record>,
+    records: HashMap<DeviceId, Record>,
     clients: HashMap<u64, Client>,
     last_client: u64,
     /// The positions of the person: the highest position of any device.
@@ -233,13 +223,13 @@ impl Presence {
 
     /// The presence that the file at `path` keeps for `journal`, and what writes it. With no path,
     /// the presence stays in memory. It drops each position that does not fit the journal, and
-    /// each value with an id that the journal does not hold. With `paired`, it also drops the
-    /// record of each paired device that is not in there. If the file does not open, or the journal
+    /// each value with an id that the journal does not hold. With `known`, it also drops the
+    /// record of each device that is not in there. If the file does not open, or the journal
     /// cannot give its worlds, the log gets a warning, and the presence stays in memory.
     pub(crate) fn open(
         path: Option<PathBuf>,
         journal: &dyn Journal,
-        paired: Option<&HashSet<KeyHash>>,
+        known: Option<&HashSet<DeviceId>>,
     ) -> (Self, Option<Saver>) {
         let mut presence = Self::in_memory(journal);
         let Some(path) = path else {
@@ -274,16 +264,12 @@ impl Presence {
             inner.unsaved = Some(Unsaved::default());
             inner.load(saved);
             inner.follow(journal, 0);
-            if let Some(paired) = paired {
-                let gone: Vec<Key> = inner
-                    .records
-                    .keys()
-                    .filter(|key| matches!(key, Key::Paired(hash) if !paired.contains(hash)))
-                    .cloned()
-                    .collect();
+            if let Some(known) = known {
+                let devices = inner.records.keys().copied();
+                let gone: Vec<DeviceId> = devices.filter(|id| !known.contains(id)).collect();
                 // The copies stay. A revoke deletes them before it removes the device.
-                for key in gone {
-                    inner.remove(&key);
+                for device in gone {
+                    inner.remove(device);
                 }
             }
         }
@@ -306,11 +292,11 @@ impl Presence {
         }
     }
 
-    /// Attaches a client of the device `key` with its first report. `is_allowed` runs under the
+    /// Attaches a client of `device` with its first report. `is_allowed` runs under the
     /// lock of the state. If it gives false, this attaches nothing.
     pub(crate) fn attach(
         self: &Arc<Self>,
-        key: Key,
+        device: DeviceId,
         report: Report,
         known: &Known<'_>,
         is_allowed: impl FnOnce() -> bool,
@@ -327,7 +313,7 @@ impl Presence {
             inner.clients.insert(
                 client,
                 Client {
-                    key,
+                    device,
                     last_used_ms: 0,
                     current_world: None,
                 },
@@ -348,7 +334,7 @@ impl Presence {
                 return false;
             };
             inner.gauge();
-            inner.settle(&client.key);
+            inner.settle(client.device);
             true
         });
     }
@@ -411,45 +397,20 @@ impl Presence {
         self.logged.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Removes the record of the revoked device `hash`, also with an attached client. `is_paired`
-    /// runs under the lock of the state, as in [`Self::attach`]. If it gives true, the record stays.
-    /// In each case, the next write deletes the copies of the file.
-    pub(crate) fn remove_device(&self, hash: &KeyHash, is_paired: impl FnOnce() -> bool) {
+    /// Removes the record of the revoked `device`, also with an attached client. The next write
+    /// deletes the copies of the file.
+    pub(crate) fn remove_device(&self, device: DeviceId) {
         self.change(|inner, _| {
             // A copy of the file can hold the device also if no record of it exists.
             inner.mark_removal();
-            if !is_paired() {
-                inner.remove(&Key::Paired(*hash));
-            }
+            inner.remove(device);
             // The task that writes must run also with no removed record.
             true
         });
     }
 
-    /// Removes the record of the clients on the host with the name `name`. It gives false for an
-    /// attached one, which stays, and none for a name with no record.
-    pub(crate) fn forget(&self, name: &DeviceName) -> Option<bool> {
-        let key = Key::Host(name.clone());
-        let mut is_gone = None;
-        self.change(|inner, _| {
-            if !inner.records.contains_key(&key) {
-                return false;
-            }
-            let is_attached = inner.clients.values().any(|client| client.key == key);
-            is_gone = Some(!is_attached);
-            if is_attached {
-                return false;
-            }
-            inner.mark_removal();
-            // The log names a copy that stays for each forget.
-            *self.logged() = None;
-            inner.remove(&key)
-        });
-        is_gone
-    }
-
     /// Each record that exists, in no order, with the names of `journal`.
-    pub(crate) fn records(&self, journal: &dyn Journal) -> Vec<(Key, Seen)> {
+    pub(crate) fn records(&self, journal: &dyn Journal) -> Vec<(DeviceId, Seen)> {
         let held = held_by(journal);
         self.lock().seen(&held)
     }
@@ -588,41 +549,41 @@ impl Inner {
     fn load(&mut self, saved: Saved) {
         // A file with no id gives no position.
         self.journal = saved.journal.unwrap_or_default();
-        for (key, last_used_ms, current_world) in saved.records {
+        for (device, last_used_ms, current_world) in saved.records {
             let record = Record {
                 last_used_ms,
                 current_world,
                 positions: HashMap::new(),
             };
-            self.records.insert(key, record);
+            self.records.insert(device, record);
         }
         for (owner, world, stream, seq) in saved.positions {
             let position = Position { seq, revision: 0 };
-            if let Some(positions) = self.positions_of(&owner) {
+            if let Some(positions) = self.positions_of(owner) {
                 positions.entry(world).or_default().insert(stream, position);
             }
         }
     }
 
-    fn positions_of(&mut self, owner: &Owner) -> Option<&mut Positions> {
+    fn positions_of(&mut self, owner: Owner) -> Option<&mut Positions> {
         match owner {
             Owner::Person => Some(&mut self.person),
-            Owner::Device(key) => self
+            Owner::Device(device) => self
                 .records
-                .get_mut(key)
+                .get_mut(&device)
                 .map(|record| &mut record.positions),
         }
     }
 
     /// The owner of each list of positions.
     fn owners(&self) -> Vec<Owner> {
-        let devices = self.records.keys().cloned().map(Owner::Device);
+        let devices = self.records.keys().copied().map(Owner::Device);
         std::iter::once(Owner::Person).chain(devices).collect()
     }
 
-    fn mark_record(&mut self, key: &Key) {
+    fn mark_record(&mut self, device: DeviceId) {
         if let Some(unsaved) = &mut self.unsaved {
-            unsaved.records.insert(key.clone());
+            unsaved.records.insert(device);
         }
     }
 
@@ -640,11 +601,9 @@ impl Inner {
         }
     }
 
-    fn mark_position(&mut self, owner: &Owner, world: Ulid, stream: &StreamName) {
+    fn mark_position(&mut self, owner: Owner, world: Ulid, stream: &StreamName) {
         if let Some(unsaved) = &mut self.unsaved {
-            unsaved
-                .positions
-                .insert((owner.clone(), world, stream.clone()));
+            unsaved.positions.insert((owner, world, stream.clone()));
         }
     }
 
@@ -660,8 +619,8 @@ impl Inner {
             .max(0);
         client.last_used_ms = client.last_used_ms.max(last_used_ms);
         client.current_world = report.current_world.and_then(|world| (known.id_of)(&world));
-        let key = client.key.clone();
-        let mut is_changed = self.settle(&key);
+        let device = client.device;
+        let mut is_changed = self.settle(device);
         if known.journal.journal_id() != self.journal {
             is_changed |= self.follow(known.journal, revision);
         }
@@ -669,7 +628,6 @@ impl Inner {
             return is_changed;
         }
         let Seq(last) = known.journal.last();
-        let device = Owner::Device(key);
         for (world, stream, seq) in report.positions {
             if seq == 0 || seq > last {
                 continue;
@@ -677,7 +635,7 @@ impl Inner {
             let Some(world) = (known.id_of)(&world) else {
                 continue;
             };
-            for owner in [&device, &Owner::Person] {
+            for owner in [Owner::Device(device), Owner::Person] {
                 is_changed |= self.raise(owner, world, &stream, Position { seq, revision });
             }
         }
@@ -685,7 +643,7 @@ impl Inner {
     }
 
     /// Raises one position of `owner`, and gives whether it went up.
-    fn raise(&mut self, owner: &Owner, world: Ulid, stream: &StreamName, to: Position) -> bool {
+    fn raise(&mut self, owner: Owner, world: Ulid, stream: &StreamName, to: Position) -> bool {
         let Some(positions) = self.positions_of(owner) else {
             return false;
         };
@@ -701,19 +659,19 @@ impl Inner {
         is_raised
     }
 
-    /// Gives the record of `key` the values of its attached client that was used last, and gives
+    /// Gives the record of `device` the values of its attached client that was used last, and gives
     /// whether they changed. With no attached client, the record keeps its values.
-    fn settle(&mut self, key: &Key) -> bool {
+    fn settle(&mut self, device: DeviceId) -> bool {
         let used_last = self
             .clients
             .iter()
-            .filter(|(_, client)| client.key == *key)
+            .filter(|(_, client)| client.device == device)
             .max_by_key(|(id, client)| (client.last_used_ms, **id));
         let Some((_, client)) = used_last else {
             return false;
         };
-        let is_new = !self.records.contains_key(key);
-        let record = self.records.entry(key.clone()).or_default();
+        let is_new = !self.records.contains_key(&device);
+        let record = self.records.entry(device).or_default();
         let last_used_ms = record.last_used_ms.max(client.last_used_ms);
         let is_changed = is_new
             || record.last_used_ms != last_used_ms
@@ -721,7 +679,7 @@ impl Inner {
         if is_changed {
             record.last_used_ms = last_used_ms;
             record.current_world = client.current_world;
-            self.mark_record(key);
+            self.mark_record(device);
         }
         is_changed
     }
@@ -746,7 +704,7 @@ impl Inner {
         let is_held = |world: Ulid| held.as_ref().is_none_or(|held| held.contains_key(&world));
         let mut is_changed = is_other;
         for owner in self.owners() {
-            let Some(positions) = self.positions_of(&owner) else {
+            let Some(positions) = self.positions_of(owner) else {
                 continue;
             };
             let gone: Vec<_> = rows(positions)
@@ -760,22 +718,22 @@ impl Inner {
             }
             is_changed |= !gone.is_empty();
             for (world, stream) in &gone {
-                self.mark_position(&owner, *world, stream);
+                self.mark_position(owner, *world, stream);
             }
         }
         for client in self.clients.values_mut() {
             client.current_world = client.current_world.filter(|world| is_held(*world));
         }
         let mut cleared = Vec::new();
-        for (key, record) in &mut self.records {
+        for (device, record) in &mut self.records {
             if record.current_world.is_some_and(|world| !is_held(world)) {
                 record.current_world = None;
-                cleared.push(key.clone());
+                cleared.push(*device);
             }
         }
         is_changed |= !cleared.is_empty();
-        for key in &cleared {
-            self.mark_record(key);
+        for device in cleared {
+            self.mark_record(device);
         }
         if is_other {
             self.journal = journal.journal_id();
@@ -789,37 +747,36 @@ impl Inner {
         is_changed
     }
 
-    /// Removes the record of `key` with its positions and its clients, and gives whether it
-    /// existed. The positions of the person stay, and so do the copies of the file.
-    fn remove(&mut self, key: &Key) -> bool {
+    /// Removes the record of `device` with its positions and its clients. The positions of the person stay, and so do the copies of the file.
+    fn remove(&mut self, device: DeviceId) {
         let attached = self.clients.len();
-        self.clients.retain(|_, client| client.key != *key);
+        self.clients.retain(|_, client| client.device != device);
         if self.clients.len() != attached {
             self.gauge();
         }
-        let Some(record) = self.records.remove(key) else {
-            return false;
+        let Some(record) = self.records.remove(&device) else {
+            return;
         };
-        self.mark_record(key);
-        let owner = Owner::Device(key.clone());
+        self.mark_record(device);
+        let owner = Owner::Device(device);
         for (world, stream, _) in rows(&record.positions) {
-            self.mark_position(&owner, world, stream);
+            self.mark_position(owner, world, stream);
         }
-        true
     }
 
     /// The part of each record that a reader gets, with the names of `held`.
-    fn seen(&self, held: &Held) -> Vec<(Key, Seen)> {
-        let attached: HashSet<&Key> = self.clients.values().map(|client| &client.key).collect();
+    fn seen(&self, held: &Held) -> Vec<(DeviceId, Seen)> {
+        let clients = self.clients.values();
+        let attached: HashSet<DeviceId> = clients.map(|client| client.device).collect();
         self.records
             .iter()
-            .map(|(key, record)| {
+            .map(|(device, record)| {
                 let seen = Seen {
-                    is_attached: attached.contains(key),
+                    is_attached: attached.contains(device),
                     last_used_ms: record.last_used_ms,
                     current_world: record.current_world.and_then(|id| named(held, id)),
                 };
-                (key.clone(), seen)
+                (*device, seen)
             })
             .collect()
     }
@@ -841,17 +798,17 @@ impl Inner {
         } = std::mem::take(unsaved);
         let records = records
             .into_iter()
-            .map(|key| {
-                let record = self.records.get(&key);
+            .map(|device| {
+                let record = self.records.get(&device);
                 let row = record.map(|record| (record.last_used_ms, record.current_world));
-                (key, row)
+                (device, row)
             })
             .collect();
         let positions = positions
             .into_iter()
             .map(|(owner, world, stream)| {
                 let seq = self
-                    .positions_of(&owner)
+                    .positions_of(owner)
                     .and_then(|positions| positions.get(&world)?.get(&stream))
                     .map(|position| position.seq);
                 (owner, world, stream, seq)
@@ -872,7 +829,7 @@ impl Inner {
         };
         unsaved.journal = true;
         unsaved.removal |= changes.removal;
-        let records = changes.records.into_iter().map(|(key, _)| key);
+        let records = changes.records.into_iter().map(|(device, _)| device);
         unsaved.records.extend(records);
         let positions = changes.positions.into_iter();
         unsaved

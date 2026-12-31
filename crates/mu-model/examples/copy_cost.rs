@@ -81,7 +81,7 @@ fn times<T>(mut run: impl FnMut(usize) -> T) -> (Duration, Duration) {
 fn filled(lines: &[String]) -> (Core, Port, PaneId) {
     let (core, port) = core(Setup {
         worlds: Some((0..WORLDS).map(world).collect()),
-        ..Setup::new(Kind::Tui, "laptop".to_owned())
+        ..Setup::new(Kind::Tui)
     });
     for number in 1..WORLDS {
         feed(&port, &world(number), "a line");

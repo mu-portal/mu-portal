@@ -14,7 +14,7 @@ use tempfile::TempDir;
 
 use support::process::{ServerBuilder, private_tempdir, server_url};
 use support::write_journal_fixture;
-use support::{BASE_GAME, ConfigDir, apply_test_env, mode, mu_async, stderr, stdout};
+use support::{BASE_GAME, ConfigDir, HOST_FILE, apply_test_env, mode, mu_async, stderr, stdout};
 
 mod support;
 
@@ -353,11 +353,22 @@ async fn each_bad_file_at_once() {
 #[tokio::test]
 async fn a_bad_client_layer() {
     let (_dir, path) = new_dir();
-    let conf = base_conf(&path).file("clients/devices/laptop.toml", "echo = \"loud\"\n");
+    let conf = base_conf(&path).file(HOST_FILE, "echo = \"loud\"\n");
     let output = doctor(&path.join("s.sock"), &["--config", show(conf.path())], &[]).await;
     holds(
         &line_of(&output, "configuration"),
-        &["problem", "clients/devices/laptop.toml"],
+        &["problem", HOST_FILE, "echo"],
+    );
+}
+
+#[tokio::test]
+async fn a_device_layer_whose_name_is_no_id() {
+    let (_dir, path) = new_dir();
+    let conf = base_conf(&path).file("clients/devices/laptop.toml", "echo = \"hide\"\n");
+    let output = doctor(&path.join("s.sock"), &["--config", show(conf.path())], &[]).await;
+    holds(
+        &line_of(&output, "configuration"),
+        &["problem", "clients/devices/laptop.toml", "id"],
     );
 }
 

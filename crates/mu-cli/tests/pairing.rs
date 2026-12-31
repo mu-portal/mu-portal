@@ -18,18 +18,23 @@ use mu_remote::join::Joining;
 use mu_remote::store::{JoinedServer, PairingFile};
 use mu_server::devices::store::DeviceFile;
 use rustix::process::Signal;
+use serde_json::json;
 use tokio::io::Join;
 
 use collector::{Collector, Mode};
 use support::pairing::{
-    Device, NO_RELAYS, Verb, agree, device_file, devices, digits, has_mode, host, host_with,
-    iroh_becomes, iroh_of, join, joined_host, on, on_host_dir, open_pairing, paired_with,
+    Device, NO_RELAYS, Verb, agree, config_in, desk, desk_and_laptop, device_file, devices, digits,
+    entries, give_settings, has_mode, host, host_with, iroh_becomes, iroh_of, join, joined_host,
+    on, on_host_dir, open_pairing, paired_with,
 };
 use support::presence::{attach, left};
 use support::process::{
-    BOUND, PtyVerb, Reaper, ServerBuilder, ServerProcess, restart, server_url, wait_until,
+    BOUND, PtyClient, PtyVerb, Reaper, ServerBuilder, ServerProcess, restart, server_url,
+    wait_until,
 };
-use support::{ConfigDir, fails_naming, mu, mu_stdin, stderr, stdout};
+use support::{
+    ConfigDir, HOST_FILE, HOST_ID, fails_naming, files_under, mu, mu_stdin, stderr, stdout,
+};
 
 #[path = "support/collector.rs"]
 mod collector;
@@ -127,7 +132,7 @@ async fn mu_pair_starts_a_server() {
         ],
     ]
     .concat();
-    let mut pair = Verb::start(&["pair"], &env);
+    let mut pair = Verb::start(&["pair", "--device", "desk"], &env);
     let link = pair.out("mu://pair/").await;
     assert!(socket.exists());
     let device = Device::new();
@@ -166,23 +171,12 @@ async fn a_relay_that_does_not_answer() {
 
 #[tokio::test]
 async fn the_server_has_the_name_of_its_host() {
-    let server = host().start().await;
-    let url = server_url(server.socket());
-    let mut pair = Verb::start(&["pair", "--server", &url], &[("MU_DEVICE", Some("desk"))]);
-    let link = pair.out("mu://pair/").await;
+    let server = desk().start().await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
     let device = Device::new();
     let mut join = join(&device, &link, &[]).await;
     agree(&mut pair, &mut join).await;
     assert_eq!(device.server_names(), ["desk"]);
-
-    let host = rustix::system::uname()
-        .nodename()
-        .to_string_lossy()
-        .to_lowercase();
-    if mu_config::DeviceName::new(&host).is_ok() {
-        let pair = Verb::start(&["pair", "--server", &url], &[("MU_DEVICE", None)]);
-        assert_eq!(name_in(&pair.out("mu://pair/").await), host);
-    }
 }
 
 #[tokio::test]
@@ -193,9 +187,39 @@ async fn an_offered_server_name_stays() {
     file.set_name(&name).unwrap();
     drop(file);
     let server = builder.start().await;
-    let url = server_url(server.socket());
-    let pair = Verb::start(&["pair", "--server", &url], &[("MU_DEVICE", None)]);
-    assert_eq!(name_in(&pair.out("mu://pair/").await), "brave-otter");
+    let (_pair, link) = open_pairing(&server, &[]).await;
+    assert_eq!(name_in(&link), "brave-otter");
+}
+
+/// Asserts that `mu pair --device laptop` on `server` is refused, because a paired device has the
+/// name.
+async fn refuses_the_name_laptop(server: &ServerProcess) {
+    let output = on(server, &["pair", "--device", "laptop"]).await;
+    fails_naming(&output, &["laptop"]);
+    assert_eq!(stdout(&output), "");
+}
+
+#[tokio::test]
+async fn pair_with_the_name_of_a_paired_device() {
+    let (server, _device) = joined_host(&[]).await;
+    refuses_the_name_laptop(&server).await;
+    left(&server.client()).await;
+    refuses_the_name_laptop(&server).await;
+    assert_eq!(row(&server, "desk").await.scope, "host");
+}
+
+#[tokio::test]
+async fn a_pairing_with_the_name_of_the_host() {
+    let server = desk().start().await;
+    let (pair, link) = open_pairing(&server, &[]).await;
+    let mut join = join(&Device::new(), &link, &["--device", "desk"]).await;
+    join.err("has the name desk").await;
+    offer(&join).await;
+    // The server shows its code after an answer of the device, and the device gives none.
+    join.end_stdin();
+    let error = join.fails().await;
+    assert!(!error.contains("the code is"), "{error}");
+    assert!(!pair.err_lines().join("\n").contains("its code must be"));
 }
 
 #[tokio::test]
@@ -477,7 +501,7 @@ async fn leave_names_the_known_servers() {
 }
 
 #[tokio::test]
-async fn a_list_shows_a_connected_device() {
+async fn device_list_shows_a_connected_device() {
     let server = host().fake_worlds(&["alpha/aria"]).start().await;
     let device = Device::new();
     paired_with(&server, &device, "laptop", &[]).await;
@@ -492,9 +516,9 @@ async fn a_list_shows_a_connected_device() {
 
 #[tokio::test]
 async fn a_list_shows_a_client_on_the_host() {
-    let builder = ServerBuilder::new().fake_worlds(&["alpha/aria"]);
-    let server = builder.start().await;
-    left(&server.client(), "desk").await;
+    let builder = ServerBuilder::new().host_device("desk");
+    let server = builder.fake_worlds(&["alpha/aria"]).start().await;
+    left(&server.client()).await;
     let row = row(&server, "desk").await;
     assert_eq!([&*row.scope, &*row.paired], ["host", "-"]);
     let last = row.presence.strip_prefix("last used ").expect("a last use");
@@ -512,19 +536,267 @@ async fn a_device_that_never_attached() {
 }
 
 #[tokio::test]
-async fn one_name_gives_two_lines() {
-    let (server, _device) = joined_host(&[]).await;
-    left(&server.client(), "laptop").await;
-    let text = devices(&server).await;
-    let rows: Vec<Row> = text.lines().map(Row::of).collect();
-    let starts: Vec<[&str; 2]> = rows.iter().map(|row| [&*row.name, &*row.scope]).collect();
-    assert_eq!(starts, [["laptop", "play"], ["laptop", "host"]]);
+async fn device_list_with_no_device() {
+    let server = host().start().await;
+    assert_eq!(devices(&server).await, NO_DEVICES);
 }
 
 #[tokio::test]
-async fn a_list_with_no_device() {
-    let server = host().start().await;
+async fn device_list_json() {
+    let (server, _device) = desk_and_laptop(&[]).await;
+    let entries = entries(&server).await;
+    let id = entries[1]["id"].as_str().unwrap();
+    assert_eq!(id.len(), 26, "{id}");
+    let entry = |name, id, host, scope| {
+        json!({
+            "name": name, "id": id, "host": host, "scope": scope, "attached": false,
+            "last_used": null, "current_world": null,
+        })
+    };
+    assert_eq!(
+        entries,
+        [
+            entry("desk", HOST_ID, true, "owner"),
+            entry("laptop", id, false, "play"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn device_list_prints_no_id() {
+    let (server, _device) = joined_host(&[]).await;
+    let entries = entries(&server).await;
+    let text = devices(&server).await;
+    assert!(text.contains("laptop"), "{text}");
+    assert!(!text.contains(entries[0]["id"].as_str().unwrap()), "{text}");
+}
+
+#[tokio::test]
+async fn device_show_prints_the_settings() {
+    let (server, _device) = joined_host(&[]).await;
+    let none = on(&server, &["device", "show", "laptop"]).await;
+    assert!(
+        stdout(&none).ends_with("\nno settings\n"),
+        "{}",
+        stdout(&none)
+    );
+    let settings = "# my laptop\necho = \"hide\"\n";
+    give_settings(&server, "laptop", settings).await;
+    let output = on(&server, &["device", "show", "laptop"]).await;
+    support::succeeded(&output);
+    for part in ["laptop", "play", settings] {
+        assert!(stdout(&output).contains(part), "{}", stdout(&output));
+    }
+    let output = on(&server, &["device", "show", "laptop", "--json"]).await;
+    let shown: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    let mut entry = entries(&server).await.remove(0);
+    entry["settings"] = json!(settings);
+    assert_eq!(shown, entry);
+}
+
+#[tokio::test]
+async fn device_show_of_an_unknown_name() {
+    let (server, _device) = joined_host(&[]).await;
+    let output = on(&server, &["device", "show", "attic"]).await;
+    fails_naming(&output, &["attic"]);
+    assert_eq!(stdout(&output), "");
+}
+
+#[tokio::test]
+async fn device_has_no_verb_forget() {
+    let server = desk().start().await;
+    let output = on(&server, &["device", "forget", "desk"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("forget"), "{}", stderr(&output));
+    row(&server, "desk").await;
+}
+
+#[tokio::test]
+async fn a_rename_of_the_host() {
+    let builder = desk();
+    let config = config_in(builder.dir()).file(HOST_FILE, "echo = \"hide\"\n");
+    let server = builder.start().await;
+    let files = || {
+        let mut paths = files_under(&config.path().join("clients"));
+        paths.sort();
+        let read = |path: PathBuf| (fs::read(&path).unwrap(), path);
+        paths.into_iter().map(read).collect::<Vec<_>>()
+    };
+    let before = files();
+    let output = on(&server, &["device", "rename", "desk", "attic"]).await;
+    support::succeeded(&output);
+    assert_eq!(stdout(&output), "desk: renamed to attic\n");
+    let shown = stdout(&on(&server, &["config", "show"]).await);
+    assert!(shown.contains("echo = \"hide\""), "{shown}");
+    assert_eq!(files(), before);
+}
+
+/// Asserts that `mu device rename laptop <new>` on `server` is refused with each of `parts`.
+async fn refuses_the_rename(server: &ServerProcess, new: &str, parts: &[&str]) {
+    let output = on(server, &["device", "rename", "laptop", new]).await;
+    fails_naming(&output, parts);
+    row(server, "laptop").await;
+}
+
+#[tokio::test]
+async fn a_rename_to_a_name_in_use() {
+    let (server, _device) = desk_and_laptop(&[]).await;
+    refuses_the_rename(&server, "desk", &["desk", "in use"]).await;
+}
+
+#[tokio::test]
+async fn a_rename_to_a_bad_name() {
+    let (server, _device) = joined_host(&[]).await;
+    refuses_the_rename(&server, "My Laptop", &["My Laptop"]).await;
+}
+
+#[tokio::test]
+async fn a_device_name_of_65_characters() {
+    let (server, _device) = joined_host(&[]).await;
+    let name = "a".repeat(65);
+    refuses_the_rename(&server, &name, &[&name]).await;
+}
+
+#[tokio::test]
+async fn a_device_name_of_64_characters() {
+    let (server, _device) = joined_host(&[]).await;
+    let name = "a".repeat(64);
+    support::succeeded(&on(&server, &["device", "rename", "laptop", &name]).await);
+    row(&server, &name).await;
+}
+
+#[tokio::test]
+async fn a_rename_keeps_the_id_over_a_restart() {
+    let (server, _device) = joined_host(&[]).await;
+    let before = entries(&server).await.remove(0);
+    support::succeeded(&on(&server, &["device", "rename", "laptop", "tablet"]).await);
+    restart(server.socket()).await;
+    let after = entries(&server).await;
+    let names: Vec<&str> = after
+        .iter()
+        .map(|entry| entry["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["tablet"]);
+    assert_eq!(after[0]["id"], before["id"]);
+}
+
+#[tokio::test]
+async fn a_rename_reaches_an_open_client() {
+    let server = desk().fake_worlds(&["alpha/aria"]).start().await;
+    let config = config_in(server.dir().path());
+    let mut client = PtyClient::start(server.socket(), server.dir().path());
+    client.wait_greeting().await;
+    support::succeeded(&on(&server, &["device", "rename", "desk", "attic"]).await);
+    // The client has the new name before it shows the notice of this later configuration.
+    let config = config.file("clients/global.toml", "echo = \"loud\"\n");
+    support::reload(server.socket()).await;
+    client
+        .wait_rows("the notice of the reload", |rows| {
+            rows.iter().any(|row| row.contains("clients/global.toml"))
+        })
+        .await;
+    client.send(b"/block-hide statusline\r");
+    let layout = config.path().join("clients/layouts/attic.toml");
+    wait_until(BOUND, "the saved layout", async {
+        while !layout.exists() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert!(!client.contents().contains("lost the server"));
+}
+
+#[tokio::test]
+async fn an_owner_device_revokes_another() {
+    let (server, laptop) = joined_host(&[]).await;
+    let tablet = Device::new();
+    paired_with(&server, &tablet, "tablet", &["--scope", "owner"]).await;
+    let output = tablet.mu(&["device", "revoke", "laptop", "--yes"]).await;
+    support::succeeded(&output);
+    assert_eq!(stdout(&output), "laptop: revoked\n");
+    let output = laptop.mu(&["config", "show"]).await;
+    fails_naming(&output, &["mu pair", "mu join"]);
+}
+
+#[tokio::test]
+async fn a_play_device_renames_nothing() {
+    let (server, laptop) = joined_host(&[]).await;
+    let output = laptop.mu(&["device", "rename", "laptop", "attic"]).await;
+    fails_naming(&output, &["scope owner"]);
+    row(&server, "laptop").await;
+}
+
+/// Starts `mu device revoke laptop` on `server`, waits for its question, and answers `answer`.
+async fn revoke_with(server: &ServerProcess, answer: &str) -> Verb {
+    let url = server_url(server.socket());
+    let mut verb = Verb::start(&["device", "revoke", "laptop", "--server", &url], &[]);
+    verb.answer(answer).await;
+    verb
+}
+
+/// The question of a revoke of the device `laptop`, which has settings.
+const QUESTION: &str = "Revoke laptop and delete its settings? [y/N]";
+
+#[tokio::test]
+async fn device_revoke_with_a_yes() {
+    let (server, _device) = joined_host(&[]).await;
+    let file = give_settings(&server, "laptop", "echo = \"hide\"\n").await;
+    let mut verb = revoke_with(&server, "y").await;
+    let (code, text) = verb.exit().await;
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains(QUESTION), "{text}");
+    assert_eq!(verb.out_lines(), ["laptop: revoked"]);
+    assert!(!file.exists());
+}
+
+#[tokio::test]
+async fn device_revoke_with_a_no() {
+    let (server, _device) = joined_host(&[]).await;
+    let file = give_settings(&server, "laptop", "echo = \"hide\"\n").await;
+    let text = revoke_with(&server, "n").await.fails().await;
+    assert!(text.contains(QUESTION), "{text}");
+    row(&server, "laptop").await;
+    assert!(file.exists());
+}
+
+#[tokio::test]
+async fn the_end_of_stdin_revokes_nothing() {
+    let (server, _device) = joined_host(&[]).await;
+    let url = server_url(server.socket());
+    let mut verb = Verb::start(&["device", "revoke", "laptop", "--server", &url], &[]);
+    verb.end_stdin();
+    let text = verb.fails().await;
+    assert!(text.contains("Revoke laptop? [y/N]"), "{text}");
+    row(&server, "laptop").await;
+}
+
+#[tokio::test]
+async fn device_revoke_with_settings_that_stay() {
+    let (server, _device) = joined_host(&[]).await;
+    let file = give_settings(&server, "laptop", "echo = \"hide\"\n").await;
+    let dir = file.parent().unwrap();
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o500)).unwrap();
+    let text = revoke_with(&server, "y").await.fails().await;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let name = file.file_name().unwrap().to_str().unwrap();
+    assert!(text.contains(&format!("clients/devices/{name}")), "{text}");
     assert_eq!(devices(&server).await, NO_DEVICES);
+}
+
+#[tokio::test]
+async fn device_revoke_refuses_the_host() {
+    let server = desk().start().await;
+    let output = on(&server, &["device", "revoke", "desk", "--yes"]).await;
+    fails_naming(&output, &["desk", "host"]);
+    row(&server, "desk").await;
+}
+
+#[tokio::test]
+async fn device_revoke_refuses_the_device_itself() {
+    let (server, laptop) = joined_host(&["--scope", "owner"]).await;
+    let output = laptop.mu(&["device", "revoke", "laptop", "--yes"]).await;
+    fails_naming(&output, &["mu leave"]);
+    row(&server, "laptop").await;
 }
 
 #[tokio::test]
@@ -533,7 +805,7 @@ async fn a_revoked_device_cannot_connect() {
     // A second device keeps iroh running, so the server itself refuses the first one.
     paired_with(&server, &Device::new(), "tablet", &[]).await;
     shows(&device, &[]).await;
-    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    let output = on(&server, &["device", "revoke", "laptop", "--yes"]).await;
     support::succeeded(&output);
     assert_eq!(stdout(&output), "laptop: revoked\n");
     let show = ["config", "show"];
@@ -545,7 +817,7 @@ async fn a_revoked_device_cannot_connect() {
 #[tokio::test]
 async fn a_revoke_of_an_unknown_device() {
     let (server, _device) = joined_host(&[]).await;
-    let output = on(&server, &["device", "revoke", "tablet"]).await;
+    let output = on(&server, &["device", "revoke", "tablet", "--yes"]).await;
     fails_naming(&output, &["tablet"]);
     row(&server, "laptop").await;
 }
@@ -564,7 +836,7 @@ async fn a_revoke_deletes_two_copies() {
     for copy in &copies {
         drop(DeviceFile::open_or_create(copy).unwrap());
     }
-    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    let output = on(&server, &["device", "revoke", "laptop", "--yes"]).await;
     support::succeeded(&output);
     assert_eq!(stdout(&output), "laptop: revoked\n");
     assert_eq!(copies.map(|copy| copy.exists()), [false, false]);
@@ -577,7 +849,7 @@ async fn a_revoke_keeps_other_files() {
     fs::write(&text, "a text").unwrap();
     let old = beside_devices(&server, "old");
     drop(DeviceFile::open_or_create(&old).unwrap());
-    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    let output = on(&server, &["device", "revoke", "laptop", "--yes"]).await;
     support::succeeded(&output);
     assert_eq!([text, old].map(|file| file.exists()), [true, true]);
 }
@@ -596,7 +868,7 @@ async fn a_revoke_with_a_copy_that_stays() {
     // A second device keeps iroh running, so the server itself refuses the first one.
     paired_with(&server, &Device::new(), "tablet", &[]).await;
     let copy = unreadable_copy(&server);
-    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    let output = on(&server, &["device", "revoke", "laptop", "--yes"]).await;
     let copy = copy.to_str().unwrap();
     fails_naming(&output, &["laptop", "is revoked", copy]);
     let list = devices(&server).await;
@@ -615,7 +887,7 @@ async fn a_failed_revoke_does_not_say_revoked() {
          BEGIN SELECT RAISE(ABORT, 'no removal'); END",
     )
     .unwrap();
-    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    let output = on(&server, &["device", "revoke", "laptop", "--yes"]).await;
     // With the colon, the name is not the start of the name of the copy.
     fails_naming(&output, &["j.db.devices: ", "no removal"]);
     assert!(!stderr(&output).contains("revoked"), "{}", stderr(&output));
@@ -628,7 +900,7 @@ async fn the_status_from_the_pairing_to_the_revoke() {
     assert_eq!(iroh_of(&server).await, "idle");
     paired_with(&server, &Device::new(), "laptop", &[]).await;
     assert_eq!(iroh_of(&server).await, "on, 1 paired device, 0 connected");
-    on(&server, &["device", "revoke", "laptop"]).await;
+    on(&server, &["device", "revoke", "laptop", "--yes"]).await;
     iroh_becomes(&server, "idle").await;
 }
 
@@ -726,7 +998,14 @@ async fn an_unusable_device_file_with_iroh_off() {
     let off = format!("{NO_RELAYS}enabled = false\n");
     let (server, path, bytes) = over_file_with(&off, open_to_others).await;
     warns_once(&server).await;
-    for verb in ["pair", "device list", "device revoke laptop"] {
+    for verb in [
+        "pair",
+        "device list",
+        "device show laptop",
+        "device rename laptop attic",
+        "device edit laptop",
+        "device revoke laptop --yes",
+    ] {
         let words: Vec<&str> = verb.split(' ').collect();
         fails_naming(&on(&server, &words).await, &["j.db.devices", "0644"]);
     }
@@ -738,7 +1017,7 @@ async fn a_device_file_that_others_can_read() {
     let (server, path, bytes) = over_file(open_to_others).await;
     let output = on(&server, &["device", "list"]).await;
     fails_naming(&output, &["j.db.devices", "0644"]);
-    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    let output = on(&server, &["device", "revoke", "laptop", "--yes"]).await;
     fails_naming(&output, &["j.db.devices", "0644"]);
     assert_eq!(fs::read(path).unwrap(), bytes);
 }
@@ -755,6 +1034,18 @@ async fn a_damaged_device_file() {
     .await;
     fails_naming(&on(&server, &["pair"]).await, &["j.db.devices"]);
     assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn the_host_works_with_a_damaged_device_file() {
+    let builder = host();
+    config_in(builder.dir()).file("clients/global.toml", "echo = \"show\"\n");
+    fs::write(builder.dir().join("j.db.devices"), "not a database").unwrap();
+    let server = builder.start().await;
+    let output = on(&server, &["config", "show"]).await;
+    support::succeeded(&output);
+    assert!(stdout(&output).contains("echo = \"show\""));
+    fails_naming(&on(&server, &["device", "list"]).await, &["j.db.devices"]);
 }
 
 #[tokio::test]
@@ -911,7 +1202,7 @@ async fn a_pairing_leaves_no_secret_in_the_export() {
     agree(&mut pair, &mut joining).await;
 
     shows(&laptop.device, &[]).await;
-    let revoked = on(&server, &["device", "revoke", "laptop"]).await;
+    let revoked = on(&server, &["device", "revoke", "laptop", "--yes"]).await;
     support::succeeded(&revoked);
     let refused = laptop.device.mu(&["config", "show"]).await;
     assert_eq!(
