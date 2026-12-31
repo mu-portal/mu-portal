@@ -718,3 +718,133 @@ async fn each_forget_logs_a_copy_that_stays() {
         assert_eq!(logs.with("j.presence.format-1:").len(), count);
     }
 }
+
+/// The change of the line `seq` from the streams `old` to the streams `new`.
+fn moved(seq: u64, old: &[&str], new: &[&str]) -> MovedLine {
+    let streams = |names: &[&str]| Streams::new(names.iter().map(|name| stream(name))).unwrap();
+    MovedLine {
+        seq: Seq(seq),
+        old: streams(old),
+        new: streams(new),
+    }
+}
+
+/// The positions in `alpha/aria` after `lines` changed, for a device that read `read` before. The
+/// person and the device have the same ones, in the order of the streams.
+fn positions_after(read: &[(&str, u64)], lines: &[MovedLine]) -> Vec<(String, u64)> {
+    let rig = Rig::new(80);
+    let desk = host("desk");
+    let _client = rig.attach(desk.clone(), rig.report(read));
+    rig.presence.on_moved(rig.id(ARIA), lines);
+    let positions = |owner: &Owner| {
+        let mut inner = rig.presence.lock();
+        let positions = inner.positions_of(owner).unwrap();
+        let mut rows: Vec<_> = rows(positions)
+            .map(|(_, stream, position)| (stream.to_string(), position.seq))
+            .collect();
+        rows.sort();
+        rows
+    };
+    let person = positions(&Owner::Person);
+    assert_eq!(positions(&Owner::Device(desk)), person);
+    person
+}
+
+fn expected(positions: &[(&str, u64)]) -> Vec<(String, u64)> {
+    let positions = positions.iter();
+    positions
+        .map(|(name, seq)| ((*name).to_owned(), *seq))
+        .collect()
+}
+
+#[test]
+fn a_line_that_was_read_moves() {
+    let after = positions_after(&[("main", 50)], &[moved(40, &["main"], &["pages"])]);
+    assert_eq!(after, expected(&[("main", 50), ("pages", 40)]));
+}
+
+#[test]
+fn a_line_that_was_not_read_moves() {
+    let after = positions_after(&[("main", 50)], &[moved(60, &["main"], &["pages"])]);
+    assert_eq!(after, expected(&[("main", 50)]));
+}
+
+#[test]
+fn a_line_moves_below_a_line_that_was_read() {
+    let read = [("main", 50), ("pages", 70)];
+    let after = positions_after(&read, &[moved(60, &["main"], &["pages"])]);
+    assert_eq!(after, expected(&read));
+}
+
+#[test]
+fn an_unread_line_that_the_change_does_not_touch() {
+    // Line 40 is in `pages` too, but only line 45 changes.
+    let after = positions_after(&[("main", 50)], &[moved(45, &["main"], &["beeps"])]);
+    assert_eq!(after, expected(&[("beeps", 45), ("main", 50)]));
+}
+
+#[test]
+fn a_change_of_the_streams_lowers_no_position() {
+    let read = [("main", 50), ("pages", 45)];
+    let after = positions_after(&read, &[moved(40, &["main"], &["pages"])]);
+    assert_eq!(after, expected(&read));
+}
+
+#[test]
+fn a_line_that_leaves_a_stream_which_gets_a_read_line() {
+    // Line 30 was not read, although the change gives `pages` the position 40.
+    let lines = [
+        moved(30, &["pages"], &["beeps"]),
+        moved(40, &["main"], &["pages"]),
+    ];
+    let after = positions_after(&[("main", 50)], &lines);
+    assert_eq!(after, expected(&[("main", 50), ("pages", 40)]));
+}
+
+#[test]
+fn a_device_keeps_what_it_read() {
+    let rig = Rig::new(80);
+    let (desk, phone) = (host("desk"), host("phone"));
+    let _desk = rig.attach(desk.clone(), rig.report(&[("main", 50)]));
+    let _phone = rig.attach(phone.clone(), rig.report(&[("main", 20)]));
+    let before = rig.presence.snapshot(None, &rig.journal).revision;
+    let line = moved(40, &["main"], &["pages"]);
+    rig.presence.on_moved(rig.id(ARIA), &[line]);
+    let position = |owner: &Owner| {
+        let mut inner = rig.presence.lock();
+        let of_aria = inner.positions_of(owner).unwrap().get(&rig.id(ARIA));
+        of_aria
+            .and_then(|streams| streams.get(&stream("pages")))
+            .map(|position| position.seq)
+    };
+    assert_eq!(
+        [Owner::Person, Owner::Device(desk), Owner::Device(phone)].map(|owner| position(&owner)),
+        [Some(40), Some(40), None]
+    );
+    // A reader that has the state from before gets the new position alone.
+    let after = rig.presence.snapshot(Some(before), &rig.journal);
+    assert_eq!(after.positions, [(rig.named(ARIA), stream("pages"), 40)]);
+}
+
+/// The contract of an observer: a pass ends, and the journal has the new streams after it.
+async fn a_pass_with(observer: Arc<dyn StreamObserver>) {
+    let journal = Arc::new(journal(1));
+    let pages = mu_core::StreamsChange {
+        lines: vec![(Seq(1), Streams::new([stream("pages")]).unwrap())],
+        rules: Some(
+            mu_core::rules::Rules::default().fingerprint(mu_core::world::MatchKib::default()),
+        ),
+    };
+    journal.set_streams(&world(ARIA), &pages).unwrap();
+    let ids = Arc::new(mu_core::world_ids::WorldIds::new(journal.clone()));
+    let portal = mu_core::Portal::start_with_ids(ids, Vec::new(), Vec::new(), observer, false);
+    assert_eq!(portal.settle_streams().await, []);
+    let line = &journal.read_world(&world(ARIA), Seq(1), 1).unwrap()[0];
+    assert_eq!(line.streams, Streams::main());
+}
+
+#[tokio::test]
+async fn a_pass_with_each_observer() {
+    a_pass_with(Arc::new(())).await;
+    a_pass_with(Arc::new(Presence::in_memory(&journal(0)))).await;
+}

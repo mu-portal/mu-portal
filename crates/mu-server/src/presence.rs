@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use mu_config::DeviceName;
-use mu_config::stream::StreamName;
-use mu_core::{Journal, Seq, Ulid, WorldName};
+use mu_config::stream::{StreamName, read_up_to};
+use mu_core::{Journal, MovedLine, Seq, StreamObserver, Ulid, WorldName};
 use mu_identity::key::KeyHash;
 use mu_identity::private_file::CopiesStay;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock, RwLockReadGuard, watch};
@@ -544,6 +544,13 @@ impl Presence {
     }
 }
 
+impl StreamObserver for Presence {
+    /// Keeps each line that somebody read as a read line in its new streams.
+    fn on_moved(&self, world: Ulid, lines: &[MovedLine]) {
+        self.change(|inner, revision| inner.on_moved(world, lines, revision));
+    }
+}
+
 /// Counts one report that the server took.
 fn count_report() {
     tracing::event!(
@@ -699,6 +706,35 @@ impl Inner {
             self.mark_position(owner, world, stream);
         }
         is_raised
+    }
+
+    /// Raises the position of each owner in each new stream of `lines` to the highest one of these
+    /// lines that the owner read by its old streams, and gives whether a position went up.
+    fn on_moved(&mut self, world: Ulid, lines: &[MovedLine], revision: u64) -> bool {
+        let mut is_changed = false;
+        for owner in self.owners() {
+            let read = self
+                .positions_of(&owner)
+                .and_then(|positions| positions.get(&world));
+            let Some(read) = read else {
+                continue;
+            };
+            // Each line is compared with the positions from before the change.
+            let mut raised: HashMap<&StreamName, u64> = HashMap::new();
+            for MovedLine { seq, old, new } in lines {
+                let position = |stream: &StreamName| read.get(stream).map(|each| each.seq);
+                if seq.0 <= read_up_to(old.names(), position) {
+                    for stream in new.names() {
+                        let to = raised.entry(stream).or_default();
+                        *to = seq.0.max(*to);
+                    }
+                }
+            }
+            for (stream, seq) in raised {
+                is_changed |= self.raise(&owner, world, stream, Position { seq, revision });
+            }
+        }
+        is_changed
     }
 
     /// Gives the record of `key` the values of its attached client that was used last, and gives

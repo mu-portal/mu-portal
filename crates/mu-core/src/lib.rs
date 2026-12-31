@@ -46,6 +46,7 @@ pub use journal::{
     SearchStart, StoredEvent, StreamError, StreamVersions, StreamsChange, Subscription,
     VersionsHold,
 };
+pub use judge::{MovedLine, StreamObserver};
 pub use lua::LuaHost;
 pub use metadata::{Metadata, MetadataError};
 pub use player_names::{Found, NameFinder, NameSettings};

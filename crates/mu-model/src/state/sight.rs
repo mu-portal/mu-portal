@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use mu_client::{JournalId, PresenceState, ReadPositions, WorldId};
 use mu_config::SeenRules;
-use mu_config::stream::StreamName;
+use mu_config::stream::{StreamName, read_up_to};
 
 use crate::edge::{Owner, PaneId, PaneKey, TabPart};
 
@@ -165,11 +165,10 @@ struct Person {
 impl Person {
     /// The highest position in one of `streams` of `world`, or 0 for none.
     fn read(&self, world: WorldId, streams: &[StreamName]) -> u64 {
-        let position = |stream: &StreamName| {
+        read_up_to(streams, |stream| {
             let key = (world, stream.as_str().to_owned());
             self.positions.get(&key).copied()
-        };
-        streams.iter().filter_map(position).max().unwrap_or(0)
+        })
     }
 }
 

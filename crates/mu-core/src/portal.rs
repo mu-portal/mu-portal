@@ -14,7 +14,7 @@ use crate::event::Seq;
 use crate::framer::{LineFramer, NewFramer};
 use crate::hold::{Hold, NoTurn, Owed, RestoreTurn};
 use crate::journal::{Journal, RETRY, StreamError, Subscription};
-use crate::judge::judge_older;
+use crate::judge::{StreamObserver, judge_older};
 use crate::player_names::NameSettings;
 use crate::registry::{Entry, Registry, Router};
 use crate::rules::IcSettings;
@@ -182,6 +182,8 @@ pub enum Retired {
 pub struct Portal {
     router: Router,
     journal: Arc<dyn Journal>,
+    /// Gets each change of the streams of the older lines.
+    observer: Arc<dyn StreamObserver>,
     stopped: Arc<AtomicBool>,
     /// Holds the worlds while the server waits for a restore of its journal.
     held: Arc<Hold>,
@@ -206,7 +208,7 @@ impl Portal {
         server_handlers: Vec<Arc<dyn Handler>>,
     ) -> Self {
         let ids = Arc::new(WorldIds::new(journal));
-        Self::start_with_ids(ids, worlds, server_handlers, false)
+        Self::start_with_ids(ids, worlds, server_handlers, Arc::new(()), false)
     }
 
     /// Starts as [`Portal::start`] does, with a hold: until [`Portal::release`], each connect
@@ -221,11 +223,12 @@ impl Portal {
         server_handlers: Vec<Arc<dyn Handler>>,
     ) -> Self {
         let ids = Arc::new(WorldIds::new(journal));
-        Self::start_with_ids(ids, worlds, server_handlers, true)
+        Self::start_with_ids(ids, worlds, server_handlers, Arc::new(()), true)
     }
 
     /// Starts as [`Portal::start`] does, or with `held` as [`Portal::start_held`] does, with
-    /// the journal and the cells of `ids`.
+    /// the journal and the cells of `ids`. `observer` gets each change of the streams of the older
+    /// lines.
     ///
     /// Must run inside a tokio runtime.
     #[must_use]
@@ -233,6 +236,7 @@ impl Portal {
         ids: Arc<WorldIds>,
         worlds: Vec<WorldSetup>,
         server_handlers: Vec<Arc<dyn Handler>>,
+        observer: Arc<dyn StreamObserver>,
         held: bool,
     ) -> Self {
         let journal = Arc::clone(ids.journal());
@@ -245,6 +249,7 @@ impl Portal {
         let mut portal = Self {
             router: Arc::new(Registry::new(ids)),
             journal,
+            observer,
             stopped: Arc::new(AtomicBool::new(false)),
             held: Arc::new(Hold::new(held)),
             handled: None,
@@ -312,6 +317,7 @@ impl Portal {
                 world,
                 id,
                 journal: Arc::clone(&self.journal),
+                observer: Arc::clone(&self.observer),
                 router: Arc::clone(&self.router),
                 state,
                 published: publish,
@@ -436,13 +442,13 @@ impl Portal {
             }
         };
         let mut failed = Vec::new();
-        for world in worlds.into_values() {
+        for (id, world) in worlds {
             if self.router.read().contains_key(&world) {
                 continue;
             }
             let cleared = match self.journal.stream_rules(&world) {
                 Ok(None) => continue,
-                Ok(Some(_)) => judge_older(&self.journal, &world, None, None)
+                Ok(Some(_)) => judge_older(&self.journal, &self.observer, (&world, id), None)
                     .await
                     .map(drop),
                 Err(error) => Err(error.cause()),

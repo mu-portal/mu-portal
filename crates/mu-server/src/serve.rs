@@ -149,7 +149,8 @@ pub(crate) async fn serve(
     let paired = devices.keys().ok();
     let (presence, saver) = Presence::open(presence_file, ids.journal().as_ref(), paired.as_ref());
     let presence = Arc::new(presence);
-    let portal = Portal::start_with_ids(ids, worlds, handlers, wait_for_restore);
+    let observer = Arc::clone(&presence);
+    let portal = Portal::start_with_ids(ids, worlds, handlers, observer, wait_for_restore);
     // With a wait, nothing connects here: the release after the restore connects the worlds of
     // the start.
     if !wait_for_restore {

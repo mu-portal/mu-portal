@@ -1149,6 +1149,7 @@ async fn a_cell_of_another_name_is_not_used() {
         Arc::clone(&ids),
         vec![aria.with_id(Arc::clone(&bryn))],
         Vec::new(),
+        Arc::new(()),
         false,
     );
     let id = portal.ids().get(&world_name("alpha/aria")).unwrap();

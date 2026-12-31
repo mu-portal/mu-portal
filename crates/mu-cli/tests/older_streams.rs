@@ -15,6 +15,7 @@ use mu_server::HostBuilder;
 use rustix::process::Signal;
 use tempfile::TempDir;
 
+use support::presence::{attach, position};
 use support::process::{
     BOUND, ServerBuilder, ServerProcess, named, private_tempdir, server_url, wait_until,
 };
@@ -253,6 +254,55 @@ async fn a_world_that_left_while_the_server_is_stopped() {
     std::fs::remove_file(rig.config.path().join(CHARACTER)).unwrap();
     rig.start().await;
     assert_eq!(rig.streams(BEEP).await, "main");
+}
+
+/// Reports that the person read the line [`BEEP`] in `stream`, and gives its number.
+async fn reads_beep(rig: &Rig, stream: &str) -> u64 {
+    let client = rig.server.client();
+    let seq = event(&rig.server, BEEP).await.seq;
+    let desk = attach(client.clone(), &client, "desk").await;
+    desk.sees_in(&client, stream, seq).await;
+    seq
+}
+
+/// The read position of the person in `stream` of `alpha/aria`, or 0 for none.
+async fn position_in(rig: &Rig, stream: &str) -> u64 {
+    position(&rig.server.client(), ARIA, stream).await
+}
+
+#[tokio::test]
+async fn a_change_of_the_rules_while_the_server_is_stopped() {
+    let mut rig = Rig::new(&[BEEP], "").await;
+    rig.says(BEEP).await;
+    let seq = reads_beep(&rig, "main").await;
+    assert_eq!(position_in(&rig, "pages").await, 0);
+    rig.stop().await;
+    assert!(rig.dir.path().join("j.db.presence").is_file());
+    rig.write("global.toml", &beep("'pages'"));
+    rig.start().await;
+    assert_eq!(
+        (rig.streams(BEEP).await, position_in(&rig, "pages").await),
+        ("pages".to_owned(), seq)
+    );
+}
+
+#[tokio::test]
+async fn a_world_that_left_and_came_back_stays_read() {
+    let rig = Rig::new(&[BEEP], &beep("'pages'")).await;
+    rig.says(BEEP).await;
+    let seq = reads_beep(&rig, "pages").await;
+    assert_eq!(position_in(&rig, "main").await, 0);
+    succeeded(&rig.mu(&["world", "remove", ARIA]).await);
+    assert_eq!(
+        (rig.streams(BEEP).await, position_in(&rig, "main").await),
+        ("main".to_owned(), seq)
+    );
+    rig.write(CHARACTER, "");
+    succeeded(&reload(rig.server.socket()).await);
+    assert_eq!(
+        (rig.streams(BEEP).await, position_in(&rig, "pages").await),
+        ("pages".to_owned(), seq)
+    );
 }
 
 #[tokio::test]

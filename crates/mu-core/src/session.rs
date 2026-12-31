@@ -27,7 +27,7 @@ use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::framer::{Framer, Inbound, NewFramer};
 use crate::hold::Hold;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
-use crate::judge::{Judge, judge_older};
+use crate::judge::{Judge, StreamObserver, judge_older};
 use crate::metadata::Metadata;
 use crate::player_names::{NameSettings, guarded_captures};
 use crate::registry::Router;
@@ -430,6 +430,8 @@ pub(crate) struct SessionParts {
     /// The id of the world, which a restore of the journal can change.
     pub(crate) id: Arc<IdCell>,
     pub(crate) journal: Arc<dyn Journal>,
+    /// Gets each change of the streams of the older lines.
+    pub(crate) observer: Arc<dyn StreamObserver>,
     pub(crate) router: Router,
     pub(crate) state: watch::Sender<WorldStatus>,
     /// Where the session publishes the settings that it uses.
@@ -1229,8 +1231,14 @@ impl Session {
                     self.failed_pass = None;
                     return;
                 }
-                let id = Some(Arc::clone(&self.parts.id));
-                judge_older(journal, self.world(), id, Some((rules, match_kib))).await
+                let world = (self.world(), self.parts.id.get());
+                judge_older(
+                    journal,
+                    &self.parts.observer,
+                    world,
+                    Some((rules, match_kib)),
+                )
+                .await
             }
             Err(error) => Err(error.cause()),
         };
@@ -1266,8 +1274,11 @@ impl Session {
             match self.parts.journal.stream_rules(self.world()) {
                 Ok(None) => self.judged(Ok(Judge::default())),
                 Ok(Some(_)) => {
-                    let id = Some(Arc::clone(&self.parts.id));
-                    let judged = judge_older(&self.parts.journal, self.world(), id, None).await;
+                    let world = (self.world(), self.parts.id.get());
+                    let SessionParts {
+                        journal, observer, ..
+                    } = &self.parts;
+                    let judged = judge_older(journal, observer, world, None).await;
                     self.judged(judged);
                 }
                 Err(error) => self.judged(Err(error.cause())),

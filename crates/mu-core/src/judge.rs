@@ -5,12 +5,38 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
+use mu_config::stream::Streams;
+use ulid::Ulid;
+
 use crate::event::Seq;
 use crate::journal::{Fingerprint, Journal, JournalError, StreamsChange};
 use crate::rules::{ErrorKind, Guard, Route, RuleInput, RuleState, Rules, Watch};
 use crate::world::MatchKib;
-use crate::world_ids::IdCell;
 use crate::world_name::WorldName;
+
+/// A line of the journal whose streams change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MovedLine {
+    /// The number of its event.
+    pub seq: Seq,
+    /// The streams that the journal has for it before the change.
+    pub old: Streams,
+    /// The streams that the journal has for it after the change.
+    pub new: Streams,
+}
+
+/// Follows the changes of the streams of the lines in the journal.
+pub trait StreamObserver: Send + Sync {
+    /// The streams of `lines` of the world with the id `world` change. The call comes before the
+    /// journal has the new streams, so no reader has them yet. If the journal then fails, the lines
+    /// keep their old streams, and the same change can come again.
+    fn on_moved(&self, world: Ulid, lines: &[MovedLine]);
+}
+
+/// For a portal with nothing that follows the streams.
+impl StreamObserver for () {
+    fn on_moved(&self, _: Ulid, _: &[MovedLine]) {}
+}
 
 /// The count of the events that a pass reads under one hold of the lock of the journal.
 const PAGE: usize = 1000;
@@ -70,7 +96,7 @@ struct Pass {
     /// The judge after the last event.
     judge: Judge,
     /// Each line whose streams differ from the ones in the journal.
-    lines: Vec<(Seq, mu_config::stream::Streams)>,
+    lines: Vec<MovedLine>,
     /// The count of the lines that the rules judged.
     judged: u64,
     /// The kinds of the errors of each rule. The texts of the errors can hold text of a line.
@@ -106,7 +132,11 @@ fn pass(
                     .insert(error.kind);
             }
             if route.streams != event.streams {
-                pass.lines.push((event.seq, route.streams));
+                pass.lines.push(MovedLine {
+                    seq: event.seq,
+                    old: event.streams.clone(),
+                    new: route.streams,
+                });
             }
         }
         match events.last() {
@@ -119,7 +149,7 @@ fn pass(
 }
 
 /// Gives the lines of `world` in `journal` the streams of `rules`, and stores them with the
-/// fingerprint of the rules. Gives the judge that goes on with the next event of the world. With
+/// fingerprint of the rules. `observer` gets the lines whose streams change first. Gives the judge that goes on with the next event of the world. With
 /// no `rules`, for a world that left the configuration, each line gets the stream `main`.
 ///
 /// The log gets one warning for each rule that failed. It does not hold the text of a line. Nothing
@@ -130,8 +160,8 @@ fn pass(
 /// The cause, if the journal cannot read or write. The streams then stay as they were.
 pub(crate) async fn judge_older(
     journal: &Arc<dyn Journal>,
-    world: &WorldName,
-    id: Option<Arc<IdCell>>,
+    observer: &Arc<dyn StreamObserver>,
+    (world, id): (&WorldName, Ulid),
     rules: Option<(Rules, MatchKib)>,
 ) -> Result<Judge, String> {
     let start = Instant::now();
@@ -143,11 +173,17 @@ pub(crate) async fn judge_older(
     });
     let work = {
         let journal = Arc::clone(journal);
+        let observer = Arc::clone(observer);
         let world = world.clone();
         move || {
             let mut pass = pass(&mut Watch, &*journal, &world, judge)?;
+            let moved = std::mem::take(&mut pass.lines);
+            if !moved.is_empty() {
+                observer.on_moved(id, &moved);
+            }
+            let lines = moved.into_iter().map(|line| (line.seq, line.new));
             let change = StreamsChange {
-                lines: std::mem::take(&mut pass.lines),
+                lines: lines.collect(),
                 rules: fingerprint,
             };
             journal.set_streams(&world, &change)?;
@@ -158,12 +194,11 @@ pub(crate) async fn judge_older(
         .await
         .map_err(|_| "the pass over the older lines ended early".to_owned())?
         .map_err(|error: JournalError| error.cause())?;
-    let id = id.map(|id| tracing::field::display(id.get()));
     for (rule, kinds) in &pass.errors {
         let kinds: Vec<&str> = kinds.iter().map(|kind| kind.name()).collect();
         tracing::warn!(
             mu.world.name = %world,
-            mu.world.id = id,
+            mu.world.id = %id,
             "the rule {rule} failed on lines that the journal of {world} holds already: {}",
             kinds.join(", "),
         );
@@ -171,7 +206,7 @@ pub(crate) async fn judge_older(
     if pass.judged > 0 {
         tracing::info!(
             mu.world.name = %world,
-            mu.world.id = id,
+            mu.world.id = %id,
             "judged {} older lines by the line rules in use in {} ms, and {changed} of them have other streams",
             pass.judged,
             start.elapsed().as_millis(),
@@ -261,7 +296,11 @@ mod tests {
     fn stored(guard: &mut Fake, journal: &MemoryJournal, rules: &Rules) -> Pass {
         let pass = pass(guard, journal, &world(), judge(rules)).expect("a pass");
         let change = StreamsChange {
-            lines: pass.lines.clone(),
+            lines: pass
+                .lines
+                .iter()
+                .map(|line| (line.seq, line.new.clone()))
+                .collect(),
             rules: Some(rules.fingerprint(MatchKib::DEFAULT)),
         };
         journal.set_streams(&world(), &change).expect("a change");
