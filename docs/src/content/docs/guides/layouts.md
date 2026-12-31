@@ -592,7 +592,7 @@ A change of the panes can leave a stream with no pane. While there is such a str
 
 The row counts the names that do not fit, as `+2`. It knows the streams of the lines that this client got for the [current world](/glossary/#current-world), and it remembers the last 256 sets of streams. It also names a stream that an output leaves out by name before a line of it came. A [quiet stream](#quiet-streams) is never in the row.
 
-Press `'`, or click the row, to open the box `not shown`. It has one line for each stream, with the reason: `main omits it`, or `no pane shows it`. The box changes nothing, and it takes a new stream while it is open. A long name is cut, so that the reason stays. Esc closes it, and arrange mode goes on. With no such stream, `'` writes `each stream shows in a pane` in the last row.
+Press `'`, or click the row, to open the box `not shown`. It has one line for each stream, with the reason: `main omits it`, or `no pane shows it`. The box changes nothing, and it takes a new stream while it is open. A long name of a stream is cut, so that the reason stays. On a narrow screen, a reason with a long name of an output is cut too. Esc closes it, and arrange mode goes on. With no such stream, `'` writes `each stream shows in a pane` in the last row.
 
 #### Move a block with the mouse
 
