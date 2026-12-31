@@ -95,6 +95,35 @@ def test_ci_skips_rust_by_the_decision_only(ci: Workflow) -> None:
     }
     assert rust["needs"] == "affected"
     assert rust["if"] == "needs.affected.outputs.rust != 'false'"
+    # Only an edit with the same base branch asks for the earlier result.
+    [earlier] = [step for step in affected["steps"] if step.get("id") == "earlier"]
+    assert earlier["if"] == "github.event.action == 'edited' && !github.event.changes.base"
+
+
+def test_the_slow_connect_run_is_a_job_of_its_own(repo: Path) -> None:
+    """The entry of `include` sets another value for `slow`, so GitHub makes a job of it. With no
+    key `slow` in the matrix, GitHub adds the entry to the Linux job, and no job runs the check.
+    The fixture `ci` reads each value as a text, and GitHub takes the text `false` for true."""
+    rust = yaml.safe_load((repo / ".github/workflows/ci.yml").read_text())["jobs"]["rust"]
+    matrix = rust["strategy"]["matrix"]
+    [slow] = matrix["slow"]
+    assert slow is False
+    [entry] = matrix["include"]
+    assert entry == {"os": "ubuntu-latest", "slow": True}
+    assert entry["slow"] is True
+
+    commands = [step for step in rust["steps"] if "run" in step]
+    system, connect = ["mise run check", "mise run build"], "mise run test:slow-connect"
+    # No step removes the build output, because no entry makes two builds. A second step with the
+    # same command would run with a condition of its own.
+    assert [step["run"] for step in commands] == ["mise run ci:system-version", *system, connect]
+    runs = {step["run"]: step for step in commands}
+    assert [runs[run]["if"] for run in system] == ["${{ !matrix.slow }}"] * 2
+    assert runs[connect]["if"] == "matrix.slow"
+    setup = [step for step in rust["steps"] if step.get("run") not in [*system, connect]]
+    assert [step for step in setup if "matrix.slow" in str(step.get("if", ""))] == []
+    assert "continue-on-error" not in rust
+    assert [run for run in [*system, connect] if "continue-on-error" in runs[run]] == []
 
 
 def test_a_push_gets_the_decision_of_a_pull_request(ci: Workflow) -> None:

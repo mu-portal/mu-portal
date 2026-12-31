@@ -280,10 +280,6 @@ fi
 echo "version=$version" >> "$GITHUB_OUTPUT"
 '''
 
-[tasks."ci:free-disk"]
-description = "Remove the build output of the workspace, so that CI has the disk for another build"
-run = "cargo clean --workspace --locked"
-
 [tasks."test:games"]
 description = "Run the live tests against real games in containers. Needs a Docker engine"
 run = "cargo nextest run -p mu-server --test live_games --locked --run-ignored only --profile games"

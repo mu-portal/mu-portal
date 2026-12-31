@@ -173,7 +173,7 @@ A game sees a connection before the server has the world as connected. A test th
 mise run test:slow-connect
 ```
 
-The feature `slow-connect` of the crate `mu-server` holds the delay. No build of `mu` to use or to release turns it on. CI runs the task on Linux.
+The feature `slow-connect` of the crate `mu-server` holds the delay. No build of `mu` to use or to release turns it on. CI runs the task on Linux, in a job of its own beside the job of each system. The check of that job has the name `rust (ubuntu-latest, slow-connect)`.
 
 The task leaves a slow `target/debug/mu` behind. Build again before you use that file.
 
@@ -233,7 +233,7 @@ The list has no exceptions. A change of any other file runs the check, also a ch
 
 A push to `main` uses the same list. Each commit on `main` keeps its own run, so a later push does not cancel the check of an earlier commit. In a pull request, a new commit cancels the older run, and so does a new base branch.
 
-An edit of the title or the description of a pull request runs CI again, for the checks of these texts. It does not cancel a run in progress, but waits for it. Then it skips the job `rust` if three things are true. The newest result of each system passed, with macOS among them if the pull request needs it. The newest attempt of no run failed the Rust check. No newer run was cancelled. In each case of doubt, the changed files decide if the job runs, and it then runs on Linux and on macOS. The same holds if a person runs the run of an edit again. That is also the case after two edits while a run is in progress, because the first one is cancelled while it waits. `scripts/earlier_rust.py` holds this rule. Until the second run ends its check of the title, the pull request can show the green `ci-ok` of the first run.
+An edit of the title or the description of a pull request runs CI again, for the checks of these texts. It does not cancel a run in progress, but waits for it. Then it skips the job `rust` if three things are true. The newest result of each system and of the job with a slow connect passed, with macOS among them if the pull request needs it. The newest attempt of no run failed the Rust check. No newer run was cancelled. In each case of doubt, the changed files decide if the job runs, and it then runs on Linux and on macOS. The same holds if a person runs the run of an edit again. That is also the case after two edits while a run is in progress, because the first one is cancelled while it waits. `scripts/earlier_rust.py` holds this rule. Until the second run ends its check of the title, the pull request can show the green `ci-ok` of the first run.
 
 In CI, the job `affected` makes the decision. For a pull request, CI checks out the test merge, which is the merge of the branch into its base branch. The job compares it with the commit of the base branch in that merge. So a commit that the base branch got later does not start the Rust job. `scripts/merged_base.py` names that commit. In case of doubt, or after a change of the base branch, the job has no such commit. It then compares with the base that the event of the pull request records, which can be older. For a push to `main`, the job compares the pushed commit with the commit that `main` had before the push, so each commit of the push counts. The check `ci-ok` accepts a skipped `rust` job only if `affected` decided it. If `affected` fails, `ci-ok` fails.
 
@@ -243,7 +243,7 @@ Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` a
 
 ### The runners of the Rust job
 
-Two variables of the repository name the runners of the job `rust`. `LINUX_RUNNER` names the runner of the Linux job, and `MACOS_RUNNER` names the runner of the macOS job. A push to `main` uses them. A pull request from a branch of this repository uses them too. If a variable is empty, or if the pull request comes from a fork, its job runs on the free runner of GitHub, `ubuntu-latest` or `macos-latest`. The name of each job does not change with its runner.
+Two variables of the repository name the runners of the job `rust`. `LINUX_RUNNER` names the runner of the Linux job and of the job with a slow connect, which runs on Linux too. `MACOS_RUNNER` names the runner of the macOS job. A push to `main` uses them. A pull request from a branch of this repository uses them too. If a variable is empty, or if the pull request comes from a fork, its job runs on the free runner of GitHub, `ubuntu-latest` or `macos-latest`. The name of each job does not change with its runner.
 
 A fork can edit the workflow, and then the rule for forks does not hold. The approval of the workflow runs of a fork is what protects the runners.
 
@@ -272,11 +272,11 @@ A runner of [Namespace](https://namespace.so) can keep a cache volume, a disk th
 | Rust files | The volume holds the registry and the Git sources of `cargo`, and `target/` | `Swatinem/rust-cache` uses the cache of GitHub |
 | Tools of `mise` | The volume holds the data directory of `mise` | `jdx/mise-action` uses the cache of GitHub |
 
-With a cache volume, the job mounts it with `namespacelabs/nscloud-cache-action`, and it reads and writes no cache of GitHub. It also turns off the incremental builds of `cargo`, as `Swatinem/rust-cache` does, so that `target/` stays small. The step `ci:free-disk` removes the output of the crates of the project, but nothing removes the old output of the dependencies.
+With a cache volume, the job mounts it with `namespacelabs/nscloud-cache-action`, and it reads and writes no cache of GitHub. It also turns off the incremental builds of `cargo`, as `Swatinem/rust-cache` does, so that `target/` stays small. No step removes old build output from the volume.
 
-With no cache volume, the key of the Rust cache holds the name and the release of the system. So a runner does not get the files that a runner with another system saved. The task `ci:system-version` gives this value. A runner of Namespace with no cache volume is such a runner too.
+With no cache volume, the key of the Rust cache holds the name and the release of the system. So a runner does not get the files that a runner with another system saved. The task `ci:system-version` gives this value. A runner of Namespace with no cache volume is such a runner too. The Linux job and the job with a slow connect have the same key. So only the job of a system saves the Rust cache, and the job with a slow connect reads it.
 
-The volume is one disk for all branches that run on that runner. So a pull request of this repository can change the tools, the sources of the dependencies and the build output that a later run of `main` uses. To stop this, let only `main` update the volume, with the setting [Protect caches from updates](https://namespace.so/docs/solutions/github-actions/caching) of Namespace. A run of another branch then reads the volume, and Namespace does not keep its changes. The release workflows do not use these runners.
+The volume is one disk for all branches that run on that runner. So a pull request of this repository can change the tools, the sources of the dependencies and the build output that a later run of `main` uses. To stop this, let only `main` update the volume, with the setting [Protect caches from updates](https://namespace.so/docs/solutions/github-actions/caching) of Namespace. A run of another branch then reads the volume, and Namespace does not keep its changes. On a push to `main`, the Linux job and the job with a slow connect each get a copy of the volume. Namespace keeps the changes of the job that ends last. The release workflows do not use these runners.
 
 ### When the Rust job runs on macOS
 
