@@ -95,7 +95,7 @@ A client layer SHALL hold only the fields `echo`, `game-blink` and `layout`, and
 #### Scenario: The three new fields
 - **GIVEN** `clients/global.toml` holds `layout = "bare"`, `[tabs]` with `label = "{character}"`, and `[statusline]` with `left = ["world"]`
 - **AND** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and a server serves that directory on `<dir>/s.sock`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stderr is empty
 - **AND** stdout holds `layout = "bare"`, `label = "{character}"` and `left = ["world"]`, each with the source `clients/global.toml`
 
@@ -111,7 +111,7 @@ A client layer SHALL hold only the fields `echo`, `game-blink` and `layout`, and
 
 #### Scenario: A world layouts table
 - **GIVEN** `clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "bare"`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and a server serves that directory on `<dir>/s.sock`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stderr is empty
 - **AND** stdout holds `world-layouts."alpha/aria" = "bare"` with the source `clients/global.toml`
 
@@ -186,9 +186,9 @@ The keys of the modal context SHALL come from the table `[keys.modal]`, inside `
 - **THEN** the first entry of the view is still selected
 
 #### Scenario: The source of a modal key
-- **GIVEN** `clients/devices/laptop.toml` holds `[keys.modal]` with `"q" = "modal-close"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `[keys.modal]` with `"q" = "modal-close"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `keys.modal.q` with the value `modal-close` and the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `keys.modal.q` with the value `modal-close` and the source `clients/devices/<id of laptop>.toml`
 
 #### Scenario: A modal key that runs the entry run
 - **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"tab" = "modal-run"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
@@ -236,9 +236,9 @@ The keys of the completion context SHALL come from the table `[keys.completion]`
 - **THEN** the menu is still open, and its second row is selected
 
 #### Scenario: The source of a completion key
-- **GIVEN** `clients/devices/laptop.toml` holds `[keys.completion]` with `"q" = "modal-close"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `[keys.completion]` with `"q" = "modal-close"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `keys.completion.q` with the value `modal-close` and the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `keys.completion.q` with the value `modal-close` and the source `clients/devices/<id of laptop>.toml`
 
 #### Scenario: A key of the menu bound to none
 - **GIVEN** `clients/global.toml` holds `[keys.completion]` with `"tab" = "none"`, and a server serves that directory with the fake world `alpha/aria`
@@ -269,9 +269,9 @@ The keys of the arrange context SHALL come from the table `[keys.arrange]`, insi
 - **THEN** arrange mode is still on
 
 #### Scenario: The source of an arrange key
-- **GIVEN** `clients/devices/laptop.toml` holds `[keys.arrange]` with `"q" = "arrange-cancel"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `[keys.arrange]` with `"q" = "arrange-cancel"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `keys.arrange.q` with the value `arrange-cancel` and the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `keys.arrange.q` with the value `arrange-cancel` and the source `clients/devices/<id of laptop>.toml`
 
 ### Requirement: A bad binding of an arrange key makes its layer bad
 A binding of `[keys.arrange]` SHALL make its layer bad in each case that makes a binding of `[keys]` bad. IF it names an entry that is not an arrange entry, `editor-undo` or `client-quit`, THEN it SHALL also make its layer bad. A binding of `[keys]`, `[keys.modal]` or `[keys.completion]` that names an arrange entry SHALL make its layer bad. The notice SHALL name the file and the binding.
@@ -300,9 +300,9 @@ The key names SHALL include `wheel-up` and `wheel-down`, one for each step of th
 - **THEN** the first entry of the view is still selected
 
 #### Scenario: The source of a wheel binding
-- **GIVEN** `clients/devices/laptop.toml` holds `[keys]` with `"wheel-up" = "scroll-page-up"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `[keys]` with `"wheel-up" = "scroll-page-up"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `keys.wheel-up` with the value `scroll-page-up` and the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `keys.wheel-up` with the value `scroll-page-up` and the source `clients/devices/<id of laptop>.toml`
 
 ### Requirement: A wheel name takes no modifier
 A key name that joins a modifier and `wheel-up` or `wheel-down` SHALL make its layer bad. The notice SHALL name the file and the binding.
@@ -316,9 +316,9 @@ A key name that joins a modifier and `wheel-up` or `wheel-down` SHALL make its l
 A key of `[keys]` SHALL be a key name or a key sequence. A sequence SHALL be two to four steps with one space between them. Each step SHALL be a key name. The first step can also be the word `leader`. A sequence SHALL bind its entry as a key name does. `"none"` SHALL remove the sequence of that name, so that it shows in no list of keys. The canonical name of a sequence SHALL be the canonical name of each step, joined by one space.
 
 #### Scenario: A sequence in a layer
-- **GIVEN** `clients/devices/laptop.toml` holds `[keys]` with `"leader x n" = "layout-next"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `[keys]` with `"leader x n" = "layout-next"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds the line `"leader x n" = "layout-next" # clients/devices/laptop.toml`
+- **THEN** stdout holds the line `"leader x n" = "layout-next" # clients/devices/<id of laptop>.toml`
 
 #### Scenario: The canonical name of a sequence
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"shift+ctrl+o w" = "world-next"`, and a server serves that directory on `<dir>/s.sock`
@@ -351,7 +351,7 @@ A key sequence SHALL make its layer bad in each case that makes a key name bad, 
 
 #### Scenario: Four steps are a sequence
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o a b c" = "client-quit"`, and a server serves that directory on `<dir>/s.sock`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stdout holds `"ctrl+o a b c" = "client-quit"`
 - **AND** stderr is empty
 
@@ -399,9 +399,9 @@ IF one layer binds a key, and also a sequence whose first steps are that key, TH
 - **THEN** stderr contains `clients/global.toml` and `ctrl+o and ctrl+o w clash`
 
 #### Scenario: A later layer replaces a clashing sequence
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o w" = "world-next"`, and `clients/devices/laptop.toml` holds `[keys]` with `"ctrl+o" = "world-prev"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+o w" = "world-next"`, and `clients/devices/<id of laptop>.toml` holds `[keys]` with `"ctrl+o" = "world-prev"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds the line `"ctrl+o" = "world-prev" # clients/devices/laptop.toml`
+- **THEN** stdout holds the line `"ctrl+o" = "world-prev" # clients/devices/<id of laptop>.toml`
 - **AND** stdout holds no `ctrl+o w`
 
 #### Scenario: A layer replaces a clashing default
@@ -459,7 +459,7 @@ The configuration migration step `command-names` SHALL find a client layer whose
 - **AND** `clients/global.toml.before-command-names` holds the old bytes
 
 #### Scenario: A leader sequence keeps its keys
-- **GIVEN** `clients/devices/laptop.toml` holds `[keys]` with `"leader f n" = "focus-next"`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `[keys]` with `"leader f n" = "focus-next"`
 - **WHEN** the user runs `mu migrate --apply --config <dir>`
 - **THEN** the file holds `"leader f n" = "world-next"`
 
@@ -470,7 +470,7 @@ The configuration migration step `command-names` SHALL find a client layer whose
 
 #### Scenario: The layer loads after the migration
 - **GIVEN** the configuration directory of the scenario "The migration rewrites the names", after the run, and a server serves that directory on `<dir>/s.sock`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stderr is empty
 
 ### Requirement: An arrange keymap with no key to leave the mode is refused
@@ -520,13 +520,13 @@ IF, after the layers merge, no key and no wheel step of the arrange context runs
 - **THEN** stdout holds `idle-minutes = 10` and `terminal-focus = true`, each with the source `default`
 
 #### Scenario: One field for one device
-- **GIVEN** `clients/global.toml` holds `[seen]` with `idle-minutes = 5` and `terminal-focus = false`, `clients/devices/tablet.toml` holds `[seen]` with `idle-minutes = 30`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[seen]` with `idle-minutes = 5` and `terminal-focus = false`, `clients/devices/<id of tablet>.toml` holds `[seen]` with `idle-minutes = 30`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device tablet`
-- **THEN** stdout holds `idle-minutes = 30` with the source `clients/devices/tablet.toml`
+- **THEN** stdout holds `idle-minutes = 30` with the source `clients/devices/<id of tablet>.toml`
 - **AND** stdout holds `terminal-focus = false` with the source `clients/global.toml`
 
 #### Scenario: The lowest and the highest number
-- **GIVEN** `clients/global.toml` holds `[seen]` with `idle-minutes = 1440`, `clients/devices/tablet.toml` holds `[seen]` with `idle-minutes = 0`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[seen]` with `idle-minutes = 1440`, `clients/devices/<id of tablet>.toml` holds `[seen]` with `idle-minutes = 0`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock` with `--device laptop`, and then with `--device tablet`
 - **THEN** the first stdout holds `idle-minutes = 1440`, the second one holds `idle-minutes = 0`, and both stderr are empty
 
@@ -633,9 +633,9 @@ The field `game-blink` SHALL be `true` or `false`, and its default SHALL be `fal
 - **THEN** the cells of `two` have slow blink, and the cells of `one` do not blink
 
 #### Scenario: A device sets the field
-- **GIVEN** `clients/global.toml` holds `game-blink = true`, and `clients/devices/laptop.toml` holds `game-blink = false`
+- **GIVEN** `clients/global.toml` holds `game-blink = true`, and `clients/devices/<id of laptop>.toml` holds `game-blink = false`
 - **WHEN** the user runs `mu config show --device laptop`
-- **THEN** stdout holds `game-blink = false` with the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `game-blink = false` with the source `clients/devices/<id of laptop>.toml`
 
 #### Scenario: A bad value
 - **GIVEN** `clients/global.toml` holds `game-blink = "slow"`, and a server serves that directory on `<dir>/s.sock`
@@ -651,9 +651,9 @@ The field `game-blink` SHALL be `true` or `false`, and its default SHALL be `fal
 - **THEN** stdout holds `time-dividers.date = true` and `time-dividers.reconnect = true`, each with the source `default`
 
 #### Scenario: One kind off for one device
-- **GIVEN** `clients/global.toml` holds `[time-dividers]` with `date = false` and `reconnect = false`, `clients/devices/tablet.toml` holds `[time-dividers]` with `date = true`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[time-dividers]` with `date = false` and `reconnect = false`, `clients/devices/<id of tablet>.toml` holds `[time-dividers]` with `date = true`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device tablet`
-- **THEN** stdout holds `time-dividers.date = true` with the source `clients/devices/tablet.toml`
+- **THEN** stdout holds `time-dividers.date = true` with the source `clients/devices/<id of tablet>.toml`
 - **AND** stdout holds `time-dividers.reconnect = false` with the source `clients/global.toml`
 
 #### Scenario: A value that is no boolean
@@ -712,12 +712,12 @@ The value of a binding of `[keys]` or of its tables SHALL be `none`, an entry, o
 
 #### Scenario: An argument for an entry that can run with none
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"f8" = "world-connect beta/bryn"`, and a server serves that directory on `<dir>/s.sock`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stderr is empty
 
 #### Scenario: A wrong argument shows at the run
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"f8" = "world-switch nowhere"`, and a server serves that directory on `<dir>/s.sock` with the fake world `alpha/aria`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stderr is empty
 - **WHEN** the user starts `mu client` and presses F8
 - **THEN** a warning line contains `no world is named nowhere`, and the top row shows `[alpha/aria]`
@@ -833,7 +833,7 @@ The list of configuration steps SHALL hold the step `key-arguments`, after the s
 
 #### Scenario: The layer loads after the migration
 - **GIVEN** the configuration directory of the scenario "The migration rewrites the values", after the run, and a server serves that directory on `<dir>/s.sock`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stderr is empty
 
 ### Requirement: The table keys.confirm binds the keys of the confirm box
@@ -850,9 +850,9 @@ The keys of the confirm context SHALL come from the table `[keys.confirm]`, insi
 - **THEN** the client still runs, and the box with the title `leave the client?` shows `enter leaves, esc stays`
 
 #### Scenario: The source of a confirm key
-- **GIVEN** `clients/devices/laptop.toml` holds `[keys.confirm]` with `"q" = "modal-close"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `[keys.confirm]` with `"q" = "modal-close"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `keys.confirm.q` with the value `modal-close` and the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `keys.confirm.q` with the value `modal-close` and the source `clients/devices/<id of laptop>.toml`
 
 ### Requirement: A bad binding of a confirm key makes its layer bad
 IF a binding of `[keys.confirm]` names an entry other than `modal-run` or `modal-close`, THEN it SHALL make its layer bad. A binding of `wheel-up` or `wheel-down` in that table SHALL also make its layer bad, because the mouse does not answer the box. Each case that makes a binding of `[keys]` bad SHALL do the same. The notice SHALL name the file and the binding.

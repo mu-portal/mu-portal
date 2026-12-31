@@ -114,10 +114,10 @@ A layer that sets `left` or `right` SHALL replace the whole list of an earlier l
 
 #### Scenario: A device sets the left list
 - **GIVEN** `clients/global.toml` holds `[statusline]` with `left = ["world", "state"]` and `right = ["typed"]`
-- **AND** `clients/devices/laptop.toml` holds `[statusline]` with `left = ["idle"]`
+- **AND** `clients/devices/<id of laptop>.toml` holds `[statusline]` with `left = ["idle"]`
 - **AND** a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `left = ["idle"]` with the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `left = ["idle"]` with the source `clients/devices/<id of laptop>.toml`
 - **AND** stdout holds `right = ["typed"]` with the source `clients/global.toml`
 
 ### Requirement: The segment notice

@@ -201,10 +201,10 @@ A layer that sets `show` SHALL replace the whole list of an earlier layer. A lay
 
 #### Scenario: A device sets the list
 - **GIVEN** `clients/global.toml` holds `[editor-counts]` with `show = ["chars", "words"]` and `labels = "letters"`
-- **AND** `clients/devices/laptop.toml` holds `[editor-counts]` with `show = ["lines"]`
+- **AND** `clients/devices/<id of laptop>.toml` holds `[editor-counts]` with `show = ["lines"]`
 - **AND** a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `editor-counts.show = ["lines"]` with the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `editor-counts.show = ["lines"]` with the source `clients/devices/<id of laptop>.toml`
 - **AND** stdout holds `editor-counts.labels = "letters"` with the source `clients/global.toml`
 
 ### Requirement: A bad table of counts makes its layer bad

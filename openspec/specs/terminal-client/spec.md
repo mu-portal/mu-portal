@@ -1424,7 +1424,7 @@ WHILE a world is not the current world and has news that the user did not see, t
 - **THEN** the top row shows `beta/bryn` with no `*`
 
 #### Scenario: A second screen
-- **GIVEN** two clients with the device names `desk` and `laptop`, both with the current world `alpha/aria`, and both show `beta/bryn*`
+- **GIVEN** two clients on the devices `desk` and `laptop`, both with the current world `alpha/aria`, and both show `beta/bryn*`
 - **WHEN** the user presses Alt+Right in `laptop`, and its pane shows the lines of `beta/bryn`
 - **THEN** the top row of `desk` shows `beta/bryn` with no `*`
 

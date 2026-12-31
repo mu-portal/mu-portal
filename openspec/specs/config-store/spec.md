@@ -9,9 +9,9 @@ Defines how the server owns the configuration directory. It covers the check of 
 At the start, `mu server` SHALL read and check each file under `clients/` in the configuration directory. A bad client layer SHALL NOT stop the start. For each bad layer, the server SHALL write one line to stderr that names the file and the reason. A bad layer is a file that the server cannot read or parse. A file with an unknown field or a bad value is also a bad layer. So is a file under `clients/` that is not one of the layer files.
 
 #### Scenario: A bad device layer at start
-- **GIVEN** `<dir>/clients/devices/laptop.toml` holds `echo = "loud"`, and `<dir>` holds the world `alpha/aria`
+- **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` holds `echo = "loud"`, and `<dir>` holds the world `alpha/aria`
 - **WHEN** the user runs `mu server --config <dir> --socket <dir>/s.sock`
-- **THEN** stderr holds one line that contains `clients/devices/laptop.toml` and `echo`
+- **THEN** stderr holds one line that contains `clients/devices/<id of laptop>.toml` and `echo`
 - **AND** an API call on `<dir>/s.sock` lists the world `alpha/aria`
 
 #### Scenario: A file that is not a layer
@@ -27,9 +27,9 @@ At the start, `mu server` SHALL read and check each file under `clients/` in the
 - **AND** an API call on `<dir>/s.sock` succeeds
 
 #### Scenario: A link to nothing under clients
-- **GIVEN** `<dir>/clients/devices/laptop.toml` is a symbolic link to a file that does not exist
+- **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` is a symbolic link to a file that does not exist
 - **WHEN** the user runs `mu server --config <dir> --socket <dir>/s.sock`
-- **THEN** stderr holds one line that contains `clients/devices/laptop.toml`
+- **THEN** stderr holds one line that contains `clients/devices/<id of laptop>.toml`
 - **AND** an API call on `<dir>/s.sock` succeeds
 
 #### Scenario: A binding of a dot
@@ -87,9 +87,9 @@ At the start, `mu server` SHALL read and check each file under `clients/` in the
 - **THEN** stderr holds one line that contains `clients/os/windows.toml` and `windows`
 
 #### Scenario: A FIFO under clients
-- **GIVEN** `<dir>/clients/devices/laptop.toml` is a FIFO with no writer
+- **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` is a FIFO with no writer
 - **WHEN** the user runs `mu server --config <dir> --socket <dir>/s.sock`
-- **THEN** stderr holds one line that contains `clients/devices/laptop.toml`
+- **THEN** stderr holds one line that contains `clients/devices/<id of laptop>.toml`
 - **AND** an API call on `<dir>/s.sock` succeeds
 
 #### Scenario: A layer for an unknown kind
@@ -98,7 +98,7 @@ At the start, `mu server` SHALL read and check each file under `clients/` in the
 - **THEN** stderr holds one line that contains `clients/kinds/tiu.toml` and `tiu`
 
 ### Requirement: The layer files of a client
-The layer files SHALL be `clients/global.toml`, `clients/kinds/<kind>.toml`, `clients/os/<os>.toml` and `clients/devices/<device>.toml`, and each SHALL be optional. A kind SHALL be `tui`. An OS SHALL be `macos` or `linux`. A device SHALL be a valid device name. A kind, an OS or a device with no file SHALL have no layer and SHALL NOT be an error.
+The layer files SHALL be `clients/global.toml`, `clients/kinds/<kind>.toml`, `clients/os/<os>.toml` and `clients/devices/<id>.toml`, and each SHALL be optional. A kind SHALL be `tui`. An OS SHALL be `macos` or `linux`. The `<id>` SHALL be the id of a device of the server. A kind, an OS or a device with no file SHALL have no layer and SHALL NOT be an error.
 
 #### Scenario: No clients directory
 - **GIVEN** `<dir>` holds the world `alpha/aria` and no `clients` directory, and `mu server --config <dir> --socket <dir>/s.sock` serves
@@ -107,7 +107,7 @@ The layer files SHALL be `clients/global.toml`, `clients/kinds/<kind>.toml`, `cl
 - **AND** the exit status is 0
 
 #### Scenario: A device with no file
-- **GIVEN** `<dir>/clients/devices/laptop.toml` holds `echo = "hide"`, and `mu server --config <dir> --socket <dir>/s.sock` serves
+- **GIVEN** the server has the devices `laptop` and `desk`, `<dir>/clients/devices/<id of laptop>.toml` holds `echo = "hide"`, and `mu server --config <dir> --socket <dir>/s.sock` serves
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device desk`
 - **THEN** stdout holds `echo = "dim"` with the source `default`
 - **AND** stderr is empty
@@ -116,9 +116,9 @@ The layer files SHALL be `clients/global.toml`, `clients/kinds/<kind>.toml`, `cl
 The client configuration of a kind, an OS and a device SHALL merge in this order: the defaults, `global.toml`, the kind, the OS and the device. A field SHALL take its value from the last layer that sets it. A table SHALL merge field by field. The table `[keys]` SHALL merge key by key, so a later layer replaces the binding of each key that it names and keeps the others. Two names of one key in two layers SHALL count as one key.
 
 #### Scenario: The device wins
-- **GIVEN** `clients/global.toml` holds `echo = "show"` and `clients/devices/laptop.toml` holds `echo = "hide"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `echo = "show"` and `clients/devices/<id of laptop>.toml` holds `echo = "hide"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `echo = "hide"` with the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `echo = "hide"` with the source `clients/devices/<id of laptop>.toml`
 
 #### Scenario: Keys merge key by key
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "world-next"` and `"alt+p" = "world-prev"`
@@ -129,13 +129,13 @@ The client configuration of a kind, an OS and a device SHALL merge in this order
 - **AND** stdout binds `alt+p` to `none` with the source `clients/os/<os>.toml`
 
 #### Scenario: Two names of one key in two layers
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+shift+z" = "editor-redo"`, `clients/devices/laptop.toml` holds `[keys]` with `"shift+ctrl+z" = "none"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+shift+z" = "editor-redo"`, `clients/devices/<id of laptop>.toml` holds `[keys]` with `"shift+ctrl+z" = "none"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout binds one key, Ctrl+Shift+Z, to `none` with the source `clients/devices/laptop.toml`
+- **THEN** stdout binds one key, Ctrl+Shift+Z, to `none` with the source `clients/devices/<id of laptop>.toml`
 - **AND** stderr is empty
 
 #### Scenario: A layer without echo keeps the earlier echo
-- **GIVEN** `clients/global.toml` holds `echo = "hide"`, `clients/devices/laptop.toml` holds `[keys]` with `"alt+n" = "world-next"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `echo = "hide"`, `clients/devices/<id of laptop>.toml` holds `[keys]` with `"alt+n" = "world-next"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stdout holds `echo = "hide"` with the source `clients/global.toml`
 
@@ -143,18 +143,18 @@ The client configuration of a kind, an OS and a device SHALL merge in this order
 The resolution SHALL skip each bad layer, as for a layer with no file. It SHALL use each good layer. No field or binding of a bad layer SHALL apply.
 
 #### Scenario: One bad binding skips its whole layer
-- **GIVEN** `clients/global.toml` holds `echo = "show"`, `clients/devices/laptop.toml` holds `echo = "hide"` and `[keys]` with `"alt+n" = "fly"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/global.toml` holds `echo = "show"`, `clients/devices/<id of laptop>.toml` holds `echo = "hide"` and `[keys]` with `"alt+n" = "fly"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stdout holds `echo = "show"` with the source `clients/global.toml`
 - **AND** stdout binds no key `alt+n`
 
 ### Requirement: GetClientConfig resolves one client
-The call `GetClientConfig` SHALL take a kind, an OS and a device name. It SHALL return the resolved client configuration and its revision. It SHALL return the source of each field and of each binding, and one notice for each bad layer that applies. A source SHALL be a file path relative to the configuration directory, or `default`. A notice SHALL name the file and the reason. A bad name SHALL be an error that names it.
+The call `GetClientConfig` SHALL take a kind, an OS and an optional name of a device. With no name, it SHALL use the device of the caller. It SHALL return the resolved client configuration and its revision. It SHALL return the source of each field and of each binding, and one notice for each bad layer that applies. A source SHALL be a file path relative to the configuration directory, or `default`. A notice SHALL name the file and the reason. A bad name SHALL be an error that names it.
 
 #### Scenario: A notice for a bad layer that applies
-- **GIVEN** `clients/devices/laptop.toml` holds `echo = "loud"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `echo = "loud"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stderr holds one line that contains `clients/devices/laptop.toml` and `echo`
+- **THEN** stderr holds one line that contains `clients/devices/<id of laptop>.toml` and `echo`
 - **AND** the exit status is 0
 
 #### Scenario: A bad device name in a call
@@ -173,7 +173,7 @@ The call `GetClientConfig` SHALL take a kind, an OS and a device name. It SHALL 
 - **THEN** the call fails, and its error contains `windows`
 
 #### Scenario: No notice for a bad layer of another device
-- **GIVEN** `clients/devices/laptop.toml` holds `echo = "loud"`, and a server serves that directory on `<dir>/s.sock`
+- **GIVEN** the server has the devices `laptop` and `desk`, `clients/devices/<id of laptop>.toml` holds `echo = "loud"`, and the server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device desk`
 - **THEN** stderr is empty
 
@@ -181,22 +181,22 @@ The call `GetClientConfig` SHALL take a kind, an OS and a device name. It SHALL 
 The revision SHALL be a text. A change to the content of a layer that applies to the client SHALL change it. So SHALL an added or a removed layer of that client. Without such a change, the revision SHALL stay the same, also across a restart of the server. `mu config show` SHALL print the revision on its first line, as `# revision <text>`.
 
 #### Scenario: The same files give the same revision
-- **GIVEN** `<dir>/clients/devices/laptop.toml` holds `echo = "hide"`, and a server serves `<dir>` on `<dir>/s.sock`
+- **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` holds `echo = "hide"`, and a server serves `<dir>` on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop` twice, with a restart of the server between the two runs
 - **THEN** both first lines are the same
 
 #### Scenario: A changed layer gives a new revision
 - **GIVEN** a server serves `<dir>` on `<dir>/s.sock`, and the user ran `mu config show --server unix://<dir>/s.sock --device laptop`
-- **WHEN** the user writes `echo = "hide"` to `<dir>/clients/devices/laptop.toml`, runs `mu config reload --server unix://<dir>/s.sock`, and runs the same `mu config show` again
+- **WHEN** the user writes `echo = "hide"` to `<dir>/clients/devices/<id of laptop>.toml`, runs `mu config reload --server unix://<dir>/s.sock`, and runs the same `mu config show` again
 - **THEN** the two first lines differ
 
 #### Scenario: A layer of another device leaves the revision
 - **GIVEN** a server serves `<dir>` on `<dir>/s.sock`, and the user ran `mu config show --server unix://<dir>/s.sock --device laptop`
-- **WHEN** the user writes `echo = "hide"` to `<dir>/clients/devices/desk.toml`, runs `mu config reload --server unix://<dir>/s.sock`, and runs the same `mu config show` again
+- **WHEN** the user writes `echo = "hide"` to `<dir>/clients/devices/<id of desk>.toml`, runs `mu config reload --server unix://<dir>/s.sock`, and runs the same `mu config show` again
 - **THEN** the two first lines are the same
 
 ### Requirement: mu config show prints one client configuration
-`mu config show` SHALL print the configuration that `GetClientConfig` returns as TOML, with a comment on each field and each binding that names its source. The default of `--kind` SHALL be `tui`. The default of `--os` SHALL be the OS of the machine. The default of `--device` SHALL follow the requirement "The device name". It SHALL write each notice to stderr. It SHALL NOT start a server. If no server answers, it SHALL exit with status 1, and stderr SHALL name the server URL.
+`mu config show` SHALL print the configuration that `GetClientConfig` returns as TOML, with a comment on each field and each binding that names its source. The default of `--kind` SHALL be `tui`. The default of `--os` SHALL be the OS of the machine. The default of `--device` SHALL be the device of the caller. It SHALL write each notice to stderr. It SHALL NOT start a server. If no server answers, it SHALL exit with status 1, and stderr SHALL name the server URL.
 
 #### Scenario: No server
 - **GIVEN** nothing serves `<dir>/s.sock`
@@ -229,8 +229,8 @@ If the configuration directory does not exist at a reload, the server SHALL keep
 
 #### Scenario: The server writes the notices of a reload
 - **GIVEN** a server serves `<dir>`
-- **WHEN** the user writes `echo = "loud"` to `<dir>/clients/devices/laptop.toml` and runs `mu config reload`
-- **THEN** stderr of the server gets a line with `clients/devices/laptop.toml` and `echo`
+- **WHEN** the user writes `echo = "loud"` to `<dir>/clients/devices/<id of laptop>.toml` and runs `mu config reload`
+- **THEN** stderr of the server gets a line with `clients/devices/<id of laptop>.toml` and `echo`
 
 ### Requirement: mu config reaches only a private socket
 `mu config show` and `mu config reload` SHALL refuse a socket directory that exists and that another user owns, or whose mode gives access to the group or to others. The command SHALL write an error to stderr that names the directory and the mode, print nothing to stdout, and exit with status 1. Each command SHALL write the text that the server sends to stdout with each control character, other than the line break and the tab, as U+FFFD.
@@ -249,30 +249,30 @@ If the configuration directory does not exist at a reload, the server SHALL keep
 After a reload that changes `clients/`, the server SHALL send a new store hash to each watching client. A client SHALL fetch its configuration when the hash differs, and SHALL apply a new revision without a restart. After a gap in its watch stream, the client SHALL compare the hash again. If a layer that applies to the client is bad after the reload, the client SHALL show one notice for it.
 
 #### Scenario: A new binding works without a restart
-- **GIVEN** `mu client` runs with the device `laptop` on a server with the fake worlds `alpha/aria` and `beta/bryn`, and the top row shows `[alpha/aria]`
-- **WHEN** the user writes `[keys]` with `"alt+n" = "world-next"` to `clients/devices/laptop.toml`, runs `mu config reload`, and presses Alt+N in the client
+- **GIVEN** `mu client` runs on the device `laptop` on a server with the fake worlds `alpha/aria` and `beta/bryn`, and the top row shows `[alpha/aria]`
+- **WHEN** the user writes `[keys]` with `"alt+n" = "world-next"` to `clients/devices/<id of laptop>.toml`, runs `mu config reload`, and presses Alt+N in the client
 - **THEN** the top row shows `[beta/bryn]`
 
 #### Scenario: A reload while the stream is down
-- **GIVEN** `mu client` runs with the device `laptop` on a server with the fake worlds `alpha/aria` and `beta/bryn`, connects through a relay, and the top row shows `[alpha/aria]`
-- **WHEN** the relay cuts the connection and holds, the user writes `[keys]` with `"alt+n" = "world-next"` to `clients/devices/laptop.toml` and runs `mu config reload`, and then the relay releases
+- **GIVEN** `mu client` runs on the device `laptop` on a server with the fake worlds `alpha/aria` and `beta/bryn`, connects through a relay, and the top row shows `[alpha/aria]`
+- **WHEN** the relay cuts the connection and holds, the user writes `[keys]` with `"alt+n" = "world-next"` to `clients/devices/<id of laptop>.toml` and runs `mu config reload`, and then the relay releases
 - **AND** the top row no longer shows `disconnected`, and the user presses Alt+N
 - **THEN** the top row shows `[beta/bryn]`
 
 #### Scenario: A reload across a server restart
-- **GIVEN** `mu client` runs with the device `laptop` on a server with the fake worlds `alpha/aria` and `beta/bryn`, and the top row shows `[alpha/aria]`
-- **WHEN** the server stops, the user writes `[keys]` with `"alt+n" = "world-next"` to `clients/devices/laptop.toml`, and a new server starts on the same socket with the same directory
+- **GIVEN** `mu client` runs on the device `laptop` on a server with the fake worlds `alpha/aria` and `beta/bryn`, and the top row shows `[alpha/aria]`
+- **WHEN** the server stops, the user writes `[keys]` with `"alt+n" = "world-next"` to `clients/devices/<id of laptop>.toml`, and a new server starts on the same socket with the same directory
 - **AND** the top row no longer shows `disconnected`, and the user presses Alt+N
 - **THEN** the top row shows `[beta/bryn]`
 
 #### Scenario: A bad layer after a reload
-- **GIVEN** `mu client` runs with the device `laptop`, `clients/devices/laptop.toml` holds `echo = "hide"`, and the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`
+- **GIVEN** `mu client` runs on the device `laptop`, `clients/devices/<id of laptop>.toml` holds `echo = "hide"`, and the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`
 - **WHEN** the user writes `echo = "loud"` to that file and runs `mu config reload`
-- **THEN** the screen shows a notice with `clients/devices/laptop.toml` and `echo`
+- **THEN** the screen shows a notice with `clients/devices/<id of laptop>.toml` and `echo`
 - **AND** after the user types `hello` and presses Enter, the cells of `> hello` are dim
 
 #### Scenario: A clients directory that turns unlistable
-- **GIVEN** the test runs as a user that is not root, and `mu client` runs with the device `laptop` on a server that serves `<dir>`
+- **GIVEN** the test runs as a user that is not root, and `mu client` runs on the device `laptop` on a server that serves `<dir>`
 - **WHEN** the user sets the mode of `<dir>/clients` to 000 and runs `mu config reload`
 - **THEN** the screen shows a notice that contains `clients`
 
@@ -289,10 +289,10 @@ If the fetch of the configuration fails while the store hash still differs, the 
 When `mu client` attaches, it SHALL show one notice for each bad layer that applies to it, and SHALL run with the good layers.
 
 #### Scenario: A bad device layer at attach
-- **GIVEN** `clients/global.toml` holds `echo = "show"`, `clients/devices/laptop.toml` holds `echo = "loud"`, and a server serves that directory with the fake world `alpha/aria`
+- **GIVEN** `clients/global.toml` holds `echo = "show"`, `clients/devices/<id of laptop>.toml` holds `echo = "loud"`, and a server serves that directory with the fake world `alpha/aria`
 - **AND** the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`
-- **WHEN** the user starts `mu client --device laptop`, types `hello` and presses Enter
-- **THEN** the screen shows a notice with `clients/devices/laptop.toml` and `echo`
+- **WHEN** the user starts `mu client` on the device `laptop`, types `hello` and presses Enter
+- **THEN** the screen shows a notice with `clients/devices/<id of laptop>.toml` and `echo`
 - **AND** the screen shows `> hello`, and its cells are not dim
 
 ### Requirement: The layout files
@@ -301,7 +301,7 @@ A layout file SHALL be `clients/layouts/<name>.toml`, where the name follows the
 #### Scenario: A layout file in use
 - **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output` and `editor below main`
 - **AND** `clients/global.toml` holds `layout = "mine"`, and a server serves that directory on `<dir>/s.sock`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stdout holds `layout = "mine"` with the source `clients/global.toml`
 - **AND** stderr is empty
 
@@ -325,10 +325,10 @@ A layout file SHALL be `clients/layouts/<name>.toml`, where the name follows the
 The field `layout` of a client layer SHALL name a built-in layout or a layout file. It SHALL merge as any other field, and its default SHALL be `default`. `GetClientConfig` SHALL return the name, the lines, the quiet streams and the tables of that layout, and the source of the field. If the name is of no good layout, the reply SHALL hold `default` and a notice that names the layer and the layout.
 
 #### Scenario: The device names another layout
-- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/global.toml` holds `layout = "default"`, and `clients/devices/laptop.toml` holds `layout = "bare"`
+- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/global.toml` holds `layout = "default"`, and `clients/devices/<id of laptop>.toml` holds `layout = "bare"`
 - **AND** a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `layout = "bare"` with the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `layout = "bare"` with the source `clients/devices/<id of laptop>.toml`
 
 #### Scenario: A layout that does not exist
 - **GIVEN** `clients/global.toml` holds `layout = "gone"`, and a server serves that directory on `<dir>/s.sock`
@@ -357,7 +357,7 @@ The call `ListLayouts` SHALL return each built-in layout and each good layout fi
 - **AND** stderr holds one line that contains `clients/layouts/mine.toml` and `editor`
 
 ### Requirement: SaveLayout writes a layout file
-The call `SaveLayout` SHALL take a name, the lines, quiet streams and tables of a layout, a version, and an optional device name. The server SHALL check the name and the layout with the rules of a layout file, and then the version. If each check passes, it SHALL write `clients/layouts/<name>.toml` as a whole, so that a reader never sees a part of it. It SHALL then read the directory again, as a reload does. A failed check SHALL be an error that names the reason, and SHALL write nothing.
+The call `SaveLayout` SHALL take a name, the lines, quiet streams and tables of a layout, a version, and whether the caller's device uses the layout. The server SHALL check the name and the layout with the rules of a layout file, and then the version. If each check passes, it SHALL write `clients/layouts/<name>.toml` as a whole, so a reader never sees a part of it. It SHALL then read the directory again, as a reload does. A failed check SHALL give an error with the reason and write nothing.
 
 #### Scenario: A save writes the file
 - **GIVEN** a server serves `<dir>`, which holds no `clients` directory
@@ -411,18 +411,18 @@ Before a write, the server SHALL make `clients`, `clients/layouts` and `clients/
 The server SHALL make each check of a write call before its first write, so a refused call writes no file and makes no directory. It SHALL store the lines of a layout as mu writes them. A write to a symbolic link to a regular file SHALL replace that file and keep the link. A link to anything else SHALL be an error. A write SHALL keep the permissions of a file that it replaces. An error of a write SHALL hold no line of a file.
 
 #### Scenario: A refused save writes no layout file
-- **GIVEN** `<dir>/clients/devices/laptop.toml` holds `echo = `, and a server serves `<dir>`
-- **WHEN** a client calls `SaveLayout` with the name `mine`, the line `editor` and the device `laptop`
+- **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` holds `echo = `, and a server serves `<dir>`
+- **WHEN** a client on the device `laptop` calls `SaveLayout` with the name `mine`, the line `editor`, for its device
 - **THEN** the call fails, and `<dir>/clients/layouts/mine.toml` does not exist
 
 #### Scenario: A refused edit of a built-in layout writes no layout file
-- **GIVEN** `<dir>/clients/devices/laptop.toml` holds `echo = `, and a server serves `<dir>`
-- **WHEN** a client calls `EditLayout` on `default` with the hide of `tabs` and the device `laptop`
+- **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` holds `echo = `, and a server serves `<dir>`
+- **WHEN** a client on the device `laptop` calls `EditLayout` on `default` with the hide of `tabs`
 - **THEN** the call fails, and `<dir>/clients/layouts/laptop.toml` does not exist
 
 #### Scenario: A write to a linked device file
-- **GIVEN** `<dir>/clients/devices/laptop.toml` is a symbolic link to a file that holds `# shared` and `echo = "show"`
-- **WHEN** a client calls `UseLayout` with the device `laptop` and the layout `default`
+- **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` is a symbolic link to a file that holds `# shared` and `echo = "show"`
+- **WHEN** a client on the device `laptop` calls `UseLayout` with the layout `default`
 - **THEN** the path is still a symbolic link, and the linked file holds `# shared` and `layout = "default"`
 
 #### Scenario: A link to a directory
@@ -438,17 +438,17 @@ The server SHALL make each check of a write call before its first write, so a re
 
 #### Scenario: A refused call makes no directory
 - **GIVEN** a server serves `<dir>`, which holds no `clients` directory
-- **WHEN** a client calls `UseLayout` with the device `laptop`, an empty layout name and the key `alpha/ari`
+- **WHEN** a client on the device `laptop` calls `UseLayout` with an empty layout name and the key `alpha/ari`
 - **THEN** the call fails, and `<dir>/clients` does not exist
 
 #### Scenario: A save that makes a good layer bad
-- **GIVEN** the text of `<dir>/clients/devices/laptop.toml` changed after the server read it, so that the edit of the field `layout` gives a bad layer
-- **WHEN** a client calls `SaveLayout` with the name `mine`, the line `editor` and the device `laptop`
+- **GIVEN** the text of `<dir>/clients/devices/<id of laptop>.toml` changed after the server read it, so that the edit of the field `layout` gives a bad layer
+- **WHEN** a client on the device `laptop` calls `SaveLayout` with the name `mine`, the line `editor`, for its device
 - **THEN** the call fails, and `<dir>/clients/layouts/mine.toml` does not exist
 
 #### Scenario: A write keeps the permissions
-- **GIVEN** `<dir>/clients/devices/laptop.toml` has the mode 0640
-- **WHEN** a client calls `UseLayout` with the device `laptop` and the layout `default`
+- **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` has the mode 0640
+- **WHEN** a client on the device `laptop` calls `UseLayout` with the layout `default`
 - **THEN** the file has the mode 0640
 
 #### Scenario: An error holds no line of the file
@@ -470,53 +470,53 @@ A write call SHALL finish its files and the reload after it, also if its caller 
 - **THEN** `<dir>/clients/layouts/mine.toml` exists, and the store hash of the server changed
 
 ### Requirement: SaveLayout with a key sets the entry of a world
-The call `SaveLayout` SHALL also take an optional key, which is a world name or the name of a game. With a device name and a key, the server SHALL set the entry of that key in `[world-layouts]` of the device layer, in the same write as the layout file, and SHALL NOT set the field `layout`. A key with no device name SHALL be an error, and SHALL write nothing.
+The call `SaveLayout` SHALL also take an optional key, which is a world name or the name of a game. If the device of the caller uses the layout and the call holds a key, the server SHALL set the entry of that key in `[world-layouts]` of the settings of that device, in the same write as the layout file, and SHALL NOT set the field `layout`. A key in a call that does not use the layout SHALL be an error, and SHALL write nothing.
 
 #### Scenario: A save with a key
 - **GIVEN** a server serves an empty configuration directory `<dir>`
-- **WHEN** a client calls `SaveLayout` with the name `mine`, the lines `output` and `editor below main`, the device `laptop` and the key `alpha/aria`
+- **WHEN** a client on the device `laptop` calls `SaveLayout` with the name `mine`, the lines `output` and `editor below main` and the key `alpha/aria`, for its device
 - **THEN** `<dir>/clients/layouts/mine.toml` holds the two lines
-- **AND** `<dir>/clients/devices/laptop.toml` holds the entry `"alpha/aria" = "mine"` in `[world-layouts]`, and no field `layout`
+- **AND** `<dir>/clients/devices/<id of laptop>.toml` holds the entry `"alpha/aria" = "mine"` in `[world-layouts]`, and no field `layout`
 
 #### Scenario: A save with a key and no device
 - **GIVEN** a server serves an empty configuration directory `<dir>`
-- **WHEN** a client calls `SaveLayout` with the name `mine`, the line `editor`, no device and the key `alpha/aria`
+- **WHEN** a client calls `SaveLayout` with the name `mine`, the line `editor` and the key `alpha/aria`, and not for its device
 - **THEN** the call fails, its error contains `device`, and `<dir>/clients/layouts/mine.toml` does not exist
 
 ### Requirement: UseLayout sets the layout of a device
-The call `UseLayout` SHALL take a device name and the name of a layout. `SaveLayout` with a device name SHALL do the same in the same write as the layout file. The server SHALL set the field `layout` in `clients/devices/<device>.toml`, and SHALL keep each other line of the file, its comments included. With no such file, it SHALL make one. It SHALL then read the directory again.
+The call `UseLayout` SHALL take the name of a layout, and act on the device of the caller. `SaveLayout` for that device SHALL do the same in the same write as the layout file. The server SHALL set the field `layout` in `clients/devices/<id>.toml`, where `<id>` is the id of the device, and SHALL keep each other line of the file, its comments included. With no such file, it SHALL make one. It SHALL then read the directory again.
 
 #### Scenario: A device file with a comment
-- **GIVEN** `<dir>/clients/devices/laptop.toml` holds the comment `# my laptop` and `echo = "show"`, and a server serves `<dir>`
-- **WHEN** a client calls `UseLayout` with the device `laptop` and the layout `default`
+- **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` holds the comment `# my laptop` and `echo = "show"`, and a server serves `<dir>`
+- **WHEN** a client on the device `laptop` calls `UseLayout` with the layout `default`
 - **THEN** the file holds `# my laptop`, `echo = "show"` and `layout = "default"`
 
 #### Scenario: No device file
 - **GIVEN** a server serves `<dir>`, which holds no `clients` directory
-- **WHEN** the user runs `mu layout use default --device laptop`
-- **THEN** `<dir>/clients/devices/laptop.toml` holds `layout = "default"`
+- **WHEN** the user runs `mu layout use default` on the device `laptop`
+- **THEN** `<dir>/clients/devices/<id of laptop>.toml` holds `layout = "default"`
 
 ### Requirement: UseLayout refuses what it cannot apply
-An unknown layout SHALL be an error that names it, and SHALL write nothing. So SHALL a bad device name, and a device file that is a bad layer.
+An unknown layout SHALL be an error that names it, and SHALL write nothing. So SHALL a settings file of the device that is a bad layer.
 
 #### Scenario: An unknown layout
 - **GIVEN** a server serves `<dir>`
-- **WHEN** the user runs `mu layout use gone --device laptop`
+- **WHEN** the user runs `mu layout use gone` on the device `laptop`
 - **THEN** the exit status is 1, and stderr contains `gone`
-- **AND** no file `<dir>/clients/devices/laptop.toml` exists
+- **AND** no file `<dir>/clients/devices/<id of laptop>.toml` exists
 
 #### Scenario: A bad device layer
-- **GIVEN** `<dir>/clients/devices/laptop.toml` holds `echo = `, and a server serves `<dir>`
-- **WHEN** a client calls `UseLayout` with the device `laptop` and the layout `default`
-- **THEN** the call fails, and its error contains `clients/devices/laptop.toml`
+- **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` holds `echo = `, and a server serves `<dir>`
+- **WHEN** a client on the device `laptop` calls `UseLayout` with the layout `default`
+- **THEN** the call fails, and its error contains `clients/devices/<id of laptop>.toml`
 - **AND** the file still holds `echo = `
 
 ### Requirement: An attached client gets a saved layout
 After a `SaveLayout` or a `UseLayout`, the watch of the configuration SHALL send a new hash, as after a reload. Each attached client whose layout changed SHALL draw the new layout.
 
 #### Scenario: A use from the command line
-- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and `mu client --device laptop` shows the layout `bare`
-- **WHEN** the user runs `mu layout use default --device laptop` in another terminal
+- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and `mu client` on the device `laptop` shows the layout `bare`
+- **WHEN** the user runs `mu layout use default` on the device `laptop` in another terminal
 - **THEN** the bottom row of the client is the statusline
 
 ### Requirement: mu layout prints layouts
@@ -535,7 +535,7 @@ After a `SaveLayout` or a `UseLayout`, the watch of the configuration SHALL send
 - **AND** stdout holds a picture with the words `tabs`, `main`, `editor` and `statusline` from top to bottom
 
 ### Requirement: mu layout reaches only a private socket
-`mu layout use <name>` SHALL call `UseLayout` with the device name of the requirement "The device name". Each `mu layout` command SHALL follow the requirement "mu config reaches only a private socket". No `mu layout` command SHALL start a server.
+`mu layout use <name>` SHALL call `UseLayout`, which acts on the device of the caller. No `mu layout` command SHALL have the flag `--device`. Each `mu layout` command SHALL follow the requirement "mu config reaches only a private socket". No `mu layout` command SHALL start a server.
 
 #### Scenario: An open socket directory
 - **GIVEN** a server serves `<dir>`, and the directory of its socket has mode 0755
@@ -548,7 +548,7 @@ After a `SaveLayout` or a `UseLayout`, the watch of the configuration SHALL send
 - **THEN** the exit status is 1, and no file `<dir>/s.sock` exists
 
 ### Requirement: EditLayout changes one line of a layout
-The call `EditLayout` SHALL take the name of a layout, one change, and an optional device name. A change SHALL be one of these: place, hide or size a block, insert, replace or delete a line, set a table, or set `quiet`. The server SHALL apply the change with the rules of the client commands of the same names, and save the result as `SaveLayout` does. The reply SHALL hold the new layout, and SHALL say whether mu wrote the whole plan again.
+The call `EditLayout` SHALL take the name of a layout, and one change. A change SHALL be one of these: place, hide or size a block, insert, replace or delete a line, set a table, or set `quiet`. The server SHALL apply the change with the rules of the client commands of the same names, and save the result as `SaveLayout` does. The reply SHALL hold the new layout, and SHALL say whether mu wrote the whole plan again.
 
 #### Scenario: An edit places a block
 - **GIVEN** `clients/layouts/mine.toml` holds the lines `output` and `editor below main`, and a server serves that directory
@@ -596,11 +596,11 @@ The call `EditLayout` SHALL take the name of a layout, one change, and an option
 - **THEN** `mu layout plan-show mine` holds `quiet = ["sent", "chan-*"]`
 
 ### Requirement: EditLayout refuses what it cannot save
-For a built-in layout, `EditLayout` SHALL need the device name, and SHALL save under that name if the name is free or if the request says to replace the layout that has it. A change that the layout rules refuse SHALL be an error with the reason, and SHALL write nothing.
+For a built-in layout, `EditLayout` SHALL save under the name of the device of the caller if the name is free or if the request says to replace the layout that has it. A change that the layout rules refuse SHALL be an error with the reason, and SHALL write nothing.
 
 #### Scenario: An edit of a built-in layout
 - **GIVEN** a server serves `<dir>`, which holds no `clients` directory
-- **WHEN** the user runs `mu layout block-hide default tabs --device laptop`
+- **WHEN** the user runs `mu layout block-hide default tabs` on the device `laptop`
 - **THEN** `<dir>/clients/layouts/laptop.toml` holds the lines `output`, `editor below main`, `statusline below editor` and `quiet = ["sent"]`
 - **AND** `mu config show --device laptop` holds `layout = "laptop"`
 
@@ -636,22 +636,22 @@ The table `[world-layouts]` of a client layer SHALL map a world name or the name
 
 #### Scenario: A device adds an entry
 - **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/global.toml` holds `[world-layouts]` with `alpha = "bare"`
-- **AND** `clients/devices/laptop.toml` holds `[world-layouts]` with `"alpha/aria" = "default"`
+- **AND** `clients/devices/<id of laptop>.toml` holds `[world-layouts]` with `"alpha/aria" = "default"`
 - **AND** a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stdout holds `world-layouts.alpha = "bare"` with the source `clients/global.toml`
-- **AND** stdout holds `world-layouts."alpha/aria" = "default"` with the source `clients/devices/laptop.toml`
+- **AND** stdout holds `world-layouts."alpha/aria" = "default"` with the source `clients/devices/<id of laptop>.toml`
 
 #### Scenario: A device replaces an entry
-- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/global.toml` holds `[world-layouts]` with `alpha = "bare"`, and `clients/devices/laptop.toml` holds `[world-layouts]` with `alpha = "default"`
+- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/global.toml` holds `[world-layouts]` with `alpha = "bare"`, and `clients/devices/<id of laptop>.toml` holds `[world-layouts]` with `alpha = "default"`
 - **AND** a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `world-layouts.alpha = "default"` with the source `clients/devices/laptop.toml`
+- **THEN** stdout holds `world-layouts.alpha = "default"` with the source `clients/devices/<id of laptop>.toml`
 - **AND** stdout does not hold `world-layouts.alpha = "bare"`
 
 #### Scenario: An entry for a world that the server does not have
 - **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/global.toml` holds `[world-layouts]` with `"zeta/zed" = "bare"`, and a server with no world serves that directory on `<dir>/s.sock`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stderr is empty
 
 #### Scenario: A change to the layout file of an entry changes the revision
@@ -677,25 +677,25 @@ A key of `[world-layouts]` SHALL be a world name or the name of a game. Any othe
 `UseLayout` SHALL also take the name of a world or of a game. The server SHALL then set that entry of `[world-layouts]` in the device file, and SHALL NOT change the field `layout`. With an empty layout name, it SHALL remove the entry. `mu layout use <name>` with `--world <world>` or `--game <game>` SHALL set the entry. `mu layout forget` with one of the two flags SHALL remove it. A bad key, and a removal of an entry that the device file does not hold, SHALL be an error, and SHALL write nothing.
 
 #### Scenario: A use for one world
-- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `<dir>/clients/devices/laptop.toml` holds the comment `# my laptop` and `layout = "default"`, and a server serves `<dir>`
-- **WHEN** the user runs `mu layout use bare --world alpha/aria --device laptop`
+- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `<dir>/clients/devices/<id of laptop>.toml` holds the comment `# my laptop` and `layout = "default"`, and a server serves `<dir>`
+- **WHEN** the user runs `mu layout use bare --world alpha/aria` on the device `laptop`
 - **THEN** the file holds `# my laptop`, `layout = "default"`, and `"alpha/aria" = "bare"` in the table `[world-layouts]`
 
 #### Scenario: A use for a game
 - **GIVEN** `<dir>/clients` holds only `layouts/bare.toml`, which holds `place = ["output", "editor below main"]`, and a server serves `<dir>`
-- **WHEN** the user runs `mu layout use bare --game alpha --device laptop`
-- **THEN** `mu config show --device laptop` holds `world-layouts.alpha = "bare"` with the source `clients/devices/laptop.toml`
+- **WHEN** the user runs `mu layout use bare --game alpha` on the device `laptop`
+- **THEN** `mu config show --device laptop` holds `world-layouts.alpha = "bare"` with the source `clients/devices/<id of laptop>.toml`
 - **AND** it holds `layout = "default"` with the source `default`
 
 #### Scenario: Forget the layout of a world
-- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `<dir>/clients/devices/laptop.toml` holds `[world-layouts]` with `"alpha/aria" = "bare"` and `alpha = "default"`, and a server serves `<dir>`
-- **WHEN** the user runs `mu layout forget --world alpha/aria --device laptop`
+- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `<dir>/clients/devices/<id of laptop>.toml` holds `[world-layouts]` with `"alpha/aria" = "bare"` and `alpha = "default"`, and a server serves `<dir>`
+- **WHEN** the user runs `mu layout forget --world alpha/aria` on the device `laptop`
 - **THEN** the file holds `alpha = "default"`, and does not hold `alpha/aria`
 
 #### Scenario: Forget an entry that is not there
 - **GIVEN** a server serves `<dir>`, which holds no `clients` directory
-- **WHEN** the user runs `mu layout forget --world alpha/ari --device laptop`
-- **THEN** the exit status is 1, stderr holds `alpha/ari`, and `<dir>/clients/devices/laptop.toml` does not exist
+- **WHEN** the user runs `mu layout forget --world alpha/ari` on the device `laptop`
+- **THEN** the exit status is 1, stderr holds `alpha/ari`, and `<dir>/clients/devices/<id of laptop>.toml` does not exist
 
 #### Scenario: Forget an entry that is not there, in each form of the file
 - **GIVEN** the device file has no final newline, or CRLF line ends, or an empty `[world-layouts]` table, and holds no entry `alpha/aria`
@@ -704,16 +704,16 @@ A key of `[world-layouts]` SHALL be a world name or the name of a game. Any othe
 
 #### Scenario: A use with a bad world id
 - **GIVEN** a server serves `<dir>`
-- **WHEN** the user runs `mu layout use bare --world a/b/c --device laptop`
+- **WHEN** the user runs `mu layout use bare --world a/b/c` on the device `laptop`
 - **THEN** the exit status is 1, and stderr contains `a/b/c`
-- **AND** no file `<dir>/clients/devices/laptop.toml` exists
+- **AND** no file `<dir>/clients/devices/<id of laptop>.toml` exists
 
 ### Requirement: EditLayout of a built-in layout can name a world
 `EditLayout` SHALL also take a world name. For a built-in layout, the server SHALL then save by the rules of the client for the current world: the same name, and the same entry or field of the device file.
 
 #### Scenario: An edit of the built-in layout of one world
 - **GIVEN** `<dir>/clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "default"`, and a server serves `<dir>`
-- **WHEN** the user runs `mu layout block-place default "tabs at top" --device laptop --world alpha/aria`
+- **WHEN** the user runs `mu layout block-place default "tabs at top" --world alpha/aria` on the device `laptop`
 - **THEN** `<dir>/clients/layouts/laptop.alpha.aria.toml` holds four lines
 - **AND** `mu config show --device laptop` holds `world-layouts."alpha/aria" = "laptop.alpha.aria"` and `layout = "default"`
 
@@ -728,8 +728,8 @@ A key of `[world-layouts]` SHALL be a world name or the name of a game. Any othe
 
 #### Scenario: A reload with a bad layer
 - **GIVEN** a server serves `<dir>` on `<dir>/s.sock`
-- **WHEN** the user writes `echo = "show"` to `<dir>/clients/global.toml` and `echo = "loud"` to `<dir>/clients/devices/laptop.toml`, and runs `mu config reload --server unix://<dir>/s.sock`
-- **THEN** stderr holds one line that contains `clients/devices/laptop.toml` and `echo`
+- **WHEN** the user writes `echo = "show"` to `<dir>/clients/global.toml` and `echo = "loud"` to `<dir>/clients/devices/<id of laptop>.toml`, and runs `mu config reload --server unix://<dir>/s.sock`
+- **THEN** stderr holds one line that contains `clients/devices/<id of laptop>.toml` and `echo`
 - **AND** the exit status is 1
 - **AND** `mu config show --server unix://<dir>/s.sock --device laptop` prints `echo = "show"` with the source `clients/global.toml`
 
@@ -992,9 +992,9 @@ The server SHALL give each layout file a version, which is a text. Two files wit
 - **THEN** the call fails, its error contains `mine` and holds no version, and the file does not exist
 
 #### Scenario: A refused save leaves the device file
-- **GIVEN** `clients/layouts/mine.toml` is a good layout file, and no file `clients/devices/laptop.toml` exists
-- **WHEN** a client calls `SaveLayout` for `mine` with no version and the device `laptop`
-- **THEN** the call fails, and no file `clients/devices/laptop.toml` exists
+- **GIVEN** `clients/layouts/mine.toml` is a good layout file, and no file `clients/devices/<id of laptop>.toml` exists
+- **WHEN** a client on the device `laptop` calls `SaveLayout` for `mine` with no version, for its device
+- **THEN** the call fails, and no file `clients/devices/<id of laptop>.toml` exists
 
 #### Scenario: Two saves at the same time
 - **GIVEN** two clients have the same version of `mine`
@@ -1035,19 +1035,19 @@ IF an edit of a built-in layout makes a layout whose name a layout file has, THE
 
 #### Scenario: The name is taken
 - **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`
-- **WHEN** the user runs `mu layout block-hide default tabs --device laptop`
+- **WHEN** the user runs `mu layout block-hide default tabs` on the device `laptop`
 - **THEN** the exit status is 1, and stderr contains `laptop` and `--replace`
-- **AND** the file still holds its two lines, and no file `clients/devices/laptop.toml` exists
+- **AND** the file still holds its two lines, and no file `clients/devices/<id of laptop>.toml` exists
 
 #### Scenario: A replace on request
 - **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`
-- **WHEN** the user runs `mu layout block-hide default tabs --device laptop --replace`
+- **WHEN** the user runs `mu layout block-hide default tabs --replace` on the device `laptop`
 - **THEN** the file holds the lines `output`, `editor below main` and `statusline below editor`
 - **AND** `mu config show --device laptop` holds `layout = "laptop"`
 
 #### Scenario: The flag with a free name
 - **GIVEN** a server serves `<dir>`, which holds no layout file
-- **WHEN** the user runs `mu layout block-hide default tabs --device laptop --replace`
+- **WHEN** the user runs `mu layout block-hide default tabs --replace` on the device `laptop`
 - **THEN** the exit status is 0, and `clients/layouts/laptop.toml` exists
 
 #### Scenario: The flag with a player layout

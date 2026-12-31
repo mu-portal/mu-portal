@@ -12,9 +12,9 @@ An info, warning, error or system line is a line of one of the four kinds of the
 Each notice of the client SHALL have one level: info, warning or error. A notice of a bad layer from the server SHALL be a warning.
 
 #### Scenario: A bad layer is a warning
-- **GIVEN** `clients/devices/laptop.toml` holds `echo = `, and a server has the fake world `alpha/aria`
-- **WHEN** the user starts `mu client --device laptop`
-- **THEN** the screen shows a warning line that contains `clients/devices/laptop.toml`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `echo = `, and a server has the fake world `alpha/aria`
+- **WHEN** the user starts `mu client` on the device `laptop`
+- **THEN** the screen shows a warning line that contains `clients/devices/<id of laptop>.toml`
 
 ### Requirement: The level follows the cause
 The notice SHALL be a warning if the client or the server refuses what the user asked, if a command of the user runs but its result does not show, or if a layer or the terminal is in a bad state. If a call to the server fails, the server sends bad data, or the event stream ends, the notice SHALL be an error. A send that does not reach the game counts as a refused text, so its notice SHALL be a warning. Each other notice SHALL be info.
@@ -108,9 +108,9 @@ A warning or an error SHALL show in the alert bar: one row over the top row of t
 - **THEN** the alert bar contains `unknown command` and not `main`
 
 #### Scenario: A bad layer at the start
-- **GIVEN** the first configuration of the server holds the notice `clients/devices/laptop.toml: echo is no string`
+- **GIVEN** the first configuration of the server holds the notice `clients/devices/<id of laptop>.toml: echo is no string`
 - **WHEN** the client starts
-- **THEN** the alert bar of the first frame shows a warning that contains `clients/devices/laptop.toml`
+- **THEN** the alert bar of the first frame shows a warning that contains `clients/devices/<id of laptop>.toml`
 
 #### Scenario: The alert bar in a layout with no main
 - **GIVEN** the layout in use holds the lines `editor`, `output as chat above editor` and `output as side left of chat`, with `[outputs.chat]` `show = ["chan-*", "notices"]`, in a terminal of 80 columns and 24 rows

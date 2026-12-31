@@ -105,14 +105,14 @@ The check `configuration` SHALL load the configuration directory as the server d
 - **THEN** a line holds `configuration`, `problem`, `characters/alpha/aria.toml` and `port`
 
 #### Scenario: Each bad file at once
-- **GIVEN** the games `alpha` and `beta` are good, `<dir>/conf/characters/alpha/aria.toml` and `<dir>/conf/characters/beta/bob.toml` each hold `port = 0`, `<dir>/conf/clients/devices/laptop.toml` holds `echo = "loud"`, and `<dir>/conf/server.toml` holds `colour = 1`
+- **GIVEN** the games `alpha` and `beta` are good, `<dir>/conf/characters/alpha/aria.toml` and `<dir>/conf/characters/beta/bob.toml` each hold `port = 0`, `<dir>/conf/clients/devices/<id of laptop>.toml` holds `echo = "loud"`, and `<dir>/conf/server.toml` holds `colour = 1`
 - **WHEN** the user runs `mu doctor --config <dir>/conf` with no server
 - **THEN** four lines hold `configuration` and `problem`, one for each of the four files
 
 #### Scenario: A bad client layer
-- **GIVEN** `<dir>/conf/clients/devices/laptop.toml` holds `echo = "loud"`
+- **GIVEN** `<dir>/conf/clients/devices/<id of laptop>.toml` holds `echo = "loud"`
 - **WHEN** the user runs `mu doctor --config <dir>/conf` with no server
-- **THEN** a line holds `configuration`, `problem` and `clients/devices/laptop.toml`
+- **THEN** a line holds `configuration`, `problem` and `clients/devices/<id of laptop>.toml`
 
 #### Scenario: A file in an old form
 - **GIVEN** the list of steps holds the step `echo-mode`, which writes `echo` in place of `echo_mode` in a client layer

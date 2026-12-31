@@ -78,8 +78,8 @@ A layout SHALL hold at most one `output` with the name `main`, and a layout with
 
 #### Scenario: A second screen with no main
 - **GIVEN** `clients/layouts/side.toml` holds `place` with the lines `output as side` and `editor below side`, `quiet = ["*"]`, and `[outputs.side]` with `show = ["pages", "chan-*", "notices"]`
-- **AND** `clients/devices/side.toml` holds `layout = "side"`, and a server has the fake world `alpha/aria`
-- **WHEN** the user starts `mu client --device side` in a terminal of 80 columns and 24 rows, the world `alpha/aria` sends `Welcome, aria.` in the stream `main`, and then the line `Hi there.` in the stream `pages`
+- **AND** `clients/devices/<id of side>.toml` holds `layout = "side"`, and a server has the fake world `alpha/aria`
+- **WHEN** the user starts `mu client` on the device `side` in a terminal of 80 columns and 24 rows, the world `alpha/aria` sends `Welcome, aria.` in the stream `main`, and then the line `Hi there.` in the stream `pages`
 - **THEN** the pane of `side` shows `Hi there.`
 - **AND** no row shows `Welcome, aria.`, and no row shows a warning line
 - **AND** row 24 is the editor
@@ -634,12 +634,12 @@ The client SHALL draw the layout of the current world. That SHALL be the layout 
 - **THEN** the editor holds `draft`, and row 24 is the editor
 
 #### Scenario: A world entry of the global layer beats the layout of a device
-- **GIVEN** `clients/global.toml` holds `[world-layouts]` with `alpha = "bare"`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/devices/side.toml` holds `layout = "side"`, and `clients/layouts/side.toml` holds `place` with the lines `output as side` and `editor below side`, and `[outputs.side]` with `show = ["pages", "notices"]`
+- **GIVEN** `clients/global.toml` holds `[world-layouts]` with `alpha = "bare"`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/devices/<id of side>.toml` holds `layout = "side"`, and `clients/layouts/side.toml` holds `place` with the lines `output as side` and `editor below side`, and `[outputs.side]` with `show = ["pages", "notices"]`
 - **AND** a server has the fake worlds `alpha/aria` and `beta/bryn`
-- **WHEN** the user starts `mu client --device side`, and the current world is `alpha/aria`
+- **WHEN** the user starts `mu client` on the device `side`, and the current world is `alpha/aria`
 - **THEN** the layout on the screen is `bare`
 - **WHEN** the user runs the command `/layout-use-world side`
-- **THEN** the layout on the screen is `side`, and `mu config show --device side` holds `world-layouts."alpha/aria" = "side"` with the source `clients/devices/side.toml`
+- **THEN** the layout on the screen is `side`, and `mu config show --device side` holds `world-layouts."alpha/aria" = "side"` with the source `clients/devices/<id of side>.toml`
 
 ### Requirement: A bad list of patterns is refused
 A list `show`, `omit` or `quiet` SHALL hold at most 32 patterns of at most 64 characters, and `show` at least 1. A pattern that is empty, starts with `!`, `re:`, `/` or a digit, is a word of the sentences, or holds a character other than those of a stream name, `*` and `?`, SHALL be bad. The error SHALL name the field.

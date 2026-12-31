@@ -142,7 +142,7 @@ IF iroh is off in `server.toml`, or the journal is in memory, THEN `mu pair` SHA
 - **THEN** stderr holds a warning that names the relay, and stdout holds a link that `mu join` on the same machine can use
 
 ### Requirement: The name of a paired device
-The name of a paired device SHALL be the device name that `mu join` has by the rules of `client-bootstrap`. IF another device with that name is paired, THEN the server SHALL refuse the name before it shows a code, and it SHALL wait for another name on the same connection. A refused name SHALL NOT use up the link.
+The name of a paired device SHALL be the value of `mu join --device`, or the host name of its machine in lowercase. IF another device of the server has that name, the host included, THEN the server SHALL refuse the name before it shows a code, and it SHALL wait for another name on the same connection. A refused name SHALL NOT use up the link.
 
 #### Scenario: A name that is taken
 - **GIVEN** the device `laptop` is paired
@@ -169,21 +169,21 @@ WHEN a device pairs again with the same key, the server SHALL replace its name, 
 - **THEN** the client connects again, and it can send a line
 
 ### Requirement: The name of the server in the link
-The name of the server in the link SHALL be the device name of its host, by the rules of `client-bootstrap`. `mu pair` SHALL take `--device` for it. IF the host name is no valid device name, THEN `mu pair` SHALL offer a name before it opens the pairing. The server SHALL keep the accepted name for each later pairing.
+The name of the server in the link SHALL be the name of its host. `mu pair --device <name>` SHALL set that name. IF the host has no name yet and the host name of the machine is no valid device name, THEN `mu pair` SHALL offer a name before it opens the pairing. The server SHALL keep the accepted name for each later pairing.
 
 #### Scenario: The host name
-- **GIVEN** the host has the device name `desk`
+- **GIVEN** the host has the name `desk`
 - **WHEN** a device joins with the link of `mu pair`
 - **THEN** the pairing file of the device holds the server `desk`
 
 #### Scenario: A host name that is no device name
-- **GIVEN** the host name is `my desk!`, and neither `--device` nor `MU_DEVICE` is given
+- **GIVEN** the host name is `my desk!`, the host has no name yet, and `--device` is not given
 - **WHEN** the user runs `mu pair` and accepts the offered name
 - **THEN** the device that joins knows the server by the offered name
 - **AND** the next `mu pair` uses that name and asks no question about it
 
 ### Requirement: The offer of a name
-IF a host name is no valid device name, or a name is in use, THEN `mu pair` or `mu join` SHALL say why on stderr, offer a random name of two words with a hyphen, and ask. An empty line, `y` or `yes` SHALL take the offer. Another valid name SHALL take its place. At `n`, `no` or the end of stdin, the command SHALL exit with status 1 and name the flag that sets the name.
+IF `mu pair` or `mu join` takes its name from a host name that is no valid device name, or IF the name of `mu join` is in use, THEN the command SHALL say why on stderr, offer a random name of two words with a hyphen, and ask. An empty line, `y` or `yes` SHALL take the offer. Another valid name SHALL take its place. At `n`, `no` or the end of stdin, the command SHALL exit with status 1 and name the flag that sets the name.
 
 #### Scenario: The user accepts the offer
 - **GIVEN** a name that is in use
@@ -224,11 +224,16 @@ IF a host name is no valid device name, or a name is in use, THEN `mu pair` or `
 - **THEN** the exit status is 2
 
 ### Requirement: The server keeps its keys and its devices in one private file
-The server SHALL keep its ML-DSA-65 key, its iroh key and its paired devices in the file `<journal>.devices`, with the mode 0600. It SHALL make the file at the first pairing. For each device it SHALL store the name, the public key, the kind of the key, the scope and the time of the pairing. The file SHALL hold a format version.
+The server SHALL keep its ML-DSA-65 key, its iroh key, the host and its paired devices in the file `<journal>.devices`, with the mode 0600. It SHALL make the file at the first pairing or when the host becomes a device, whichever comes first. For each device it SHALL store the id and the name. For a paired device it SHALL also store the public key, the kind of the key, the scope and the time of the pairing. The file SHALL hold a format version.
 
 #### Scenario: The file of the first pairing
 - **GIVEN** a server with the journal `<dir>/journal.db`, and no file `<dir>/journal.db.devices`
 - **WHEN** the user runs `mu pair`
+- **THEN** the file `<dir>/journal.db.devices` exists with the mode 0600
+
+#### Scenario: The file of the first client
+- **GIVEN** a server with the journal `<dir>/journal.db`, and no file `<dir>/journal.db.devices`
+- **WHEN** the user starts `mu client` on the Unix socket
 - **THEN** the file `<dir>/journal.db.devices` exists with the mode 0600
 
 #### Scenario: The devices after a restart
@@ -237,7 +242,7 @@ The server SHALL keep its ML-DSA-65 key, its iroh key and its paired devices in 
 - **THEN** the exit status of `mu config show` is 0
 
 ### Requirement: A device file that the server cannot use
-IF `<journal>.devices` has a later format, is damaged, is of another kind, or gives access to the group or to others, THEN the server SHALL leave it as it is, log one warning that names it, and take no device. `mu pair`, `mu device list` and `mu device revoke` SHALL then exit with status 1 and name the file.
+IF `<journal>.devices` has a later format, is damaged, is of another kind, or gives access to the group or to others, THEN the server SHALL leave it as it is, log one warning that names it, and take no device. `mu pair` and each verb of `mu device` SHALL then exit with status 1 and name the file.
 
 #### Scenario: A file of a later format
 - **GIVEN** `<dir>/journal.db.devices` has a format version that this build does not know
@@ -298,29 +303,12 @@ IF `<journal>.devices` has a later format, is damaged, is of another kind, or gi
 - **WHEN** the user runs `mu leave attic`
 - **THEN** the exit status is 1, and stderr contains `attic` and `desk`
 
-### Requirement: mu device list shows the paired devices
-`mu device list` SHALL print one line for each paired device, and for each record of a client on the host, in the order of the names. For equal names, the paired device SHALL come first. A line SHALL hold the name, the scope, the day of the pairing, the presence, and the first 16 characters of the hash of the key. With no line, it SHALL print `no devices`. IF the server cannot read its device file, THEN the verb SHALL exit with status 1 and name the file.
-
-#### Scenario: A connected device
-- **GIVEN** the device `laptop` is paired, and `mu client` runs on it with the current world `alpha/aria`
-- **WHEN** the user runs `mu device list` on the host
-- **THEN** stdout holds one line with `laptop`, `play`, `attached` and `alpha/aria`
-
-#### Scenario: No device
-- **WHEN** the user runs `mu device list` on a server with no paired device and no record
-- **THEN** stdout is `no devices` and a line end, and the exit status is 0
-
-#### Scenario: One name on the host and on a paired device
-- **GIVEN** the device `desk` is paired, and a client with the device name `desk` ran on the host
-- **WHEN** the user runs `mu device list`
-- **THEN** stdout holds two lines with `desk`, first the one with `play` and then the one with `host`
-
 ### Requirement: mu device revoke removes a device
-`mu device revoke <name>` SHALL remove the device from the store, print `<name>: revoked` and exit with status 0, unless a copy of the device file stays. IF no paired device has the name, THEN it SHALL exit with status 1 and name the device. A revoked device SHALL NOT connect again without a new pairing, also after a restart of the server.
+`mu device revoke <name>` SHALL remove the device from the store, print `<name>: revoked` and exit with status 0, unless a copy of the device file stays. IF no device has the name, THEN it SHALL exit with status 1 and name the device. A revoked device SHALL NOT connect again without a new pairing, also after a restart of the server.
 
 #### Scenario: A revoked device
 - **GIVEN** the device `laptop` is paired
-- **WHEN** the user runs `mu device revoke laptop` on the host, and then `laptop` runs `mu config show`
+- **WHEN** the user runs `mu device revoke laptop --yes` on the host, and then `laptop` runs `mu config show`
 - **THEN** stdout of the first command is `laptop: revoked` and a line end
 - **AND** the second command exits with status 1
 
@@ -531,10 +519,10 @@ IF iroh cannot start, or loses its relay, THEN the server SHALL log one warning 
 - **AND** `ListWorlds` on the Unix socket answers after each of them
 
 ### Requirement: A line of mu device list shows the presence
-A line of `mu device list` SHALL show `attached`, or `last used` with the local date and time. For a paired device that never attached, it SHALL show `not attached`. It SHALL then show the current world of the record, or `-`. For a client on the host, it SHALL show `host` as the scope, and `-` for the day and the hash.
+A line of `mu device list` SHALL show `attached`, or `last used` with the local date and time. For a paired device that never attached, it SHALL show `not attached`. It SHALL then show the current world of the record, or `-`. For the host, it SHALL show `host` as the scope, and `-` for the day and the hash.
 
 #### Scenario: A client on the host
-- **GIVEN** a client with the device name `desk` ran on the host with the current world `alpha/aria`, and left
+- **GIVEN** a client on the device `desk` ran on the host with the current world `alpha/aria`, and left
 - **WHEN** the user runs `mu device list`
 - **THEN** stdout holds one line with `desk`, `host`, `last used` and `alpha/aria`
 
@@ -548,21 +536,33 @@ WHEN the owner revokes a device, the server SHALL also delete each copy of the d
 
 #### Scenario: Two copies
 - **GIVEN** the device `laptop` is paired, and `<journal>.devices.format-1` and `<journal>.devices.format-1.2` are copies of the device file
-- **WHEN** the user runs `mu device revoke laptop`
+- **WHEN** the user runs `mu device revoke laptop --yes`
 - **THEN** stdout is `laptop: revoked` and a line end, and none of the two copies exists
 
 #### Scenario: A device file of another name
 - **GIVEN** the device `laptop` is paired, `<journal>.devices.format-1` is a text file, and `<journal>.devices.old` is a copy of the device file
-- **WHEN** the user runs `mu device revoke laptop`
+- **WHEN** the user runs `mu device revoke laptop --yes`
 - **THEN** the exit status is 0, and both files are still there
 
 #### Scenario: A copy that stays
 - **GIVEN** the device `laptop` is paired, and `<journal>.devices.format-1` is a file that the server cannot read
-- **WHEN** the user runs `mu device revoke laptop`
+- **WHEN** the user runs `mu device revoke laptop --yes`
 - **THEN** the exit status is 1, and stderr says that `laptop` is revoked and names `<journal>.devices.format-1`
 - **AND** `mu device list` does not show `laptop`, and `laptop` cannot connect
 
 #### Scenario: A revoke that fails
 - **GIVEN** the device `laptop` is paired, `<journal>.devices.format-1` is a file that the server cannot read, and the server cannot write the device file
-- **WHEN** the user runs `mu device revoke laptop`
+- **WHEN** the user runs `mu device revoke laptop --yes`
 - **THEN** the exit status is 1, and stderr names `<journal>.devices` and does not say that `laptop` is revoked
+
+### Requirement: mu device list shows the devices
+`mu device list` SHALL print one line for the host, if it is a device, and for each paired device, in the order of the names. A line SHALL hold the name, the scope, the day of the pairing, the presence, and the first 16 characters of the hash of the key. With no line, it SHALL print `no devices`. IF the server cannot read its device file, THEN the verb SHALL exit with status 1 and name the file.
+
+#### Scenario: A connected device
+- **GIVEN** the device `laptop` is paired with the scope `play`, and `mu client` runs on it with the current world `alpha/aria`
+- **WHEN** the user runs `mu device list` on the host
+- **THEN** stdout holds one line with `laptop`, `play`, `attached` and `alpha/aria`
+
+#### Scenario: No device
+- **WHEN** the user runs `mu device list` on a server with no paired device, on whose host no client ever ran
+- **THEN** stdout is `no devices` and a line end, and the exit status is 0
