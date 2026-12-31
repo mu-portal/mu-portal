@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-31T16:09:50+00:00
-head: 252991ccf477391b9ccd64bf2b00832358f5173f
-round: 5
+reviewed_at: 2026-12-31T18:29:16+00:00
+head: c099a59d3cc0ffab263947c43c022e99b7cf56c7
+round: 6
 next_id: 21
 lenses:
   spec-lint: not-applicable
@@ -37,6 +37,7 @@ None.
 | 3 | implementation | pass | 475ec3f0bc90f02173d4bd1cbf6724c41b06f9ed | 98d64ba339030a1e2fe11ced64695cfaa3932e242c92798e8085809017cfe9e0 | 3b17f87abe7b | approve | 0 | 0 | 0 | 18 |  |
 | 4 | implementation | pass | e8ad49d29f6a625ef14beba567b93624287d3a3f | cb9739faaae51422cc2928911b80ec98c615c8726ca2c7fbfe90e8e79c234840 | 5f03710ffb53 | changes-requested | 2 | 0 | 0 | 0 |  |
 | 5 | implementation | retry | 252991ccf477391b9ccd64bf2b00832358f5173f | cb9739faaae51422cc2928911b80ec98c615c8726ca2c7fbfe90e8e79c234840 | 5f03710ffb53 | approve | 0 | 0 | 0 | 3 |  |
+| 6 | implementation | pass | c099a59d3cc0ffab263947c43c022e99b7cf56c7 | cb9739faaae51422cc2928911b80ec98c615c8726ca2c7fbfe90e8e79c234840 | 5f03710ffb53 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -46,79 +47,79 @@ judge: 0 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The fields of a client layer | MET | crates/mu-config/src/layer.rs:116 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layer.rs:153 — "pub editor_counts: Option<EditorCountsTable>,"; crates/mu-server/src/store.rs:540 — "Err(error) => return State::Bad(Notice::whole(path, &error.to_string())),"; crates/mu-core/src/world/parse.rs:56 — "ConfigError::field(place, path, "is not a valid field or value")"; crates/mu-cli/tests/config_store.rs:1157 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:2904 — ""editor-counts.show = [\\"lines\\"] # clients/devices/laptop.toml","; crates/mu-config/tests/layer.rs:241 — "assert!(toml::from_str::<ClientLayer>(text).is_err(), "{text}");" |  | 4 |
-| A rule lies between each two panes | MET | crates/mu-config/src/layout/solve.rs:402 — "divider = Some(area.slice(dir, at, gap));"; crates/mu-config/src/layout/solve.rs:477 — "(true, false, true, true) => '┴',"; crates/mu-tui/src/view.rs:76 — "each.set_char(cell.mark)"; crates/mu-tui/src/view.rs:111 — ".set_stringn(column, row, &readout.text, width, style);"; crates/mu-cli/tests/client.rs:2384 — "assert_eq!(char_at(&rows[20], 56), Some('┴'), "{}", client.contents());"; crates/mu-cli/tests/client.rs:2405 — "(edges, rows[0].contains('─'), rows[23].contains('─')),"; crates/mu-tui/tests/editor_counts.rs:370 — "assert!(found.ends_with(&format!("{FULL}─")), "{found}");"; crates/mu-tui/tests/editor_counts.rs:371 — "assert!(!found.contains('┴'), "{found}");" |  | 4 |
-| The editor counts have a style | MET | crates/mu-tui/src/view.rs:104 — "model.added(Part::EditorCount)"; crates/mu-config/src/theme.rs:254 — "Self::NoticeInfo \| Self::NoticeWarning \| Self::NoticeError \| Self::System"; crates/mu-config/tests/theme.rs:145 — "[Part::EditorCount, Part::EditorCountOver]"; crates/mu-tui/tests/editor_counts.rs:486 — "assert!(readout.iter().all(\|cell\| cell.style() == line.style()));"; crates/mu-tui/tests/editor_counts.rs:490 — "assert!(readout.iter().all(\|cell\| cell.fg == Color::Green));" |  | 4 |
-| The counts above the limit have a style | MET | crates/mu-tui/src/view.rs:102 — "warning.patch(model.added(Part::EditorCountOver))"; crates/mu-config/src/theme.rs:254 — "Self::NoticeInfo \| Self::NoticeWarning \| Self::NoticeError \| Self::System"; crates/mu-config/tests/theme.rs:145 — "[Part::EditorCount, Part::EditorCountOver]"; crates/mu-tui/tests/editor_counts.rs:533 — "cell.fg == Color::Rgb(229, 192, 123) && !cell.modifier.contains(Modifier::UNDERLINED)"; crates/mu-tui/tests/editor_counts.rs:542 — ".all(\|cell\| cell.fg == Color::Magenta && cell.modifier.contains(Modifier::BOLD))" |  | 4 |
-| mu config show prints the defaults of a table that the server does not send | MET | crates/mu-cli/src/config_verb.rs:170 — "let (sent, counts) = (reply.editor_counts.as_option(), EditorCounts::default());"; crates/mu-cli/src/config_verb.rs:191 — ""editor-counts.show" => Some(sent.map_or_else("; crates/mu-cli/src/config_verb.rs:199 — "\|\| counts.labels.name().to_owned(),"; crates/mu-cli/src/config_verb.rs:220 — ".map_or("default", String::as_str)"; crates/mu-cli/src/config_verb.rs:316 — "let text = render(&proto::GetClientConfigResponse::default());"; crates/mu-cli/src/config_verb.rs:325 — "assert!(text.contains(line), "{line}: {text}");" |  | 4 |
-| An editor shows the counts of its text | MET | crates/mu-tui/src/view.rs:132 — ".any(\|line\| line.holds(area.x, row) && line.holds(right, row))"; crates/mu-tui/src/view.rs:90 — "if counts.is_empty() {"; crates/mu-tui/src/editor_counts.rs:82 — "let text = format!(" {} ", words.join(BETWEEN));"; crates/mu-tui/tests/editor_counts.rs:326 — "assert!(row(&mut app, 23).ends_with(&format!("{FULL}─")));"; crates/mu-tui/tests/editor_counts.rs:336 — "assert_eq!(row(&mut app, 23), plain(80));"; crates/mu-tui/tests/editor_counts.rs:395 — ".any(\|row\| row.contains("zzz") && row.contains("1 MiB"))," |  | 5 |
-| The readout sits on a divider line | MET | crates/mu-tui/src/view.rs:135 — "if holds(below) {"; crates/mu-tui/src/view.rs:138 — "let above = area.y.checked_sub(1).filter(\|row\| holds(*row))?;"; crates/mu-tui/src/view.rs:108 — "let column = pane.x + u16::try_from(columns - 1 - width).unwrap_or_default();"; crates/mu-tui/tests/editor_counts.rs:345 — "found.ends_with(" 3 chars · 1 word · 1 line · <1% of 1 MiB ─"),"; crates/mu-tui/tests/editor_counts.rs:355 — "assert!(found.contains("one") && !found.contains("chars"), "{found}");"; crates/mu-tui/tests/editor_counts.rs:413 — "found.ends_with(" 9 chars · 2 words · 1 line · <1% of 1 MiB ─")," |  | 5 |
-| A shared line belongs to the upper editor | MET | crates/mu-tui/src/view.rs:132 — "let taken = editor_panes(solved).any(\|(other, _)\| {"; crates/mu-tui/tests/editor_counts.rs:412 — "assert!(!all.contains("9 chars"), "{all}");"; crates/mu-tui/tests/editor_counts.rs:413 — "assert_eq!(row(&mut lower, 23), plain(80));" |  | 4 |
-| Each count has one meaning | MET | crates/mu-tui/src/editor_counts.rs:43 — "words: text.split_whitespace().count(),"; crates/mu-tui/tests/editor_counts.rs:159 — "assert!(found.contains(wanted), "{wanted}: {found}");"; crates/mu-tui/tests/editor_counts.rs:168 — "assert!(found.contains(" 1 char · 1 word · 1 line · "), "{found}");" |  | 4 |
-| The limit count is a percent of the draft limit | MET | crates/mu-tui/src/editor_counts.rs:111 — "let percent = match self.bytes.saturating_mul(100) / DRAFT_MAX {"; crates/mu-tui/tests/editor_counts.rs:183 — "assert!(found.contains(wanted), "{wanted}: {found}");" |  | 4 |
-| A text above the limit shows that it is not saved | MET | crates/mu-tui/src/editor_counts.rs:67 — "if over && !parts.contains(&CountPart::Limit) {"; crates/mu-tui/tests/editor_counts.rs:196 — "over.contains(" 1048577 chars · 1 word · 1 line · over 1 MiB, not saved "),"; crates/mu-tui/tests/editor_counts.rs:209 — "found.ends_with(" 1048577 · over 1 MiB, not saved ─"),"; crates/mu-tui/tests/editor_counts.rs:273 — "assert_eq!(row(&mut app, 23), plain(80));" |  | 4 |
-| A narrow editor shortens the readout | MET | crates/mu-tui/src/editor_counts.rs:76 — "let mut left_out = [CountPart::Lines, CountPart::Words, last].into_iter();"; crates/mu-tui/tests/editor_counts.rs:256 — "assert_eq!(found, wanted, "{columns} columns");" |  | 4 |
-| Arrange mode hides the readout | MET | crates/mu-tui/src/view.rs:211 — "if !model.arranges() {"; crates/mu-tui/tests/editor_counts.rs:422 — "assert!(app.arranges() && !on.contains("chars"), "{on}");"; crates/mu-tui/tests/editor_counts.rs:426 — "assert!(off.contains(" 3 chars "), "{off}");" |  | 4 |
-| The field show picks the counts | MET | crates/mu-config/src/label.rs:245 — "pub const ALL: [Self; 4] = [Self::Chars, Self::Words, Self::Lines, Self::Limit];"; crates/mu-tui/src/editor_counts.rs:62 — "if settings.show.is_empty() {"; crates/mu-cli/tests/config_store.rs:2882 — ""editor-counts.show = [\\"chars\\", \\"words\\", \\"lines\\", \\"limit\\"] # default","; crates/mu-tui/tests/editor_counts.rs:265 — "assert_eq!(found, format!("{} 2 words · 11 chars ─", plain(59)));"; crates/mu-tui/tests/editor_counts.rs:440 — "assert_eq!(row(&mut app, 23), format!("{} 3 chars ─", plain(70)));" |  | 4 |
-| The field labels sets the words of the counts | MET | crates/mu-tui/src/editor_counts.rs:104 — "CountLabels::Letters => format!("{count}{letter}"),"; crates/mu-tui/tests/editor_counts.rs:287 — "assert!(found.ends_with(wanted), "{labels}: {found}");" |  | 4 |
-| A layer sets each field of the counts | MET | crates/mu-config/src/layer.rs:583 — ""editor-counts.show","; crates/mu-server/src/store.rs:904 — "editor_counts: merged"; crates/mu-cli/tests/config_store.rs:2904 — ""editor-counts.show = [\\"lines\\"] # clients/devices/laptop.toml","; crates/mu-cli/tests/config_store.rs:2905 — ""editor-counts.labels = \\"letters\\" # clients/global.toml"," |  | 4 |
-| A bad table of counts makes its layer bad | MET | crates/mu-config/src/layer.rs:618 — "if let Some(counts) = &layer.editor_counts {"; crates/mu-core/src/world/parse.rs:56 — "ConfigError::field(place, path, "is not a valid field or value")"; crates/mu-cli/tests/config_store.rs:2847 — "&["clients/global.toml", "editor-counts.show", "bytes"],"; crates/mu-cli/tests/config_store.rs:2859 — "&["clients/global.toml", "editor-counts.show", "chars"],"; crates/mu-cli/tests/config_store.rs:2871 — "&["clients/global.toml", "editor-counts.labels", "short"],"; crates/mu-config/tests/layer.rs:241 — "assert!(toml::from_str::<ClientLayer>(text).is_err(), "{text}");" |  | 4 |
+| The fields of a client layer | MET | crates/mu-config/src/layer.rs:116 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layer.rs:153 — "pub editor_counts: Option<EditorCountsTable>,"; crates/mu-config/src/layer.rs:468 — "#[serde(deny_unknown_fields)]"; crates/mu-server/src/store.rs:540 — "Err(error) => return State::Bad(Notice::whole(path, &error.to_string())),"; crates/mu-cli/tests/config_store.rs:1151 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "server"]);"; crates/mu-cli/tests/config_store.rs:1157 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1311 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml:1:"]);"; crates/mu-cli/tests/config_store.rs:1327 — "one_line_with(&output, &["clients/global.toml"]);"; crates/mu-cli/tests/config_store.rs:1853 — ""layout = \\"bare\\" # clients/global.toml","; crates/mu-cli/tests/config_store.rs:1866 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "layout"]);"; crates/mu-cli/tests/config_store.rs:1872 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1967 — ""world-layouts.\\"alpha/aria\\" = \\"bare\\" # clients/global.toml""; crates/mu-cli/tests/config_store.rs:2904 — ""editor-counts.show = [\\"lines\\"] # clients/devices/laptop.toml"," |  | 6 |
+| A rule lies between each two panes | MET | crates/mu-config/src/layout/solve.rs:402 — "divider = Some(area.slice(dir, at, gap));"; crates/mu-config/src/layout/solve.rs:477 — "(true, false, true, true) => '┴',"; crates/mu-tui/src/view.rs:76 — "each.set_char(cell.mark)"; crates/mu-tui/src/view.rs:111 — ".set_stringn(column, row, &readout.text, width, style);"; crates/mu-cli/tests/client.rs:2384 — "assert_eq!(char_at(&rows[20], 56), Some('┴'), "{}", client.contents());"; crates/mu-cli/tests/client.rs:2405 — "(edges, rows[0].contains('─'), rows[23].contains('─')),"; crates/mu-tui/tests/editor_counts.rs:369 — "assert!(empty.contains('┴'), "{empty}");"; crates/mu-tui/tests/editor_counts.rs:370 — "assert!(found.ends_with(&format!("{FULL}─")), "{found}");"; crates/mu-tui/tests/editor_counts.rs:371 — "assert!(!found.contains('┴'), "{found}");" |  | 6 |
+| The editor counts have a style | MET | crates/mu-tui/src/view.rs:104 — "model.added(Part::EditorCount)"; crates/mu-tui/src/view.rs:111 — ".set_stringn(column, row, &readout.text, width, style);"; crates/mu-config/src/theme.rs:210 — "Self::EditorCount => "editor-count","; crates/mu-tui/tests/editor_counts.rs:512 — "assert!(readout.iter().all(\|cell\| cell.style() == line.style()));"; crates/mu-tui/tests/editor_counts.rs:516 — "assert!(readout.iter().all(\|cell\| cell.fg == Color::Green));"; crates/mu-config/tests/theme.rs:145 — "[Part::EditorCount, Part::EditorCountOver]" |  | 6 |
+| The counts above the limit have a style | MET | crates/mu-tui/src/view.rs:102 — "warning.patch(model.added(Part::EditorCountOver))"; crates/mu-tui/src/editor_counts.rs:65 — "let over = over_draft_max(self.bytes);"; crates/mu-config/src/theme.rs:211 — "Self::EditorCountOver => "editor-count-over","; crates/mu-tui/tests/editor_counts.rs:567 — "cell.fg == Color::Rgb(229, 192, 123) && !cell.modifier.contains(Modifier::UNDERLINED)"; crates/mu-tui/tests/editor_counts.rs:576 — ".all(\|cell\| cell.fg == Color::Magenta && cell.modifier.contains(Modifier::BOLD))"; crates/mu-config/tests/theme.rs:145 — "[Part::EditorCount, Part::EditorCountOver]" |  | 6 |
+| mu config show prints the defaults of a table that the server does not send | MET | crates/mu-cli/src/config_verb.rs:170 — "let (sent, counts) = (reply.editor_counts.as_option(), EditorCounts::default());"; crates/mu-cli/src/config_verb.rs:191 — ""editor-counts.show" => Some(sent.map_or_else("; crates/mu-cli/src/config_verb.rs:179 — "\|\| rules.idle_minutes.get().into(),"; crates/mu-cli/src/config_verb.rs:186 — "dividers.map_or(kinds.date, \|sent\| sent.date),"; crates/mu-cli/src/config_verb.rs:220 — ".map_or("default", String::as_str)"; crates/mu-cli/src/config_verb.rs:316 — "let text = render(&proto::GetClientConfigResponse::default());"; crates/mu-cli/src/config_verb.rs:325 — "assert!(text.contains(line), "{line}: {text}");" |  | 6 |
+| An editor shows the counts of its text | MET | crates/mu-tui/src/view.rs:90 — "if counts.is_empty() {"; crates/mu-tui/src/view.rs:132 — ".any(\|line\| line.holds(area.x, row) && line.holds(right, row))"; crates/mu-tui/tests/editor_counts.rs:326 — "assert!(row(&mut app, 23).ends_with(&format!("{FULL}─")));"; crates/mu-tui/tests/editor_counts.rs:336 — "assert_eq!(row(&mut app, 23), plain(80));"; crates/mu-tui/tests/editor_counts.rs:646 — "prop_assert!(on_line && beside, "({x}, {y})\\n{}", screen(&with));" |  | 6 |
+| The readout sits on a divider line | MET | crates/mu-tui/src/view.rs:108 — "let column = pane.x + u16::try_from(columns - 1 - width).unwrap_or_default();"; crates/mu-tui/src/view.rs:138 — "let above = area.y.checked_sub(1).filter(\|row\| holds(*row))?;"; crates/mu-tui/tests/editor_counts.rs:345 — "found.ends_with(" 3 chars · 1 word · 1 line · <1% of 1 MiB ─"),"; crates/mu-tui/tests/editor_counts.rs:355 — "assert!(found.contains("one") && !found.contains("chars"), "{found}");"; crates/mu-tui/tests/editor_counts.rs:413 — "found.ends_with(" 9 chars · 2 words · 1 line · <1% of 1 MiB ─")," |  | 6 |
+| A shared line belongs to the upper editor | MET | crates/mu-tui/src/view.rs:140 — "other.y + other.height == above"; crates/mu-tui/tests/editor_counts.rs:438 — "assert!(!all.contains("9 chars"), "{all}");"; crates/mu-tui/tests/editor_counts.rs:439 — "assert_eq!(row(&mut lower, 23), plain(80));" |  | 6 |
+| Each count has one meaning | MET | crates/mu-tui/src/editor_counts.rs:43 — "words: text.split_whitespace().count(),"; crates/mu-tui/src/editor_counts.rs:103 — "CountLabels::Words => format!("{count} {}", if count == 1 { one } else { many }),"; crates/mu-tui/tests/editor_counts.rs:159 — "assert!(found.contains(wanted), "{wanted}: {found}");"; crates/mu-tui/tests/editor_counts.rs:168 — "assert!(found.contains(" 1 char · 1 word · 1 line · "), "{found}");" |  | 6 |
+| The limit count is a percent of the draft limit | MET | crates/mu-tui/src/editor_counts.rs:111 — "let percent = match self.bytes.saturating_mul(100) / DRAFT_MAX {"; crates/mu-tui/tests/editor_counts.rs:179 — "("a".repeat(LIMIT - 1), "· 99% of 1 MiB "),"; crates/mu-tui/tests/editor_counts.rs:183 — "assert!(found.contains(wanted), "{wanted}: {found}");" |  | 6 |
+| A text above the limit shows that it is not saved | MET | crates/mu-tui/src/editor_counts.rs:67 — "if over && !parts.contains(&CountPart::Limit) {"; crates/mu-tui/src/editor_counts.rs:98 — "CountPart::Limit if over => return NOT_SAVED.to_owned(),"; crates/mu-tui/tests/editor_counts.rs:196 — "over.contains(" 1048577 chars · 1 word · 1 line · over 1 MiB, not saved "),"; crates/mu-tui/tests/editor_counts.rs:209 — "found.ends_with(" 1048577 · over 1 MiB, not saved ─"),"; crates/mu-tui/tests/editor_counts.rs:270 — "for text in ["hello world".to_owned(), "a".repeat(LIMIT + 1)] {" |  | 6 |
+| A narrow editor shortens the readout | MET | crates/mu-tui/src/editor_counts.rs:76 — "let mut left_out = [CountPart::Lines, CountPart::Words, last].into_iter();"; crates/mu-tui/src/editor_counts.rs:83 — "if profile.width_of(&text) < columns {"; crates/mu-tui/tests/editor_counts.rs:256 — "assert_eq!(found, wanted, "{columns} columns");" |  | 6 |
+| Arrange mode hides the readout | MET | crates/mu-tui/src/view.rs:218 — "if !model.arranges() {"; crates/mu-tui/tests/editor_counts.rs:448 — "assert!(app.arranges() && !on.contains("chars"), "{on}");"; crates/mu-tui/tests/editor_counts.rs:452 — "assert!(off.contains(" 3 chars "), "{off}");" |  | 6 |
+| The field show picks the counts | MET | crates/mu-config/src/layer.rs:515 — "show: CountPart::ALL.to_vec(),"; crates/mu-tui/src/editor_counts.rs:62 — "if settings.show.is_empty() {"; crates/mu-server/src/service.rs:414 — "editor_counts: proto::EditorCounts {"; crates/mu-cli/tests/config_store.rs:2882 — ""editor-counts.show = [\\"chars\\", \\"words\\", \\"lines\\", \\"limit\\"] # default","; crates/mu-tui/tests/editor_counts.rs:265 — "assert_eq!(found, format!("{} 2 words · 11 chars ─", plain(59)));"; crates/mu-tui/tests/editor_counts.rs:466 — "assert_eq!(row(&mut app, 23), format!("{} 3 chars ─", plain(70)));" |  | 6 |
+| The field labels sets the words of the counts | MET | crates/mu-tui/src/editor_counts.rs:104 — "CountLabels::Letters => format!("{count}{letter}"),"; crates/mu-tui/src/editor_counts.rs:117 — "CountLabels::Letters \| CountLabels::Bare => percent,"; crates/mu-tui/tests/editor_counts.rs:287 — "assert!(found.ends_with(wanted), "{labels}: {found}");"; crates/mu-config/tests/layer.rs:192 — "assert_eq!(EditorCounts::default().labels, CountLabels::Words);" |  | 6 |
+| A layer sets each field of the counts | MET | crates/mu-config/src/layer.rs:471 — "#[serde(default, skip_serializing_if = "Option::is_none")]"; crates/mu-server/src/store.rs:904 — "editor_counts: merged"; crates/mu-cli/tests/config_store.rs:2904 — ""editor-counts.show = [\\"lines\\"] # clients/devices/laptop.toml","; crates/mu-cli/tests/config_store.rs:2905 — ""editor-counts.labels = \\"letters\\" # clients/global.toml"," |  | 6 |
+| A bad table of counts makes its layer bad | MET | crates/mu-config/src/layer.rs:618 — "if let Some(counts) = &layer.editor_counts {"; crates/mu-config/src/layer.rs:468 — "#[serde(deny_unknown_fields)]"; crates/mu-server/src/store.rs:549 — "return bad(&format!("{path}: {error}"));"; crates/mu-core/src/world/parse.rs:56 — "ConfigError::field(place, path, "is not a valid field or value")"; crates/mu-cli/tests/config_store.rs:2847 — "&["clients/global.toml", "editor-counts.show", "bytes"],"; crates/mu-cli/tests/config_store.rs:2859 — "&["clients/global.toml", "editor-counts.show", "chars"],"; crates/mu-cli/tests/config_store.rs:2871 — "&["clients/global.toml", "editor-counts.labels", "short"]," |  | 6 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A server table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_server_table"}] | covered | pass | 4 |
-| An unknown field | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_field"}] | covered | pass | 4 |
-| Not TOML | [{"file":"crates/mu-cli/tests/config_store.rs","test":"not_toml"}] | covered | pass | 4 |
-| A file that cannot be read | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_file_that_cannot_be_read"}] | covered | pass | 4 |
-| The three new fields | [{"file":"crates/mu-cli/tests/config_store.rs","test":"the_three_new_fields"}] | covered | pass | 4 |
-| A layout table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_layout_table"}] | covered | pass | 4 |
-| An unknown field of tabs | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_field_of_tabs"}] | covered | pass | 4 |
-| A world layouts table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_world_layouts_table"}] | covered | pass | 4 |
-| The joins of a rule | [{"file":"crates/mu-cli/tests/client.rs","test":"the_joins_of_a_rule"}] | covered | pass | 4 |
-| No rule on the outer edge | [{"file":"crates/mu-cli/tests/client.rs","test":"no_rule_on_the_outer_edge"}] | covered | pass | 4 |
-| A readout covers a join | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_readout_covers_a_join"}] | covered | pass | 4 |
-| The color of the line | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_readout_has_the_line_style"}] | covered | pass | 4 |
-| A layer styles the readout | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_readout_has_the_line_style"}] | covered | pass | 4 |
-| The warning color | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_warning_has_the_warning_style"}] | covered | pass | 4 |
-| A layer styles the warning | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_warning_has_the_warning_style"}] | covered | pass | 4 |
-| An older server that sends neither table | [{"file":"crates/mu-cli/src/config_verb.rs","test":"tables_that_an_older_server_does_not_send_have_their_defaults"}] | covered | pass | 4 |
-| Two stacked editors | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_shared_line_is_the_upper_editors"}] | covered | pass | 4 |
-| The upper editor is empty | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_shared_line_is_the_upper_editors"}] | covered | pass | 4 |
-| A character of two bytes | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"each_count_has_its_meaning"}] | covered | pass | 4 |
-| Two lines | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"each_count_has_its_meaning"}] | covered | pass | 4 |
-| A wrapped line is one line | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"each_count_has_its_meaning"}] | covered | pass | 4 |
-| A tab | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"each_count_has_its_meaning"}] | covered | pass | 4 |
-| Only spaces | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"each_count_has_its_meaning"}] | covered | pass | 4 |
-| Just below 1 percent | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_limit_is_a_percent_of_bytes"}] | covered | pass | 4 |
-| Bytes and not characters | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_limit_is_a_percent_of_bytes"}] | covered | pass | 4 |
-| One byte below the limit | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_limit_is_a_percent_of_bytes"}] | covered | pass | 4 |
-| The largest text | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_limit_is_a_percent_of_bytes"}] | covered | pass | 4 |
-| One byte too many | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_text_over_the_limit_is_not_saved"}] | covered | pass | 4 |
-| The limit count is off | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_limit_count_off_still_warns"}] | covered | pass | 4 |
-| Back below the limit | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_text_over_the_limit_is_not_saved"}] | covered | pass | 4 |
-| 40 columns | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_narrow_editor_shortens_the_readout"}] | covered | pass | 4 |
-| An editor of 30 columns | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_narrow_editor_shortens_the_readout"}] | covered | pass | 4 |
-| An editor of 20 columns | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_narrow_editor_shortens_the_readout"}] | covered | pass | 4 |
-| No form fits | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_narrow_editor_shortens_the_readout"}] | covered | pass | 4 |
-| Above the limit in 30 columns | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_narrow_editor_shortens_the_readout"}] | covered | pass | 4 |
-| Enter and leave arrange mode | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"arrange_mode_hides_the_readout"}] | covered | pass | 4 |
-| The defaults with their source | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_device_sets_the_count_list"}] | covered | pass | 4 |
-| Two counts in another order | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_list_sets_the_order"}] | covered | pass | 4 |
-| Off | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"an_empty_list_shows_nothing"}] | covered | pass | 4 |
-| A change while the client runs | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_new_configuration_applies"},{"file":"crates/mu-cli/tests/config_store.rs","test":"a_device_sets_the_count_list"}] | covered | pass | 4 |
-| Letters | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"letters_and_no_labels"}] | covered | pass | 4 |
-| No labels | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"letters_and_no_labels"}] | covered | pass | 4 |
-| A device sets the list | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_device_sets_the_count_list"}] | covered | pass | 4 |
-| An unknown count | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_count"},{"file":"crates/mu-config/tests/layer.rs","test":"an_unknown_count_is_bad"}] | covered | pass | 4 |
-| A count twice | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_count_twice"},{"file":"crates/mu-config/tests/layer.rs","test":"a_count_twice_is_bad"}] | covered | pass | 4 |
-| An unknown label form | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_label_form"},{"file":"crates/mu-config/tests/layer.rs","test":"an_unknown_label_form_is_bad"}] | covered | pass | 4 |
-| The default readout | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"default_readout"}] | covered | pass | 5 |
-| An empty editor | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"an_empty_editor_has_none"}] | covered | pass | 5 |
-| No line below | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"no_line_below_takes_the_line_above"}] | covered | pass | 5 |
-| No line at all | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"no_line_shows_none"}] | covered | pass | 5 |
-| Two editors side by side | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"two_editors_side_by_side"}] | covered | pass | 5 |
+| A server table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_server_table"}] | covered | pass | 6 |
+| An unknown field | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_field"}] | covered | pass | 6 |
+| Not TOML | [{"file":"crates/mu-cli/tests/config_store.rs","test":"not_toml"}] | covered | pass | 6 |
+| A file that cannot be read | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_file_that_cannot_be_read"}] | covered | pass | 6 |
+| The three new fields | [{"file":"crates/mu-cli/tests/config_store.rs","test":"the_three_new_fields"}] | covered | pass | 6 |
+| A layout table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_layout_table"}] | covered | pass | 6 |
+| An unknown field of tabs | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_field_of_tabs"}] | covered | pass | 6 |
+| A world layouts table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_world_layouts_table"}] | covered | pass | 6 |
+| The joins of a rule | [{"file":"crates/mu-cli/tests/client.rs","test":"the_joins_of_a_rule"}] | covered | pass | 6 |
+| No rule on the outer edge | [{"file":"crates/mu-cli/tests/client.rs","test":"no_rule_on_the_outer_edge"}] | covered | pass | 6 |
+| A readout covers a join | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_readout_covers_a_join"}] | covered | pass | 6 |
+| The color of the line | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_readout_has_the_line_style"}] | covered | pass | 6 |
+| A layer styles the readout | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_readout_has_the_line_style"}] | covered | pass | 6 |
+| The warning color | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_warning_has_the_warning_style"}] | covered | pass | 6 |
+| A layer styles the warning | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_warning_has_the_warning_style"}] | covered | pass | 6 |
+| An older server that sends neither table | [{"file":"crates/mu-cli/src/config_verb.rs","test":"tables_that_an_older_server_does_not_send_have_their_defaults"}] | covered | pass | 6 |
+| The default readout | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"default_readout"}] | covered | pass | 6 |
+| An empty editor | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"an_empty_editor_has_none"}] | covered | pass | 6 |
+| No line below | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"no_line_below_takes_the_line_above"}] | covered | pass | 6 |
+| No line at all | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"no_line_shows_none"}] | covered | pass | 6 |
+| Two editors side by side | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"two_editors_side_by_side"}] | covered | pass | 6 |
+| Two stacked editors | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_shared_line_is_the_upper_editors"}] | covered | pass | 6 |
+| The upper editor is empty | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_shared_line_is_the_upper_editors"}] | covered | pass | 6 |
+| A character of two bytes | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"each_count_has_its_meaning"}] | covered | pass | 6 |
+| Two lines | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"each_count_has_its_meaning"}] | covered | pass | 6 |
+| A wrapped line is one line | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"each_count_has_its_meaning"}] | covered | pass | 6 |
+| A tab | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"each_count_has_its_meaning"}] | covered | pass | 6 |
+| Only spaces | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"each_count_has_its_meaning"}] | covered | pass | 6 |
+| Just below 1 percent | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_limit_is_a_percent_of_bytes"}] | covered | pass | 6 |
+| Bytes and not characters | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_limit_is_a_percent_of_bytes"}] | covered | pass | 6 |
+| One byte below the limit | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_limit_is_a_percent_of_bytes"}] | covered | pass | 6 |
+| The largest text | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_limit_is_a_percent_of_bytes"}] | covered | pass | 6 |
+| One byte too many | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_text_over_the_limit_is_not_saved"},{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_look_of_a_text_over_the_limit"}] | covered | pass | 6 |
+| The limit count is off | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_limit_count_off_still_warns"}] | covered | pass | 6 |
+| Back below the limit | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_text_over_the_limit_is_not_saved"}] | covered | pass | 6 |
+| 40 columns | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_narrow_editor_shortens_the_readout"}] | covered | pass | 6 |
+| An editor of 30 columns | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_narrow_editor_shortens_the_readout"}] | covered | pass | 6 |
+| An editor of 20 columns | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_narrow_editor_shortens_the_readout"}] | covered | pass | 6 |
+| No form fits | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_narrow_editor_shortens_the_readout"}] | covered | pass | 6 |
+| Above the limit in 30 columns | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_narrow_editor_shortens_the_readout"}] | covered | pass | 6 |
+| Enter and leave arrange mode | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"arrange_mode_hides_the_readout"}] | covered | pass | 6 |
+| The defaults with their source | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_device_sets_the_count_list"}] | covered | pass | 6 |
+| Two counts in another order | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"the_list_sets_the_order"}] | covered | pass | 6 |
+| Off | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"an_empty_list_shows_nothing"}] | covered | pass | 6 |
+| A change while the client runs | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_new_configuration_applies"}] | covered | pass | 6 |
+| Letters | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"letters_and_no_labels"}] | covered | pass | 6 |
+| No labels | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"letters_and_no_labels"}] | covered | pass | 6 |
+| A device sets the list | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_device_sets_the_count_list"}] | covered | pass | 6 |
+| An unknown count | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_count"},{"file":"crates/mu-config/tests/layer.rs","test":"an_unknown_count_is_bad"}] | covered | pass | 6 |
+| A count twice | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_count_twice"},{"file":"crates/mu-config/tests/layer.rs","test":"a_count_twice_is_bad"}] | covered | pass | 6 |
+| An unknown label form | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_label_form"},{"file":"crates/mu-config/tests/layer.rs","test":"an_unknown_label_form_is_bad"}] | covered | pass | 6 |
 
 ### Not run
 
@@ -126,50 +127,51 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-config --test layer --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-config --test theme --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli -p mu-model -p mu-server --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-tui -p mu-cli --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --lib --bins --locked` (round 5)
-- exit 0: `mise run lint:changes` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --lib --bins --locked -E 'test(~tables_that_an_older_server_does_not_send_have_their_defaults)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_rule_on_the_outer_edge)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_joins_of_a_rule)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_count_twice)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_device_sets_the_count_list)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_count)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_label_form)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 5)
-- exit 0: `cargo nextest run -p mu-config --test layer --locked -E 'test(=a_count_twice_is_bad)'` (round 5)
-- exit 0: `cargo nextest run -p mu-config --test layer --locked -E 'test(=an_unknown_count_is_bad)'` (round 5)
-- exit 0: `cargo nextest run -p mu-config --test layer --locked -E 'test(=an_unknown_label_form_is_bad)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_narrow_editor_shortens_the_readout)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_new_configuration_applies)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_readout_covers_a_join)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_shared_line_is_the_upper_editors)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_text_over_the_limit_is_not_saved)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=an_empty_editor_has_none)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=an_empty_list_shows_nothing)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=arrange_mode_hides_the_readout)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=default_readout)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=each_count_has_its_meaning)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=letters_and_no_labels)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=no_line_below_takes_the_line_above)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=no_line_shows_none)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_limit_count_off_still_warns)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_limit_is_a_percent_of_bytes)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_list_sets_the_order)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_readout_has_the_line_style)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_warning_has_the_warning_style)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=two_editors_side_by_side)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test layer --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-config --test theme --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli -p mu-model -p mu-server --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-tui -p mu-cli --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --lib --bins --locked` (round 6)
+- exit 0: `mise run lint:changes` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --lib --bins --locked -E 'test(~tables_that_an_older_server_does_not_send_have_their_defaults)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_rule_on_the_outer_edge)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_joins_of_a_rule)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_count_twice)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_device_sets_the_count_list)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_count)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_label_form)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 6)
+- exit 0: `cargo nextest run -p mu-config --test layer --locked -E 'test(=a_count_twice_is_bad)'` (round 6)
+- exit 0: `cargo nextest run -p mu-config --test layer --locked -E 'test(=an_unknown_count_is_bad)'` (round 6)
+- exit 0: `cargo nextest run -p mu-config --test layer --locked -E 'test(=an_unknown_label_form_is_bad)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_narrow_editor_shortens_the_readout)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_new_configuration_applies)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_readout_covers_a_join)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_shared_line_is_the_upper_editors)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_text_over_the_limit_is_not_saved)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=an_empty_editor_has_none)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=an_empty_list_shows_nothing)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=arrange_mode_hides_the_readout)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=default_readout)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=each_count_has_its_meaning)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=letters_and_no_labels)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=no_line_below_takes_the_line_above)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=no_line_shows_none)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_limit_count_off_still_warns)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_limit_is_a_percent_of_bytes)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_list_sets_the_order)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_readout_has_the_line_style)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_warning_has_the_warning_style)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=two_editors_side_by_side)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=the_look_of_a_text_over_the_limit)'` (round 6)
 
 ## Dropped
 
@@ -177,8 +179,18 @@ None.
 
 ## Lens notes
 
-- verify: R-15, R-19 and R-20 are gone at head: counts_row takes a row only if one divider holds the first and the last column of the editor. A column line can hold both only for an editor of one column, and no readout fits there.
-- verify: A trace of the solver for a_column_line_is_not_the_line_of_an_editor at 80 by 9 puts e2 on row 8 and e3 beside editor on row 9 with no rule between them. The readout of e2 would then cover row 9 without the check of both ends, so the test fails without the fix.
+- verify: The read check of task 3.1 holds: guides/client.md lines 417 to 457 state the place, the meaning of each count, the text over 1 MiB, the narrow editor, the table and the theme parts.
+- verify: The read check of task 3.2 holds: glossary.md line 204 states what the editor counts are and that they show on a line between two panes, beside their editor.
+- verify: The other batches grade the remaining requirements. This batch read the code of D1 to D5 and found no departure from a decision.
+- verify: In a terminal with too few rows for each pane and rule, the solver keeps the cells of a part and draws no rule before it (solve.rs lines 396 to 401). This change does not touch the solver, and the sentence about the rule between two parts is unchanged from the main spec, so it lowers no grade here.
+- verify: This batch checked decision D4 against view.rs. The other batches check the rest of the decisions with their requirements, and batch 1 checks the read checks of tasks.md.
+- verify: Each task in apply.json is done.
+- verify: The two scenarios with a layer give the theme fields to the client in the configuration reply and write no clients/global.toml. The property a_checked_theme_reads_back_from_its_text in crates/mu-config/tests/theme.rs covers the check of a layer table and its way through the reply for each part.
+- verify: No test sets a leader on editor-count or editor-count-over. The code refuses it, because Part::has_leader lists only the notice parts and system, and no scenario asks for it.
+- verify: The test calls `render` on an empty reply and starts no older server. `show` passes the reply to `render` unchanged, and `a_device_sets_the_count_list` runs the whole verb against a server of this build.
+- verify: unlisted-edge: a terminal whose width profile gives East Asian Ambiguous characters two cells. view.rs places the readout by the profile width of ` · ` but draws it with set_stringn, which gives `·` one buffer cell, so the buffer keeps one more line cell on the right for each separator. The rule character `─` is of the same class, and the rules already draw it as one cell there. No recorded run shows the result on such a terminal, so this is no finding.
+- verify: The test a_wrong_type_or_field_is_bad asserts only that the parse fails. The file and the field in the notice for a wrong type or an unknown field come from parse.rs, read at head. No scenario states that case.
+- verify: The defect of R-19 and R-20 is gone: counts_row asks that one line holds both ends of the editor, and by a hand trace of the solver the test a_column_line_is_not_the_line_of_an_editor puts a column line below an editor with no rule there.
 
 ## Ledger
 
@@ -236,9 +248,10 @@ None.
 | crates/mu-tui/src/statusline.rs | bfccaa13110ef3ff9db2ec869f0ffa1a81818183 | sha256:9a57337cedcb5783a4657a45c00431cddad0b55dcec3af24d6d757c7f0ffeb1b |
 | crates/mu-tui/src/update.rs | 3031e55e9729cdb395ed2fc782907d518d18593b | sha256:e72a305faa59b4d17f44f11d2fcee23758cad7054c60af7c555ec398c534dcfa |
 | crates/mu-tui/src/view.rs | c19d1a2b06ce434532dfb824d32ab6b7d20c838d | sha256:eb1274beec98fdb7e418e03bb630fec5011a222497f05ea5b4c2c1761becc17c |
-| crates/mu-tui/tests/editor_counts.rs | f408810b6220d43fd49998c9ab40230a8dc4ad8f | sha256:4a8d81017751ba301dd9b10551b9574984788a7f2e262f0c0db60e1e0368f9ca |
+| crates/mu-tui/tests/editor_counts.rs | 57bff5b67ed7fd2da2c2c689e6403ab9ea934fbb | sha256:c68f75feff2b9032a05c2fe09bad5fa7415d02b6e52a005773a65acab1961f17 |
 | crates/mu-tui/tests/snapshots/app__first_view_snapshot.snap | fc51511213b815afe5d0723b26661ac0bf79f06a | sha256:9713b87c29a3e061368596e26feab327aa2ec39d0dbd782bdfcbe0981ef0ba38 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_warning_alert.snap | 40ef69600f20e8ccbc3ed38c1d9e198fd70882a1 | sha256:0db9ac649394805274e974574fd861ea16cc6cb3f42898b1396eaf2e0041876b |
+| crates/mu-tui/tests/snapshots/editor_counts__the_look_of_a_text_over_the_limit.snap | 4b3b67bea90ed2105430ac33ac8a831096bb4269 | sha256:52779f1e66a919c8c41609e9f15c4a6b2d29158f6f6f7fbfda336d2090b2e866 |
 | crates/mu-tui/tests/snapshots/history_search__the_look_of_the_history_search.snap | fe56f7e86d6a6f31cc0730e29ad9d09160d61977 | sha256:8cb41d87cef3489a92359296681f7e6e7b24c86737c96fb73a95cd595e9c4292 |
 | crates/mu-tui/tests/snapshots/question__the_box_on_40_columns.snap | fecbb7040e66c47748588b38f1bb456437fa3bf0 | sha256:c3d6a7a4f1b6352147cdf39ae50f2eafb515fa2b054946f52e10f0ff2dfe8601 |
 | crates/mu-tui/tests/snapshots/question__the_box_on_80_columns.snap | 0b9d1f4c48ca7dc823025b9264a7fa8de14ee3cc | sha256:8f2a8a7404cea8fdb9c9215b7a14e6d7561dc3a1b55272f940c18c3ec5d26544 |
