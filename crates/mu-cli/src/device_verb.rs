@@ -121,7 +121,7 @@ fn show(name: &str, is_json: bool, bootstrap: &BootstrapArgs) -> Result<String, 
     let server = bootstrap.server()?;
     let (device, settings) = remote::run(&server, async |client| {
         let device = Box::pin(named(&server, &client, name)).await?;
-        let settings = Box::pin(answered(&server, client.device_settings(name))).await?;
+        let settings = Box::pin(answered(&server, client.device_settings(&device.id))).await?;
         Ok((device, settings.text))
     })?;
     if is_json {
@@ -148,14 +148,19 @@ fn show(name: &str, is_json: bool, bootstrap: &BootstrapArgs) -> Result<String, 
 
 fn rename(old: &str, new: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let server = bootstrap.server()?;
-    call(&server, async |client| client.rename_device(old, new).await)?;
+    remote::run(&server, async |client| {
+        let device = Box::pin(named(&server, &client, old)).await?;
+        Box::pin(answered(&server, client.rename_device(&device.id, new))).await
+    })?;
     Ok(format!("{old}: renamed to {new}\n"))
 }
 
 fn edit(name: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let server = bootstrap.server()?;
     remote::run(&server, async |client| {
-        let settings = Box::pin(answered(&server, client.device_settings(name))).await?;
+        // The name can move to another device while the editor runs, and the id cannot.
+        let id = Box::pin(named(&server, &client, name)).await?.id;
+        let settings = Box::pin(answered(&server, client.device_settings(&id))).await?;
         let text = settings.text.unwrap_or_default();
         // The editor of the person takes as long as it takes, and the tasks of the connection go
         // on meanwhile.
@@ -163,7 +168,7 @@ fn edit(name: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
         let Some(changed) = edited else {
             return Ok(format!("{name}: not changed\n"));
         };
-        let save = client.save_device_settings(name, &changed.text, &settings.version);
+        let save = client.save_device_settings(&id, &changed.text, &settings.version);
         match Box::pin(answered(&server, save)).await {
             Ok(()) => Ok(format!("{name}: saved\n")),
             Err(error) => Err(changed.kept(&error)),
@@ -183,7 +188,7 @@ fn revoke(name: &str, yes: bool, bootstrap: &BootstrapArgs) -> Result<String, St
         if !yes && !is_wanted(&device).await {
             return Err(format!("{name}: not revoked"));
         }
-        Box::pin(answered(&server, client.revoke_device(name))).await?;
+        Box::pin(answered(&server, client.revoke_device(&device.id))).await?;
         Ok(format!("{name}: revoked\n"))
     })
 }

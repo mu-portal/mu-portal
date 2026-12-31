@@ -457,13 +457,13 @@ mod tests {
     #[tokio::test]
     async fn the_stream_of_a_revoked_device_fails() {
         let mut test = TestDoor::new();
-        let (key, _) = test.paired("laptop", Scope::Play);
+        let (key, device) = test.paired("laptop", Scope::Play);
         let (_near, _, _) = test.connect(&key, Protocol::Api).await.unwrap();
         let (mut stream, caller) = test.ready.recv().await.unwrap();
         let name = caller.device().map(|name| name.to_string());
         assert_eq!((name.as_deref(), caller.scope()), (Some("laptop"), "play"));
         let read = tokio::spawn(async move { stream.read_u8().await });
-        let revoked = test.registry.revoke("laptop", None, || (), |_| ()).await;
+        let revoked = test.registry.revoke(device.id, None, || (), || ()).await;
         assert!(matches!(
             revoked.unwrap(),
             Revoked::Gone { copies: Ok(()), .. }

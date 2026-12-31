@@ -121,7 +121,7 @@ impl proto::DeviceService for PortalApi {
                 store: Arc::clone(self.store()),
             };
             let caller = Caller::of(ctx.extensions()).and_then(Caller::id);
-            parts.revoke(request.name.to_owned(), caller).await?;
+            parts.revoke(id_of(request.id)?, caller).await?;
             Response::ok(proto::RevokeDeviceResponse::default())
         })
         .await
@@ -133,14 +133,14 @@ impl proto::DeviceService for PortalApi {
         request: ServiceRequest<'_, proto::RenameDeviceRequest>,
     ) -> ServiceResult<proto::RenameDeviceResponse> {
         traced(&ctx, async {
-            let new = device_name(request.new_name)?;
+            let (id, new) = (id_of(request.id)?, device_name(request.new_name)?);
             let renamed = self
                 .devices()
-                .rename(request.name, &new)
+                .rename(id, &new)
                 .map_err(|error| file_status(&error))?;
             match renamed {
                 Renamed::Done => Response::ok(proto::RenameDeviceResponse::default()),
-                Renamed::Unknown => Err(unknown(request.name)),
+                Renamed::Unknown => Err(unknown(id)),
                 Renamed::Taken => Err(ConnectError::already_exists(format!(
                     "the name {new} is in use"
                 ))),
@@ -155,7 +155,7 @@ impl proto::DeviceService for PortalApi {
         request: ServiceRequest<'_, proto::GetDeviceSettingsRequest>,
     ) -> ServiceResult<proto::GetDeviceSettingsResponse> {
         traced(&ctx, async {
-            let id = id_of(self.devices(), request.name)?;
+            let id = known(self.devices(), request.id)?;
             let settings = self
                 .store()
                 .read_settings(id)
@@ -177,7 +177,7 @@ impl proto::DeviceService for PortalApi {
         request: ServiceRequest<'_, proto::SaveDeviceSettingsRequest>,
     ) -> ServiceResult<proto::SaveDeviceSettingsResponse> {
         traced(&ctx, async {
-            let id = id_of(self.devices(), request.name)?;
+            let id = known(self.devices(), request.id)?;
             let version = self
                 .store()
                 .save_settings(
@@ -202,16 +202,24 @@ pub(crate) fn device_name(name: &str) -> Result<DeviceName, ConnectError> {
     DeviceName::new(name).map_err(|error| ConnectError::invalid_argument(error.to_string()))
 }
 
-/// The id of the device with the name `name`.
-fn id_of(devices: &Devices, name: &str) -> Result<DeviceId, ConnectError> {
-    devices
-        .id_of(name)
-        .map_err(|error| file_status(&error))?
-        .ok_or_else(|| unknown(name))
+/// The id `id` of a request.
+fn id_of(id: &str) -> Result<DeviceId, ConnectError> {
+    DeviceId::parse(id)
+        .ok_or_else(|| ConnectError::invalid_argument(format!("{id:?} is no id of a device")))
 }
 
-fn unknown(name: &str) -> ConnectError {
-    ConnectError::not_found(format!("no device has the name {name:?}"))
+/// The id `id` of a request, if it is the id of a device.
+fn known(devices: &Devices, id: &str) -> Result<DeviceId, ConnectError> {
+    let id = id_of(id)?;
+    if devices.has(id).map_err(|error| file_status(&error))? {
+        Ok(id)
+    } else {
+        Err(unknown(id))
+    }
+}
+
+fn unknown(id: DeviceId) -> ConnectError {
+    ConnectError::not_found(format!("no device has the id {id} now"))
 }
 
 /// The parts of the server that a revoke changes.
@@ -222,32 +230,32 @@ struct RevokeParts {
 }
 
 impl RevokeParts {
-    /// Removes the device `name`, its record and its settings. The copies of the presence file go
+    /// Removes the device `id`, its record and its settings. The copies of the presence file go
     /// before the device, so a revoke that stops early can run again. The settings go after the
     /// device, so a device that stays keeps them. It runs in a task of its own, so a caller that
     /// goes away stops no part of it.
-    async fn revoke(self, name: String, caller: Option<DeviceId>) -> Result<(), ConnectError> {
-        let run = async move { self.run(&name, caller).await };
+    async fn revoke(self, id: DeviceId, caller: Option<DeviceId>) -> Result<(), ConnectError> {
+        let run = async move { self.run(id, caller).await };
         let task = tokio::spawn(run.in_current_span());
         task.await
             .map_err(|error| ConnectError::internal(error.to_string()))?
     }
 
-    async fn run(&self, name: &str, caller: Option<DeviceId>) -> Result<(), ConnectError> {
+    async fn run(&self, id: DeviceId, caller: Option<DeviceId>) -> Result<(), ConnectError> {
         let before = || self.presence.delete_copies();
-        let removed = |id| self.presence.remove_device(id);
-        let revoked = self.devices.revoke(name, caller, before, removed).await;
-        let (id, copies) = match revoked.map_err(|error| file_status(&error))? {
-            Revoked::Gone { id, copies } => (id, copies),
-            Revoked::Unknown => return Err(unknown(name)),
-            Revoked::Host => {
+        let removed = || self.presence.remove_device(id);
+        let revoked = self.devices.revoke(id, caller, before, removed).await;
+        let (name, copies) = match revoked.map_err(|error| file_status(&error))? {
+            Revoked::Gone { name, copies } => (name, copies),
+            Revoked::Unknown => return Err(unknown(id)),
+            Revoked::Host(name) => {
                 return Err(ConnectError::failed_precondition(format!(
-                    "{name:?} is the host of the server, and it stays"
+                    "{name} is the host of the server, and it stays"
                 )));
             }
-            Revoked::Caller => {
+            Revoked::Caller(name) => {
                 return Err(ConnectError::failed_precondition(format!(
-                    "{name:?} is the device that makes this call: run mu leave on it"
+                    "{name} is the device that makes this call: run mu leave on it"
                 )));
             }
         };
@@ -261,7 +269,7 @@ impl RevokeParts {
             }
         });
         if let Some(settings) = &settings {
-            tracing::warn!("the device {name:?} is revoked, but {settings}");
+            tracing::warn!("the device {name} is revoked, but {settings}");
         }
         let stays: Vec<String> = [copies.err().map(|copies| copies.to_string()), settings]
             .into_iter()
@@ -271,7 +279,7 @@ impl RevokeParts {
             return Ok(());
         }
         Err(ConnectError::failed_precondition(format!(
-            "the device {name:?} is revoked, but {}",
+            "the device {name} is revoked, but {}",
             stays.join("; ")
         )))
     }
@@ -503,7 +511,7 @@ mod tests {
                 presence: Arc::clone(&self.presence),
                 store: Arc::clone(&self.store),
             };
-            parts.revoke("laptop".to_owned(), None).await
+            parts.revoke(self.laptop.id, None).await
         }
     }
 
@@ -633,12 +641,15 @@ mod tests {
         let rig = Rig::new();
         let _old = rig.attach();
         let path = rig.dir.path().join("j.devices");
-        let removed = |id| {
+        let removed = || {
             let other = rusqlite::Connection::open(&path).unwrap();
             other.execute_batch("DROP TABLE devices").unwrap();
-            rig.presence.remove_device(id);
+            rig.presence.remove_device(rig.laptop.id);
         };
-        let revoked = rig.devices.revoke("laptop", None, || (), removed).await;
+        let revoked = rig
+            .devices
+            .revoke(rig.laptop.id, None, || (), removed)
+            .await;
         assert!(matches!(revoked.unwrap(), Revoked::Gone { .. }));
         assert!(rig.devices.names().is_err());
         assert_eq!(rig.presence.records(&rig.journal).len(), 0);

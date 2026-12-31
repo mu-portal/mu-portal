@@ -81,15 +81,15 @@ pub(crate) enum Paired {
 /// What a revoke did.
 #[derive(Debug)]
 pub(crate) enum Revoked {
-    /// No device has the name.
+    /// No device has the id.
     Unknown,
-    /// The name is the name of the host, which stays.
-    Host,
+    /// The device is the host, which stays.
+    Host(DeviceName),
     /// The device is the caller of the revoke, which stays.
-    Caller,
+    Caller(DeviceName),
     /// The device is gone.
     Gone {
-        id: DeviceId,
+        name: DeviceName,
         /// Whether each copy of the file is gone too.
         copies: Result<(), CopiesStay>,
     },
@@ -100,7 +100,7 @@ pub(crate) enum Revoked {
 pub(crate) enum Renamed {
     /// The device has the new name.
     Done,
-    /// No device has the old name.
+    /// No device has the id.
     Unknown,
     /// Another device has the new name.
     Taken,
@@ -248,7 +248,7 @@ impl Registry {
                 return Ok(Err(NoLinkName::Taken(name.clone())));
             }
             match host {
-                Some(host) => file.rename(host.id, name)?,
+                Some(host) => drop(file.rename(host.id, name)?),
                 None => file.set_name(name)?,
             }
         }
@@ -256,21 +256,23 @@ impl Registry {
         Ok(Ok(()))
     }
 
-    /// Gives the device with the name `old` the name `new`. Its connections stay, and they learn
-    /// the name.
-    pub(crate) fn rename(&self, old: &str, new: &DeviceName) -> Result<Renamed, PrivateFileError> {
+    /// Gives the device `id` the name `new`. Its connections stay, and they learn the name.
+    pub(crate) fn rename(
+        &self,
+        id: DeviceId,
+        new: &DeviceName,
+    ) -> Result<Renamed, PrivateFileError> {
         {
             let mut inner = self.lock();
             let Some(file) = inner.file()? else {
                 return Ok(Renamed::Unknown);
             };
-            let Some(id) = file.id_of(old)? else {
-                return Ok(Renamed::Unknown);
-            };
             if file.id_of(new.as_str())?.is_some_and(|owner| owner != id) {
                 return Ok(Renamed::Taken);
             }
-            file.rename(id, new)?;
+            if !file.rename(id, new)? {
+                return Ok(Renamed::Unknown);
+            }
             for open in inner.open.get(&id).into_iter().flatten() {
                 open.name.send_replace(new.clone());
             }
@@ -388,8 +390,8 @@ impl Registry {
         Ok(Paired::Done)
     }
 
-    /// Runs `before`, removes the paired device with the name `name`, runs `removed` with its id, and
-    /// ends each of its connections. With no such device, and for the device `caller`, neither of
+    /// Runs `before`, removes the paired device `id`, runs `removed`, and ends each of its
+    /// connections. With no such device, and for the device `caller`, neither of
     /// the two runs. The first poll does all but the wait for the end of the connections, and in
     /// that wait the machine can pair again.
     ///
@@ -398,42 +400,38 @@ impl Registry {
     /// it. If a copy stays, the device goes too. `before` runs under the lock of the registry.
     pub(crate) async fn revoke(
         &self,
-        name: &str,
+        id: DeviceId,
         caller: Option<DeviceId>,
         before: impl FnOnce(),
-        removed: impl FnOnce(DeviceId),
+        removed: impl FnOnce(),
     ) -> Result<Revoked, PrivateFileError> {
         let (ending, device, copies) = {
             let mut inner = self.lock();
             let Some(file) = inner.file()? else {
                 return Ok(Revoked::Unknown);
             };
-            let Some(device) = file.device_named(name)? else {
-                let is_host = file.id_of(name)?.is_some();
-                return Ok(if is_host {
-                    Revoked::Host
-                } else {
-                    Revoked::Unknown
-                });
+            let Some(device) = file.paired(id)? else {
+                let host = file.host()?.filter(|host| host.id == id);
+                return Ok(host.map_or(Revoked::Unknown, |host| Revoked::Host(host.name)));
             };
-            if caller == Some(device.id) {
-                return Ok(Revoked::Caller);
+            if caller == Some(id) {
+                return Ok(Revoked::Caller(device.name));
             }
             let copies = file.delete_copies();
             before();
             file.remove(&device.key.hash())?;
-            let ending = inner.end(device.id, Close::NotAccepted);
+            let ending = inner.end(id, Close::NotAccepted);
             (ending, device, copies)
         };
         if let Err(copies) = &copies {
             // The caller can leave during the wait, and a second revoke finds no device.
-            tracing::warn!("the device {name:?} is revoked, but {copies}");
+            tracing::warn!("the device {} is revoked, but {copies}", device.name);
         }
-        removed(device.id);
+        removed();
         self.changed.send_replace(());
         ended(ending, &device).await;
-        let id = device.id;
-        Ok(Revoked::Gone { id, copies })
+        let name = device.name;
+        Ok(Revoked::Gone { name, copies })
     }
 }
 
@@ -565,7 +563,7 @@ mod tests {
     #[tokio::test]
     async fn a_revoke_during_a_handshake() {
         let test = TestDoor::new();
-        let (key, _) = test.paired("laptop", Scope::Play);
+        let (key, device) = test.paired("laptop", Scope::Play);
         let server = test
             .registry
             .read(|file| Ok(file.keys().key.clone()))
@@ -582,7 +580,7 @@ mod tests {
         connected.unwrap();
         let hash = accepted.unwrap().peer.hash();
 
-        let revoked = test.registry.revoke("laptop", None, || (), |_| ()).await;
+        let revoked = test.registry.revoke(device.id, None, || (), || ()).await;
         assert!(matches!(
             revoked.unwrap(),
             Revoked::Gone { copies: Ok(()), .. }
@@ -595,7 +593,7 @@ mod tests {
     #[tokio::test]
     async fn a_revoke_leaves_other_devices() {
         let test = TestDoor::new();
-        let (laptop, _) = test.paired("laptop", Scope::Play);
+        let (laptop, device) = test.paired("laptop", Scope::Play);
         let (tablet, _) = test.paired("tablet", Scope::Read);
         let (of_laptop, of_tablet) = (Closes::default(), Closes::default());
         let register = |hash, closes: &Closes| test.registry.register(&hash, closes.closer());
@@ -604,7 +602,7 @@ mod tests {
         let stop = first.stop.clone();
         tokio::spawn(async move { first.stop.clone().cancelled_owned().await });
 
-        let revoked = test.registry.revoke("laptop", None, || (), |_| ()).await;
+        let revoked = test.registry.revoke(device.id, None, || (), || ()).await;
         assert!(matches!(
             revoked.unwrap(),
             Revoked::Gone { copies: Ok(()), .. }
@@ -619,11 +617,11 @@ mod tests {
     #[tokio::test]
     async fn a_revoke_waits_for_the_end_of_each_connection() {
         let test = TestDoor::new();
-        let (key, _) = test.paired("laptop", Scope::Play);
+        let (key, device) = test.paired("laptop", Scope::Play);
         let hash = key.public().hash();
         let register = || test.registry.register(&hash, Closes::default().closer());
         let (first, second) = (register().ok().unwrap(), register().ok().unwrap());
-        let mut revoke = Box::pin(test.registry.revoke("laptop", None, || (), |_| ()));
+        let mut revoke = Box::pin(test.registry.revoke(device.id, None, || (), || ()));
         assert!(poll!(&mut revoke).is_pending());
         drop(first);
         assert!(poll!(&mut revoke).is_pending());
@@ -637,11 +635,11 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_revoke_at_its_time_limit() {
         let test = TestDoor::new();
-        let (key, _) = test.paired("laptop", Scope::Play);
+        let (key, device) = test.paired("laptop", Scope::Play);
         let closer = Closes::default().closer();
         let endless = test.registry.register(&key.public().hash(), closer);
         let (logs, start) = (Logs::default(), Instant::now());
-        let revoke = test.registry.revoke("laptop", None, || (), |_| ());
+        let revoke = test.registry.revoke(device.id, None, || (), || ());
         let revoked = revoke.with_subscriber(logs.dispatch()).await;
         assert!(matches!(
             revoked.unwrap(),
@@ -765,7 +763,10 @@ mod tests {
             .unwrap();
         let mut changes = test.registry.changes();
         let new = DeviceName::new("tablet").unwrap();
-        assert_eq!(test.registry.rename("laptop", &new).unwrap(), Renamed::Done);
+        assert_eq!(
+            test.registry.rename(device.id, &new).unwrap(),
+            Renamed::Done
+        );
         assert_eq!(*open.name.borrow(), new);
         assert!(!open.stop.is_cancelled());
         assert_eq!(closes.seen(), []);
@@ -778,31 +779,33 @@ mod tests {
     #[test]
     fn a_rename_that_is_refused_changes_nothing() {
         let registry = on_host("desk", &["laptop"]);
-        registry.host_or_new().unwrap();
+        let desk = registry.host_or_new().unwrap().id;
+        let laptop = registry.id_of("laptop").unwrap().unwrap();
         let before = registry.names().unwrap();
-        let rename = |old: &str, new: &str| {
+        let rename = |id: DeviceId, new: &str| {
             let new = DeviceName::new(new).unwrap();
-            registry.rename(old, &new).unwrap()
+            registry.rename(id, &new).unwrap()
         };
-        assert_eq!(rename("laptop", "desk"), Renamed::Taken);
-        assert_eq!(rename("desk", "laptop"), Renamed::Taken);
-        assert_eq!(rename("attic", "cellar"), Renamed::Unknown);
+        assert_eq!(rename(laptop, "desk"), Renamed::Taken);
+        assert_eq!(rename(desk, "laptop"), Renamed::Taken);
+        assert_eq!(rename(DeviceId::generate(), "cellar"), Renamed::Unknown);
         assert_eq!(registry.names().unwrap(), before);
     }
 
     #[tokio::test]
     async fn a_revoke_of_the_host_or_of_the_caller() {
         let registry = on_host("desk", &["laptop"]);
-        registry.host_or_new().unwrap();
+        let desk = registry.host_or_new().unwrap().id;
+        let laptop = registry.id_of("laptop").unwrap().unwrap();
         let before = registry.names().unwrap();
-        let never = |_: DeviceId| panic!("the device stays");
-        let host = registry.revoke("desk", None, || (), never).await.unwrap();
-        assert!(matches!(host, Revoked::Host));
-        let laptop = registry.id_of("laptop").unwrap();
-        let caller = registry.revoke("laptop", laptop, || (), never).await;
-        assert!(matches!(caller.unwrap(), Revoked::Caller));
-        let unknown = registry.revoke("attic", None, || (), never).await.unwrap();
-        assert!(matches!(unknown, Revoked::Unknown));
+        let never = || panic!("the device stays");
+        let host = registry.revoke(desk, None, || (), never).await.unwrap();
+        assert!(matches!(host, Revoked::Host(name) if name.as_str() == "desk"));
+        let caller = registry.revoke(laptop, Some(laptop), || (), never).await;
+        assert!(matches!(caller.unwrap(), Revoked::Caller(name) if name.as_str() == "laptop"));
+        let no_device = DeviceId::generate();
+        let unknown = registry.revoke(no_device, None, || (), never).await;
+        assert!(matches!(unknown.unwrap(), Revoked::Unknown));
         assert_eq!(registry.names().unwrap(), before);
     }
 }

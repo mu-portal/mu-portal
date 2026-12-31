@@ -430,14 +430,7 @@ async fn a_revoke_ends_an_open_stream() {
     let mut going = other.events().await;
     assert_eq!(server.status().await, (proto::IrohState::On, 2, 2));
 
-    let request = proto::RevokeDeviceRequest {
-        name: "laptop".to_owned(),
-        ..Default::default()
-    };
-    let host = server.host(proto::DeviceServiceClient::new);
-    bounded("the revoke", host.revoke_device(request))
-        .await
-        .unwrap();
+    revoke_laptop(&server).await;
     server.record("after the revoke");
     let end = bounded("the end of the stream", stream.message()).await;
     assert!(!matches!(end, Ok(Some(_))));
@@ -1138,11 +1131,18 @@ fn pair_again(server: &Server, key: &PrivateKey, id: &str) {
     conn.execute("UPDATE devices SET id = ?1", [id]).unwrap();
 }
 
-fn a_revoke() -> proto::RevokeDeviceRequest {
-    proto::RevokeDeviceRequest {
-        name: "laptop".to_owned(),
+/// Revokes the device `laptop` of `server`.
+async fn revoke_laptop(server: &Server) {
+    let list = server.list().await;
+    let laptop = list.iter().find(|device| device.name == "laptop").unwrap();
+    let request = proto::RevokeDeviceRequest {
+        id: laptop.id.clone(),
         ..Default::default()
-    }
+    };
+    let host = server.host(proto::DeviceServiceClient::new);
+    bounded("the revoke", host.revoke_device(request))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -1166,10 +1166,7 @@ async fn a_revoke_removes_the_record() {
             tokio::task::yield_now().await;
         }
     });
-    let host = server.host(proto::DeviceServiceClient::new);
-    bounded("the revoke", host.revoke_device(a_revoke()))
-        .await
-        .unwrap();
+    revoke_laptop(&server).await;
     assert_eq!(closed(&device.connection).await, Some(Close::NotAccepted));
     bounded("the end of the reports", reports).await.unwrap();
 
@@ -1287,10 +1284,7 @@ async fn a_pairing_after_a_revoke_gives_a_new_id() {
     let laptop = setup.paired("laptop", Scope::Play);
     let server = setup.start();
     let before = server.list().await[0].id.clone();
-    let host = server.host(proto::DeviceServiceClient::new);
-    bounded("the revoke", host.revoke_device(a_revoke()))
-        .await
-        .unwrap();
+    revoke_laptop(&server).await;
     let (link, mut pairing) = server.pair().await;
     pair_as(&server, link, &mut pairing, &laptop, "laptop").await;
     let list = server.list().await;

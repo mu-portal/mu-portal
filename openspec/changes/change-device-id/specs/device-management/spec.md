@@ -277,6 +277,19 @@ IF the named device is the host, or is the device that the verb runs on, THEN `m
 - **WHEN** the user runs `mu device revoke laptop --yes` on `laptop`
 - **THEN** the exit status is 1, stderr contains `mu leave`, and `mu device list` still shows `laptop`
 
+### Requirement: A verb acts on the device that it found
+`mu device edit` and `mu device revoke` SHALL act on the device that had the name when the verb started, also IF a device gets another name before the verb ends.
+
+#### Scenario: A rename during the question
+- **GIVEN** the devices `laptop` and `tablet` are paired, and `mu device revoke laptop` waits at its question
+- **WHEN** another terminal renames `laptop` to `phone` and then `tablet` to `laptop`, and the user answers `y`
+- **THEN** the exit status of the revoke is 0, and `mu device list --json` shows no `phone`, and shows `laptop` with the id that `tablet` had
+
+#### Scenario: A rename during the edit
+- **GIVEN** the device `laptop` is paired, and `mu device edit laptop` has its editor open
+- **WHEN** another terminal renames `laptop` to `phone`, and the editor saves `echo = "hide"` and ends
+- **THEN** the exit status of the edit is 0, and `mu device show phone` prints `echo = "hide"`
+
 ### Requirement: A device with the scope owner manages the devices
 A caller on the Unix socket and a paired device with the scope `owner` SHALL be able to run `mu device list`, `show`, `rename`, `edit` and `revoke`. For a paired device with the scope `read` or `play`, the server SHALL refuse each of them with the code `permission_denied`. The calls of a pairing SHALL work only on the Unix socket.
 

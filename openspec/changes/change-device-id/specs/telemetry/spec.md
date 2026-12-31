@@ -26,3 +26,11 @@ No span, metric or log line of the presence SHALL hold a read position, a curren
 - **WHEN** a client on the host, which is a device with the name `quiet-otter`, reports the position 4711 and a current world, another client reads it from `WatchPresence`, and the server stops
 - **THEN** no name, no value and no log line of the export holds `quiet-otter`, or `4711` as a whole number
 - **AND** the span of `ReportPresence` has no `mu.world.name` and no `mu.world.id`
+
+### Requirement: No key and no link in the telemetry
+No span, attribute, event, metric, resource or log line SHALL hold a private key, an iroh key, the link of a pairing, its token, its code, or the network address of a device. The server SHALL name a device by its name, and by its id only in the path of its settings file. The log SHALL hold no line of the iroh library and of its network crates.
+
+#### Scenario: A pairing with an export
+- **GIVEN** a server that exports to a fake collector
+- **WHEN** `laptop` and `tablet` pair, `laptop` runs `mu config show`, is revoked and runs it again, and the server gets SIGTERM
+- **THEN** no byte sequence of any request that the collector got, and no line of stderr of the server, holds the link, its token, the code, a private key or an iroh key of either side in raw bytes, in hex, in base32 or in base64, or the address and port of the device

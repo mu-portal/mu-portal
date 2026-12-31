@@ -183,6 +183,14 @@ Before the server moves a presence file of the format `<n>` to a later format, i
 - **WHEN** the server starts
 - **THEN** no file `<journal>.presence.format-3` and no file `<journal>.presence.format-1` exists
 
+### Requirement: A presence file that the server cannot use keeps its copies
+WHILE the server cannot use the presence file, it SHALL leave each copy of the file as it is. WHEN the owner revokes a device in that state, it SHALL write one warning into its log that names the presence file and says that the file and its copies can still hold the device.
+
+#### Scenario: A revoke with a damaged file
+- **GIVEN** the presence file is damaged, and `<journal>.presence.format-1` is a copy
+- **WHEN** the owner revokes `laptop`, and the server stops
+- **THEN** the bytes of `<journal>.presence.format-1` did not change, and the log has one warning that names the presence file and says that it can still hold the device
+
 ## REMOVED Requirements
 
 ### Requirement: The connection identifies a paired device

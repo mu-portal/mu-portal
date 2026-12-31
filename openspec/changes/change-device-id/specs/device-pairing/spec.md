@@ -128,6 +128,29 @@ WHEN the owner revokes a device, the server SHALL also delete each copy of the d
 - **WHEN** the user runs `mu device revoke laptop --yes`
 - **THEN** the exit status is 1, and stderr names `<journal>.devices` and does not say that `laptop` is revoked
 
+### Requirement: The offer of a name
+IF `mu pair` or `mu join` takes its name from a host name that is no valid device name, or IF the name of `mu join` is in use, THEN the command SHALL say why on stderr, offer a random name of two words with a hyphen, and ask. An empty line, `y` or `yes` SHALL take the offer. Another valid name SHALL take its place. At `n`, `no` or the end of stdin, the command SHALL exit with status 1 and name the flag that sets the name.
+
+#### Scenario: The user accepts the offer
+- **GIVEN** a name that is in use
+- **WHEN** `mu join` offers `brave-otter`, and the user presses Enter
+- **THEN** `mu join` goes on with the name `brave-otter`
+
+#### Scenario: The user types another name
+- **GIVEN** a name that is in use
+- **WHEN** `mu join` offers a name, and the user types `tablet`
+- **THEN** `mu join` goes on with the name `tablet`
+
+#### Scenario: The user says no
+- **GIVEN** a name that is in use
+- **WHEN** `mu join` offers a name, and the user types `n`
+- **THEN** the exit status is 1, and stderr contains `--device`
+
+#### Scenario: A bad name as the answer
+- **GIVEN** a name that is in use
+- **WHEN** `mu join` offers a name, and the user types `My Tablet`
+- **THEN** `mu join` says which characters a name can have, and it asks again
+
 ## REMOVED Requirements
 
 ### Requirement: mu device list shows the paired devices

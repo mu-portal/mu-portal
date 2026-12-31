@@ -630,9 +630,9 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_name_that_another_device_takes_during_the_question() {
         let test = TestDoor::new();
-        test.paired("tablet", Scope::Read);
+        let (_, tablet) = test.paired("tablet", Scope::Read);
         let (mut opened, mut device, id) = asking(&test).await;
-        test.registry.rename("tablet", &name("laptop")).unwrap();
+        test.registry.rename(tablet.id, &name("laptop")).unwrap();
         test.pairings.answer(&id, true);
         assert_eq!(device.read().await, FromServer::Refused(Refusal::Store));
         let ending = ending(&mut opened).await;

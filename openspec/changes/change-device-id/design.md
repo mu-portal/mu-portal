@@ -83,7 +83,8 @@ The changes of the messages:
 | `ReportPresenceRequest` | `device` goes |
 | `Device` | new fields `id` and `has_settings` |
 | `PresenceRecord` | new field `id` |
-| `RenameDevice`, `GetDeviceSettings`, `SaveDeviceSettings` | new calls, which name a device by its name |
+| `RenameDevice`, `GetDeviceSettings`, `SaveDeviceSettings` | new calls, which name a device by its id |
+| `RevokeDeviceRequest` | `name` goes, and the new `id` names the device |
 | `ForgetDevices` | goes |
 
 Each field that goes becomes `reserved`, with its number and its name.
@@ -125,7 +126,9 @@ Each write of a settings file asks the registry in the write queue whether the d
 
 ### D8: A rename and a revoke run under the lock of the registry
 
-A rename checks the new name and updates the row in one hold of the lock. An unknown name is `not_found`, a name in use is `already_exists`, and a bad name is `invalid_argument`.
+Each call about one device takes its id. A name can move to another device between two calls, so a device with the scope `owner` could turn a revoke by name away from itself. A text that is no id is `invalid_argument`.
+
+A rename checks the new name and updates the row in one hold of the lock. An unknown id is `not_found`, a name in use is `already_exists`, and a bad name is `invalid_argument`.
 
 A revoke refuses the host and the device of the caller before it changes anything. It then keeps the order of today: the copies, the row, the record of the presence, the connections. The delete of the settings comes after the row. If the server stops between the two, the file stays, and the next start gives a notice that no device has the id. The other order could take the settings of a device that stays paired.
 
@@ -139,11 +142,11 @@ The lock of the registry is never held while a call waits for the write queue. A
 
 `mu device` takes the server from `server_of`, as `mu world` does, so it works on a joined server. With no URL, it uses the only joined server, or else the default socket.
 
-`show`, `rename`, `edit` and `revoke` read the list first where they need the device. `revoke` knows an unknown name, the host and `has_settings` before it asks. The server refuses the device of the caller, because the verb does not know which device it runs on. That refusal comes after the question.
+`show`, `rename`, `edit` and `revoke` read the list first, and find the id of the name one time. Each later call of the verb sends that id. `revoke` knows an unknown name, the host and `has_settings` before it asks. The server refuses the device of the caller, because the verb does not know which device it runs on. That refusal comes after the question.
 
 `mu device edit` does these steps:
 
-1. It gets the text and its version.
+1. It finds the id of the device, and gets the text and its version.
 2. It writes the text to a new file with the mode 0600 in the temporary directory, with the end `.toml`.
 3. It runs `sh -c '<editor> "$1"' mu <file>`, so that `VISUAL="code --wait"` works, as Git runs its editor. An empty variable counts as unset.
 4. It reads the file again by its path, because an editor can replace the file.
@@ -264,6 +267,7 @@ The settings files have no migration. A notice names the new path, and the perso
 | mu device edit loses no text | D7, D9 |
 | mu device revoke asks first and deletes the settings | D8, D9 |
 | What a revoke refuses | D8, D9 |
+| A verb acts on the device that it found | D4, D8, D9 |
 | A device with the scope owner manages the devices | D4, D9 |
 | A device file of the format 1 moves to the format 2 | D1 |
 | A presence file of the format 2 keeps only the positions of the person | D10 |
@@ -271,6 +275,7 @@ The settings files have no migration. A notice names the new path, and the perso
 | mu device list shows the devices | D4, D9 |
 | The name of a paired device | D1, D11 |
 | The name of the server in the link | D2 |
+| The offer of a name | D2, D11 |
 | The server keeps its keys and its devices in one private file | D1, D2 |
 | A device file that the server cannot use | D2, D8, D9 |
 | mu device revoke removes a device | D2, D8, D9 |
@@ -282,6 +287,7 @@ The settings files have no migration. A notice names the new path, and the perso
 | A device is attached while a client reports | D2, D10 |
 | WatchPresence gives the records and the positions | D4, D10 |
 | A revoke removes the record of the device | D8, D10 |
+| A presence file that the server cannot use keeps its copies | D8, D10 |
 | The presence file names a world by its id | D10 |
 | The server copies a presence file before it moves it | D10 |
 | The check of the configuration reports each bad file and each old form | D6, D12 |
@@ -296,6 +302,7 @@ The settings files have no migration. A notice names the new path, and the perso
 | The verbs of the host refuse a joined server | D9 |
 | The span of a report ends early | D3, D4 |
 | The telemetry holds no presence | D3, D4 |
+| No key and no link in the telemetry | D6 |
 | The tab of a world marks unseen news | D2, D12 |
 | A rename gives the layout entries the new key | D6, D12 |
 | A rename writes the new name into the key bindings | D6, D12 |
@@ -327,6 +334,7 @@ The change adds no trait and no seam. The new calls get their span from `call_sp
 - I7: Each migration keeps the values that Migration Plan names. Enforced: `crates/mu-server/src/devices/store.rs`, `crates/mu-server/src/presence/store.rs`. Test: `a_device_file_of_format_1_gets_ids`, `a_presence_file_of_format_2_keeps_the_positions_of_the_person`.
 - I8: A paired device with a lower scope than `owner` makes no call about the devices, and no paired device makes a pairing call. Enforced: `crates/mu-server/src/access/policy.cedar`. Test: `each_call_is_in_one_table` and the tests beside it in `crates/mu-server/src/access/tests.rs`.
 - I9: `mu device edit` deletes no text of the person that the server did not store. Enforced: `crates/mu-cli/src/editor.rs` (new). Test: `device_edit_keeps_a_refused_text`.
+- I10: A revoke and a save of settings change only the device whose id the verb found at its start. Enforced: `crates/mu-cli/src/device_verb.rs`, `crates/mu-server/src/devices/registry.rs`. Test: `a_rename_during_the_question_of_a_revoke`, `a_rename_during_an_edit`.
 
 ## Not covered
 

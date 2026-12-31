@@ -96,7 +96,7 @@ Only the span of the call `SearchLines` has the three `mu.search` fields. `mu.se
 
 A field of a span or a metric event holds only ids, names, numbers and states. It never holds the text of a line, a template or a password. `mu.command` is the name of the variant of the command, not its text.
 
-For the devices, the telemetry and the log hold only the name of a device. They never hold a private key, an iroh key, the link of a pairing, its token, its code or the network address of a device. The server drops each line of iroh and of its network crates from stderr, because such a line can hold a key or an address. So a warning of `mu` about iroh gives no text of iroh.
+For the devices, the telemetry and the log hold the name of a device. The log can also hold its id, but only in the path of its settings file. They never hold a private key, an iroh key, the link of a pairing, its token, its code or the network address of a device. The server drops each line of iroh and of its network crates from stderr, because such a line can hold a key or an address. So a warning of `mu` about iroh gives no text of iroh.
 
 For the [presence](/decisions/presence/), the telemetry and the log never hold a read position, a current world, a time of the last use or the name of the host. These values show when and where a person plays. For a paired device, `mu.device` of the span is the only trace.
 

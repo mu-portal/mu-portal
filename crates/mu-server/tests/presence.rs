@@ -361,11 +361,11 @@ async fn a_slow_reader_gets_the_last_state() {
 
 #[tokio::test]
 async fn a_reader_learns_that_a_record_went() {
-    let (home, journal, _) = home_with_laptop().await;
+    let (home, journal, laptop) = home_with_laptop().await;
     let server = home.start(journal);
     let mut reader = server.watch().await;
     assert!(holds(&reader.next().await, "laptop", false));
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     assert!(!holds(&reader.next().await, "laptop", false));
 }
 
@@ -985,7 +985,7 @@ async fn a_revoke_deletes_the_copies() {
     });
     home.write("journal.db.presence.format-1.part", "a part of a copy");
     let server = home.start(journal);
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     server.stop().await;
     assert_eq!(presence_names(&home), ["journal.db.presence"]);
     assert_eq!(records_of(&home, &laptop), Some(0));
@@ -1003,10 +1003,10 @@ fn put_laptop(home: &Home) -> Device {
     devices.put(&device).unwrap()
 }
 
-/// Revokes `laptop` on `server`.
-async fn revoke_laptop(server: &Server) {
+/// Revokes the device `device` on `server`.
+async fn revoke(server: &Server, device: &Device) {
     let request = proto::RevokeDeviceRequest {
-        name: "laptop".to_owned(),
+        id: device.id.to_string(),
         ..Default::default()
     };
     let host = server.client(proto::DeviceServiceClient::new);
@@ -1017,20 +1017,20 @@ async fn revoke_laptop(server: &Server) {
 
 #[tokio::test]
 async fn a_revoke_deletes_one_copy_of_the_presence() {
-    let (home, journal, _) = home_with_laptop().await;
+    let (home, journal, laptop) = home_with_laptop().await;
     beside(&home, || {
         put_older_copy(&home, journal.as_ref(), &copy_of(&home));
     });
     let server = home.start(journal);
     assert!(server.state().await.record("laptop").is_some());
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     server.stop().await;
     assert_eq!(presence_names(&home), ["journal.db.presence"]);
 }
 
 #[tokio::test]
 async fn a_revoke_that_fails_can_run_again() {
-    let (home, journal, _) = home_with_laptop().await;
+    let (home, journal, laptop) = home_with_laptop().await;
     beside(&home, || {
         put_older_copy(&home, journal.as_ref(), &copy_of(&home));
     });
@@ -1042,7 +1042,7 @@ async fn a_revoke_that_fails_can_run_again() {
     )
     .unwrap();
     let request = proto::RevokeDeviceRequest {
-        name: "laptop".to_owned(),
+        id: laptop.id.to_string(),
         ..Default::default()
     };
     let host = server.client(proto::DeviceServiceClient::new);
@@ -1051,7 +1051,7 @@ async fn a_revoke_that_fails_can_run_again() {
     // The copy goes before the device, so no revoked device is in a copy.
     assert!(!copy_of(&home).exists());
     file.execute_batch("DROP TRIGGER no_removal").unwrap();
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     server.stop().await;
 }
 
@@ -1074,12 +1074,12 @@ async fn a_start_that_removes_a_record_keeps_the_copies() {
 async fn a_revoke_with_no_record_deletes_the_copies() {
     let home = Home::new();
     let journal = file_journal(&home, 20);
-    put_laptop(&home);
+    let laptop = put_laptop(&home);
     put_format_1(&home, journal.as_ref(), &[]);
     let server = home.start(journal);
     assert_eq!(server.state().await.records, []);
     assert!(copy_of(&home).exists());
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     server.stop().await;
     assert_eq!(presence_names(&home), ["journal.db.presence"]);
 }
@@ -1094,7 +1094,7 @@ async fn a_file_that_is_no_copy_stays() {
     let before = presence_names(&home);
     assert_eq!(before.len(), 4);
     let server = home.start(journal);
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     server.stop().await;
     assert_eq!(presence_names(&home), before);
     assert_eq!(records_of(&home, &laptop), Some(0));
@@ -1110,7 +1110,7 @@ async fn a_copy_that_the_server_cannot_delete() {
         put_unreadable_copy(&home, journal.as_ref(), &copy);
     });
     let server = home.start(journal);
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     server.stop().await;
     assert_eq!(records_of(&home, &laptop), Some(0));
     let (log, copy) = (log.text(), copy.display().to_string());
@@ -1125,13 +1125,13 @@ async fn a_copy_that_the_server_cannot_delete() {
 async fn the_next_write_deletes_the_copy() {
     let log = Log::default();
     let _guard = log.capture();
-    let (home, journal, _) = home_with_laptop().await;
+    let (home, journal, laptop) = home_with_laptop().await;
     let copy = copy_of(&home);
     beside(&home, || {
         put_unreadable_copy(&home, journal.as_ref(), &copy);
     });
     let server = home.start(journal.clone());
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     log.wait(COPY_STAYS).await;
     assert!(copy.exists());
     fs::set_permissions(&copy, fs::Permissions::from_mode(0o600)).unwrap();
@@ -1160,12 +1160,12 @@ fn fail_writes(home: &Home, fail: bool) {
 async fn a_failed_write_after_a_copy_that_stays() {
     let log = Log::default();
     let _guard = log.capture();
-    let (home, journal, _) = home_with_laptop().await;
+    let (home, journal, laptop) = home_with_laptop().await;
     beside(&home, || {
         put_unreadable_copy(&home, journal.as_ref(), &copy_of(&home));
     });
     let server = home.start(journal.clone());
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     log.wait(COPY_STAYS).await;
     fail_writes(&home, true);
     reported(&server, journal.as_ref(), &[("main", 10)]).await;
@@ -1186,7 +1186,7 @@ async fn a_copy_that_stays_after_a_failed_write() {
     reported(&server, journal.as_ref(), &[("main", 10)]).await;
     log.wait(NO_WRITE).await;
     fail_writes(&home, false);
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     server.stop().await;
     assert_eq!(records_of(&home, &laptop), Some(0));
     assert_eq!(log.text().matches(COPY_STAYS).count(), 1, "{}", log.text());
@@ -1198,12 +1198,12 @@ async fn a_revoke_with_a_presence_file_that_the_server_cannot_use() {
     let _guard = log.capture();
     let home = Home::new();
     let journal = file_journal(&home, 20);
-    put_laptop(&home);
+    let laptop = put_laptop(&home);
     put_older_copy(&home, journal.as_ref(), &copy_of(&home));
     put(&home, b"not a database", 0o600);
     let before = fs::read(copy_of(&home)).unwrap();
     let server = home.start(journal);
-    revoke_laptop(&server).await;
+    revoke(&server, &laptop).await;
     server.stop().await;
     assert_eq!(fs::read(copy_of(&home)).unwrap(), before);
     let path = home.file().display().to_string();

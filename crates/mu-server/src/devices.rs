@@ -356,13 +356,17 @@ impl Devices {
         self.registry.changes()
     }
 
-    /// Gives the device with the name `old` the name `new`, and ends no connection.
+    /// Gives the device `id` the name `new`, and ends no connection.
     ///
     /// # Errors
     ///
     /// The errors of [`Self::names`].
-    pub(crate) fn rename(&self, old: &str, new: &DeviceName) -> Result<Renamed, PrivateFileError> {
-        self.warned(self.registry.rename(old, new))
+    pub(crate) fn rename(
+        &self,
+        id: DeviceId,
+        new: &DeviceName,
+    ) -> Result<Renamed, PrivateFileError> {
+        self.warned(self.registry.rename(id, new))
     }
 
     /// `result` of a use of the file. After an error, the log has it, and the task of the endpoint
@@ -385,25 +389,24 @@ impl Devices {
         }
     }
 
-    /// Runs `before`, removes the paired device with the name `name`, runs `removed` with its id, and
-    /// ends its connections. The host and the device `caller` stay.
+    /// Runs `before`, removes the paired device `id`, runs `removed`, and ends its connections. The host and the device `caller` stay.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
     pub(crate) async fn revoke(
         &self,
-        name: &str,
+        id: DeviceId,
         caller: Option<DeviceId>,
         before: impl FnOnce(),
-        removed: impl FnOnce(DeviceId),
+        removed: impl FnOnce(),
     ) -> Result<Revoked, PrivateFileError> {
-        let removed = |id| {
-            removed(id);
+        let removed = || {
+            removed();
             // The endpoint can end now, and the rest waits for the end of the connections.
             self.changed.notify_one();
         };
-        self.warned(self.registry.revoke(name, caller, before, removed).await)
+        self.warned(self.registry.revoke(id, caller, before, removed).await)
     }
 
     /// Gives the answer of the user to the question `id` of the open pairing.

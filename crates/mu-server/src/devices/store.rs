@@ -315,18 +315,18 @@ impl DeviceFile {
             .transpose()
     }
 
-    /// Gives the device `id` the name `name`.
+    /// Gives the device `id` the name `name`. It gives false if no device has the id.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file, also if another device has the name.
-    pub fn rename(&self, id: DeviceId, name: &DeviceName) -> Result<(), PrivateFileError> {
+    pub fn rename(&self, id: DeviceId, name: &DeviceName) -> Result<bool, PrivateFileError> {
         self.conn
             .execute(
                 "UPDATE devices SET name = ?1 WHERE id = ?2",
                 [name.as_str(), id.to_string().as_str()],
             )
-            .map(drop)
+            .map(|count| count > 0)
             .map_err(at(&self.path))
     }
 
@@ -339,13 +339,13 @@ impl DeviceFile {
         self.one("key_hash = ?1", params![hash.as_bytes()])
     }
 
-    /// The paired device with the name `name`.
+    /// The paired device `id`.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
-    pub fn device_named(&self, name: &str) -> Result<Option<Device>, PrivateFileError> {
-        self.one("name = ?1 AND host IS NULL", params![name])
+    pub fn paired(&self, id: DeviceId) -> Result<Option<Device>, PrivateFileError> {
+        self.one("id = ?1 AND host IS NULL", params![id.to_string()])
     }
 
     fn one(

@@ -184,7 +184,8 @@ service PairingService {
 
 // The calls about the devices: the host and each paired device. They need the scope `owner`. If the
 // server cannot read its device file, each call is refused with `failed_precondition` and a text
-// that names the file. A call names a device by its name, and an unknown name is `not_found`.
+// that names the file. A call names a device by its id, because its name can move to another device
+// between two calls. An unknown id is `not_found`, and a text that is no id is `invalid_argument`.
 service DeviceService {
   // Returns the host, if it is a device, and each paired device, in the order of the names.
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
@@ -1013,14 +1014,16 @@ message Device {
 }
 
 message RenameDeviceRequest {
-  string name = 1;
+  // The id of the device, as `Device.id`.
+  string id = 1;
   string new_name = 2;
 }
 
 message RenameDeviceResponse {}
 
 message GetDeviceSettingsRequest {
-  string name = 1;
+  // The id of the device, as `Device.id`.
+  string id = 1;
 }
 
 message GetDeviceSettingsResponse {
@@ -1031,7 +1034,8 @@ message GetDeviceSettingsResponse {
 }
 
 message SaveDeviceSettingsRequest {
-  string name = 1;
+  // The id of the device, as `Device.id`.
+  string id = 1;
   // The whole text of the new settings.
   string text = 2;
   // The version that the change started from. Empty for a device with no settings.
@@ -1044,7 +1048,10 @@ message SaveDeviceSettingsResponse {
 }
 
 message RevokeDeviceRequest {
-  string name = 1;
+  reserved 1;
+  reserved "name";
+  // The id of the device, as `Device.id`.
+  string id = 2;
 }
 
 message RevokeDeviceResponse {}

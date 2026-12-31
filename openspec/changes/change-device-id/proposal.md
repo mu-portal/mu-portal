@@ -41,6 +41,7 @@ Issue #906 tracks the work. Issue #751 follows it directly.
 - `mu pair --device <name>` stays, and it sets the name of the host. The link gives that name as the name of the server.
 - `mu device edit` uses the editor of `VISUAL`, then of `EDITOR`, then `vi`. It keeps the text of the person in a file if the server refuses it.
 - `mu device revoke` refuses the host and the device that it runs on.
+- `mu device edit` and `mu device revoke` act on the device that had the name when the verb started, also if a rename comes before the verb ends.
 - `mu config show` with no `--device` shows the settings of the device of the caller. With a name that no device has, it prints the shared settings and says on stderr that no device has the name.
 - A message about the settings of a device names the device beside the file.
 - `mu layout use` changes the device of the caller.

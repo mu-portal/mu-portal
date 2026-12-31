@@ -952,15 +952,15 @@ impl PortalClient {
             .devices)
     }
 
-    /// Gives the device `name` the name `new_name`. Its connections stay.
+    /// Gives the device `id` the name `new_name`. Its connections stay.
     ///
     /// # Errors
     ///
-    /// A [`ClientError`] if no device has the name, if the server refuses the new name, or if the
+    /// A [`ClientError`] if no device has the id, if the server refuses the new name, or if the
     /// call fails.
-    pub async fn rename_device(&self, name: &str, new_name: &str) -> Result<(), ClientError> {
+    pub async fn rename_device(&self, id: &str, new_name: &str) -> Result<(), ClientError> {
         let request = proto::RenameDeviceRequest {
-            name: name.to_owned(),
+            id: id.to_owned(),
             new_name: new_name.to_owned(),
             ..Default::default()
         };
@@ -973,19 +973,19 @@ impl PortalClient {
         Ok(())
     }
 
-    /// The text of the settings of the device `name`, or none, and its version for
+    /// The text of the settings of the device `id`, or none, and its version for
     /// [`Self::save_device_settings`].
     ///
     /// # Errors
     ///
-    /// A [`ClientError`] if no device has the name, if the server cannot read the settings, or if
+    /// A [`ClientError`] if no device has the id, if the server cannot read the settings, or if
     /// the call fails.
     pub async fn device_settings(
         &self,
-        name: &str,
+        id: &str,
     ) -> Result<proto::GetDeviceSettingsResponse, ClientError> {
         let request = proto::GetDeviceSettingsRequest {
-            name: name.to_owned(),
+            id: id.to_owned(),
             ..Default::default()
         };
         Ok(self
@@ -998,21 +998,21 @@ impl PortalClient {
             .into_owned())
     }
 
-    /// Writes `text` as the settings of the device `name`, which had the version `base_version`.
+    /// Writes `text` as the settings of the device `id`, which had the version `base_version`.
     /// The version is empty for a device with no settings.
     ///
     /// # Errors
     ///
-    /// A [`ClientError`] if no device has the name, if the server refuses the text, if the settings
+    /// A [`ClientError`] if no device has the id, if the server refuses the text, if the settings
     /// changed since that version, or if the call fails.
     pub async fn save_device_settings(
         &self,
-        name: &str,
+        id: &str,
         text: &str,
         base_version: &str,
     ) -> Result<(), ClientError> {
         let request = proto::SaveDeviceSettingsRequest {
-            name: name.to_owned(),
+            id: id.to_owned(),
             text: text.to_owned(),
             base_version: base_version.to_owned(),
             ..Default::default()
@@ -1026,16 +1026,16 @@ impl PortalClient {
         Ok(())
     }
 
-    /// Removes the paired device `name` with its settings, and ends its connections.
+    /// Removes the paired device `id` with its settings, and ends its connections.
     ///
     /// # Errors
     ///
-    /// A [`ClientError`] if no device has the name, if the device is the host or the device of this
+    /// A [`ClientError`] if no device has the id, if the device is the host or the device of this
     /// client, or if the call fails. If a copy of the device file or the settings stay on the
     /// server, the device is revoked, and the error says so and names the file.
-    pub async fn revoke_device(&self, name: &str) -> Result<(), ClientError> {
+    pub async fn revoke_device(&self, id: &str) -> Result<(), ClientError> {
         let request = proto::RevokeDeviceRequest {
-            name: name.to_owned(),
+            id: id.to_owned(),
             ..Default::default()
         };
         self.call(
