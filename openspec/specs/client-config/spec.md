@@ -69,7 +69,7 @@ The field `echo` SHALL be one of `show`, `dim` and `hide`, and its default SHALL
 - **THEN** stderr holds one line that contains `clients/global.toml` and `echo`
 
 ### Requirement: The fields of a client layer
-A client layer SHALL hold only the fields `echo`, `game-blink` and `layout`, and the tables `[keys]`, `[tabs]`, `[statusline]`, `[theme]`, `[seen]`, `[time-dividers]` and `[world-layouts]`. Each SHALL be optional. An unknown field or table SHALL make the layer bad. So SHALL a value of the wrong type. The notice SHALL name the file and the field.
+A client layer SHALL hold only the fields `echo`, `game-blink` and `layout`, and the tables `[keys]`, `[tabs]`, `[statusline]`, `[theme]`, `[seen]`, `[time-dividers]`, `[world-layouts]` and `[editor-counts]`. Each SHALL be optional. An unknown field or table SHALL make the layer bad. So SHALL a value of the wrong type. The notice SHALL name the file and the field.
 
 #### Scenario: A server table
 - **GIVEN** `clients/global.toml` holds `[server]` with `connect_wait_seconds = 2`, and a server serves that directory on `<dir>/s.sock`
