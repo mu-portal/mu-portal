@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
-use connectrpc::ErrorCode;
 use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
+use connectrpc::{ErrorCode, UnaryResponse};
 use futures::future::BoxFuture;
 use futures::{StreamExt as _, stream};
 use hyper_util::rt::TokioIo;
@@ -34,6 +34,7 @@ use mu_server::secrets::{OnePasswordSettings, SecretRouter, StoreKind};
 use mu_server::{Control, HostBuilder, Identity, Scope, UnixSocket};
 use proto::__buffa::oneof::new_login::Password as LoginPassword;
 use proto::__buffa::oneof::open_pairing_response::Message;
+use proto::__buffa::oneof::open_surface_response::Message as SurfaceMessage;
 use proto::__buffa::oneof::report_presence_request::Current;
 use secrecy::SecretString;
 use tempfile::TempDir;
@@ -41,7 +42,10 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, Join};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
-use support::{Log, NO_WORLD, Reader, Reporter, bounded, holds, named, position, position_by_id};
+use support::{
+    Log, NO_WORLD, OpenSurface, Reader, Reporter, a_surface, bounded, first_of, holds, named,
+    position, position_by_id,
+};
 
 type IrohStream = DeviceStream<Join<RecvStream, SendStream>>;
 
@@ -989,6 +993,9 @@ fn with_world(setup: &Setup) {
     std::fs::write(world, "autoconnect = false\n").unwrap();
 }
 
+/// An id that no surface of a test has.
+const NO_SURFACE: &str = "01JG3ZK0A1B2C3D4E5F6G7H8JZ";
+
 /// A report with the position 10 of the stream `main` of `alpha/aria`.
 fn a_report(server: &Server) -> proto::ReportPresenceRequest {
     let journal = &server.setup.journal;
@@ -1008,18 +1015,25 @@ impl Server {
         Reader::open(&self.host(proto::ViewServiceClient::new)).await
     }
 
+    /// Runs the surface `name` of the host, and reports.
+    async fn report_as(&self, name: &str, report: proto::ReportPresenceRequest) -> Reporter {
+        let surface = OpenSurface::open(&self.host(proto::SurfaceServiceClient::new), name).await;
+        Reporter::open(self.host(proto::PlayServiceClient::new), surface, report)
+    }
+
     /// Reports as a client on the host.
-    fn report(&self) -> Reporter {
-        let play = self.host(proto::PlayServiceClient::new);
-        Reporter::open(play, a_report(self))
+    async fn report(&self) -> Reporter {
+        self.report_as("default", a_report(self)).await
     }
 }
 
 impl Paired {
     /// Reports over iroh.
-    fn report(&self, server: &Server) -> Reporter {
+    async fn report(&self, server: &Server) -> Reporter {
+        let surfaces = self.client(proto::SurfaceServiceClient::new);
+        let surface = OpenSurface::open(&surfaces, "default").await;
         let play = self.client(proto::PlayServiceClient::new);
-        Reporter::open(play, a_report(server))
+        Reporter::open(play, surface, a_report(server))
     }
 }
 
@@ -1039,8 +1053,8 @@ fn with_laptop(scope: Scope) -> (Server, PrivateKey) {
 async fn the_host_and_a_paired_device_have_two_records() {
     let (server, laptop) = with_laptop(Scope::Play);
     let device = server.connect(&laptop).await;
-    let _paired = device.report(&server);
-    let _host = server.report();
+    let _paired = device.report(&server).await;
+    let _host = server.report().await;
     let mut reader = server.watch().await;
     reader.until(|message| message.records.len() == 2).await;
     let records = server.watch().await.next().await.records;
@@ -1062,7 +1076,7 @@ async fn the_host_and_a_paired_device_have_two_records() {
 async fn a_new_name_of_the_same_key() {
     let (server, laptop) = with_laptop(Scope::Play);
     let device = server.connect(&laptop).await;
-    let client = device.report(&server);
+    let client = device.report(&server).await;
     let mut reader = server.watch().await;
     reader.until(|message| holds(message, "laptop", true)).await;
     client.leave().await.unwrap();
@@ -1082,7 +1096,7 @@ async fn a_new_name_of_the_same_key() {
 async fn a_new_name_reaches_an_open_reader() {
     let (server, laptop) = with_laptop(Scope::Play);
     let device = server.connect(&laptop).await;
-    let client = device.report(&server);
+    let client = device.report(&server).await;
     let mut reader = server.watch().await;
     reader.until(|message| holds(message, "laptop", true)).await;
     client.leave().await.unwrap();
@@ -1099,7 +1113,7 @@ async fn a_new_name_reaches_an_open_reader() {
 #[tokio::test]
 async fn a_device_with_the_scope_read_reports_nothing() {
     let (server, laptop) = with_laptop(Scope::Read);
-    let _desk = server.report();
+    let _desk = server.report().await;
     let mut host = server.watch().await;
     host.until(|message| holds(message, "desk", true)).await;
     let device = server.connect(&laptop).await;
@@ -1107,12 +1121,319 @@ async fn a_device_with_the_scope_read_reports_nothing() {
     let first = reader.next().await;
     assert!(holds(&first, "desk", true));
     assert_eq!(named(&first), [position("alpha/aria", "main", 10)]);
-    let refused = bounded("the refusal", device.report(&server).call).await;
+    let play = device.client(proto::PlayServiceClient::new);
+    let report = Reporter::for_surface(play, NO_SURFACE, a_report(&server));
+    let refused = bounded("the refusal", report.call).await;
     let (code, _) = refused.unwrap().unwrap_err();
     assert_eq!(code, ErrorCode::PermissionDenied);
     let message = server.watch().await.next().await;
     assert_eq!(named(&message), [position("alpha/aria", "main", 10)]);
     assert_eq!(message.records.len(), 1);
+}
+
+/// The first message for a new client that asks for the surface `name` of the host.
+async fn host_opens(server: &Server, name: &str) -> SurfaceMessage {
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let (_, first) = first_of(&surfaces, &a_surface(name)).await.unwrap();
+    first.expect("a first message")
+}
+
+/// The surfaces of the host in `message`, each with whether a client runs it.
+fn surfaces_of_desk(message: &proto::WatchPresenceResponse) -> Vec<(&str, bool)> {
+    let desk = message.records.iter().find(|record| record.name == "desk");
+    let surfaces = desk.map_or(&[][..], |desk| &desk.surfaces).iter();
+    surfaces
+        .map(|surface| (surface.name.as_str(), surface.attached))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_new_surface_and_a_surface_in_use() {
+    let server = Setup::new().start();
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let first = OpenSurface::open(&surfaces, "chat").await;
+    assert_eq!(first.opened.id.len(), 26);
+    assert_eq!(
+        (
+            first.opened.name.as_str(),
+            first.opened.created,
+            first.opened.last_world_id.as_str()
+        ),
+        ("chat", true, "")
+    );
+    assert_eq!(server.names().await, devices_of(&[("desk", true)]));
+    let SurfaceMessage::InUse(in_use) = host_opens(&server, "chat").await else {
+        panic!("two clients run one surface");
+    };
+    assert_eq!(in_use.name, "chat");
+}
+
+/// Copies the bytes of one connection at `at` to the socket `to`. A drop of the task breaks the
+/// connection with no end of a stream.
+fn relay(at: &std::path::Path, to: PathBuf) -> JoinHandle<()> {
+    let listener = tokio::net::UnixListener::bind(at).unwrap();
+    tokio::spawn(async move {
+        let (mut near, _) = listener.accept().await.unwrap();
+        let mut far = tokio::net::UnixStream::connect(to).await.unwrap();
+        let _ = tokio::io::copy_bidirectional(&mut near, &mut far).await;
+    })
+}
+
+#[tokio::test]
+async fn a_broken_connection_frees_its_surface() {
+    let server = Setup::new().start();
+    let path = server.setup.dir.path().join("relay.sock");
+    let relay = relay(&path, server.socket.clone());
+    let authority = axum::http::Uri::from_static("http://localhost");
+    let connection = Http2Connection::lazy_unix(&path, authority.clone()).shared(16);
+    let surfaces = proto::SurfaceServiceClient::new(connection, ClientConfig::new(authority));
+    let first = OpenSurface::open(&surfaces, "chat").await;
+    let mut reader = server.watch().await;
+    let runs = |is_attached| {
+        move |message: &proto::WatchPresenceResponse| {
+            surfaces_of_desk(message) == [("chat", is_attached)]
+        }
+    };
+    reader.until(runs(true)).await;
+    relay.abort();
+    reader.until(runs(false)).await;
+    let SurfaceMessage::Opened(next) = host_opens(&server, "chat").await else {
+        panic!("the surface is not free");
+    };
+    assert_eq!((next.id, next.created), (first.opened.id.clone(), false));
+}
+
+#[tokio::test]
+async fn an_open_with_a_bad_client_id() {
+    let server = Setup::new().start();
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let good = a_surface("chat");
+    let bad = [
+        proto::OpenSurfaceRequest {
+            client_id: String::new(),
+            ..good.clone()
+        },
+        proto::OpenSurfaceRequest {
+            client_id: "a client".to_owned(),
+            ..good
+        },
+    ];
+    for request in bad {
+        let refused = first_of(&surfaces, &request).await.err();
+        let code = refused.map(|(code, _)| code);
+        assert_eq!(code, Some(ErrorCode::InvalidArgument), "{request:?}");
+    }
+    assert_eq!(server.names().await, devices_of(&[]));
+}
+
+#[tokio::test]
+async fn an_open_with_a_bad_name_or_id_makes_no_surface() {
+    let server = Setup::new().start();
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let good = a_surface("chat");
+    let bad = [
+        proto::OpenSurfaceRequest {
+            id: "an id".to_owned(),
+            ..good.clone()
+        },
+        proto::OpenSurfaceRequest {
+            name: "My Chat".to_owned(),
+            ..good
+        },
+    ];
+    for request in bad {
+        let refused = first_of(&surfaces, &request).await.err();
+        let code = refused.map(|(code, _)| code);
+        assert_eq!(code, Some(ErrorCode::InvalidArgument), "{request:?}");
+    }
+    assert_eq!(server.names().await, devices_of(&[]));
+}
+
+#[tokio::test]
+async fn a_new_name_reaches_the_client_of_the_surface() {
+    let server = Setup::new().start();
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let mut chat = OpenSurface::open(&surfaces, "chat").await;
+    let _main = OpenSurface::open(&surfaces, "main").await;
+    let list = surfaces.list_surfaces(proto::ListSurfacesRequest::default());
+    let list = bounded("the list", list).await.unwrap().into_owned();
+    assert_eq!(list.device, "desk");
+    let listed = &list.surfaces[0];
+    assert_eq!(
+        (&listed.name, &listed.id),
+        (&"chat".to_owned(), &chat.opened.id)
+    );
+    let rename = |name: &str| {
+        let request = proto::RenameSurfaceRequest {
+            device_id: listed.device_id.clone(),
+            id: listed.id.clone(),
+            new_name: name.to_owned(),
+            ..Default::default()
+        };
+        let surfaces = surfaces.clone();
+        async move {
+            let answer = bounded("the rename", surfaces.rename_surface(request)).await;
+            answer.map(drop).map_err(|error| error.code)
+        }
+    };
+    assert_eq!(rename("My Chat").await, Err(ErrorCode::InvalidArgument));
+    assert_eq!(rename("main").await, Err(ErrorCode::AlreadyExists));
+    assert_eq!(rename("side").await, Ok(()));
+    // The refused names came first, and the client gets only the good one.
+    let Some(SurfaceMessage::Renamed(renamed)) = chat.next().await else {
+        panic!("the client gets no new name");
+    };
+    assert_eq!(renamed.name, "side");
+}
+
+#[tokio::test]
+async fn a_report_with_a_surface_of_another_device() {
+    let (server, laptop) = with_laptop(Scope::Play);
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let chat = OpenSurface::open(&surfaces, "chat").await;
+    let device = server.connect(&laptop).await;
+    let play = device.client(proto::PlayServiceClient::new);
+    let report = Reporter::for_surface(play, &chat.opened.id, a_report(&server));
+    let refused = bounded("the refusal", report.call).await;
+    let (code, text) = refused.unwrap().unwrap_err();
+    assert_eq!(code, ErrorCode::NotFound);
+    assert!(text.contains(&chat.opened.id), "{text}");
+    let message = server.watch().await.next().await;
+    assert_eq!(named(&message), []);
+    assert!(!holds(&message, "laptop", true));
+    assert_eq!(surfaces_of_desk(&message), [("chat", true)]);
+    assert_eq!(message.records[0].surfaces[0].current_world, None);
+}
+
+#[tokio::test]
+async fn a_layout_call_with_a_surface_of_another_device() {
+    let (server, laptop) = with_laptop(Scope::Play);
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let chat = OpenSurface::open(&surfaces, "chat").await;
+    let device = server.connect(&laptop).await;
+    let request = proto::UseLayoutRequest {
+        name: "default".to_owned(),
+        surface_id: chat.opened.id.clone(),
+        ..Default::default()
+    };
+    let layouts = device.client(proto::LayoutServiceClient::new);
+    let refused = bounded("the layout", layouts.use_layout(request.clone())).await;
+    assert_eq!(refused.map(drop).unwrap_err().code, ErrorCode::NotFound);
+    let config = server.setup.dir.path().join("config");
+    assert!(!config.join("clients").exists());
+    // The device that has the surface can choose its layout.
+    let layouts = server.host(proto::LayoutServiceClient::new);
+    bounded("the layout", layouts.use_layout(request))
+        .await
+        .unwrap();
+    let list = surfaces.list_surfaces(proto::ListSurfacesRequest::default());
+    let list = bounded("the list", list).await.unwrap().into_owned();
+    let desk = &list.surfaces[0].device_id;
+    let file = config.join(format!("clients/surfaces/{desk}/{}.toml", chat.opened.id));
+    let text = std::fs::read_to_string(file).unwrap();
+    assert_eq!(text, "layout = \"default\"\n");
+}
+
+#[tokio::test]
+async fn the_settings_of_a_surface_over_the_api() {
+    let server = Setup::new().start();
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let chat = OpenSurface::open(&surfaces, "chat").await;
+    let list = surfaces.list_surfaces(proto::ListSurfacesRequest::default());
+    let list = bounded("the list", list).await.unwrap().into_owned();
+    let (device_id, id) = (list.surfaces[0].device_id.clone(), chat.opened.id.clone());
+    let read = || async {
+        let request = proto::GetSurfaceSettingsRequest {
+            device_id: device_id.clone(),
+            id: id.clone(),
+            ..Default::default()
+        };
+        let read = bounded("the settings", surfaces.get_surface_settings(request)).await;
+        read.map(UnaryResponse::into_owned)
+            .map_err(|error| error.code)
+    };
+    assert_eq!(read().await.unwrap().text, None);
+    let text = "echo = \"hide\"\n";
+    let save = proto::SaveSurfaceSettingsRequest {
+        device_id: device_id.clone(),
+        id: id.clone(),
+        text: text.to_owned(),
+        ..Default::default()
+    };
+    bounded("the save", surfaces.save_surface_settings(save))
+        .await
+        .unwrap();
+    assert_eq!(read().await.unwrap().text.as_deref(), Some(text));
+    let view = server.host(proto::ViewServiceClient::new);
+    let config = proto::GetClientConfigRequest {
+        kind: "tui".to_owned(),
+        os: "linux".to_owned(),
+        surface_id: id.clone(),
+        ..Default::default()
+    };
+    let shown = bounded("the configuration", view.get_client_config(config.clone())).await;
+    let shown = shown.unwrap().into_owned();
+    assert_eq!(
+        (shown.surface_name.as_str(), shown.echo.as_str()),
+        ("chat", "hide")
+    );
+    let with_both = proto::GetClientConfigRequest {
+        device: device_id.clone(),
+        ..config.clone()
+    };
+    let refused = bounded("the refusal", view.get_client_config(with_both)).await;
+    let code = refused.map(drop).unwrap_err().code;
+    assert_eq!(code, ErrorCode::InvalidArgument);
+
+    let remove = || {
+        let request = proto::RemoveSurfaceRequest {
+            device_id: device_id.clone(),
+            id: id.clone(),
+            ..Default::default()
+        };
+        async {
+            let answer = bounded("the remove", surfaces.remove_surface(request)).await;
+            answer
+                .map(drop)
+                .map_err(|error| (error.code, error.message.unwrap_or_default()))
+        }
+    };
+    let in_use = "the surface chat is in use, so it stays".to_owned();
+    assert_eq!(remove().await, Err((ErrorCode::FailedPrecondition, in_use)));
+    let mut reader = server.watch().await;
+    drop(chat);
+    reader
+        .until(|message| surfaces_of_desk(message) == [("chat", false)])
+        .await;
+    assert_eq!(remove().await, Ok(()));
+    assert_eq!(read().await.unwrap_err(), ErrorCode::NotFound);
+    let clients = server.setup.dir.path().join("config/clients/surfaces");
+    assert_eq!(std::fs::read_dir(clients).unwrap().count(), 0);
+    // A surface that is gone has the settings of its device.
+    let shown = bounded("the configuration", view.get_client_config(config)).await;
+    let shown = shown.unwrap().into_owned();
+    assert_eq!(
+        (shown.surface_name.as_str(), shown.echo.as_str()),
+        ("", "dim")
+    );
+}
+
+#[tokio::test]
+async fn a_save_with_a_surface_and_no_device() {
+    let server = Setup::new().start();
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let chat = OpenSurface::open(&surfaces, "chat").await;
+    let layouts = server.host(proto::LayoutServiceClient::new);
+    let request = proto::SaveLayoutRequest {
+        name: "mine".to_owned(),
+        surface_id: chat.opened.id.clone(),
+        ..Default::default()
+    };
+    let refused = bounded("the refusal", layouts.save_layout(request)).await;
+    let error = refused.map(drop).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidArgument);
+    let text = error.message.unwrap_or_default();
+    assert!(text.contains("surface_id"), "{text}");
 }
 
 /// Stores the device `laptop` with `key` and its old id again, so a record that a revoke left has a
@@ -1149,7 +1470,7 @@ async fn revoke_laptop(server: &Server) {
 async fn a_revoke_removes_the_record() {
     let (server, laptop) = with_laptop(Scope::Play);
     let device = server.connect(&laptop).await;
-    let client = device.report(&server);
+    let client = device.report(&server).await;
     let mut reader = server.watch().await;
     reader.until(|message| holds(message, "laptop", true)).await;
     let id = server.list().await[0].id.clone();
@@ -1160,9 +1481,14 @@ async fn a_revoke_removes_the_record() {
         ..report.clone()
     };
     let play = device.client(proto::PlayServiceClient::new);
+    let surface = client.surface_id.clone();
+    let report = proto::ReportPresenceRequest {
+        surface_id: surface.clone(),
+        ..report
+    };
     let reports = tokio::spawn(async move {
         while client.reports.send(report.clone()).is_ok() {
-            drop(Reporter::open(play.clone(), first.clone()));
+            drop(Reporter::for_surface(play.clone(), &surface, first.clone()));
             tokio::task::yield_now().await;
         }
     });
@@ -1190,7 +1516,7 @@ async fn the_first_client_makes_the_device_file() {
     let server = setup.start();
     server.the_socket_answers().await;
     assert!(!server.setup.file().exists());
-    let _client = server.report();
+    let _client = server.report().await;
     let mut reader = server.watch().await;
     reader.until(|message| holds(message, "desk", true)).await;
     let mode = std::fs::metadata(server.setup.file())
@@ -1210,12 +1536,12 @@ async fn two_clients_on_the_host_are_one_device() {
         server.record("a line");
     }
     let mut reader = server.watch().await;
-    let first = server.report();
+    let first = server.report().await;
     reader.until(|message| holds(message, "desk", true)).await;
     // The position 20 shows that the server has the report of the second client.
     let mut report = a_report(&server);
     report.positions[0].seq = 20;
-    let _second = Reporter::open(server.host(proto::PlayServiceClient::new), report);
+    let _second = server.report_as("chat", report).await;
     let read = [position("alpha/aria", "main", 20)];
     reader.until(|message| named(message) == read).await;
     first.leave().await.unwrap();
@@ -1259,7 +1585,7 @@ async fn the_first_name_of_the_host() {
     setup.host_name = "Desk";
     with_world(&setup);
     let server = setup.start();
-    let _client = server.report();
+    let _client = server.report().await;
     let mut reader = server.watch().await;
     reader.until(|message| holds(message, "desk", true)).await;
     assert_eq!(server.names().await, devices_of(&[("desk", true)]));
@@ -1271,7 +1597,7 @@ async fn the_host_gets_the_next_free_name() {
     with_world(&setup);
     setup.paired("desk", Scope::Play);
     let server = setup.start();
-    let _client = server.report();
+    let _client = server.report().await;
     let mut reader = server.watch().await;
     reader.until(|message| holds(message, "desk-2", true)).await;
     let expected = devices_of(&[("desk", false), ("desk-2", true)]);

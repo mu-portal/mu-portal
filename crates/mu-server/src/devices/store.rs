@@ -1,15 +1,17 @@
-//! The file of the server for its keys and its devices, the host included: `<journal>.devices`.
+//! The file of the server for its keys, its devices, the host included, and the surfaces of each
+//! device: `<journal>.devices`.
 
 use std::path::{Path, PathBuf};
 
 use iroh::SecretKey;
-use mu_config::DeviceName;
+use mu_config::{DeviceName, SurfaceName};
 use mu_identity::key::{KeyHash, KeyKind, PrivateKey, PublicKey};
 use mu_identity::private_file::{self, CopiesStay, Kind, PrivateFileError};
 use rusqlite::{Connection, OptionalExtension as _, Row, Transaction, params};
 use rusqlite_migration::{HookResult, M, Migrations};
 
 use super::id::DeviceId;
+use super::surface::{Surface, SurfaceId};
 use crate::access::Scope;
 
 /// The schema of the format 1.
@@ -72,12 +74,26 @@ fn to_ids(tx: &Transaction<'_>) -> HookResult {
     Ok(())
 }
 
+/// The format 3, which adds the surfaces of each device.
+const FORMAT_3: &str = "
+CREATE TABLE surfaces (
+    id TEXT PRIMARY KEY NOT NULL,
+    device_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    UNIQUE (device_id, name)
+) STRICT;
+";
+
 /// The `application_id` of the file: the bytes `mudv`.
 const APPLICATION_ID: i32 = 0x6d75_6476;
 
 /// One migration for each format.
-fn migrations() -> [M<'static>; 2] {
-    [M::up(FORMAT_1), M::up_with_hook(FORMAT_2, to_ids)]
+fn migrations() -> [M<'static>; 3] {
+    [
+        M::up(FORMAT_1),
+        M::up_with_hook(FORMAT_2, to_ids),
+        M::up(FORMAT_3),
+    ]
 }
 
 /// The kind of the file, with `migrations`.
@@ -298,6 +314,22 @@ impl DeviceFile {
         Ok(())
     }
 
+    /// Whether `id` is the id of a device, the host included.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file.
+    pub fn has(&self, id: DeviceId) -> Result<bool, PrivateFileError> {
+        self.conn
+            .query_row(
+                "SELECT count(*) FROM devices WHERE id = ?1",
+                [id.to_string()],
+                |row| row.get::<_, i64>(0),
+            )
+            .map(|count| count > 0)
+            .map_err(at(&self.path))
+    }
+
     /// The id of the device with the name `name`, the host included.
     ///
     /// # Errors
@@ -408,14 +440,136 @@ impl DeviceFile {
         Ok(device)
     }
 
-    /// Removes the device with the key hash `hash`.
+    /// Removes the device with the key hash `hash` and each of its surfaces.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
     pub fn remove(&self, hash: &KeyHash) -> Result<(), PrivateFileError> {
+        let remove = || {
+            let change = self.conn.unchecked_transaction()?;
+            change.execute(
+                "DELETE FROM surfaces
+                 WHERE device_id IN (SELECT id FROM devices WHERE key_hash = ?1)",
+                [hash.as_bytes()],
+            )?;
+            change.execute("DELETE FROM devices WHERE key_hash = ?1", [hash.as_bytes()])?;
+            change.commit()
+        };
+        remove().map_err(at(&self.path))
+    }
+
+    /// Each surface, in the order of the names of the devices and then of the surfaces.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file.
+    pub fn surfaces(&self) -> Result<Vec<Surface>, PrivateFileError> {
+        self.surfaces_with("TRUE", params![])
+    }
+
+    /// The surface `id`.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file.
+    pub fn surface(&self, id: SurfaceId) -> Result<Option<Surface>, PrivateFileError> {
+        let found = self.surfaces_with("surfaces.id = ?1", params![id.to_string()])?;
+        Ok(found.into_iter().next())
+    }
+
+    /// The surface of the device `device` with the name `name`.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file.
+    pub fn surface_named(
+        &self,
+        device: DeviceId,
+        name: &SurfaceName,
+    ) -> Result<Option<Surface>, PrivateFileError> {
+        let found = self.surfaces_with(
+            "surfaces.device_id = ?1 AND surfaces.name = ?2",
+            params![device.to_string(), name.as_str()],
+        )?;
+        Ok(found.into_iter().next())
+    }
+
+    fn surfaces_with(
+        &self,
+        condition: &str,
+        values: &[&dyn rusqlite::ToSql],
+    ) -> Result<Vec<Surface>, PrivateFileError> {
+        let query = format!(
+            "SELECT surfaces.id AS id, surfaces.device_id AS device_id, surfaces.name AS name
+             FROM surfaces JOIN devices ON devices.id = surfaces.device_id
+             WHERE {condition} ORDER BY devices.name, surfaces.name"
+        );
+        let mut statement = self.conn.prepare(&query).map_err(at(&self.path))?;
+        let rows = statement
+            .query_map(values, |row| {
+                let (id, device): (String, String) = (row.get("id")?, row.get("device_id")?);
+                Ok((id, device, row.get::<_, String>("name")?))
+            })
+            .map_err(at(&self.path))?;
+        rows.map(|row| {
+            let (id, device, name) = row.map_err(at(&self.path))?;
+            SurfaceId::parse(&id)
+                .zip(DeviceId::parse(&device))
+                .zip(SurfaceName::new(&name).ok())
+                .map(|((id, device), name)| Surface { id, device, name })
+                .ok_or_else(|| self.damaged())
+        })
+        .collect()
+    }
+
+    /// Stores the new surface `surface`.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file, also if the device has a surface with the name.
+    pub fn add_surface(&self, surface: &Surface) -> Result<(), PrivateFileError> {
         self.conn
-            .execute("DELETE FROM devices WHERE key_hash = ?1", [hash.as_bytes()])
+            .execute(
+                "INSERT INTO surfaces (id, device_id, name) VALUES (?1, ?2, ?3)",
+                params![
+                    surface.id.to_string(),
+                    surface.device.to_string(),
+                    surface.name.as_str()
+                ],
+            )
+            .map(drop)
+            .map_err(at(&self.path))
+    }
+
+    /// Gives the surface `id` the name `name`.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file, also if the device has another surface with the
+    /// name.
+    pub fn rename_surface(
+        &self,
+        id: SurfaceId,
+        name: &SurfaceName,
+    ) -> Result<(), PrivateFileError> {
+        self.conn
+            .execute(
+                "UPDATE surfaces SET name = ?1 WHERE id = ?2",
+                [name.as_str(), id.to_string().as_str()],
+            )
+            .map(drop)
+            .map_err(at(&self.path))
+    }
+
+    /// Removes the surface `id`.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file.
+    pub fn remove_surface(&self, id: SurfaceId) -> Result<(), PrivateFileError> {
+        self.conn
+            .execute("DELETE FROM surfaces WHERE id = ?1", [id.to_string()])
             .map(drop)
             .map_err(at(&self.path))
     }
@@ -624,16 +778,88 @@ mod tests {
     }
 
     /// The file is of the first build with this format. It holds keys that only this test uses.
+    /// Puts a device file with the content `bytes` into `dir`.
+    fn old_file(dir: &Path, bytes: &[u8]) -> PathBuf {
+        let path = dir.join("journal.db.devices");
+        fs::write(&path, bytes).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        path
+    }
+
+    fn surface(device: DeviceId, name: &str) -> Surface {
+        Surface {
+            id: SurfaceId::generate(),
+            device,
+            name: SurfaceName::new(name).unwrap(),
+        }
+    }
+
+    #[test]
+    fn the_file_refuses_a_second_surface_with_one_name() {
+        let file = DeviceFile::in_memory().unwrap();
+        let desk = new_host("desk");
+        file.add_host(&desk).unwrap();
+        let laptop = file.put(&device("laptop", Scope::Play)).unwrap();
+        let chat = surface(desk.id, "chat");
+        file.add_surface(&chat).unwrap();
+        file.add_surface(&surface(desk.id, "chat")).unwrap_err();
+        // Another device can use the name.
+        let other = surface(laptop.id, "chat");
+        file.add_surface(&other).unwrap();
+        assert_eq!(file.surfaces().unwrap(), [chat, other]);
+    }
+
+    #[test]
+    fn a_removed_device_has_no_surfaces() {
+        let file = DeviceFile::in_memory().unwrap();
+        let laptop = file.put(&device("laptop", Scope::Play)).unwrap();
+        let tablet = file.put(&device("tablet", Scope::Play)).unwrap();
+        let kept = surface(tablet.id, "default");
+        for surface in [&surface(laptop.id, "default"), &kept] {
+            file.add_surface(surface).unwrap();
+        }
+        file.remove(&laptop.key.hash()).unwrap();
+        let conn = &file.conn;
+        let count: i64 = conn
+            .query_row("SELECT count(*) FROM surfaces", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(file.surfaces().unwrap(), [kept]);
+    }
+
+    #[test]
+    fn a_device_file_of_format_2_gets_the_surfaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = include_bytes!("../../tests/data/devices-format-2.db");
+        let path = old_file(dir.path(), bytes);
+
+        let file = DeviceFile::open(&path).unwrap().unwrap();
+        let host = file.host().unwrap().unwrap();
+        assert_eq!(host.id.to_string(), "01MB70GRA45JB0C1BK6KY188RM");
+        assert_eq!(host.name.as_str(), "desk");
+        let devices = file.devices().unwrap();
+        let [laptop] = devices.as_slice() else {
+            panic!("{devices:?}");
+        };
+        assert_eq!(laptop.id.to_string(), "01MB70GR7CX8GAW3GSJP8A7HEH");
+        assert_eq!(laptop.name.as_str(), "laptop");
+        assert_eq!(
+            (laptop.scope, laptop.paired_ms),
+            (Scope::Play, 1_797_811_200_000)
+        );
+        assert_eq!(file.port().unwrap(), Some(64325));
+        assert_eq!(file.surfaces().unwrap(), []);
+        file.add_surface(&surface(host.id, "chat")).unwrap();
+        let copy = dir.path().join("journal.db.devices.format-2");
+        let mode = fs::metadata(copy).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
     #[test]
     fn a_device_file_of_format_1_gets_ids() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("journal.db.devices");
-        fs::write(
-            &path,
-            include_bytes!("../../tests/data/devices-format-1.db"),
-        )
-        .unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        let bytes = include_bytes!("../../tests/data/devices-format-1.db");
+        let path = old_file(dir.path(), bytes);
 
         let file = DeviceFile::open(&path).unwrap().unwrap();
         assert_eq!(file.host().unwrap(), None);

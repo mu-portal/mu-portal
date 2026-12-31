@@ -1,6 +1,7 @@
 //! Who can make which call: the caller of a connection, its scope, and the check before each
 //! call of the API. `access/policy.cedar` holds the scope that each service needs.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::error::Error;
 
@@ -157,7 +158,7 @@ enum Answer {
 }
 
 /// The check before each call of the API: Cedar decides it for the scope and the listener of the
-/// caller, and for the service of the call.
+/// caller, and for the service of the call. For [`BY_CALL`], it also decides for the call.
 pub(crate) struct Access {
     authorizer: Authorizer,
     policies: PolicySet,
@@ -178,14 +179,14 @@ impl Access {
         }
     }
 
-    /// What the rules say about a call of `service` with `scope` through `listener`.
-    fn ask(&self, listener: ListenerKind, scope: Scope, service: &str) -> Answer {
+    /// What the rules say about a call with `action` with `scope` through `listener`.
+    fn ask(&self, listener: ListenerKind, scope: Scope, action: &str) -> Answer {
         let caller = Caller {
             listener,
             scope,
             device: None,
         };
-        let (request, entities) = match question(&caller, service) {
+        let (request, entities) = match question(&caller, action) {
             Ok(question) => question,
             Err(error) => return Answer::Failed(error.to_string()),
         };
@@ -202,24 +203,24 @@ impl Access {
         }
     }
 
-    /// Whether the rules allow a call of `service` with `scope` through `listener`.
-    fn allows(&self, listener: ListenerKind, scope: Scope, service: &str) -> bool {
-        matches!(self.ask(listener, scope, service), Answer::Allowed)
+    /// Whether the rules allow a call with `action` with `scope` through `listener`.
+    fn allows(&self, listener: ListenerKind, scope: Scope, action: &str) -> bool {
+        matches!(self.ask(listener, scope, action), Answer::Allowed)
     }
 
-    /// The text of the refusal of a call of `service` by `caller`.
-    fn reason(&self, caller: &Caller, service: &str) -> String {
+    /// The text of the refusal of a call with `action` by `caller`.
+    fn reason(&self, caller: &Caller, action: &str) -> String {
         let listener = caller.listener;
         let needed = Scope::ALL
             .into_iter()
-            .find(|&scope| self.allows(listener, scope, service));
+            .find(|&scope| self.allows(listener, scope, action));
         match needed {
             Some(needed) => format!(
                 "this needs the scope {}, and this client has the scope {}",
                 needed.as_str(),
                 caller.scope()
             ),
-            None if self.allows(ListenerKind::Unix, Scope::Owner, service) => {
+            None if self.allows(ListenerKind::Unix, Scope::Owner, action) => {
                 "this works only on the host of the server".to_owned()
             }
             None => "no scope allows this call".to_owned(),
@@ -236,9 +237,10 @@ impl Access {
             return Err(error);
         };
         let (service, method) = (spec.service(), spec.method());
-        let error = match self.ask(caller.listener, caller.scope, service) {
+        let action = action_of(service, method);
+        let error = match self.ask(caller.listener, caller.scope, &action) {
             Answer::Allowed => return Ok(()),
-            Answer::Refused => ConnectError::permission_denied(self.reason(caller, service)),
+            Answer::Refused => ConnectError::permission_denied(self.reason(caller, &action)),
             Answer::Failed(reason) => {
                 let error = ConnectError::internal("the server could not check this call");
                 let span = span();
@@ -282,8 +284,20 @@ impl Interceptor for Access {
     }
 }
 
-/// The question to Cedar whether `caller` can call `service`.
-fn question(caller: &Caller, service: &str) -> Result<(Request, Entities), Box<dyn Error>> {
+/// The service whose calls need more than one scope, so each of its calls has a rule of its own.
+const BY_CALL: &str = "mu.v1.SurfaceService";
+
+/// The name of the action in the policy for the call `method` of `service`.
+fn action_of<'a>(service: &'a str, method: &str) -> Cow<'a, str> {
+    if service == BY_CALL {
+        Cow::Owned(format!("{service}/{method}"))
+    } else {
+        Cow::Borrowed(service)
+    }
+}
+
+/// The question to Cedar whether `caller` can make a call with `action`.
+fn question(caller: &Caller, action: &str) -> Result<(Request, Entities), Box<dyn Error>> {
     let [read, play, owner] = Scope::ALL.map(|scope| uid("Scope", scope.as_str()));
     let (read, play, owner) = (read?, play?, owner?);
     let principal = uid("Caller", "caller")?;
@@ -303,7 +317,7 @@ fn question(caller: &Caller, service: &str) -> Result<(Request, Entities), Box<d
     )?;
     let request = Request::new(
         principal,
-        uid("Action", service)?,
+        uid("Action", action)?,
         uid("Server", "mu")?,
         Context::empty(),
         None,

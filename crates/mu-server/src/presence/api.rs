@@ -14,16 +14,19 @@ use connectrpc::{
 use futures::StreamExt as _;
 use mu_config::stream::StreamName;
 use mu_core::{Journal, Ulid, WorldName};
+use mu_identity::private_file::PrivateFileError;
 use mu_proto as proto;
 use proto::__buffa::oneof::report_presence_request::Current;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use super::{Attached, Change, Known, Presence, Report, Seen};
+use super::{Attached, Change, Known, Presence, Records, Report, SeenSurface};
 use crate::access::Caller;
 use crate::convert;
 use crate::devices::Devices;
 use crate::devices::id::DeviceId;
+use crate::devices::surface::SurfaceKey;
+use crate::devices::surface_api::{own_surface, unknown_surface};
 use crate::serve::stopped;
 use crate::service::{PortalApi, checked, listed_names, traced};
 
@@ -32,7 +35,7 @@ use crate::service::{PortalApi, checked, listed_names, traced};
 const MESSAGE_WAIT: Duration = Duration::from_secs(1);
 
 /// The time now, in milliseconds since the Unix epoch.
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |time| {
         i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
@@ -95,22 +98,21 @@ async fn next(
     }
 }
 
-/// Attaches the device of `caller` with its first report.
+/// Attaches the device of `caller` with its first report, which names the surface.
 fn attach(
     api: &PortalApi,
     caller: Option<&Caller>,
     first: proto::ReportPresenceRequest,
 ) -> Result<Attached, ConnectError> {
-    let paired = caller.and_then(Caller::id);
-    let device = paired.unwrap_or_else(|| api.devices().host_in_use());
-    // A revoke removes the device from the file first and its record later. So no report between
-    // the two makes a record that stays. A file that fails names no device that is gone.
-    let is_allowed = || paired.is_none_or(|id| api.devices().has(id).unwrap_or(true));
+    let surface = own_surface(api.devices(), caller, &first.surface_id)?;
+    // A revoke and a remove take the surface from the file first and its record later. So no report
+    // between the two makes a record that stays.
+    let is_allowed = || api.devices().has_surface(surface).unwrap_or(false);
     let first = report_of(first, &listed_names(api.portal()));
     with_known(api, |known| {
-        api.presence().attach(device, first, known, is_allowed)
+        api.presence().attach(surface, first, known, is_allowed)
     })
-    .ok_or_else(|| ConnectError::permission_denied("the device is not paired"))
+    .ok_or_else(|| unknown_surface(surface.1))
 }
 
 /// Runs `take` with what the server knows now.
@@ -150,18 +152,22 @@ pub(super) fn report_of(
 }
 
 /// The stream of one reader. It waits on the revision of the state and not on each change, so a
-/// slow reader gets the last state. A change of the devices also starts a message, because it can
-/// give a record another name. Each message names a world as `journal` does at that time.
+/// slow reader gets the last state. A change of the devices or of the surfaces also starts a message.
+/// Each message names a world as `journal` does at that time.
 pub(crate) fn watch_stream(
     presence: Arc<Presence>,
     devices: Arc<Devices>,
     journal: Arc<dyn Journal>,
     stopping: watch::Receiver<bool>,
 ) -> ServiceStream<proto::WatchPresenceResponse> {
-    let changed = (presence.changed.subscribe(), devices.changes());
+    let changed = (
+        presence.changed.subscribe(),
+        devices.changes(),
+        devices.surface_changes(),
+    );
     let messages = futures::stream::unfold(
         (changed, None::<(u64, Instant)>),
-        move |((mut changed, mut renamed), last)| {
+        move |((mut changed, mut renamed, mut surfaces), last)| {
             let (presence, devices) = (Arc::clone(&presence), Arc::clone(&devices));
             let journal = Arc::clone(&journal);
             async move {
@@ -172,6 +178,7 @@ pub(crate) fn watch_stream(
                             change.ok()?;
                         }
                         change = renamed.changed() => change.ok()?,
+                        change = surfaces.changed() => change.ok()?,
                     }
                     tokio::select! {
                         () = tokio::time::sleep_until(sent + MESSAGE_WAIT) => {}
@@ -181,34 +188,14 @@ pub(crate) fn watch_stream(
                     }
                 }
                 renamed.mark_unchanged();
+                surfaces.mark_unchanged();
                 let seen = last.map(|(seen, _)| seen);
                 let snapshot = presence.snapshot(seen, journal.as_ref());
                 let next = (snapshot.revision, Instant::now());
                 let message = proto::WatchPresenceResponse {
                     journal_id: snapshot.journal.to_string(),
                     whole: snapshot.is_whole,
-                    records: named(&devices, snapshot.records)
-                        .into_iter()
-                        .map(|record| {
-                            let Named {
-                                id,
-                                name,
-                                is_host,
-                                seen,
-                            } = record;
-                            let world = seen.current_world.as_ref();
-                            proto::PresenceRecord {
-                                id: id.to_string(),
-                                name,
-                                paired: !is_host,
-                                attached: seen.is_attached,
-                                last_used_ms: seen.last_used_ms,
-                                current_world: world.map(|world| world.name.to_string()),
-                                current_world_id: convert::world_id(world.map(|world| world.id)),
-                                ..Default::default()
-                            }
-                        })
-                        .collect(),
+                    records: record_messages(&devices, snapshot.records).unwrap_or_default(),
                     positions: snapshot
                         .positions
                         .into_iter()
@@ -222,36 +209,75 @@ pub(crate) fn watch_stream(
                         .collect(),
                     ..Default::default()
                 };
-                Some((Ok(message), ((changed, renamed), Some(next))))
+                Some((Ok(message), ((changed, renamed, surfaces), Some(next))))
             }
         },
     );
     Box::pin(messages.take_until(stopped(stopping)))
 }
 
-/// The record of one device with its name.
-struct Named {
-    id: DeviceId,
-    name: String,
-    is_host: bool,
-    seen: Seen,
-}
-
-/// Each of `records` with its name in the device file now, in the order of the names. A record of a
-/// device that is not in there has no name, so it is left out. A file that fails gives no record.
-fn named(devices: &Devices, records: Vec<(DeviceId, Seen)>) -> Vec<Named> {
-    let (names, host) = devices.names_and_host().unwrap_or_default();
-    let mut found: Vec<_> = records
+/// The message of each device that has a record or a surface, in the order of the names. A record of
+/// a device that is not in the device file has no name, so it is left out.
+fn record_messages(
+    devices: &Devices,
+    mut records: Records,
+) -> Result<Vec<proto::PresenceRecord>, PrivateFileError> {
+    let (names, host) = devices.names_and_host()?;
+    let mut surfaces: HashMap<DeviceId, Vec<proto::Surface>> = HashMap::new();
+    for (device, surface) in surface_messages(devices, records.surfaces)? {
+        surfaces.entry(device).or_default().push(surface);
+    }
+    let mut messages: Vec<_> = names
         .into_iter()
-        .filter_map(|(id, seen)| {
-            Some(Named {
-                id,
-                name: names.get(&id)?.to_string(),
-                is_host: host == Some(id),
-                seen,
+        .filter_map(|(id, name)| {
+            let seen = records.devices.remove(&id);
+            let surfaces = surfaces.remove(&id).unwrap_or_default();
+            if seen.is_none() && surfaces.is_empty() {
+                return None;
+            }
+            let world = seen.as_ref().and_then(|seen| seen.current_world.as_ref());
+            Some(proto::PresenceRecord {
+                id: id.to_string(),
+                name: name.to_string(),
+                paired: host != Some(id),
+                attached: seen.as_ref().is_some_and(|seen| seen.is_attached),
+                last_used_ms: seen.as_ref().map(|seen| seen.last_used_ms),
+                current_world: world.map(|world| world.name.to_string()),
+                current_world_id: convert::world_id(world.map(|world| world.id)),
+                surfaces,
+                ..Default::default()
             })
         })
         .collect();
-    found.sort_by(|a, b| a.name.cmp(&b.name));
-    found
+    messages.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(messages)
+}
+
+/// The message of each surface of the device file with its device, in the order of the names of the
+/// devices and then of the surfaces. `seen` holds the record of each surface that has one.
+pub(crate) fn surface_messages(
+    devices: &Devices,
+    mut seen: HashMap<SurfaceKey, SeenSurface>,
+) -> Result<Vec<(DeviceId, proto::Surface)>, PrivateFileError> {
+    let names = devices.names()?;
+    let surfaces = devices.surfaces()?.into_iter();
+    Ok(surfaces
+        .filter_map(|(surface, is_open)| {
+            let device = names.get(&surface.device)?.to_string();
+            let seen = seen.remove(&surface.key());
+            let world = seen.as_ref().and_then(|seen| seen.current_world.as_ref());
+            let message = proto::Surface {
+                device,
+                device_id: surface.device.to_string(),
+                name: surface.name.to_string(),
+                id: surface.id.to_string(),
+                attached: is_open,
+                last_used_ms: seen.as_ref().map(|seen| seen.last_used_ms),
+                current_world: world.map(|world| world.name.to_string()),
+                current_world_id: convert::world_id(world.map(|world| world.id)),
+                ..Default::default()
+            };
+            Some((surface.device, message))
+        })
+        .collect())
 }

@@ -15,8 +15,8 @@ use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
     Choice, ClientLayer, Echo, EditorCounts, FIELD_PATHS, KeyContext, KeyError, KeyTables,
     KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules,
-    Segment, TimeDividers, WORLD_LAYOUTS_TABLE, WorldKey, WorldName, check_fields, check_keys,
-    drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
+    Segment, SurfaceName, TimeDividers, WORLD_LAYOUTS_TABLE, WorldKey, WorldName, check_fields,
+    check_keys, drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
 };
 use mu_core::rules::Rules;
 use mu_core::world::{
@@ -30,8 +30,8 @@ use mu_core::{
 use sha2::{Digest as _, Sha256};
 use tokio::sync::{Mutex, watch};
 
-pub(crate) use device::of_device;
-use device::write_settings;
+pub(crate) use device::named_notice;
+use device::{has_ids, is_surface_place, of_settings, surfaces_dir_of, write_settings};
 
 use crate::devices::id::DeviceId;
 use crate::host::WorldRecipe;
@@ -43,7 +43,7 @@ mod edit;
 mod rename;
 mod worlds;
 
-pub use device::{DeviceNames, SettingsOf, settings_path};
+pub use device::{NamesOf, SettingsId, SettingsOf, settings_path};
 pub use rename::WorldRenamed;
 pub use worlds::{AddChange, AddWorld, RemoveChange, WorldAdded, WorldRemoved};
 
@@ -358,6 +358,9 @@ struct Place {
 /// The reason of a file of a device layer whose name is no id.
 const NOT_AN_ID: &str = "the name is not the id of a device, so the server does not use the file";
 
+/// The reason of a file of a surface layer whose two names are no ids.
+const NOT_TWO_IDS: &str = "the names are not the id of a device and the id of a surface, so the server does not use the file";
+
 /// Whether `parsed` is good, or the text of its error.
 fn named<T>(parsed: Result<T, NameError>) -> Result<(), String> {
     parsed.map(drop).map_err(|error| error.to_string())
@@ -389,6 +392,8 @@ const PLACES: [Place; 3] = [
 pub const LAYOUTS_DIR: &str = "clients/layouts";
 /// The directory of the device layers.
 pub const DEVICES_DIR: &str = "clients/devices";
+/// The directory of the surface layers. It holds one directory for each device.
+pub const SURFACES_DIR: &str = "clients/surfaces";
 
 /// The path of the layout file of `name`.
 #[must_use]
@@ -437,9 +442,13 @@ fn layout_state(path: &str, name: &str, entry: &SnapEntry) -> Result<Layout, Not
     Layout::from_file(&file).map_err(|error| bad(&error.to_string()))
 }
 
-/// The directories on the path of each layer of a client.
+/// The directories on the path of each layer of a client. The settings of the surfaces of one device
+/// have one more, as [`surfaces_dir_of`] says.
 fn layer_dirs<'a>() -> impl Iterator<Item = &'a str> {
-    std::iter::once(CLIENTS_DIR).chain(PLACES.iter().map(|place| place.dir))
+    let places = PLACES.iter().map(|place| place.dir);
+    std::iter::once(CLIENTS_DIR)
+        .chain(places)
+        .chain([SURFACES_DIR])
 }
 
 /// The text of a path under `clients/` that is not a layer file.
@@ -447,6 +456,7 @@ fn not_a_layer() -> String {
     let places: Vec<String> = PLACES
         .iter()
         .map(|place| path_in(place.dir, place.shown))
+        .chain([format!("{SURFACES_DIR}/<id>/<id of the surface>.toml")])
         .collect();
     format!(
         "not a layer file: the layer files are {GLOBAL}, {}. A layout file is {LAYOUTS_DIR}/<name>.toml",
@@ -463,6 +473,13 @@ fn layer_rule(path: &str) -> Result<(), String> {
         if let Some(name) = name_in(path, place.dir) {
             return (place.check)(name);
         }
+    }
+    if is_surface_place(path) {
+        return if has_ids(path) {
+            Ok(())
+        } else {
+            Err(NOT_TWO_IDS.to_owned())
+        };
     }
     Err(not_a_layer())
 }
@@ -838,22 +855,14 @@ impl ClientPart {
         }
     }
 
-    /// The configuration of a client of `kind` on `os`, with the settings of `device`.
+    /// The configuration of a client of `kind` on `os`, with the settings of `of`. The settings of a
+    /// surface come after the ones of its device.
     #[must_use]
-    pub fn resolve(&self, kind: Kind, os: Os, device: Option<DeviceId>) -> ClientConfig {
-        let device = device.map(|id| id.to_string());
-        let names = [Some(kind.name()), Some(os.name()), device.as_deref()];
-        let files: Vec<String> = std::iter::once(GLOBAL.to_owned())
-            .chain(
-                PLACES
-                    .iter()
-                    .zip(names)
-                    .filter_map(|(place, name)| Some(path_in(place.dir, name?))),
-            )
-            .collect();
+    pub fn resolve(&self, kind: Kind, os: Os, of: Option<SettingsId>) -> ClientConfig {
+        let (dirs, files) = layer_paths(kind, os, of);
         let mut notices = self.world_notices.clone();
         let mut good: Vec<(&str, &ClientLayer)> = Vec::new();
-        for path in layer_dirs().chain(files.iter().map(String::as_str)) {
+        for path in dirs.iter().chain(&files).map(String::as_str) {
             match self.states.get(path) {
                 Some(State::Bad(notice)) => notices.push(notice.clone()),
                 Some(State::Good(layer)) => good.push((path, layer)),
@@ -889,9 +898,10 @@ impl ClientPart {
         );
         let layout_files: Vec<String> = chosen.files.iter().map(|name| layout_path(name)).collect();
         let revision = digest(&framed(
-            layer_dirs()
-                .chain(files.iter().map(String::as_str))
-                .chain(layout_files.iter().map(String::as_str))
+            dirs.iter()
+                .chain(&files)
+                .chain(&layout_files)
+                .map(String::as_str)
                 .collect::<BTreeSet<&str>>()
                 .into_iter()
                 .filter_map(|path| Some((path, Content::of(self.entries.get(path)?))))
@@ -943,6 +953,21 @@ impl ClientPart {
             notices,
         }
     }
+}
+
+/// The directories and the files of the layers of a client of `kind` on `os` with the settings of
+/// `of`, in the order of the merge.
+fn layer_paths(kind: Kind, os: Os, of: Option<SettingsId>) -> (Vec<String>, Vec<String>) {
+    let device = of.map(|of| of.device().to_string());
+    let names = [Some(kind.name()), Some(os.name()), device.as_deref()];
+    let surface = of.filter(|of| matches!(of, SettingsId::Surface(_)));
+    let dirs = layer_dirs().map(str::to_owned);
+    let dirs = dirs.chain(surface.map(|of| surfaces_dir_of(of.device())));
+    let places = PLACES.iter().zip(names);
+    let files = std::iter::once(GLOBAL.to_owned())
+        .chain(places.filter_map(|(place, name)| Some(path_in(place.dir, name?))))
+        .chain(surface.map(settings_path));
+    (dirs.collect(), files.collect())
 }
 
 /// The theme of `table`. A bad table gives the built-in theme and a notice, and each of its fields
@@ -1366,7 +1391,7 @@ pub struct Store {
     /// The names of the fake worlds, which no configured world can take.
     fake_worlds: BTreeSet<WorldName>,
     server_check: ServerCheck,
-    device_names: DeviceNames,
+    names_of: NamesOf,
     report: NoticeSink,
     /// The steps of the layouts since the start. Only a holder of the `reload` lock changes it.
     layout_steps: Arc<Mutexed>,
@@ -1393,7 +1418,7 @@ impl Store {
 
     /// The store of [`Self::open`], whose errors and notices name each step of `steps` that
     /// finds an old form in a bad file. A notice of the settings of a device takes the name of the
-    /// device from `device_names`.
+    /// device from `names_of`.
     ///
     /// # Errors
     ///
@@ -1402,7 +1427,7 @@ impl Store {
         root: Option<&Path>,
         snapshot: DirSnapshot,
         server_check: ServerCheck,
-        device_names: DeviceNames,
+        names_of: NamesOf,
         report: NoticeSink,
         steps: &'static [Step],
     ) -> Result<Opened, ConfigError> {
@@ -1414,10 +1439,10 @@ impl Store {
         })?;
         let (global_rules, global_scripts, global_quote) =
             (global.rules, global.scripts, global.quote);
-        let names = device_names();
+        let names = names_of();
         let part = ClientPart::new(&snapshot)
             .with_old_forms(steps)
-            .with_device_names(names.as_ref());
+            .with_names(names.as_ref());
         let notices = part.named_notices(names.as_ref());
         for notice in &notices {
             report(notice);
@@ -1436,7 +1461,7 @@ impl Store {
             script_file_errors: std::sync::Mutex::default(),
             fake_worlds: BTreeSet::new(),
             server_check,
-            device_names,
+            names_of,
             report,
             layout_steps: Arc::default(),
             steps,
@@ -1780,11 +1805,11 @@ impl Store {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let names = (self.device_names)();
+        let names = (self.names_of)();
         let part = ClientPart::new(snapshot)
             .with_layout_steps(layout_steps)
             .with_old_forms(self.steps)
-            .with_device_names(names.as_ref())
+            .with_names(names.as_ref())
             .with_world_notices(world_notices);
         notices.extend(part.named_notices(names.as_ref()));
         // The hash does not count the layout steps. So the part goes in place each time, and only
@@ -1835,6 +1860,8 @@ pub enum WriteError {
     OtherWorld(WorldName),
     /// The device of the settings is gone. The store wrote no file.
     UnknownDevice,
+    /// The surface of the settings is gone. The store wrote no file.
+    UnknownSurface,
     /// What the server holds now refuses the request: the settings are not the ones that the save
     /// replaces, or a file cannot be read. The store wrote no file.
     State(String),
@@ -1895,6 +1922,9 @@ impl fmt::Display for WriteError {
             | Self::State(reason)
             | Self::Failed(reason) => f.write_str(reason),
             Self::UnknownDevice => f.write_str("the device is not paired, so nothing is written"),
+            Self::UnknownSurface => {
+                f.write_str("the device does not have the surface, so nothing is written")
+            }
             Self::Conflict(conflict) => conflict.fmt(f),
             Self::OtherWorld(name) => write!(f, "unknown world {:?}", name.as_str()),
         }
@@ -1923,17 +1953,22 @@ pub struct Edited {
     /// The version of the file that the edit wrote, or of the file that it left as it is. None
     /// for a built-in layout that the edit left as it is.
     pub version: Option<FileVersion>,
+    /// For a new choice in the settings of a device: the surfaces whose settings hold the same one.
+    pub kept_by: Vec<SurfaceName>,
 }
 
-/// Makes the directories of the client configuration under `root`. It checks each one before it
-/// makes the first.
-fn ensure_dirs(root: &Path) -> Result<(), WriteError> {
-    let dirs = [CLIENTS_DIR, LAYOUTS_DIR, DEVICES_DIR];
+/// Makes the directories of the client configuration under `root`, for a write that also writes the
+/// settings of `of`. It checks each one before it makes the first.
+fn ensure_dirs(root: &Path, of: Option<&SettingsOf>) -> Result<(), WriteError> {
+    let of_surface = of.and_then(SettingsOf::surfaces_dir);
+    let of_surface = of_surface.iter().flat_map(|dir| [SURFACES_DIR, dir]);
+    let dirs = [CLIENTS_DIR, LAYOUTS_DIR, DEVICES_DIR].into_iter();
+    let dirs: Vec<&str> = dirs.chain(of_surface).collect();
     let refused = |error| match error {
         write::DirError::NotADirectory(reason) => WriteError::Refused(reason),
         write::DirError::Failed(reason) => WriteError::Failed(reason),
     };
-    for dir in dirs {
+    for dir in &dirs {
         write::is_dir(&root.join(dir), dir).map_err(refused)?;
     }
     for dir in dirs {
@@ -1978,7 +2013,32 @@ fn put_layout(root: &Path, name: &LayoutName, layout: &Layout) -> Result<FileVer
     Ok(FileVersion::of(text.as_bytes()))
 }
 
-/// The text of the settings of `device` under `root` with the choice `choice` set to the layout
+/// Whether the settings `text` hold the choice `choice`.
+fn holds_choice(text: &str, choice: &Choice) -> Result<bool, String> {
+    match choice {
+        Choice::Default => write::has_field(text, &["layout"]),
+        Choice::Entry(key) => write::has_field(text, &[WORLD_LAYOUTS_TABLE, key.as_str()]),
+    }
+}
+
+/// Where to remove the entry `key` that a surface does not hold: in the settings of its device `id`
+/// under `root`, if they hold the entry. Else an empty text.
+fn device_holds(root: &Path, id: DeviceId, key: &WorldKey) -> String {
+    let path = settings_path(SettingsId::Device(id));
+    let bytes = write::read_whole(&root.join(&path), &path).ok().flatten();
+    let text = String::from_utf8(bytes.unwrap_or_default()).unwrap_or_default();
+    if !holds_choice(&text, &Choice::Entry(key.clone())).unwrap_or(false) {
+        return String::new();
+    }
+    let flag = match key {
+        WorldKey::World(_) => "world",
+        WorldKey::Game(_) => "game",
+    };
+    let key = key.as_str();
+    format!(". The settings of the device hold it: mu layout forget --{flag} {key} removes it")
+}
+
+/// The text of the settings of `of` under `root` with the choice `choice` set to the layout
 /// `name`, or with no such choice for no name. It writes no file and makes no directory. The host
 /// before its first use has no settings. The layer must be good before the change and after it, and
 /// a removal must find its entry. A caller makes this check before its first write, so a refused
@@ -1986,13 +2046,14 @@ fn put_layout(root: &Path, name: &LayoutName, layout: &Layout) -> Result<FileVer
 fn with_choice(
     root: &Path,
     part: &ClientPart,
-    device: &SettingsOf,
+    of: &SettingsOf,
     choice: &Choice,
     name: Option<&str>,
 ) -> Result<String, WriteError> {
-    let path = device.known()?.map(settings_path);
+    let id = of.known()?;
+    let path = id.map(settings_path);
     if let Some(notice) = path.as_deref().and_then(|path| part.bad_at(path)) {
-        return Err(WriteError::Refused(of_device(notice, &device.name()?).text));
+        return Err(WriteError::Refused(of_settings(notice, of.name()?).text));
     }
     let text = match &path {
         Some(path) => {
@@ -2012,11 +2073,15 @@ fn with_choice(
     }
     .map_err(|error| WriteError::Refused(format!("{shown}: {error}")))?;
     if let (None, Choice::Entry(key)) = (name, choice)
-        && !write::has_field(&text, &[WORLD_LAYOUTS_TABLE, key.as_str()])
+        && !holds_choice(&text, choice)
             .map_err(|error| WriteError::Refused(format!("{shown}: {error}")))?
     {
+        let hint = match id {
+            Some(SettingsId::Surface((device, _))) => device_holds(root, device, key),
+            Some(SettingsId::Device(_)) | None => String::new(),
+        };
         return Err(WriteError::Refused(format!(
-            "{shown}: no entry {:?} in [{WORLD_LAYOUTS_TABLE}]",
+            "{shown}: no entry {:?} in [{WORLD_LAYOUTS_TABLE}]{hint}",
             key.as_str()
         )));
     }
@@ -2028,12 +2093,12 @@ fn with_choice(
     Ok(edited)
 }
 
-/// Writes `text` as the settings of the device `id` after the write of the layout file `layout`. An
+/// Writes `text` as the settings of `id` after the write of the layout file `layout`. An
 /// error says that the layout file is written, because the call fails with one of its two files
 /// changed.
 fn write_choice(
     root: &Path,
-    id: DeviceId,
+    id: SettingsId,
     text: &str,
     layout: &LayoutName,
 ) -> Result<(), WriteError> {
@@ -2152,21 +2217,21 @@ impl Store {
     }
 
     /// Writes the layout file `name` with `plan` over the file with the version `base`, or as a new
-    /// file for no version. With `device`, the settings of that device then name it: in the field
-    /// `layout`, or with `key` in the entry of that key of `[world-layouts]`. It gives the version
-    /// of the file that it wrote.
+    /// file for no version. With `of`, those settings then name it: in the field `layout`, or with
+    /// `key` in the entry of that key of `[world-layouts]`. It gives the version of the file that it
+    /// wrote.
     ///
     /// # Errors
     ///
-    /// A [`WriteError`] for a bad name, a bad plan, a device that is gone, a bad key, a key with no
-    /// device, a bad device layer, a layout file that is not the one of `base`, and for a failed
+    /// A [`WriteError`] for a bad name, a bad plan, a device or a surface that is gone, a bad key, a
+    /// key with no settings, a bad layer, a layout file that is not the one of `base`, and for a failed
     /// write.
     pub async fn save_layout(
         self: &Arc<Self>,
         name: &str,
         plan: LayoutFile,
         base: Option<FileVersion>,
-        device: Option<SettingsOf>,
+        of: Option<SettingsOf>,
         key: Option<&str>,
         from: SaveFrom,
     ) -> Result<FileVersion, WriteError> {
@@ -2180,7 +2245,7 @@ impl Store {
         let layout =
             Layout::from_file(&plan).map_err(|error| refused(&format!("{name}: {error}")))?;
         let choice = choice_of(key)?;
-        if device.is_none() && choice != Choice::Default {
+        if of.is_none() && choice != Choice::Default {
             return Err(WriteError::Refused(
                 "a key needs a device: the entry of a key is in the settings of a device"
                     .to_owned(),
@@ -2189,16 +2254,15 @@ impl Store {
         let steps = Arc::clone(&self.layout_steps);
         self.write(move |root, part| {
             // Each check runs before the first write.
-            let chosen = device
-                .map(|device| {
-                    let text = with_choice(root, part, &device, &choice, Some(name.as_str()))?;
-                    Ok((device, text))
-                })
+            let chosen = of
+                .as_ref()
+                .map(|of| with_choice(root, part, of, &choice, Some(name.as_str())))
                 .transpose()?;
             check_base(root, &name, base.as_ref())?;
-            ensure_dirs(root)?;
-            let chosen = chosen
-                .map(|(device, text)| Ok((device.made()?, text)))
+            ensure_dirs(root, of.as_ref())?;
+            let chosen = of
+                .zip(chosen)
+                .map(|(of, text)| Ok((of.made()?, text)))
                 .transpose()?;
             let version = put_layout(root, &name, &layout)?;
             let started_from = if from.started_from.is_empty() {
@@ -2221,19 +2285,20 @@ impl Store {
         .await
     }
 
-    /// Sets the layout of `device` to `name`. With `key`, a world name or the name of a game, it
-    /// sets that entry of `[world-layouts]`, and an empty `name` removes the entry.
+    /// Sets the layout in the settings of `of` to `name`. With `key`, a world name or the name of a
+    /// game, it sets that entry of `[world-layouts]`, and an empty `name` removes the entry. For the
+    /// settings of a device, it gives the surfaces whose settings hold the same choice.
     ///
     /// # Errors
     ///
-    /// A [`WriteError`] for an unknown layout, a device that is gone, a bad key, a bad device layer,
-    /// and a failed write.
+    /// A [`WriteError`] for an unknown layout, a device or a surface that is gone, a bad key, a bad
+    /// layer, and a failed write.
     pub async fn use_layout(
         self: &Arc<Self>,
-        device: SettingsOf,
+        of: SettingsOf,
         name: &str,
         key: Option<&str>,
-    ) -> Result<(), WriteError> {
+    ) -> Result<Vec<SurfaceName>, WriteError> {
         let choice = choice_of(key)?;
         let name = (!name.is_empty()).then(|| name.to_owned());
         if name.is_none() && choice == Choice::Default {
@@ -2248,28 +2313,30 @@ impl Store {
             {
                 return Err(no_layout(part, name));
             }
-            let text = with_choice(root, part, &device, &choice, name.as_deref())?;
-            ensure_dirs(root)?;
-            write_settings(root, device.made()?, &text)
+            let text = with_choice(root, part, &of, &choice, name.as_deref())?;
+            ensure_dirs(root, Some(&of))?;
+            write_settings(root, of.made()?, &text)?;
+            of.surfaces_that(root, |text| holds_choice(text, &choice).unwrap_or(false))
         })
         .await
     }
 
     /// Applies `change` to the layout `name`, as its file is now, and saves the result. A change of
-    /// a built-in layout saves a new layout with the name that [`save_target`] gives for `device`,
-    /// and the choice of that device then names it. If a layout file has the name of the new
+    /// a built-in layout saves a new layout with the name that [`save_target`] gives for the base name
+    /// of `of`, and the choice in those settings then names it. If a layout file has the name of the new
     /// layout, only `replace` writes over it. With `world`, the choice is the one that gives the
     /// layout of that world. A rename to the same name writes nothing.
     ///
     /// # Errors
     ///
     /// A [`WriteError`] for an unknown layout, a bad layout file, a change that the layout rules
-    /// refuse, a device that is gone, a bad world, a new layout whose name is taken, and a failed write.
+    /// refuse, a device or a surface that is gone, a bad world, a new layout whose name is taken, and a
+    /// failed write.
     pub async fn edit_layout(
         self: &Arc<Self>,
         name: &str,
         change: Change,
-        device: SettingsOf,
+        of: SettingsOf,
         world: Option<&str>,
         replace: bool,
     ) -> Result<Edited, WriteError> {
@@ -2305,12 +2372,13 @@ impl Store {
                     leftover: None,
                     lost: Vec::new(),
                     version,
+                    kept_by: Vec::new(),
                 });
             }
             // Each check runs before the first write. A layout of the player keeps its name and its
-            // choice, so it asks for no device.
+            // choice, so it asks for no device and no surface.
             let (target, chosen) = if built_in {
-                let id = device.known()?;
+                let id = of.known()?;
                 let entries: BTreeMap<String, String> = part
                     .resolve(Kind::Tui, Os::current(), id)
                     .world_layouts
@@ -2318,12 +2386,11 @@ impl Store {
                     .filter_map(|entry| Some((entry.key?, entry.name)))
                     .collect();
                 let choice = layout_for(world.as_ref(), &entries);
-                let device_name = device.name()?;
-                let target = save_target(&choice, &name, device_name.as_str())
+                let target = save_target(&choice, &name, &of.base_name()?)
                     .map_err(|error| refused(&error))?;
                 let new = target.name().as_str();
-                let text = with_choice(root, part, &device, &choice, Some(new))?;
-                (target, Some(text))
+                let text = with_choice(root, part, &of, &choice, Some(new))?;
+                (target, Some((choice, text)))
             } else {
                 let target = LayoutName::new(&name).map_err(|error| refused(&error))?;
                 (SaveTarget::Same(target), None)
@@ -2336,8 +2403,10 @@ impl Store {
                 SaveTarget::Same(_) => version,
             };
             check_base(root, target.name(), base.as_ref())?;
-            ensure_dirs(root)?;
-            let chosen = chosen.map(|text| Ok((device.made()?, text))).transpose()?;
+            ensure_dirs(root, chosen.is_some().then_some(&of))?;
+            let chosen = chosen
+                .map(|(choice, text)| Ok((of.made()?, choice, text)))
+                .transpose()?;
             let version = put_layout(root, target.name(), &changed.layout)?;
             let step = LayoutStep {
                 started_from: name.clone(),
@@ -2346,8 +2415,11 @@ impl Store {
                 renames,
             };
             keep_step(&steps, target.name().as_str(), step);
-            if let Some((id, text)) = chosen {
+            let mut kept_by = Vec::new();
+            if let Some((id, choice, text)) = chosen {
                 write_choice(root, id, &text, target.name())?;
+                let keeps = |text: &str| holds_choice(text, &choice).unwrap_or(false);
+                kept_by = of.surfaces_that(root, keeps)?;
             }
             let saved = target.name().as_str().to_owned();
             Ok(Edited {
@@ -2357,6 +2429,7 @@ impl Store {
                 leftover: changed.leftover,
                 lost: changed.lost,
                 version: Some(version),
+                kept_by,
             })
         })
         .await

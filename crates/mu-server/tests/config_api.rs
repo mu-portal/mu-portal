@@ -1,17 +1,19 @@
 //! The configuration calls of the API over the store.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use connectrpc::{ConnectError, ErrorCode};
 use futures::{FutureExt as _, Stream, StreamExt as _};
-use mu_config::DeviceName;
+use mu_config::{DeviceName, SurfaceName};
 use mu_core::world::DirSnapshot;
 use mu_proto::WatchConfigResponse;
 use mu_server::devices::id::DeviceId;
+use mu_server::devices::surface::{Existing, SurfaceId};
 use mu_server::service::{client_config, watch_stream};
-use mu_server::store::Store;
+use mu_server::store::{SettingsId, Store, settings_path};
 use tokio::sync::watch;
 
 const LAPTOP: &str = "01JG3ZK0A1B2C3D4E5F6G7H8JB";
@@ -57,10 +59,9 @@ fn watch_of(
     ))
 }
 
-/// The device `laptop` with its id.
-fn laptop() -> (DeviceId, DeviceName) {
-    let id = DeviceId::parse(LAPTOP).unwrap();
-    (id, DeviceName::new("laptop").unwrap())
+/// The settings of the device `laptop`.
+fn laptop() -> SettingsId {
+    SettingsId::Device(DeviceId::parse(LAPTOP).unwrap())
 }
 
 fn refused(kind: &str, os: &str) -> (ErrorCode, String) {
@@ -69,6 +70,7 @@ fn refused(kind: &str, os: &str) -> (ErrorCode, String) {
         &open(dir.path()).client(),
         kind,
         os,
+        None,
         None,
         "desk".to_owned(),
     )
@@ -81,10 +83,48 @@ fn a_reply_carries_the_hash_of_its_layers() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "clients/global.toml", "echo = \"hide\"\n");
     let part = open(dir.path()).client();
-    let reply = client_config(&part, "tui", "linux", Some(&laptop()), "laptop".to_owned()).unwrap();
+    let reply = client_config(
+        &part,
+        "tui",
+        "linux",
+        Some(laptop()),
+        None,
+        "laptop".to_owned(),
+    )
+    .unwrap();
     assert_eq!(
         (reply.store_hash.as_str(), reply.echo.as_str()),
         (part.store_hash(), "hide")
+    );
+}
+
+#[test]
+fn a_reply_names_the_surface_and_its_bad_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = (
+        DeviceId::parse(LAPTOP).unwrap(),
+        SurfaceId::parse("01JG3ZK0A1B2C3D4E5F6G7H8JC").unwrap(),
+    );
+    let file = settings_path(SettingsId::Surface(key));
+    write(dir.path(), &file, "echo = \"loud\"\n");
+    let names = Existing {
+        devices: HashMap::from([(key.0, DeviceName::new("laptop").unwrap())]),
+        surfaces: HashMap::from([(key, SurfaceName::new("chat").unwrap())]),
+    };
+    let reply = client_config(
+        &open(dir.path()).client(),
+        "tui",
+        "linux",
+        Some(SettingsId::Surface(key)),
+        Some(&names),
+        "laptop".to_owned(),
+    )
+    .unwrap();
+    assert_eq!(reply.surface_name, "chat");
+    let notices: Vec<_> = reply.notices.iter().map(|notice| &notice.text).collect();
+    assert!(
+        matches!(notices[..], [text] if text.contains("laptop#chat") && text.contains("echo")),
+        "{notices:?}"
     );
 }
 
@@ -167,7 +207,8 @@ async fn a_fetch_on_a_new_hash_gets_the_new_revision() {
         &store.client(),
         "tui",
         "linux",
-        Some(&laptop()),
+        Some(laptop()),
+        None,
         "laptop".to_owned(),
     )
     .unwrap();
@@ -186,7 +227,8 @@ async fn a_fetch_on_a_new_hash_gets_the_new_revision() {
         &store.client(),
         "tui",
         "linux",
-        Some(&laptop()),
+        Some(laptop()),
+        None,
         "laptop".to_owned(),
     )
     .unwrap();

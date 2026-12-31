@@ -1,4 +1,4 @@
-//! The host, the paired devices and their open connections, under one lock.
+//! The host, the paired devices, their open connections and their surfaces, under one lock.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -17,6 +17,7 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use super::id::DeviceId;
 use super::store::{Device, DeviceFile, Host, NewDevice};
+use super::surface::{Running, SurfaceId};
 
 /// How long a revoke waits for the end of the connections.
 const END_MAX: Duration = Duration::from_secs(5);
@@ -32,15 +33,20 @@ pub(crate) struct Registry {
     /// Changes after each pairing, rename and revoke, and when the host becomes a device or gets
     /// another name.
     changed: watch::Sender<()>,
+    /// Changes after each start, end, rename and remove of a surface.
+    pub(super) surfaces: watch::Sender<()>,
 }
 
-struct Inner {
+pub(super) struct Inner {
     /// The path of the file, or none for a server with a journal in memory.
     path: Option<PathBuf>,
     /// The open file, or the same tables in memory for a server with no path.
     file: Option<DeviceFile>,
     open: HashMap<DeviceId, Vec<Open>>,
-    last_id: u64,
+    /// The client of each surface that runs.
+    pub(super) running: HashMap<SurfaceId, Running>,
+    /// The number of the last connection or open of a surface.
+    pub(super) last_id: u64,
 }
 
 /// One open connection of a device.
@@ -90,6 +96,8 @@ pub(crate) enum Revoked {
     /// The device is gone.
     Gone {
         name: DeviceName,
+        /// The surfaces that the device had.
+        surfaces: Vec<SurfaceId>,
         /// Whether each copy of the file is gone too.
         copies: Result<(), CopiesStay>,
     },
@@ -136,10 +144,12 @@ impl Registry {
                 path,
                 file: None,
                 open: HashMap::new(),
+                running: HashMap::new(),
                 last_id: 0,
             }),
             host_name: host_name.to_lowercase(),
             changed: watch::Sender::new(()),
+            surfaces: watch::Sender::new(()),
         }
     }
 
@@ -148,7 +158,7 @@ impl Registry {
         self.changed.subscribe()
     }
 
-    fn lock(&self) -> MutexGuard<'_, Inner> {
+    pub(super) fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -301,15 +311,7 @@ impl Registry {
     pub(crate) fn names_and_host(
         &self,
     ) -> Result<(HashMap<DeviceId, DeviceName>, Option<DeviceId>), PrivateFileError> {
-        let found = self.read(|file| {
-            let host = file.host()?;
-            let id = host.as_ref().map(|host| host.id);
-            let host = host.map(|host| (host.id, host.name));
-            let paired = file.devices()?.into_iter();
-            let paired = paired.map(|device| (device.id, device.name));
-            Ok((host.into_iter().chain(paired).collect(), id))
-        })?;
-        Ok(found.unwrap_or_default())
+        Ok(self.read(names_and_host)?.unwrap_or_default())
     }
 
     /// Whether the key with the hash `hash` is the key of a paired device.
@@ -411,7 +413,7 @@ impl Registry {
         before: impl FnOnce(),
         removed: impl FnOnce(),
     ) -> Result<Revoked, PrivateFileError> {
-        let (ending, device, copies) = {
+        let (ending, device, surfaces, copies) = {
             let mut inner = self.lock();
             let Some(file) = inner.file()? else {
                 return Ok(Revoked::Unknown);
@@ -425,9 +427,16 @@ impl Registry {
             }
             let copies = file.delete_copies();
             before();
+            let mut surfaces = file.surfaces()?;
+            surfaces.retain(|surface| surface.device == id);
             file.remove(&device.key.hash())?;
+            for surface in &surfaces {
+                if let Some(running) = inner.running.remove(&surface.id) {
+                    running.end();
+                }
+            }
             let ending = inner.end(id, Close::NotAccepted);
-            (ending, device, copies)
+            (ending, device, surfaces, copies)
         };
         if let Err(copies) = &copies {
             // The caller can leave during the wait, and a second revoke finds no device.
@@ -436,9 +445,24 @@ impl Registry {
         removed();
         self.changed.send_replace(());
         ended(ending, &device).await;
-        let name = device.name;
-        Ok(Revoked::Gone { name, copies })
+        Ok(Revoked::Gone {
+            name: device.name,
+            surfaces: surfaces.into_iter().map(|surface| surface.id).collect(),
+            copies,
+        })
     }
+}
+
+/// The name of each device of `file` by its id, and the id of the host.
+pub(super) fn names_and_host(
+    file: &DeviceFile,
+) -> Result<(HashMap<DeviceId, DeviceName>, Option<DeviceId>), PrivateFileError> {
+    let host = file.host()?;
+    let id = host.as_ref().map(|host| host.id);
+    let host = host.map(|host| (host.id, host.name));
+    let paired = file.devices()?.into_iter();
+    let paired = paired.map(|device| (device.id, device.name));
+    Ok((host.into_iter().chain(paired).collect(), id))
 }
 
 /// Why a link gets no name of the server.
@@ -495,7 +519,7 @@ impl Inner {
     }
 
     /// The open file. It opens a file that exists, so a repaired file works with no restart.
-    fn file(&mut self) -> Result<Option<&DeviceFile>, PrivateFileError> {
+    pub(super) fn file(&mut self) -> Result<Option<&DeviceFile>, PrivateFileError> {
         if self.file.is_none()
             && let Some(path) = &self.path
         {
@@ -554,7 +578,8 @@ async fn ended(tasks: Vec<TaskTracker>, device: &Device) {
 #[cfg(test)]
 mod tests {
     use futures::poll;
-    use mu_config::DeviceName;
+    use mu_config::{DeviceName, SurfaceName};
+    use mu_core::Ulid;
     use mu_identity::key::PrivateKey;
     use mu_identity::tls::{self, Protocol, api_config, client_config};
     use tokio::time::Instant;
@@ -563,6 +588,7 @@ mod tests {
     use super::*;
     use crate::access::Scope;
     use crate::devices::listener::other_error;
+    use crate::devices::surface::{OpenSurface, Opening, Removed, SurfaceId, Wish};
     use crate::devices::test_door::{Closes, TestDoor};
     use crate::test_api::Logs;
 
@@ -682,6 +708,155 @@ mod tests {
             .registry
             .register(&key.public().hash(), closes.closer());
         assert_eq!(again.ok().unwrap().device.scope, Scope::Read);
+    }
+
+    /// The wish of a new client for the surface `name`.
+    fn wish(name: &str) -> Wish {
+        Wish {
+            name: SurfaceName::new(name).unwrap(),
+            id: None,
+            client: Ulid::generate(),
+        }
+    }
+
+    /// Opens the surface of `wish`, which must be free.
+    async fn open(registry: &Arc<Registry>, device: DeviceId, wish: &Wish) -> OpenSurface {
+        match registry.open_surface(device, wish).await.unwrap() {
+            Opening::Open(open) => open,
+            Opening::InUse(name) => panic!("the surface {name} is in use"),
+            Opening::NoDevice => panic!("the device is not paired"),
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_surface_opens_one_time() {
+        let test = TestDoor::new();
+        let (_, laptop) = test.paired("laptop", Scope::Play);
+        let first = open(&test.registry, laptop.id, &wish("chat")).await;
+        assert!(first.is_new);
+        let start = Instant::now();
+        let second = test.registry.open_surface(laptop.id, &wish("chat")).await;
+        assert!(matches!(second.unwrap(), Opening::InUse(name) if name.as_str() == "chat"));
+        assert_eq!(start.elapsed(), Duration::from_millis(500));
+        // Another surface and another device are free.
+        let (_, tablet) = test.paired("tablet", Scope::Play);
+        open(&test.registry, laptop.id, &wish("main")).await;
+        open(&test.registry, tablet.id, &wish("chat")).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_open_waits_for_the_end_of_the_client_before() {
+        let test = TestDoor::new();
+        let (_, laptop) = test.paired("laptop", Scope::Play);
+        let first = open(&test.registry, laptop.id, &wish("chat")).await;
+        let id = first.surface.id;
+        let next = wish("chat");
+        let mut second = Box::pin(open(&test.registry, laptop.id, &next));
+        assert!(poll!(&mut second).is_pending());
+        tokio::time::advance(Duration::from_millis(499)).await;
+        assert!(poll!(&mut second).is_pending());
+        drop(first);
+        let second = second.await;
+        assert_eq!((second.surface.id, second.is_new), (id, false));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_end_of_an_old_stream_frees_nothing() {
+        let test = TestDoor::new();
+        let (_, laptop) = test.paired("laptop", Scope::Play);
+        let wish_of_client = wish("chat");
+        let old = open(&test.registry, laptop.id, &wish_of_client).await;
+        let stop = old.stop.clone();
+        // The same client opens its surface again, for example over a new connection.
+        let new = open(&test.registry, laptop.id, &wish_of_client).await;
+        assert!(stop.is_cancelled() && !new.stop.is_cancelled());
+        assert_eq!(new.surface, old.surface);
+        drop(old);
+        let other = test.registry.open_surface(laptop.id, &wish("chat")).await;
+        assert!(matches!(other.unwrap(), Opening::InUse(_)));
+    }
+
+    #[tokio::test]
+    async fn an_id_finds_a_surface_with_a_new_name() {
+        let test = TestDoor::new();
+        let (_, laptop) = test.paired("laptop", Scope::Play);
+        let (_, tablet) = test.paired("tablet", Scope::Play);
+        let first = open(&test.registry, laptop.id, &wish("chat")).await;
+        let surface = first.surface.clone();
+        drop(first);
+        let new = SurfaceName::new("side").unwrap();
+        let renamed = test.registry.rename_surface(surface.id, &new).unwrap();
+        assert!(matches!(renamed, Renamed::Done));
+        let known = Wish {
+            id: Some(surface.id),
+            ..wish("chat")
+        };
+        let again = open(&test.registry, laptop.id, &known).await;
+        assert_eq!((again.surface.id, &again.surface.name), (surface.id, &new));
+        // The id of a surface of another device finds nothing, so the name counts.
+        let other = open(&test.registry, tablet.id, &known).await;
+        assert!(other.is_new);
+        assert_eq!(
+            (other.surface.device, other.surface.name.as_str()),
+            (tablet.id, "chat")
+        );
+        assert_ne!(other.surface.id, surface.id);
+    }
+
+    #[tokio::test]
+    async fn a_client_learns_the_new_name_of_its_surface() {
+        let test = TestDoor::new();
+        let (_, laptop) = test.paired("laptop", Scope::Play);
+        let mut chat = open(&test.registry, laptop.id, &wish("chat")).await;
+        let main = open(&test.registry, laptop.id, &wish("main")).await;
+        let rename = |id, name: &str| {
+            let name = SurfaceName::new(name).unwrap();
+            test.registry.rename_surface(id, &name).unwrap()
+        };
+        assert!(matches!(rename(chat.surface.id, "main"), Renamed::Taken));
+        assert!(!chat.name.has_changed().unwrap());
+        assert!(matches!(rename(chat.surface.id, "side"), Renamed::Done));
+        assert_eq!(chat.name.borrow_and_update().as_str(), "side");
+        assert!(!main.name.has_changed().unwrap());
+        assert!(matches!(
+            rename(SurfaceId::generate(), "gone"),
+            Renamed::Unknown
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_remove_waits_for_the_end_of_the_client() {
+        let test = TestDoor::new();
+        let (_, laptop) = test.paired("laptop", Scope::Play);
+        let chat = open(&test.registry, laptop.id, &wish("chat")).await;
+        let surface = chat.surface.clone();
+        let remove = || test.registry.remove_surface(surface.id).unwrap();
+        assert_eq!(remove(), Removed::Running(surface.name.clone()));
+        assert!(test.registry.surface(surface.id).unwrap().is_some());
+        drop(chat);
+        assert_eq!(remove(), Removed::Gone(surface.clone()));
+        assert_eq!(remove(), Removed::Unknown);
+        let new = open(&test.registry, laptop.id, &wish("chat")).await;
+        assert!(new.is_new && new.surface.id != surface.id);
+    }
+
+    #[tokio::test]
+    async fn a_revoke_ends_the_surfaces_of_the_device() {
+        let test = TestDoor::new();
+        let (_, laptop) = test.paired("laptop", Scope::Play);
+        let (_, tablet) = test.paired("tablet", Scope::Play);
+        let chat = open(&test.registry, laptop.id, &wish("chat")).await;
+        let other = open(&test.registry, tablet.id, &wish("chat")).await;
+        let revoked = test.registry.revoke(laptop.id, None, || (), || ()).await;
+        let Revoked::Gone { surfaces, .. } = revoked.unwrap() else {
+            panic!("the device is still there");
+        };
+        assert_eq!(surfaces, [chat.surface.id]);
+        assert!(chat.stop.is_cancelled() && !other.stop.is_cancelled());
+        let left = test.registry.surfaces().unwrap();
+        assert_eq!(left, [(other.surface.clone(), true)]);
+        let again = test.registry.open_surface(laptop.id, &wish("chat")).await;
+        assert!(matches!(again.unwrap(), Opening::NoDevice));
     }
 
     /// A registry on a machine with the name `host_name` and the paired devices `names`.

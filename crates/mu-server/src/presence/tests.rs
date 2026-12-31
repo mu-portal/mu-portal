@@ -37,6 +37,13 @@ fn device(name: &str) -> DeviceId {
     DeviceId::parse(&format!("01JG3ZK0A1B2C3D4E5F6G7H8J{last}")).unwrap()
 }
 
+/// The surface `default` of the device `device` of a rig, or its surface `chat`.
+fn surface(device: DeviceId, is_chat: bool) -> SurfaceKey {
+    let last = if is_chat { 'E' } else { 'D' };
+    let id = SurfaceId::parse(&format!("01JG3ZK0A1B2C3D4E5F6G7H8J{last}"));
+    (device, id.unwrap())
+}
+
 /// A journal with `count` events.
 fn journal(count: usize) -> MemoryJournal {
     let journal = MemoryJournal::new(16).unwrap();
@@ -126,9 +133,14 @@ impl Rig {
         api::report_of(request, &names.collect())
     }
 
+    /// Attaches a client that runs the surface `default` of `device`.
     fn attach(&self, device: DeviceId, report: Report) -> Attached {
+        self.attach_to(surface(device, false), report)
+    }
+
+    fn attach_to(&self, surface: SurfaceKey, report: Report) -> Attached {
         self.known(NOW, |known| {
-            let attached = self.presence.attach(device, report, known, || true);
+            let attached = self.presence.attach(surface, report, known, || true);
             attached.unwrap()
         })
     }
@@ -139,9 +151,13 @@ impl Rig {
 
     /// The part of the record of `device` that a reader gets.
     fn record(&self, device: DeviceId) -> Option<Seen> {
-        let records = self.presence.records(&self.journal);
-        let found = records.into_iter().find(|(each, _)| *each == device);
-        found.map(|(_, seen)| seen)
+        self.presence.records(&self.journal).devices.remove(&device)
+    }
+
+    /// The part of the record of `surface` that a reader gets.
+    fn surface_record(&self, surface: SurfaceKey) -> Option<SeenSurface> {
+        let mut records = self.presence.records(&self.journal);
+        records.surfaces.remove(&surface)
     }
 
     fn current_world(&self, device: DeviceId) -> Option<String> {
@@ -235,10 +251,60 @@ fn a_first_report_after_a_revoke() {
     let (rig, laptop) = (Rig::new(0), device("laptop"));
     let attached = rig.known(NOW, |known| {
         rig.presence
-            .attach(laptop, Report::default(), known, || false)
+            .attach(surface(laptop, false), Report::default(), known, || false)
     });
     assert!(attached.is_none());
+    let last = rig
+        .presence
+        .start_surface(surface(laptop, false), NOW, || false);
+    assert_eq!(last, None);
+    assert_eq!(rig.surface_record(surface(laptop, false)), None);
     assert_eq!(rig.record(laptop), None);
+}
+
+#[test]
+fn a_report_with_no_world_keeps_the_last_world() {
+    let (rig, desk) = (Rig::new(0), device("desk"));
+    let chat = surface(desk, true);
+    let client = rig.attach_to(chat, used(5_000, ARIA));
+    rig.again(&client, Report::default());
+    let kept = SeenSurface {
+        last_used_ms: NOW,
+        current_world: Some(rig.named(ARIA)),
+    };
+    assert_eq!(rig.surface_record(chat), Some(kept));
+    assert_eq!(rig.current_world(desk), None);
+    let last = rig.presence.start_surface(chat, NOW + 1_000, || true);
+    assert_eq!(last, Some(rig.id(ARIA)));
+}
+
+#[test]
+fn a_new_surface_has_the_time_of_its_start() {
+    let (rig, desk) = (Rig::new(0), device("desk"));
+    let chat = surface(desk, true);
+    assert_eq!(rig.presence.start_surface(chat, NOW, || true), None);
+    // The start of an idle client is no use of the surface.
+    rig.presence.start_surface(chat, NOW + 1_000, || true);
+    let new = SeenSurface {
+        last_used_ms: NOW,
+        current_world: None,
+    };
+    assert_eq!(rig.surface_record(chat), Some(new));
+    assert_eq!(rig.record(desk).unwrap().last_used_ms, NOW);
+}
+
+#[test]
+fn a_removed_surface_leaves_the_device_and_its_positions() {
+    let (rig, desk) = (Rig::new(50), device("desk"));
+    let [default, chat] = [false, true].map(|is_chat| surface(desk, is_chat));
+    drop(rig.attach_to(default, used(0, BRYN)));
+    drop(rig.attach_to(chat, rig.report(&[("main", 10)])));
+    rig.presence.remove_surface(chat);
+    assert_eq!(rig.surface_record(chat), None);
+    assert!(rig.surface_record(default).is_some());
+    assert_eq!(rig.person("main"), Some(10));
+    rig.presence.remove_device(desk);
+    assert_eq!(rig.surface_record(default), None);
 }
 
 #[test]

@@ -146,8 +146,7 @@ pub(crate) async fn serve(
     } = parts;
     // A session can record an event at its start. So the check of the positions against the last
     // event of the journal comes first.
-    let known = devices.names().ok();
-    let known = known.map(|names| names.into_keys().collect());
+    let known = devices.existing().ok();
     let (presence, saver) = Presence::open(presence_file, ids.journal().as_ref(), known.as_ref());
     let presence = Arc::new(presence);
     let portal = Portal::start_with_ids(ids, worlds, handlers, wait_for_restore);

@@ -1,14 +1,16 @@
-//! What the server knows about the use of each device: whether it is attached, when a person used
-//! it last, its current world, and what the person saw. The memory is the truth while the server
-//! runs, and [`store`] keeps a copy for the next start. Both keep a world by its id. A report of
-//! a client names a world by its id, and [`api`] gives each world of a [`Report`] the name that the
-//! list has for that id. An answer gives the name that the journal holds for the id.
+//! What the server knows about the use of each device and of each surface: whether a device is
+//! attached, when a person used it last, its current world, and what the person saw. The memory is
+//! the truth while the server runs, and [`store`] keeps a copy for the next start. Both keep a
+//! world by its id. A report of a client names a world by its id, and [`api`] gives each world of a
+//! [`Report`] the name that the list has for that id. An answer gives the name that the journal
+//! holds for the id.
 
 pub(crate) mod api;
 mod store;
 #[cfg(test)]
 mod tests;
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -21,7 +23,8 @@ use tokio::sync::{OwnedRwLockWriteGuard, RwLock, RwLockReadGuard, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::devices::id::DeviceId;
-use store::{Changes, Names, PresenceFile, Saved, Written};
+use crate::devices::surface::{Existing, SurfaceId, SurfaceKey};
+use store::{Changes, Names, PresenceFile, RecordRow, Saved, Written};
 
 /// The most streams of one world with a position, for the person and for each device.
 const STREAMS_MAX: usize = 256;
@@ -72,9 +75,18 @@ struct Record {
     positions: Positions,
 }
 
+/// What the server keeps about one surface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SurfaceRecord {
+    last_used_ms: i64,
+    /// The last world of the surface. A report with no current world does not change it.
+    current_world: Option<Ulid>,
+}
+
 /// One open call of a client.
 struct Client {
     device: DeviceId,
+    surface: SurfaceId,
     last_used_ms: i64,
     current_world: Option<Ulid>,
 }
@@ -105,13 +117,27 @@ pub(crate) struct Seen {
     pub(crate) current_world: Option<Named>,
 }
 
+/// The part of the record of a surface that a reader gets.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SeenSurface {
+    pub(crate) last_used_ms: i64,
+    pub(crate) current_world: Option<Named>,
+}
+
+/// The record of each device and of each surface that has one.
+#[derive(Debug, Default)]
+pub(crate) struct Records {
+    pub(crate) devices: HashMap<DeviceId, Seen>,
+    pub(crate) surfaces: HashMap<SurfaceKey, SeenSurface>,
+}
+
 /// The state for one reader.
 pub(crate) struct Snapshot {
     pub(crate) revision: u64,
     pub(crate) journal: Ulid,
     /// The positions are all positions of the person, and not only the changed ones.
     pub(crate) is_whole: bool,
-    pub(crate) records: Vec<(DeviceId, Seen)>,
+    pub(crate) records: Records,
     pub(crate) positions: Vec<(Named, StreamName, u64)>,
 }
 
@@ -127,6 +153,7 @@ struct Change {
 #[derive(Default)]
 struct Unsaved {
     records: HashSet<DeviceId>,
+    surfaces: HashSet<SurfaceKey>,
     positions: HashSet<(Owner, Ulid, StreamName)>,
     /// The file has the id of another journal, or none.
     journal: bool,
@@ -139,6 +166,7 @@ struct Inner {
     journal: Ulid,
     change: Change,
     records: HashMap<DeviceId, Record>,
+    surfaces: HashMap<SurfaceKey, SurfaceRecord>,
     clients: HashMap<u64, Client>,
     last_client: u64,
     /// The positions of the person: the highest position of any device.
@@ -203,6 +231,7 @@ impl Presence {
             journal: journal.journal_id(),
             change: Change::default(),
             records: HashMap::new(),
+            surfaces: HashMap::new(),
             clients: HashMap::new(),
             last_client: 0,
             person: HashMap::new(),
@@ -223,13 +252,13 @@ impl Presence {
 
     /// The presence that the file at `path` keeps for `journal`, and what writes it. With no path,
     /// the presence stays in memory. It drops each position that does not fit the journal, and
-    /// each value with an id that the journal does not hold. With `known`, it also drops the
-    /// record of each device that is not in there. If the file does not open, or the journal
-    /// cannot give its worlds, the log gets a warning, and the presence stays in memory.
+    /// each value with an id that the journal does not hold. With `known`, it also drops the record
+    /// of each device and of each surface that is not in there. If the file does not open, or the
+    /// journal cannot give its worlds, the log gets a warning, and the presence stays in memory.
     pub(crate) fn open(
         path: Option<PathBuf>,
         journal: &dyn Journal,
-        known: Option<&HashSet<DeviceId>>,
+        known: Option<&Existing>,
     ) -> (Self, Option<Saver>) {
         let mut presence = Self::in_memory(journal);
         let Some(path) = path else {
@@ -266,10 +295,19 @@ impl Presence {
             inner.follow(journal, 0);
             if let Some(known) = known {
                 let devices = inner.records.keys().copied();
-                let gone: Vec<DeviceId> = devices.filter(|id| !known.contains(id)).collect();
+                let gone: Vec<DeviceId> = devices
+                    .filter(|id| !known.devices.contains_key(id))
+                    .collect();
                 // The copies stay. A revoke deletes them before it removes the device.
                 for device in gone {
                     inner.remove(device);
+                }
+                let surfaces = inner.surfaces.keys().copied();
+                let gone: Vec<SurfaceKey> = surfaces
+                    .filter(|key| !known.surfaces.contains_key(key))
+                    .collect();
+                for surface in gone {
+                    inner.remove_surface(surface);
                 }
             }
         }
@@ -292,11 +330,55 @@ impl Presence {
         }
     }
 
-    /// Attaches a client of `device` with its first report. `is_allowed` runs under the
+    /// Takes the start of a client that runs `surface`, and gives the last current world of the
+    /// surface. A surface or a device with no record gets one with the time `now_ms`. `is_allowed`
+    /// runs under the lock of the state. If it gives false, this makes no record.
+    pub(crate) fn start_surface(
+        &self,
+        surface: SurfaceKey,
+        now_ms: i64,
+        is_allowed: impl FnOnce() -> bool,
+    ) -> Option<Ulid> {
+        let mut last = None;
+        self.change(|inner, _| {
+            if !is_allowed() {
+                return false;
+            }
+            let mut is_new = false;
+            if let Entry::Vacant(of_device) = inner.records.entry(surface.0) {
+                of_device.insert(Record {
+                    last_used_ms: now_ms,
+                    ..Record::default()
+                });
+                inner.mark_record(surface.0);
+                is_new = true;
+            }
+            if let Some(record) = inner.surfaces.get(&surface) {
+                last = record.current_world;
+            } else {
+                let record = SurfaceRecord {
+                    last_used_ms: now_ms,
+                    current_world: None,
+                };
+                inner.surfaces.insert(surface, record);
+                inner.mark_surface(surface);
+                is_new = true;
+            }
+            is_new
+        });
+        last
+    }
+
+    /// Removes the record of `surface`.
+    pub(crate) fn remove_surface(&self, surface: SurfaceKey) {
+        self.change(|inner, _| inner.remove_surface(surface));
+    }
+
+    /// Attaches the client that runs `surface` with its first report. `is_allowed` runs under the
     /// lock of the state. If it gives false, this attaches nothing.
     pub(crate) fn attach(
         self: &Arc<Self>,
-        device: DeviceId,
+        (device, surface): SurfaceKey,
         report: Report,
         known: &Known<'_>,
         is_allowed: impl FnOnce() -> bool,
@@ -314,6 +396,7 @@ impl Presence {
                 client,
                 Client {
                     device,
+                    surface,
                     last_used_ms: 0,
                     current_world: None,
                 },
@@ -409,8 +492,8 @@ impl Presence {
         });
     }
 
-    /// Each record that exists, in no order, with the names of `journal`.
-    pub(crate) fn records(&self, journal: &dyn Journal) -> Vec<(DeviceId, Seen)> {
+    /// Each record that exists, with the names of `journal`.
+    pub(crate) fn records(&self, journal: &dyn Journal) -> Records {
         let held = held_by(journal);
         self.lock().seen(&held)
     }
@@ -549,7 +632,14 @@ impl Inner {
     fn load(&mut self, saved: Saved) {
         // A file with no id gives no position.
         self.journal = saved.journal.unwrap_or_default();
-        for (device, last_used_ms, current_world) in saved.records {
+        for (surface, (last_used_ms, current_world)) in saved.surfaces {
+            let record = SurfaceRecord {
+                last_used_ms,
+                current_world,
+            };
+            self.surfaces.insert(surface, record);
+        }
+        for (device, (last_used_ms, current_world)) in saved.records {
             let record = Record {
                 last_used_ms,
                 current_world,
@@ -587,6 +677,12 @@ impl Inner {
         }
     }
 
+    fn mark_surface(&mut self, surface: SurfaceKey) {
+        if let Some(unsaved) = &mut self.unsaved {
+            unsaved.surfaces.insert(surface);
+        }
+    }
+
     /// Has the next write delete the copies of the file. A file that the server cannot use keeps
     /// its copies, because one of them can be the only good one, and the log then says so.
     fn mark_removal(&mut self) {
@@ -619,8 +715,10 @@ impl Inner {
             .max(0);
         client.last_used_ms = client.last_used_ms.max(last_used_ms);
         client.current_world = report.current_world.and_then(|world| (known.id_of)(&world));
-        let device = client.device;
+        let (device, surface) = (client.device, client.surface);
+        let (used_ms, world) = (client.last_used_ms, client.current_world);
         let mut is_changed = self.settle(device);
+        is_changed |= self.use_surface((device, surface), used_ms, world);
         if known.journal.journal_id() != self.journal {
             is_changed |= self.follow(known.journal, revision);
         }
@@ -638,6 +736,22 @@ impl Inner {
             for owner in [Owner::Device(device), Owner::Person] {
                 is_changed |= self.raise(owner, world, &stream, Position { seq, revision });
             }
+        }
+        is_changed
+    }
+
+    /// Gives the record of `surface` the last use and the current world of its client, and gives
+    /// whether they changed. With no `world`, the record keeps the one that it has.
+    fn use_surface(&mut self, surface: SurfaceKey, used_ms: i64, world: Option<Ulid>) -> bool {
+        let old = self.surfaces.get(&surface);
+        let new = SurfaceRecord {
+            last_used_ms: old.map_or(used_ms, |old| old.last_used_ms.max(used_ms)),
+            current_world: world.or_else(|| old?.current_world),
+        };
+        let is_changed = old.is_none_or(|old| *old != new);
+        if is_changed {
+            self.surfaces.insert(surface, new);
+            self.mark_surface(surface);
         }
         is_changed
     }
@@ -687,8 +801,9 @@ impl Inner {
     /// Drops each position that does not fit `journal`, and gives whether the state changed. The
     /// numbers of another journal mean nothing here, and an old copy of the same journal can miss
     /// its last events. It also drops each position and each current world with an id that the
-    /// journal does not hold, also the current world of an attached client. Each record stays. If
-    /// the journal cannot give its worlds, each id stays, and the log gets a warning.
+    /// journal does not hold, also the current world of a surface and of an attached client. Each
+    /// record stays. If the journal cannot give its worlds, each id stays, and the log gets a
+    /// warning.
     fn follow(&mut self, journal: &dyn Journal, revision: u64) -> bool {
         let is_other = self.journal != journal.journal_id();
         let Seq(last) = journal.last();
@@ -735,6 +850,17 @@ impl Inner {
         for device in cleared {
             self.mark_record(device);
         }
+        let mut cleared = Vec::new();
+        for (surface, record) in &mut self.surfaces {
+            if record.current_world.is_some_and(|world| !is_held(world)) {
+                record.current_world = None;
+                cleared.push(*surface);
+            }
+        }
+        is_changed |= !cleared.is_empty();
+        for surface in cleared {
+            self.mark_surface(surface);
+        }
         if is_other {
             self.journal = journal.journal_id();
             if let Some(unsaved) = &mut self.unsaved {
@@ -747,9 +873,23 @@ impl Inner {
         is_changed
     }
 
-    /// Removes the record of `device` with its positions and its clients. The positions of the
-    /// person stay, and so do the copies of the file.
+    /// Removes the record of `surface`, and gives whether there was one.
+    fn remove_surface(&mut self, surface: SurfaceKey) -> bool {
+        let is_there = self.surfaces.remove(&surface).is_some();
+        if is_there {
+            self.mark_surface(surface);
+        }
+        is_there
+    }
+
+    /// Removes the record of `device` with its surfaces, its positions and its clients. The
+    /// positions of the person stay, and so do the copies of the file.
     fn remove(&mut self, device: DeviceId) {
+        let surfaces = self.surfaces.keys().copied();
+        let surfaces: Vec<SurfaceKey> = surfaces.filter(|(owner, _)| *owner == device).collect();
+        for surface in surfaces {
+            self.remove_surface(surface);
+        }
         let attached = self.clients.len();
         self.clients.retain(|_, client| client.device != device);
         if self.clients.len() != attached {
@@ -766,10 +906,18 @@ impl Inner {
     }
 
     /// The part of each record that a reader gets, with the names of `held`.
-    fn seen(&self, held: &Held) -> Vec<(DeviceId, Seen)> {
+    fn seen(&self, held: &Held) -> Records {
         let clients = self.clients.values();
         let attached: HashSet<DeviceId> = clients.map(|client| client.device).collect();
-        self.records
+        let surfaces = self.surfaces.iter().map(|(surface, record)| {
+            let seen = SeenSurface {
+                last_used_ms: record.last_used_ms,
+                current_world: record.current_world.and_then(|id| named(held, id)),
+            };
+            (*surface, seen)
+        });
+        let devices = self
+            .records
             .iter()
             .map(|(device, record)| {
                 let seen = Seen {
@@ -779,20 +927,27 @@ impl Inner {
                 };
                 (*device, seen)
             })
-            .collect()
+            .collect();
+        Records {
+            devices,
+            surfaces: surfaces.collect(),
+        }
     }
 
     /// The changes that the file needs, or none. They can be a removal with no row. With no file
     /// yet, only a report makes one.
     fn unsaved(&mut self, has_file: bool) -> Option<Changes> {
         let unsaved = self.unsaved.as_mut()?;
-        let is_empty = unsaved.records.is_empty() && unsaved.positions.is_empty();
+        let is_empty = unsaved.records.is_empty()
+            && unsaved.surfaces.is_empty()
+            && unsaved.positions.is_empty();
         let is_other = unsaved.journal && has_file;
         if is_empty && !is_other && !unsaved.removal {
             return None;
         }
         let Unsaved {
             records,
+            surfaces,
             positions,
             removal,
             ..
@@ -803,6 +958,15 @@ impl Inner {
                 let record = self.records.get(&device);
                 let row = record.map(|record| (record.last_used_ms, record.current_world));
                 (device, row)
+            })
+            .collect();
+        let surfaces = surfaces
+            .into_iter()
+            .map(|surface| {
+                let record = self.surfaces.get(&surface);
+                let row: Option<RecordRow> =
+                    record.map(|record| (record.last_used_ms, record.current_world));
+                (surface, row)
             })
             .collect();
         let positions = positions
@@ -818,6 +982,7 @@ impl Inner {
         Some(Changes {
             journal: self.journal,
             records,
+            surfaces,
             positions,
             removal,
         })
@@ -832,6 +997,8 @@ impl Inner {
         unsaved.removal |= changes.removal;
         let records = changes.records.into_iter().map(|(device, _)| device);
         unsaved.records.extend(records);
+        let surfaces = changes.surfaces.into_iter().map(|(surface, _)| surface);
+        unsaved.surfaces.extend(surfaces);
         let positions = changes.positions.into_iter();
         unsaved
             .positions

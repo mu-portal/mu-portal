@@ -290,7 +290,7 @@ impl HostBuilder {
             self.server_check,
             Box::new({
                 let devices = Arc::clone(&self.devices);
-                move || devices.names().ok()
+                move || devices.existing().ok()
             }),
             self.notices,
             self.steps,

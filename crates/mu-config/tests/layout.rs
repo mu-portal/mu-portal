@@ -1613,7 +1613,7 @@ fn the_picture_of_the_sidebar() {
 
 // The name of a layout that a save from a built-in layout writes.
 
-use mu_config::{Choice, DeviceName, LayoutName, SaveTarget, WorldKey};
+use mu_config::{Choice, DeviceName, LayoutName, SaveTarget, SurfaceName, WorldKey};
 
 /// The name that a save of a change of the built-in layout `default` writes.
 fn save_target(choice: &Choice, device: &DeviceName) -> Result<LayoutName, mu_config::NameError> {
@@ -1632,6 +1632,30 @@ fn entry(key: &str) -> Choice {
 fn a_save_from_the_field_takes_the_device_name() {
     let name = save_target(&Choice::Default, &device("laptop")).expect("good");
     assert_eq!(name.as_str(), "laptop");
+}
+
+#[test]
+fn a_surface_gives_a_name_with_the_device() {
+    let name = |surface: &str| {
+        let surface = SurfaceName::new(surface).expect("a surface name");
+        let base = mu_config::base_name("laptop", &surface);
+        let target = mu_config::save_target(&entry("alpha/aria"), "default", &base);
+        target.expect("good").name().to_string()
+    };
+    assert_eq!(name("default"), "laptop.alpha.aria");
+    assert_eq!(name("chat"), "laptop-chat.alpha.aria");
+}
+
+#[test]
+fn a_base_name_of_64_and_of_65_characters() {
+    let saved = |device: usize| {
+        let surface = SurfaceName::new("chat").expect("a surface name");
+        let base = mu_config::base_name(&"a".repeat(device), &surface);
+        mu_config::save_target(&Choice::Default, "default", &base)
+    };
+    assert!(saved(59).is_ok());
+    let error = saved(60).expect_err("65 characters");
+    assert!(error.to_string().contains("64"), "{error}");
 }
 
 #[test]

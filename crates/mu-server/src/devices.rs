@@ -8,6 +8,8 @@ pub(crate) mod listener;
 pub(crate) mod pairing;
 pub(crate) mod registry;
 pub mod store;
+pub mod surface;
+pub(crate) mod surface_api;
 #[cfg(test)]
 mod test_door;
 
@@ -25,7 +27,7 @@ use futures::stream::BoxStream;
 use futures::{Stream, StreamExt as _};
 use iroh::endpoint::{Incoming, RecvStream, SendStream};
 use iroh::{Endpoint, RelayUrl, SecretKey, Watcher as _};
-use mu_config::DeviceName;
+use mu_config::{DeviceName, SurfaceName};
 use mu_identity::endpoint::{self, Sockets, StartError};
 use mu_identity::link::{Link, LinkError};
 use mu_identity::message::Hello;
@@ -49,6 +51,7 @@ use listener::{DeviceListener, DeviceStream, Door, HANDSHAKES_MAX, other_error};
 use pairing::{Opened, Pairings};
 use registry::{Closer, NoLinkName, Registry, Renamed, Revoked};
 use store::{Device, DeviceFile, Host};
+use surface::{Existing, Opening, Removed, Surface, SurfaceId, SurfaceKey, Wish};
 
 /// How long the link of a pairing waits for a relay.
 pub const RELAY_MAX: Duration = Duration::from_secs(10);
@@ -182,8 +185,6 @@ pub struct Devices {
     /// The relays, or none for a server that never uses iroh.
     relays: Option<Relays>,
     has_file: bool,
-    /// The id of the host for one run of the server, while the file of the devices fails.
-    host_of_run: DeviceId,
     bind: Bind,
     relay_states: RelayStates,
     /// Tells the task of the endpoint to look again whether anybody needs it.
@@ -218,7 +219,6 @@ impl Devices {
             registry,
             relays,
             has_file,
-            host_of_run: DeviceId::generate(),
             bind: Box::new(move |key, relays, port| {
                 Box::pin(async move { endpoint::serve(&key, &relays, port, sockets).await })
             }),
@@ -336,10 +336,73 @@ impl Devices {
         self.warned(self.registry.host_or_new())
     }
 
-    /// The id for the presence of a client on the host, which becomes a device here. With a file
-    /// that fails, it is an id for this run of the server that no device has.
-    pub(crate) fn host_in_use(&self) -> DeviceId {
-        self.host_or_new().map_or(self.host_of_run, |host| host.id)
+    /// The name of each device and of each surface.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) fn existing(&self) -> Result<Existing, PrivateFileError> {
+        self.warned(self.registry.existing())
+    }
+
+    /// Whether the device file holds the surface `key`.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) fn has_surface(&self, (device, id): SurfaceKey) -> Result<bool, PrivateFileError> {
+        let surface = self.warned(self.registry.surface(id))?;
+        Ok(surface.is_some_and(|surface| surface.device == device))
+    }
+
+    /// Each surface with whether a client runs it, in the order of the names of the devices and
+    /// then of the surfaces.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) fn surfaces(&self) -> Result<Vec<(Surface, bool)>, PrivateFileError> {
+        self.warned(self.registry.surfaces())
+    }
+
+    /// Opens a surface of `device`, as [`Registry::open_surface`] says.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) async fn open_surface(
+        &self,
+        device: DeviceId,
+        wish: &Wish,
+    ) -> Result<Opening, PrivateFileError> {
+        self.warned(self.registry.open_surface(device, wish).await)
+    }
+
+    /// Gives the surface `id` the name `new`.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) fn rename_surface(
+        &self,
+        id: SurfaceId,
+        new: &SurfaceName,
+    ) -> Result<Renamed, PrivateFileError> {
+        self.warned(self.registry.rename_surface(id, new))
+    }
+
+    /// Removes the surface `id`, unless a client runs it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::names`].
+    pub(crate) fn remove_surface(&self, id: SurfaceId) -> Result<Removed, PrivateFileError> {
+        self.warned(self.registry.remove_surface(id))
+    }
+
+    /// Changes after each start, end, rename and remove of a surface that comes from now on.
+    pub(crate) fn surface_changes(&self) -> watch::Receiver<()> {
+        self.registry.surface_changes()
     }
 
     /// The name of the device of `caller`. For the host before its first use, it is the name that it

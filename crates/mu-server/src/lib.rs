@@ -31,6 +31,7 @@ pub use service::PortalApi;
 pub use store::Edited;
 pub use store::{
     ClientConfig, ClientPart, ConflictKind, DEVICES_DIR, FileVersion, LAYOUTS_DIR, LayoutConflict,
-    LayoutStep, NamedLayout, Notice, NoticeSink, Opened, RENAMES_MAX, Reloaded, SaveFrom,
-    ServerCheck, SettingsOf, Store, WorldChange, WriteError, layout_path, settings_path,
+    LayoutStep, NamedLayout, Notice, NoticeSink, Opened, RENAMES_MAX, Reloaded, SURFACES_DIR,
+    SaveFrom, ServerCheck, SettingsId, SettingsOf, Store, WorldChange, WriteError, layout_path,
+    settings_path,
 };

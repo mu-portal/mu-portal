@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use mu_config::{
-    Choice, DeviceName, GameName, Kind, LayoutName, Os, WorldKey, WorldName, layout_for,
+    Choice, DeviceName, GameName, Kind, LayoutName, Os, SurfaceName, WorldKey, WorldName,
+    layout_for,
 };
 
 #[test]
@@ -27,6 +28,20 @@ fn an_empty_device_name() {
 #[test]
 fn an_uppercase_device_name() {
     assert!(DeviceName::new("Laptop").is_err());
+}
+
+#[test]
+fn a_surface_name_of_64() {
+    assert!(SurfaceName::new(&"a".repeat(64)).is_ok());
+}
+
+#[test]
+fn a_surface_name_that_does_not_fit() {
+    for name in ["", "Chat", "a/b", &"a".repeat(65)] {
+        let error = SurfaceName::new(name).expect_err(name).to_string();
+        assert!(error.starts_with("surface "), "{error}");
+        assert!(error.contains("a surface name has 1 to 64"), "{error}");
+    }
 }
 
 #[test]

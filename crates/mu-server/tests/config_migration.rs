@@ -154,6 +154,15 @@ fn a_file_in_an_old_form() {
 }
 
 #[test]
+fn the_settings_of_a_surface_in_an_old_form() {
+    let file = "clients/surfaces/01JG3ZK0A1B2C3D4E5F6G7H8JB/01JG3ZK0A1B2C3D4E5F6G7H8JC.toml";
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), file, "echo_mode = \"hide\"\n");
+    migrate(dir.path(), &[ECHO_MODE]).unwrap();
+    assert_eq!(read(dir.path(), file), "echo = \"hide\"\n");
+}
+
+#[test]
 fn two_steps_on_one_file() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
