@@ -45,7 +45,7 @@ A test name below stands in backticks. Each scenario of a MODIFIED requirement t
 ## 7. The whole change
 
 - [x] 7.1 Merge the newest `origin/main`, and read `openspec/changes/` there for a change of the same requirements. Then run the whole check one time. Make sure that it passes. Verify with `mise run check`. Covers: none
-- [x] 7.2 Run the built binary in a temporary directory with a server of `origin/main` first and this build second. Start `mu client` one time and run `mu config reload` before the move of the settings file. Make sure that the two files move, that the notice of the reload names the new path, and that `mu device rename` reaches an open client. Verify with `env -i HOME=<temp> PATH=$PATH mu device list --json --server unix://<temp>/s.sock`. Covers: none
+- [x] 7.2 Run the built binary in a temporary directory with a server of `origin/main` first and this build second. Start `mu client` one time and run `mu config reload` before the move of the settings file. Make sure that the two files move, that the notice of the reload names the new path, and that `mu device rename` reaches an open client. Verify with `env -i HOME=<temp> PATH="$PATH" mu device list --json --server unix://<temp>/s.sock`. Covers: none
 
 ## Scenario tests
 
