@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-31
+goal: |
+  "ok, let's open a PR for 1 now." Item 1 of the list that the requester answered reads: "Move
+  `test:slow-connect` into its own parallel job. Coverage stays the same".
