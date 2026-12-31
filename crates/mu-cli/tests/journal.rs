@@ -965,6 +965,7 @@ async fn a_line_of_the_game_has_no_metadata() {
     );
     let server = on_file(&dir, "j.db").arg("--config").arg(config.path());
     let mut session = Session::start(server).await;
+    session.welcome("alpha/aria").await;
     session.client.send_text("alpha/aria", "hi").await.unwrap();
     let said = session.line("alpha/aria", "You say, \"hi\"").await;
     assert_eq!(said.streams, ["chat"]);

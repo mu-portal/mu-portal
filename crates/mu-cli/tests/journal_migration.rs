@@ -383,7 +383,7 @@ async fn the_lines_of_a_file_of_the_format_4() {
     assert_eq!(metadata, [(3, r#"{"mu.reply":"player_names"}"#.to_owned())]);
 }
 
-// The move to the format 4 removes each prompt with no visible text
+// The move of a file before the format 4 removes each prompt with no visible text
 
 #[tokio::test]
 async fn a_journal_of_the_format_3_with_empty_prompts() {
