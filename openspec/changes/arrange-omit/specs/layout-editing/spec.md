@@ -167,6 +167,14 @@ In arrange mode, `arrange-list-unshown`, or a click on the row of the unshown st
 - **WHEN** the client takes a configuration with a new revision
 - **THEN** no box shows, and arrange mode is off
 
+### Requirement: The box cuts a long name
+In the box `not shown`, a name that leaves no room for its reason SHALL be cut with `…`.
+
+#### Scenario: A long name
+- **GIVEN** `clients/layouts/mine.toml` holds `quiet = ["sent"]` and `place` with the lines `output` and `editor below main`, the layout `mine` is in use, the client got a line of the stream `chan-a-very-long-name-of-a-channel` alone, the terminal has 40 columns and 24 rows, and arrange mode is on
+- **WHEN** the user presses `'`
+- **THEN** the box holds a line with `…` followed by two spaces and `no pane shows it`
+
 ## MODIFIED Requirements
 
 ### Requirement: The show line lists the streams that the client saw
