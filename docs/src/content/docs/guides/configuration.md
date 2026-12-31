@@ -687,7 +687,7 @@ login_ms = 2000
 | --- | --- | --- |
 | `commands` | The scene commands: the commands that talk, pose or emit in a room. The list of one layer has at most 32 items. An item has 1 to 32 characters, no space and no control character | The list of the type |
 | `answer_ms` | How long after your last line a line of the game counts as the answer to it, in milliseconds, from 0 to 10000. With 0, no line counts as an answer | 1000 |
-| `login_ms` | How long after a login a line of the game counts as text of the login, in milliseconds, from 0 to 10000. With 0, no time counts, but the login screen is still not IC | 2000 |
+| `login_ms` | How long after a login a line of the game counts as text of the login, in milliseconds, from 0 to 10000. With 0, no time counts. The login screen is then still not IC if the world has a stored login. With no stored login, mu records the connect before the login screen, so only this time takes the screen out | 2000 |
 
 A scene command with no letter and no digit, such as `:`, is a mark. A line that you send matches it if the line starts with that mark. Any other scene command is a word. A line matches it if its first word is that word, in upper or lower case. A switch after the word does not matter, so `@emit/room Rain falls.` matches `@emit`.
 

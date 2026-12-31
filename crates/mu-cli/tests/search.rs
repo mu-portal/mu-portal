@@ -1339,6 +1339,8 @@ async fn the_marks_of_a_room() {
         "<OOC> Bob says, \"brb\"",
         "<FS3> Bob rolls Stealth: Success",
         "<FS3Combat> Bob attacks Cat",
+        "<FS3> Bob has connected.",
+        "<FS3Combat> Bob has disconnected.",
         "Bob waves.",
     ];
     let found = ic_lines_of_types(&["aresmush"], "", &lines).await;
