@@ -112,10 +112,12 @@ def test_the_slow_connect_run_is_a_job_of_its_own(repo: Path) -> None:
     assert entry == {"os": "ubuntu-latest", "slow": True}
     assert entry["slow"] is True
 
-    runs = {step["run"]: step for step in rust["steps"] if "run" in step}
+    commands = [step for step in rust["steps"] if "run" in step]
     system, connect = ["mise run check", "mise run build"], "mise run test:slow-connect"
-    # No step removes the build output, because no entry makes two builds.
-    assert list(runs) == ["mise run ci:system-version", *system, connect]
+    # No step removes the build output, because no entry makes two builds. A second step with the
+    # same command would run with a condition of its own.
+    assert [step["run"] for step in commands] == ["mise run ci:system-version", *system, connect]
+    runs = {step["run"]: step for step in commands}
     assert [runs[run]["if"] for run in system] == ["${{ !matrix.slow }}"] * 2
     assert runs[connect]["if"] == "matrix.slow"
     setup = [step for step in rust["steps"] if step.get("run") not in [*system, connect]]
