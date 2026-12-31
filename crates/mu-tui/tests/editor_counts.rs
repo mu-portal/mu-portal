@@ -553,6 +553,14 @@ fn warned(theme: &[(&str, &str)]) -> Vec<Cell> {
 }
 
 #[test]
+fn the_look_of_a_text_over_the_limit() {
+    let mut app = client();
+    paste(&mut app, &"a".repeat(LIMIT + 1));
+
+    insta::assert_snapshot!(screen(&draw(&mut app)));
+}
+
+#[test]
 fn the_warning_has_the_warning_style() {
     let built_in = warned(&[("editor-count.underline", "true")]);
     assert!(built_in.iter().all(|cell| {
