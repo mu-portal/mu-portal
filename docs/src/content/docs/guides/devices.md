@@ -204,7 +204,7 @@ Only you can read these files. The files `.devices` and `pairing.db` hold a priv
 - If you move the journal to another machine, first stop the server with `mu server stop`. Then move the files `.devices` and `.presence` with the journal. The devices then find the server again, and your read positions stay.
 - Do not run two servers with a copy of the same data directory. They have the same key, so a device can reach either one. `mu` does not support this.
 
-If the server cannot read the file `.devices`, it leaves the file as it is and takes no new connection of a device. The error of `mu pair` and of `mu device list` names the file. A client on the host still works, but it gets no settings of its device. After you repair the file, the server uses it again with no restart.
+If the server cannot read the file `.devices`, it leaves the file as it is and takes no new connection of a device. The error of `mu pair` and of `mu device list` names the file. A client on the host still works, but it gets no settings of its device. After you repair the file, the server uses it again with no restart. If a client on the host started before the repair, start it again. Until then, it has no settings of its device, and the host does not show as attached.
 
 If the server cannot read the file `.presence`, it writes one warning to its log and leaves the file as it is. It then keeps the presence only until it stops.
 
