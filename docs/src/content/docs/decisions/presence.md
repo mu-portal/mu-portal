@@ -29,7 +29,7 @@ A visit to a world clears its mark on that client alone. If no pane showed the u
 
 A client opens the call `ReportPresence` and keeps it open. The device is attached while such a call is open, so the server needs no time limit and no regular sign of life. If the network of a paired device fails, the device shows as attached for about 15 seconds more, until its connection ends.
 
-The record of a paired device belongs to the key that the device proved. A client on the host has no key, so its record belongs to the device name that it sends. A paired device cannot write the record of another device.
+No report says which device it comes from, because the server knows it from the connection. A paired device is the one that proved its key. A client on the Unix socket is a client of the host, which is one device. The record belongs to the [id](/decisions/ids-and-names/#the-id-of-a-device) of the device, so a rename keeps it. A paired device cannot write the record of another device.
 
 ### Who can read the records
 
@@ -39,7 +39,7 @@ A client with the scope `read` cannot report. So an agent that only watches mark
 
 ### The file
 
-The records are in the file `<journal>.presence`, beside the journal. The page [Stored data](/contributing/stored-data/#the-presence-file) gives its format. Only a person removes a record, with `mu device forget` or `mu device revoke`. No record goes by its age.
+The records are in the file `<journal>.presence`, beside the journal. The page [Stored data](/contributing/stored-data/#the-presence-file) gives its format. Only a person removes a record, with `mu device revoke`. No record goes by its age. The host is one device, so it has one record, and nothing has to remove old records of the host.
 
 ### A world in the presence
 
@@ -82,7 +82,7 @@ The file stands beside the journal, and not inside it. The journal has a chain o
 
 ## What a person tried by hand
 
-The tests run on one machine and send the bytes of a focus report. So the finished program also ran on two Macs in Rex, with a server, a journal and two small games of its own. One Mac ran the server and the client `desk`. The other one was paired as `laptop` over iroh.
+The tests run on one machine and send the bytes of a focus report. So the finished program also ran on two Macs in Rex, with a server, a journal and two small games of its own. One Mac ran the server and the client `desk`. At that time, each device name on the host was a device of its own. The other one was paired as `laptop` over iroh.
 
 | Step | Result |
 |---|---|
@@ -93,11 +93,10 @@ The tests run on one machine and send the bytes of a focus report. So the finish
 | Nobody used `desk` for ten minutes, and its tab kept the focus | A new line stayed unseen, and the next key cleared its mark |
 | `idle-minutes` of one device changed to 30 and back to 1, each time with `mu config reload` | The client that ran took each new value |
 | `mu device list` while each client ran, and after one had left | It showed `attached` for each running client, and the time of the last use for the one that had left |
-| `mu device forget` with a pattern | It named both devices, asked, and removed them |
 | `mu device revoke laptop` | The laptop left the list, and its client told that the server does not accept it. No mark came back on `desk` |
 
 The trial also found the gap of Rex on macOS that [Cost](#cost) names. Nobody tried tmux or another terminal.
 
 ## Source
 
-The OpenSpec change `presence` built it.
+The OpenSpec change `presence` built it. The OpenSpec change `change-device-id` gave each record the id of its device.

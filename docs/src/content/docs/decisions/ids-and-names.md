@@ -32,15 +32,15 @@ A stream, a layout, a world type and a device had a name before.
 A world, a device, a block and a surface each get an id. A line rule and a script get no id.
 
 - The journal holds the id of each world beside its name. A rename of a world changes its name, and the id stays.
-- A configuration file keeps the name. When the server loads the file, it finds the id for the name.
+- A configuration file keeps the name of a world. When the server loads the file, it finds the id for the name. The settings file of a device is the one file whose path holds an id.
 - The sentences of a plan keep the name of a block.
 - The part [The identity of a surface](/decisions/surfaces/#the-identity-of-a-surface) of the decision Surfaces states the id of a surface.
 
-Today the journal, each event, each start of the server and each world have an id.
+Today the journal, each event, each start of the server, each world and each device have an id.
 
 ### The id of a world
 
-The id of a world is built. The ids of a device, of a block and of a surface are not built yet.
+The ids of a world and of a device are built. The ids of a block and of a surface are not built yet.
 
 - A world gets its id from the journal when the server loads it: at the start, at a reload and at an add. The journal finds the id for the name. For a name that it does not hold, it makes a new ULID and stores it. So a world has its id before its first event. A journal in memory does the same, and it keeps the ids for its run only.
 - The id never changes. It stays across a restart of the server and across a rename. A world that the user removes and then adds again with the same name gets the id of before.
@@ -50,6 +50,15 @@ The id of a world is built. The ids of a device, of a block and of a surface are
 - A restore of a backup gives each world the id that the backup holds for its name. A loaded world that the backup does not hold, such as a world that recorded no event, gets a new id. A restore is the one case where a running server reads a new id for a name. The journal of before the restore is gone then, and the server tells each client to read the list again.
 - If the journal cannot store an id after a restore, the restore fails and names the world. The server then connects no world, so no event gets an id that the journal does not hold. A script that loads before the server starts again can still read the old id.
 - The presence file names a world by its id. The decision [Presence](/decisions/presence/) says what that means for a rename.
+
+### The id of a device
+
+- The server gives a device its id, and the device file holds it beside the name. A paired device gets it at the pairing. The host gets it when a client first runs on it, or when a verb first writes its settings.
+- The id never changes. It stays across a rename, across a restart of the server, and when the device pairs again with the same key. After a revoke, a new pairing gives a new id.
+- No request says which device its caller is, because the server knows it from the connection. A request about another device holds the name that the person typed, and the server finds the id for it. No two devices have the same name at one time.
+- The presence file and the path of the settings, `clients/devices/<id>.toml`, name a device by its id. So a rename changes only the device file.
+- The settings file is a configuration file with an id and no name in its path. With the name, each rename must move the file, and a copy of the name must stay in step with the device file. `mu device edit <name>` opens the file, so a person does not need the id.
+- A person reads the id with `mu device list --json` and `mu device show --json`.
 
 ### The id in a request
 

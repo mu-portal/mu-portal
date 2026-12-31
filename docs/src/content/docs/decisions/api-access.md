@@ -25,7 +25,7 @@ A caller with the scope `read` sees the whole journal, with the lines that the p
 
 ### Each service needs one scope
 
-The API has seven services, and each service needs one scope. So the scope of a call follows from its service.
+The API has eight services, and each service needs one scope. So the scope of a call follows from its service.
 
 | Service | Scope | Its calls |
 |---|---|---|
@@ -35,11 +35,14 @@ The API has seven services, and each service needs one scope. So the scope of a 
 | `WorldService` | `owner` | `AddWorld`, `RemoveWorld`, `RenameWorld` |
 | `SecretService` | `owner` | `GetSecretStore`, `SetWorldPassword`, `SetServerSecret`, `ListServerSecrets`, `RemoveServerSecret`, `CheckSecret` |
 | `ServerService` | `owner` | `StopServer`, `RestartServer`, `MigrateConfig`, `BackupJournal`, `RestoreJournal` |
-| `DeviceService` | `owner`, and only on the host | `OpenPairing`, `AnswerPairing`, `ListDevices`, `RevokeDevice`, `ForgetDevices` |
+| `DeviceService` | `owner` | `ListDevices`, `RenameDevice`, `GetDeviceSettings`, `SaveDeviceSettings`, `RevokeDevice` |
+| `PairingService` | `owner`, and only on the host | `OpenPairing`, `AnswerPairing` |
 
 ### Some calls work only on the host
 
-The calls of `DeviceService` pair, list and revoke devices, and forget the clients on the host. They need the Unix socket, so they work only on the host of the server. A device with the scope `owner` cannot make them, and it gets the text `this works only on the host of the server`. So a stolen device can never add another device.
+The calls of `PairingService` pair a device. They need the Unix socket, so they work only on the host of the server. A device with the scope `owner` cannot make them, and it gets the text `this works only on the host of the server`. So a stolen device can never add another device.
+
+The other calls about devices need only the scope `owner`, because a server can run where the owner has no shell at hand. `RevokeDevice` refuses the host and the device of the caller.
 
 A device with the scope `owner` can add a world, but it cannot give a [secret reference](/guides/secrets/) for the password. The server sends the secret to the game at the login, and the same call names the address of the game. So a stolen device could else read the secrets of the server. A device gives the password itself. For the same reason, a device cannot add a new game that gets a login from its type or from `global.toml`. It also cannot add or rename a world to a new game that has a character file already.
 
@@ -82,4 +85,4 @@ The next rules can be about a device or a world. Cedar can express them in the s
 
 ## Source
 
-The OpenSpec change `api-listener` built the listener and the check. The OpenSpec change `device-pairing` added the devices, the second listener and the calls of the host. The OpenSpec change `presence` added the calls of the presence.
+The OpenSpec change `api-listener` built the listener and the check. The OpenSpec change `device-pairing` added the devices, the second listener and the calls of the host. The OpenSpec change `presence` added the calls of the presence. The OpenSpec change `change-device-id` moved the pairing into a service of its own.

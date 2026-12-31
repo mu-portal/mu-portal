@@ -73,7 +73,8 @@ RECORDINGS = [
 ]
 
 # The two machines of a recording, from left to right, each with its name. The name is the
-# device name of the machine, and the prompt of its tape shows it.
+# device name of the machine, and the prompt of its tape shows it. `mu pair` and `mu join` get it
+# with `--device`, so that no picture shows the host name of the caller.
 MACHINES = {"host": "desk", "device": "laptop"}
 
 GAMES = ["harbor", "ridge"]
@@ -163,15 +164,13 @@ def brand_theme():
     return theme, prompt
 
 
-def mu_environment(home, machine):
+def mu_environment(home):
     """What each `mu` of a run gets in place of the environment of the caller."""
     return {
         "HOME": str(home),
         "PATH": CLEAN_PATH,
         "TERM": TERM,
         "COLORTERM": "truecolor",
-        # The name of the machine, so that no picture shows the host name of the caller.
-        "MU_DEVICE": MACHINES[machine],
         # The server keeps its secrets in memory, and not in the Keychain of the caller.
         "MU_KEYCHAIN": "memory",
         # The socket of iroh is at 127.0.0.1 only, so no firewall asks about the built `mu`.
@@ -262,8 +261,8 @@ def setup_script(machine, machines, mu, environment, socket, run, prompt):
     the start and the exit status of each run to a file of `run`. On the host, the function
     puts `--server` with the socket of the run after the arguments, so a tape of the host can
     run only a command of `mu` that takes `--server`. With two machines, `mu pair` of the host
-    and `mu join` of the device run through `relay.py`, which carries the link, and the
-    prompt names the machine. The relay runs only if the verb is the first word after `mu`.
+    and `mu join` of the device run through `relay.py`, which carries the link, and each gets
+    the name of its machine. The prompt names the machine too. The relay runs only if the verb is the first word after `mu`.
     With two machines, the file also waits until the shell of the other machine defined its
     `mu`. Its last line starts the scene of the game.
     """
@@ -276,13 +275,14 @@ def setup_script(machine, machines, mu, environment, socket, run, prompt):
     lines = ["mu() {", "  echo start >> " + runs]
     if len(machines) > 1:
         verb, mode = RELAYED[machine]
+        named = " --device " + shell_quoted(MACHINES[machine])
         relay = " ".join(
             shell_quoted(word) for word in (sys.executable, HERE / "relay.py", mode, run / "link")
         )
         lines += [
             '  case "$1" in',
             # The Python of the relay adds variables of its own, so `env -i` comes after it.
-            "    " + verb + ") " + relay + " " + program + call + " ;;",
+            "    " + verb + ") " + relay + " " + program + call + named + " ;;",
             "    *) " + program + call + " ;;",
             "  esac",
         ]
@@ -325,7 +325,8 @@ def pair(name, mu, environments, socket, work):
     with open(work / "pair.log", "w", encoding="utf-8") as log, open(shown, "wb") as link_out:
         try:
             host = subprocess.Popen(
-                [str(mu), "pair", "--server", "unix://" + str(socket)],
+                [str(mu), "pair", "--server", "unix://" + str(socket)]
+                + ["--device", MACHINES["host"]],
                 env=environments["host"],
                 stdin=subprocess.PIPE,
                 stdout=link_out,
@@ -346,7 +347,7 @@ def pair(name, mu, environments, socket, work):
 
             found = wait_for("mu pair", link, 60, host, log.name)
             joined = subprocess.run(
-                [str(mu), "join"],
+                [str(mu), "join", "--device", MACHINES["device"]],
                 env=environments["device"],
                 input=found.encode(),
                 stdout=log,
@@ -433,7 +434,7 @@ def run_tape(recording, mu, programs, work, theme, prompt):
     # The server refuses a socket directory that the group or others can reach.
     run.chmod(0o700)
     socket = run / "s.sock"
-    environments = {machine: mu_environment(homes[machine], machine) for machine in machines}
+    environments = {machine: mu_environment(homes[machine]) for machine in machines}
     # VHS and the shell of a tape find these tools and the system programs, and no `mu`.
     for tool, program in programs.items():
         (tools / tool).symlink_to(program)

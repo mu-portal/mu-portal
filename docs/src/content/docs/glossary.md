@@ -411,7 +411,7 @@ The server is the process that `mu server` runs. It holds the connection to each
 
 ## host
 
-The host is the machine that the [server](#server) runs on. Only the host can add a [device](#device) or remove one. A client on the host needs no [pairing](#pairing). The guide [Devices on other machines](/guides/devices/) describes the host and the devices.
+The host is the machine that the [server](#server) runs on. Only the host can add a [device](#device). A client on the host needs no [pairing](#pairing). The guide [Devices on other machines](/guides/devices/) describes the host and the devices.
 
 - Not: the field `host` of a game file, which is the address of the game.
 
@@ -430,16 +430,16 @@ A surface is one window of an app, or one running `mu client` in a terminal. Eac
 
 ## client layer
 
-A client layer is a file in the directory `clients/` of the configuration of the server. It sets some fields for some clients: for every client, for each client of one kind, for each client on one OS, or for each client with one device name. A field takes its value from the last layer that sets it. The guide [The client configuration](/guides/client/#the-client-layers) lists the layers.
+A client layer is a file in the directory `clients/` of the configuration of the server. It sets some fields for some clients: for every client, for each client of one kind, for each client on one OS, or for each client on one [device](#device). A field takes its value from the last layer that sets it. The guide [The client configuration](/guides/client/#the-client-layers) lists the layers.
 
 - Not: the layers of a world, which are the files that give a world its settings: `global.toml`, the types, the game and the character.
 
 ## device
 
-A device is a machine, or an account on a machine, that a client runs on. It has a device name, which picks its client layer. On the host, each device name counts as one device, so two clients with two device names show as two devices. A device on another machine than the server must have a [pairing](#pairing) with the server before it can connect. `mu device list` shows the paired devices and the clients on the host. `mu device revoke` removes a paired device, and `mu device forget` removes the record of a client on the host. The guide [Devices on other machines](/guides/devices/) describes them.
+A device is a machine, or an account on a machine, that a client runs on. It has an id that never changes, which picks its [client layer](#client-layer), and a name that `mu device rename` changes. The [host](#host) is one device, and each client on the socket of the server runs on it. A device on another machine must have a [pairing](#pairing) with the server before it can connect. `mu device list` shows the host and the paired devices, and `mu device revoke` removes a paired device. The guide [Devices on other machines](/guides/devices/) describes them.
 
 - Not: a [client](#client), which is the program. Not a [surface](#surface): one device can run several surfaces.
-- Not: the [host](#host), which is the machine of the server. The host is a device too when a client runs on it.
+- Not: the [host](#host), which is the machine of the server. The host is a device too, after a client first ran on it.
 
 ## attached
 

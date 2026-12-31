@@ -1,6 +1,6 @@
 ---
 title: Configuration ownership
-description: The server owns all configuration, the worlds and the client layers too. A client brings only its server URL and its device name.
+description: The server owns all configuration, the worlds and the client layers too. A client brings only its server URL.
 sidebar:
   order: 23
 ---
@@ -9,16 +9,17 @@ sidebar:
 
 The server owns all configuration. The configuration store, a part of the server, reads and checks the whole configuration directory. That directory holds the worlds, `server.toml` and the client layers in `clients/`. A client reads no configuration file. It gets its configuration from the server through the API.
 
-### The bootstrap values
+### The bootstrap value
 
-A client needs two values before a server answers. These values are the bootstrap values, and they come only from flags and the environment:
+A client needs one value before a server answers. This value is the bootstrap value, and it comes only from a flag and the environment:
 
 | Value | Flag | Variable | Default |
 |---|---|---|---|
 | The server URL | `--server` | `MU_SERVER` | `unix://` and the default socket of `mu server` |
-| The device name | `--device` | `MU_DEVICE` | The host name, in lowercase |
 
-The server URL is `unix://` and an absolute path. Its query holds only connection options. The one option is `connect_wait`, the longest wait in seconds for an answer of the server. An empty variable counts as unset. The guide [The client configuration](/guides/client/) gives the rules of each value.
+The server URL is `unix://` and an absolute path. Its query holds only connection options. The one option is `connect_wait`, the longest wait in seconds for an answer of the server. An empty variable counts as unset. The guide [The client configuration](/guides/client/) gives the rules of the value.
+
+The client sends no name of its device. The server knows a paired device from its key, and each client on the Unix socket runs on the host. So the server picks the settings of the device, and a client cannot ask for the settings of another device by a wrong name.
 
 ### The layer order
 
@@ -28,7 +29,7 @@ The client configuration merges from these layers, from first to last:
 2. `clients/global.toml`.
 3. `clients/kinds/<kind>.toml`. The only kind is `tui`.
 4. `clients/os/<os>.toml`, for `macos` or `linux`.
-5. `clients/devices/<device>.toml`.
+5. `clients/devices/<id>.toml`, the settings of one device by its [id](/decisions/ids-and-names/#the-id-of-a-device).
 
 A field takes its value from the last layer that sets it. The table `[keys]` merges key by key. The call `GetClientConfig` returns the merged configuration of one kind, one OS and one device. The reply also holds the revision, the layer that set each field, and the notices.
 
@@ -69,6 +70,10 @@ A refused save writes nothing, also not the layer of the device. A client replac
 The server compares and writes under one lock, so two saves through the API never take away each other's change. An editor does not take that lock. A change by hand in the short time between the read and the write is lost.
 
 A later write of another configuration file can use the same rule.
+
+### A write of the settings of a device
+
+`mu device edit` gets the settings of a device with the call `GetDeviceSettings` and writes them with `SaveDeviceSettings`. The save follows the rule of a layout: it names the version that it started from, and the server refuses it if the file holds another version. The server also refuses a text that is a bad client layer. A revoke of a device deletes its settings.
 
 ### A migration
 

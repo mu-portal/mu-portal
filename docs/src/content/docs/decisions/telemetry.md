@@ -98,7 +98,7 @@ A field of a span or a metric event holds only ids, names, numbers and states. I
 
 For the devices, the telemetry and the log hold only the name of a device. They never hold a private key, an iroh key, the link of a pairing, its token, its code or the network address of a device. The server drops each line of iroh and of its network crates from stderr, because such a line can hold a key or an address. So a warning of `mu` about iroh gives no text of iroh.
 
-For the [presence](/decisions/presence/), the telemetry and the log never hold a read position, a current world, a time of the last use or the device name of a client on the host. These values show when and where a person plays. For a paired device, `mu.device` of the span is the only trace.
+For the [presence](/decisions/presence/), the telemetry and the log never hold a read position, a current world, a time of the last use or the name of the host. These values show when and where a person plays. For a paired device, `mu.device` of the span is the only trace.
 
 ### New code
 
