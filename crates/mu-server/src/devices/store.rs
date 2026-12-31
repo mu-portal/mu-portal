@@ -777,7 +777,6 @@ mod tests {
         assert!(matches!(error, PrivateFileError::OtherKind(_)), "{error}");
     }
 
-    /// The file is of the first build with this format. It holds keys that only this test uses.
     /// Puts a device file with the content `bytes` into `dir`.
     fn old_file(dir: &Path, bytes: &[u8]) -> PathBuf {
         let path = dir.join("journal.db.devices");

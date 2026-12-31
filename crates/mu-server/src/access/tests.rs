@@ -183,9 +183,19 @@ async fn a_service_with_no_rule_is_refused() {
     }
 }
 
+/// Each call about the devices and the surfaces that needs the scope `owner`.
+fn owner_calls() -> Vec<&'static str> {
+    let of_surfaces = calls_of("SurfaceService").into_iter();
+    let of_surfaces = of_surfaces.filter(|path| !path.ends_with("/OpenSurface"));
+    calls_of("DeviceService")
+        .into_iter()
+        .chain(of_surfaces)
+        .collect()
+}
+
 #[tokio::test]
 async fn an_owner_device_makes_each_call_about_the_devices() {
-    for path in calls_of("DeviceService") {
+    for path in owner_calls() {
         let answer = checked_by(&Access::new(), path, laptop(Scope::Owner)).await;
         assert!(answer.is_ok(), "{path}");
     }
@@ -194,7 +204,7 @@ async fn an_owner_device_makes_each_call_about_the_devices() {
 #[tokio::test]
 async fn a_lower_scope_makes_no_call_about_the_devices() {
     let access = Access::new();
-    let calls = calls_of("DeviceService").into_iter();
+    let calls = owner_calls().into_iter();
     for (path, scope) in calls.flat_map(|path| [(path, Scope::Read), (path, Scope::Play)]) {
         let error = checked_by(&access, path, laptop(scope)).await.unwrap_err();
         let scope = scope.as_str();

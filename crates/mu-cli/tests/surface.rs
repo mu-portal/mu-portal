@@ -12,14 +12,14 @@ use support::pairing::{
     Device, Verb, client_on, config_in, desk, entries, has_mode, host, joined_host, on,
     paired_with, yes_after,
 };
-use support::presence::{attach_surface, position, wait_tabs, wait_text};
+use support::presence::{Attached, attach_surface, position, wait_tabs, wait_text, wait_world};
 use support::process::{
     Answers, BOUND, PtyClient, PtyVerb, Relay, ServerBuilder, ServerProcess, Session, TWO_WORLDS,
     named, private_tempdir, restart, server_url, wait_until,
 };
 use support::{
     BARE, ConfigDir, HOST_FILE, HOST_ID, ended, fails_naming, files_under, layout_file, mu,
-    mu_async, reload, stderr, stdout, succeeded,
+    mu_async, place_of, reload, stderr, stdout, succeeded,
 };
 
 mod support;
@@ -118,28 +118,23 @@ async fn wait_runs(server: &ServerProcess, name: &str, runs: bool) {
     .await;
 }
 
-/// Makes the surface `name` of the host of `server`, whose client then ends with the current world
-/// `world`. The server must list `alpha/aria`.
-async fn ended_in(server: &ServerProcess, name: &str, world: &str) {
+/// A client of the host of `server` that runs the surface `name` with the current world `world`.
+/// The server must list `alpha/aria`.
+async fn runs_in(server: &ServerProcess, name: &str, world: &str) -> Attached {
     let client = server.client();
     let attached = attach_surface(&client, name).await;
     let id = named(&client, world).await.id();
     attached
         .states
         .send_modify(|state| state.current_world = Some(id));
-    wait_until(BOUND, format_args!("{world} on {name}"), async {
-        loop {
-            let surfaces = client.list_surfaces().await.unwrap().surfaces;
-            let world = Some(world);
-            let mut found = surfaces.iter().filter(|surface| surface.name == name);
-            if found.any(|surface| surface.current_world.as_deref() == world) {
-                return;
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await;
-    drop(attached);
+    wait_world(&client, attached.surface, id).await;
+    attached
+}
+
+/// Makes the surface `name` of the host of `server`, whose client then ends with the current world
+/// `world`. The server must list `alpha/aria`.
+async fn ended_in(server: &ServerProcess, name: &str, world: &str) {
+    drop(runs_in(server, name, world).await);
     wait_runs(server, name, false).await;
 }
 
@@ -230,6 +225,14 @@ async fn a_client_with_a_bad_surface_name() {
     let text = refused(&server, Some("My Chat")).await;
     assert!(text.contains("My Chat"), "{text}");
     assert_eq!(surface(&server, &["list"]).await, "no surfaces\n");
+}
+
+#[test]
+fn the_client_checks_the_surface_name_before_any_call() {
+    // Without a terminal, a client with a good name ends with the text about the terminal.
+    let output = mu(&["client", "--surface", "My Chat"]);
+    assert_eq!(output.status.code(), Some(1));
+    fails_naming(&output, &["My Chat"]);
 }
 
 /// Starts `mu client <args>` on `device`, which joined `desk`.
@@ -529,8 +532,9 @@ async fn doctor_checks_the_settings_of_a_surface() {
     let config = dir.path().to_str().unwrap();
     let output = mu_async(&["doctor", "--config", config, "--server", &url], &[]).await;
     let shown = stdout(&output);
+    // The name of the bad entry shows that the server reads the file as a layer.
     let has_all = |line: &str| {
-        ["configuration", "problem", &file]
+        ["configuration", "problem", &file, "echo"]
             .iter()
             .all(|name| line.contains(name))
     };
@@ -602,10 +606,12 @@ async fn a_new_layout_has_the_name_of_the_surface() {
     wait_runs(&server, "chat", true).await;
     let shown = wait_settings(&server, "chat").await;
     assert_eq!(shown, "layout = \"desk-chat\"\n");
-    let layouts = config_in(server.dir().path())
-        .path()
-        .join("clients/layouts");
-    assert!(layouts.join("desk-chat.toml").exists());
+    let config = config_in(server.dir().path());
+    assert_eq!(
+        place_of(config.path(), "desk-chat"),
+        ["output", "editor below main", "statusline below editor"]
+    );
+    assert!(!config.path().join("clients/layouts/desk.toml").exists());
 }
 
 /// Waits until the surface `name` of `server` has settings, and gives them.
@@ -1126,8 +1132,8 @@ async fn a_revoke_deletes_the_surfaces() {
 #[tokio::test]
 async fn the_presence_holds_two_surfaces() {
     let server = desk().fake_worlds(TWO_WORLDS).start().await;
-    ended_in(&server, "chat", "beta/bryn").await;
-    let _client = attach_surface(&server.client(), "default").await;
+    let _chat = runs_in(&server, "chat", "beta/bryn").await;
+    let _default = attach_surface(&server.client(), "default").await;
     let presence = server.client().presence_now().await.unwrap();
     let [record] = &presence.records[..] else {
         panic!("one record: {presence:?}");
@@ -1143,7 +1149,7 @@ async fn the_presence_holds_two_surfaces() {
         })
         .collect();
     let expected = [
-        ("chat", false, Some("beta/bryn")),
+        ("chat", true, Some("beta/bryn")),
         ("default", true, Some("alpha/aria")),
     ];
     assert_eq!(shown, expected);

@@ -1313,7 +1313,7 @@ fn a_change_after_a_failed_save_sets_the_choice_again() {
         &mut model,
         Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
     );
-    // The layout is the built-in one again, so the next save sets the choice of the device.
+    // The layout is the built-in one again, so the next save sets the choice of the surface.
     let effects = run_command(&mut model, "/block-hide tabs");
     assert!(
         matches!(
