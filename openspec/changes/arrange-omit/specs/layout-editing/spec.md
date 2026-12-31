@@ -92,7 +92,7 @@ WHILE arrange mode is on and a stream is unshown, the row above the last row SHA
 - **THEN** the row above the last row ends with ` · f8 list`
 
 ### Requirement: A stream is unshown if no pane shows its line
-A stream SHALL be unshown if the warning of a stream with no output would name it for a line that the client got for the current world, under the layout on the screen. A pattern of an `omit` with no `*` and no `?` SHALL count as a line of that one stream. A quiet stream SHALL NOT be unshown. The client SHALL keep for this the last 256 pairs of a world and a set of streams.
+A stream SHALL be unshown if the warning of a stream with no output would name it for a line that the client got for the current world, under the layout on the screen. A pattern of an `omit` with no `*` and no `?`, of an output that takes the current world, SHALL count as a line of that one stream, if no line of that world that the client got is in it. A quiet stream SHALL NOT be unshown. The client SHALL keep for this the last 256 pairs of a world and a set of streams.
 
 #### Scenario: A page that main shows
 - **GIVEN** `global.toml` has the rule `page` with `pattern = '^You say, "page'` and `stream = ["pages", "main"]`, the layout `default` is in use, the current world is the fake world `alpha/aria`, and the user sent `page hi`
@@ -103,6 +103,16 @@ A stream SHALL be unshown if the warning of a stream with no output would name i
 - **GIVEN** `global.toml` has the rule `page` with `pattern = '^You say, "page'` and `stream = ["pages", "main"]`, the layout `default` is in use, the current world is the fake world `alpha/aria`, the user sent `page hi`, and arrange mode is on with `main` picked
 - **WHEN** the user presses `;`, types `pages` and presses Enter
 - **THEN** the row above the last row contains `No pane shows: pages`
+
+#### Scenario: A page that main shows and a side pane omits
+- **GIVEN** `global.toml` has the rule `page` with `pattern = '^You say, "page'` and `stream = ["pages", "main"]`, the layout in use holds the lines `output`, `editor below main` and `output as side right of main`, with `[outputs.side]` `show = ["*"]` and `omit = ["pages"]` and `quiet = ["sent"]`, the current world is the fake world `alpha/aria`, and the user sent `page hi`
+- **WHEN** the user presses Alt+L
+- **THEN** the screen holds no row that contains `No pane shows`
+
+#### Scenario: A pane of another world
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as side right of main`, with `[outputs.side]` `worlds = ["beta/*"]` and `omit = ["pages"]` and `quiet = ["sent"]`, the fake worlds `alpha/aria` and `beta/bob` exist, the client got no line in the stream `pages`, and `alpha/aria` is the current world
+- **WHEN** the user presses Alt+L
+- **THEN** the screen holds no row that contains `No pane shows`
 
 #### Scenario: A page that another pane shows
 - **GIVEN** `global.toml` has the rule `page` with `pattern = '^You say, "page'` and `stream = ["pages", "main"]`, the layout in use holds the lines `output`, `editor below main` and `output as pages right of main`, with `[outputs.main]` `omit = ["pages"]` and `quiet = ["sent"]`, the current world is the fake world `alpha/aria`, and the user sent `page hi`
@@ -130,7 +140,7 @@ A stream SHALL be unshown if the warning of a stream with no output would name i
 - **THEN** the screen holds no row that contains `chan-old`
 
 ### Requirement: A box lists the unshown streams
-In arrange mode, `arrange-list-unshown`, or a click on the row of the unshown streams, SHALL open a box with the title `not shown`. It SHALL hold one line for each unshown stream: the name, then `<block> omits it` for the first output of the plan whose `omit` matches it, or else `no pane shows it`. The box SHALL change nothing. With no unshown stream, the last row SHALL say `each stream shows in a pane`, and no box SHALL open.
+In arrange mode, `arrange-list-unshown`, or a click on the row of the unshown streams, SHALL open a box with the title `not shown`. It SHALL hold one line for each unshown stream: the name, then `<block> omits it` for the first output of the plan that takes the current world and whose `omit` matches it, or else `no pane shows it`. The box SHALL change nothing. With no unshown stream, the last row SHALL say `each stream shows in a pane`, and no box SHALL open.
 
 #### Scenario: The box names the reason
 - **GIVEN** `global.toml` has the rule `page` with `pattern = '^You say, "page'` and `stream = ["pages", "main"]`, `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`, `clients/layouts/mine.toml` holds `quiet = ["sent"]`, `place` with the lines `output` and `editor below main`, and `[outputs.main]` with `omit = ["pages"]`, the layout `mine` is in use, the current world is the fake world `alpha/aria`, the user sent `page hi` and `[Public] one`, and arrange mode is on
