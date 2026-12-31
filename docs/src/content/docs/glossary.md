@@ -281,7 +281,7 @@ The search view is a [modal](#modal), as wide as the screen, that shows the line
 
 ## arrange mode
 
-Arrange mode is the state of the client in which you move, stack, add, hide and resize the blocks, with the keys or with the mouse. `arrange-start` starts it, and nothing is saved before Ctrl+S. The guide [Layouts](/guides/layouts/#arrange-mode) describes it.
+Arrange mode is the state of the client in which you move, stack, add, hide and resize the blocks, with the keys or with the mouse. `arrange-start` starts it. The client saves nothing before you press Ctrl+S. While a stream shows in no pane, the mode names it in the row above the last row. The guide [Layouts](/guides/layouts/#arrange-mode) describes it.
 
 ## plan
 

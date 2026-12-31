@@ -616,3 +616,11 @@ The theme SHALL have the part `link`. It SHALL style each cell of a link in the 
 - **GIVEN** `clients/global.toml` holds `[theme.link]` with `leader = "x"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr holds one line that contains `clients/global.toml` and `theme.link.leader`
+
+### Requirement: The rows of the streams take arrange parts
+`arrange-row` SHALL also be the style of the row of the unshown streams, and `arrange-key` SHALL add to it for its key name. The rows `shows` and `omits` SHALL have `arrange-badge` over the part of their pane.
+
+#### Scenario: The row of the unshown streams
+- **GIVEN** the layout `default` is in use, `COLORTERM` is `truecolor`, and the client got a line of the stream `chan-public` alone
+- **WHEN** the user presses Alt+L
+- **THEN** the cells of `No pane shows` have the foreground color red 157, green 165, blue 180

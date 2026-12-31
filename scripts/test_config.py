@@ -97,6 +97,34 @@ def test_ci_skips_rust_by_the_decision_only(ci: Workflow) -> None:
     assert rust["if"] == "needs.affected.outputs.rust != 'false'"
 
 
+def test_a_push_gets_the_decision_of_a_pull_request(ci: Workflow) -> None:
+    """In a pull request, `github.event.before` is the previous head of the branch. As a base, it
+    hides each earlier change, so only a push can use it."""
+    affected, rust = ci["jobs"]["affected"], ci["jobs"]["rust"]
+    steps = {step["id"]: step for step in affected["steps"] if "id" in step}
+
+    assert "if" not in step_using(affected, "jdx/mise-action")
+    systems = steps["systems"]
+    assert systems["run"] == "mise run ci:rust-systems"
+    assert "if" not in systems
+    assert systems["env"].items() >= {
+        "BASE_COMMIT": "${{ github.event_name == 'push' && github.event.before "
+        "|| steps.merge.outputs.base }}",
+        "CHANGED_FILES": "${{ steps.filter.outputs.rust_files }}",
+        "PR_BODY": "${{ github.event.pull_request.body }}",
+    }.items()
+
+    # With an empty base, the filter compares the commit before a push with the pushed one.
+    assert steps["merge"]["if"].startswith("github.event_name == 'pull_request' && ")
+    assert steps["filter"]["with"]["base"] == "${{ steps.merge.outputs.base }}"
+    assert "ref" not in steps["filter"]["with"]
+
+    assert rust["strategy"]["matrix"]["os"] == (
+        "${{ fromJSON(needs.affected.outputs.macos == 'false' "
+        """&& '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}"""
+    )
+
+
 def test_ci_ok_covers_every_job(ci: Workflow) -> None:
     jobs = ci["jobs"]
     aggregate = jobs["ci-ok"]

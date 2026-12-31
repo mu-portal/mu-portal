@@ -11,9 +11,12 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
-use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, PaneView, Row, SEPARATOR};
+use crate::arrange_view::{
+    Form, FrameKind, KEY_GAP, Mark, PaneView, Row, SEPARATOR, UNSHOWN_WORD, UnshownRow,
+};
 use crate::draft_list::DraftList;
 use crate::editor::Editor;
+use crate::entry_view::EntryView;
 use crate::entry_view::filter_line;
 use crate::geometry::{
     TAB_DIVIDER, TITLE_GAP, anchor_in, content, default_place, front, model_input, scroll_place,
@@ -311,8 +314,8 @@ fn entry_styles(model: &Model) -> crate::entry_view::Styles {
 }
 
 /// The open modal over the panes. [`draw_menu`] draws the completion menu, [`draw_history`] the
-/// history search, and [`draw_draft_list`] the draft list, with no backdrop. The rest is the entry
-/// view. Each cell outside it first takes the style of `modal-backdrop`. Then the box of the modal
+/// history search, and [`draw_draft_list`] the draft list, with no backdrop.
+/// [`draw_unshown_box`] draws the box of the unshown streams. The rest is the entry view. Each cell outside it first takes the style of `modal-backdrop`. Then the box of the modal
 /// is cleared and drawn: a rounded frame in
 /// `modal-frame` and the title in `modal-title`. Inside one column of padding on each side, the
 /// first row is the filter row, with the cursor of the terminal at the end of the filter. The rows
@@ -362,6 +365,19 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         draw_menu(frame, menu, area, offset, (lines, border, title, selected));
         return;
     }
+    let width = usize::from(area.width.saturating_sub(4));
+    if let Some(unshown) = open.unshown_lines(width, &model.caps.profile) {
+        crate::modal::lay_backdrop(frame.buffer_mut(), backdrop);
+        let styles = (lines, border, title);
+        draw_unshown_box(
+            frame,
+            (open.title(), &unshown),
+            area,
+            (offset, rows),
+            styles,
+        );
+        return;
+    }
     let profile = &model.caps.profile;
     let list_styles = (lines, border, title, selected);
     if let Some(search) = open.search() {
@@ -395,6 +411,21 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         draw_page(frame, (text, hint), lines, padded);
         return;
     }
+    let places = (offset, rows, detail_rows);
+    let paint = (lines, selected, &styles);
+    draw_entry_list(frame, view, padded, places, paint, &model.caps.profile);
+}
+
+/// The filter row, the rows of the list from the row `offset` and the detail area of the entry view
+/// `view` in `padded`.
+fn draw_entry_list(
+    frame: &mut Frame,
+    view: &EntryView,
+    padded: Rect,
+    (offset, rows, detail_rows): (usize, usize, u16),
+    (lines, selected, styles): (Style, Style, &crate::entry_view::Styles),
+    profile: &Profile,
+) {
     let filter_row = Rect {
         height: 1,
         ..padded
@@ -414,16 +445,16 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         .iter()
         .skip(offset)
         .take(rows)
-        .map(|row| view.line(row, &styles, usize::from(list.width)))
+        .map(|row| view.line(row, styles, usize::from(list.width)))
         .collect();
     frame.render_widget(
-        Paragraph::new(filter_line(view.filter(), &styles)).style(lines),
+        Paragraph::new(filter_line(view.filter(), styles)).style(lines),
         filter_row,
     );
     frame.render_widget(Paragraph::new(shown).style(lines), list);
-    draw_detail(frame, view.detail(&styles), lines, &styles, detail);
+    draw_detail(frame, view.detail(styles), lines, styles, detail);
     mark_selected(frame, list, view.selected(), offset, selected);
-    let typed = u16::try_from(model.caps.profile.width_of(view.filter())).unwrap_or(u16::MAX);
+    let typed = u16::try_from(profile.width_of(view.filter())).unwrap_or(u16::MAX);
     let column = filter_row.x.saturating_add(2).saturating_add(typed);
     if column < filter_row.right() {
         frame.set_cursor_position((column, filter_row.y));
@@ -513,6 +544,29 @@ fn mark_selected(frame: &mut Frame, list: Rect, at: Option<usize>, offset: usize
         };
         frame.buffer_mut().set_style(row.intersection(list), style);
     }
+}
+
+/// The box of the streams that no pane shows in `area`: a rounded frame with the title, and the
+/// lines from the line `offset`.
+fn draw_unshown_box(
+    frame: &mut Frame,
+    (title, unshown): (&str, &[String]),
+    area: Rect,
+    (offset, rows): (usize, usize),
+    (lines, border, title_style): (Style, Style, Style),
+) {
+    if area.width < 3 || area.height < 3 {
+        return;
+    }
+    let count = (offset, rows, unshown.len());
+    let inner = list_frame(frame, area, title, count, (border, title_style));
+    let shown: Vec<Line> = unshown
+        .iter()
+        .skip(offset)
+        .take(rows)
+        .map(|line| Line::raw(line.clone()))
+        .collect();
+    frame.render_widget(Paragraph::new(shown).style(lines), padded(inner));
 }
 
 /// The completion menu in `area`: a rounded frame with the title, and the matches from the row
@@ -1035,9 +1089,70 @@ fn draw_mark(mark: &Mark, style: Style, frame: &mut Frame) {
     }
 }
 
+/// Draws the frame of a pane in arrange mode, its mark, its lists of streams and the marks of
+/// its title row.
+fn draw_pane_of_mode(model: &Model, pane: &PaneView, frame: &mut Frame) {
+    let style = model.added(pane.part);
+    if let Some(kind) = pane.frame {
+        for line in frame_lines(pane.inner) {
+            clear_in(model, pane, line, frame.buffer_mut());
+        }
+        let border = match kind {
+            FrameKind::Light => BorderType::Plain,
+            FrameKind::Heavy => BorderType::Thick,
+            FrameKind::Double => BorderType::Double,
+        };
+        let boxed = Boxed::bordered().border_type(border).border_style(style);
+        frame.render_widget(boxed, rect(pane.inner));
+    }
+    // The style of the picked block goes to its own mark. In a stack, that can be a mark
+    // of the title row and not the mark in the center, which is the one of the block in
+    // front.
+    let picked = |mark: &Mark| {
+        if mark.picked {
+            model.added(Part::ArrangePicked)
+        } else {
+            Style::default()
+        }
+    };
+    if let Some(mark) = &pane.mark {
+        let style = match mark.form {
+            Form::Large => style.patch(picked(mark)),
+            Form::Badge => style
+                .patch(model.added(Part::ArrangeBadge))
+                .patch(picked(mark)),
+        };
+        clear_in(model, pane, mark.area, frame.buffer_mut());
+        draw_mark(mark, style, frame);
+    }
+    for row in &pane.lists {
+        clear_in(model, pane, row.area, frame.buffer_mut());
+        frame.buffer_mut().set_stringn(
+            row.area.x,
+            row.area.y,
+            &row.text,
+            usize::from(row.area.width),
+            style.patch(model.added(Part::ArrangeBadge)),
+        );
+    }
+    for mark in &pane.titles {
+        clear_in(model, pane, mark.area, frame.buffer_mut());
+        frame.buffer_mut().set_stringn(
+            mark.area.x,
+            mark.area.y,
+            &mark.text,
+            usize::from(mark.area.width),
+            style
+                .patch(model.added(Part::ArrangeBadge))
+                .patch(picked(mark)),
+        );
+    }
+}
+
 /// The overlay of arrange mode, as [`crate::arrange_view::overlay`] gives it: the dim text of
 /// each pane, then its frame, its mark, the marks of its title row and its touch points, then
-/// the part where the block lands, and the keys of the mode on the last row.
+/// the lists of the picked output, the part where the block lands, the row of the unshown streams,
+/// and the keys of the mode on the last row.
 fn draw_arrange(model: &mut Model, frame: &mut Frame) {
     let Some(overlay) = crate::arrange_view::overlay(model) else {
         return;
@@ -1057,51 +1172,7 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
         }
     }
     for pane in &overlay.panes {
-        let style = model.added(pane.part);
-        if let Some(kind) = pane.frame {
-            for line in frame_lines(pane.inner) {
-                clear_in(model, pane, line, frame.buffer_mut());
-            }
-            let border = match kind {
-                FrameKind::Light => BorderType::Plain,
-                FrameKind::Heavy => BorderType::Thick,
-                FrameKind::Double => BorderType::Double,
-            };
-            let boxed = Boxed::bordered().border_type(border).border_style(style);
-            frame.render_widget(boxed, rect(pane.inner));
-        }
-        // The style of the picked block goes to its own mark. In a stack, that can be a mark
-        // of the title row and not the mark in the center, which is the one of the block in
-        // front.
-        let picked = |mark: &Mark| {
-            if mark.picked {
-                model.added(Part::ArrangePicked)
-            } else {
-                Style::default()
-            }
-        };
-        if let Some(mark) = &pane.mark {
-            let style = match mark.form {
-                Form::Large => style.patch(picked(mark)),
-                Form::Badge => style
-                    .patch(model.added(Part::ArrangeBadge))
-                    .patch(picked(mark)),
-            };
-            clear_in(model, pane, mark.area, frame.buffer_mut());
-            draw_mark(mark, style, frame);
-        }
-        for mark in &pane.titles {
-            clear_in(model, pane, mark.area, frame.buffer_mut());
-            frame.buffer_mut().set_stringn(
-                mark.area.x,
-                mark.area.y,
-                &mark.text,
-                usize::from(mark.area.width),
-                style
-                    .patch(model.added(Part::ArrangeBadge))
-                    .patch(picked(mark)),
-            );
-        }
+        draw_pane_of_mode(model, pane, frame);
     }
     for pane in &overlay.panes {
         let style = model.added(pane.part);
@@ -1135,15 +1206,41 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
             crate::modal::add_style(&mut buffer[at], drop);
         }
     }
+    if let Some(unshown) = &overlay.unshown {
+        draw_unshown_row(model, unshown, overlay.last.saturating_sub(1), frame);
+    }
     draw_row(model, &overlay.row, frame);
     draw_text_line(model, &overlay.row, frame);
+}
+
+/// Draws the row of the streams that no pane shows on the row `y`.
+fn draw_unshown_row(model: &Model, unshown: &UnshownRow, y: u16, frame: &mut Frame) {
+    let (width, _) = model.screen.unwrap_or_default();
+    let row = Rect {
+        x: 0,
+        y,
+        width,
+        height: 1,
+    };
+    let base = model.part(Part::ArrangeRow);
+    let mut spans = vec![Span::raw(unshown.names.clone())];
+    if let Some(key) = &unshown.key {
+        spans.push(Span::raw(SEPARATOR));
+        spans.push(Span::styled(
+            key.clone(),
+            base.patch(model.added(Part::ArrangeKey)),
+        ));
+        spans.push(Span::raw(UNSHOWN_WORD));
+    }
+    clear(frame.buffer_mut(), row);
+    frame.render_widget(Paragraph::new(Line::from(spans)).style(base), row);
 }
 
 /// The columns that the text line keeps beside a long reason.
 const TEXT_MIN: u16 = 12;
 
 /// Draws the text line of arrange mode after the label of the last row, and at the right of it
-/// the reason of a refused text, or the streams of a line of `show`. The terminal cursor goes to
+/// the reason of a refused text, or the streams of a line of `show` or `omit`. The terminal cursor goes to
 /// the line, but not while a quit waits for its answer.
 fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
     let warning = model.part(Part::NoticeWarning);

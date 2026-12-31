@@ -275,11 +275,15 @@ impl State {
         } else {
             Streams::from_wire(&event.streams)
         };
-        self.streams.see(streams.names());
+        let new_set = self.streams.see(id, streams.names());
         // The layout gets its id before the line finds its tabs, so a new id drops the old tabs
         // before the line arrives, and never after it.
         self.layout_id();
         let (keys, missing) = self.route(Some(id), streams.names());
+        // A line that reaches a pane is a change of that pane.
+        if new_set && keys.is_empty() && self.focused() == Some(id) {
+            self.outbox.mark(StatePart::Streams);
+        }
         self.see(index, event, &streams, &keys, lost);
         let owner = Owner::World(id);
         if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
@@ -600,6 +604,7 @@ impl State {
         self.paced.move_world(from, to);
         self.fills.move_world(from, to);
         self.typed.move_world(from, to);
+        self.streams.move_world(from, to);
         self.layouts
             .move_owner(&Owner::World(from), &Owner::World(to));
         self.searches.rename(from, self.session.at(index).named());

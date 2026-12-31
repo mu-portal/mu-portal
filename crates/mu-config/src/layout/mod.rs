@@ -10,7 +10,7 @@ mod table;
 mod tree;
 mod write;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 
 use crate::stream::{Patterns, StreamName};
@@ -98,6 +98,15 @@ impl fmt::Display for LayoutError {
 }
 
 impl std::error::Error for LayoutError {}
+
+/// A stream of a line that no output shows, which the notice of the line names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnshownStream {
+    /// The name of the stream.
+    pub name: StreamName,
+    /// The first output of the plan that takes the world and whose `omit` matches the name.
+    pub omitted_by: Option<BlockName>,
+}
 
 /// A checked layout: its plan, the tree that the plan builds, the quiet streams and the tables
 /// of the outputs.
@@ -238,6 +247,60 @@ impl Layout {
             let table = self.table(block);
             table.admits(world) && table.shows(block, streams)
         })
+    }
+
+    /// The streams that the notice of a line of `world` in `streams` names: none if an output
+    /// shows the line, and else those of [`Layout::unshown`].
+    #[must_use]
+    pub fn missing<'a>(
+        &self,
+        world: Option<&str>,
+        streams: &'a [StreamName],
+    ) -> Vec<&'a StreamName> {
+        if self.showing(world, streams).next().is_some() {
+            Vec::new()
+        } else {
+            self.unshown(world, streams)
+        }
+    }
+
+    /// Each stream that a notice would name for `world`, in the order of the alphabet: the
+    /// streams of [`Layout::missing`] for each set of `seen`, and for each plain name of an
+    /// `omit` that no set holds.
+    #[must_use]
+    pub fn unshown_streams<S: AsRef<[StreamName]>>(
+        &self,
+        world: Option<&str>,
+        seen: &[S],
+    ) -> Vec<UnshownStream> {
+        let tables: Vec<(&BlockName, OutputTable)> = self
+            .names_of(BlockKind::Output)
+            .map(|block| (block, self.table(block)))
+            .filter(|(_, table)| table.admits(world))
+            .collect();
+        // `StreamName::new` refuses a pattern with `*` or `?`, and the name of an internal stream.
+        let typed: Vec<StreamName> = tables
+            .iter()
+            .flat_map(|(_, table)| table.omit.to_texts())
+            .filter_map(|text| StreamName::new(&text).ok())
+            .filter(|name| !seen.iter().any(|set| set.as_ref().contains(name)))
+            .collect();
+        let names: BTreeSet<&StreamName> = seen
+            .iter()
+            .map(AsRef::as_ref)
+            .chain(typed.iter().map(std::slice::from_ref))
+            .flat_map(|set| self.missing(world, set))
+            .collect();
+        names
+            .into_iter()
+            .map(|name| UnshownStream {
+                name: name.clone(),
+                omitted_by: tables
+                    .iter()
+                    .find(|(_, table)| table.omit.matches(name))
+                    .map(|(block, _)| (*block).clone()),
+            })
+            .collect()
     }
 
     /// The streams that the notice of a line of `world` names, when no output shows it: each

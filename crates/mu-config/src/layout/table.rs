@@ -144,6 +144,19 @@ impl OutputTable {
         }
     }
 
+    /// The patterns that the output `block` shows: its `show`, or the default streams of its
+    /// name.
+    #[must_use]
+    pub fn shown_patterns(&self, block: &BlockName) -> Vec<String> {
+        match &self.show {
+            Some(show) => show.to_texts(),
+            None => default_streams(block)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        }
+    }
+
     /// Whether the `show` of the output `block`, or its default, matches `name`.
     #[must_use]
     pub fn takes(&self, block: &BlockName, name: &StreamName) -> bool {

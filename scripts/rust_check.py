@@ -9,8 +9,8 @@ CI skips the job `rust` for a commit that changes only skipped paths, such as a 
 the check `ci-ok` of such a commit says nothing about the code. This script starts at the commit of
 the release and follows the first parent of each commit of `main` to the newest one that ran the job.
 It changes nothing.
-The run of a pull request can leave macOS out, so the run for the push to `main` can be the first one
-that shows a difference there. A passed job counts only if it also ran on macOS.
+A run of CI can leave macOS out, for a pull request and for a push to `main`. So a passed job counts
+only if it also ran on macOS.
 It reads only the run of CI for the push to `main`. The same commit can be the head of a pull
 request, and the run of that one says nothing about `main`.
 CI compares a push with the commit that `main` had before it. That commit is the first parent only

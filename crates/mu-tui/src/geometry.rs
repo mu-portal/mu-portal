@@ -28,15 +28,14 @@ pub fn solved(model: &Model, width: u16, height: u16) -> Solved {
 }
 
 /// The rectangle of each pane of the layout on the screen, in the area of the last frame. In
-/// arrange mode, the last row is for the keys of the mode.
+/// arrange mode, the last row is for the keys of the mode, and the row above it for the streams
+/// that no pane shows, while there is one.
 #[must_use]
 pub fn solved_now(model: &Model) -> Solved {
     let (width, height) = model.screen.unwrap_or_default();
-    let rows = if model.arranges() {
-        height.saturating_sub(1)
-    } else {
-        height
-    };
+    let rows = model.edits.arrange().map_or(height, |mode| {
+        height.saturating_sub(1 + u16::from(!mode.unshown().is_empty()))
+    });
     solved(model, width, rows)
 }
 

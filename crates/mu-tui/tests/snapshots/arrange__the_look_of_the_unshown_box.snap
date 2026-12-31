@@ -1,0 +1,28 @@
+---
+source: crates/mu-tui/tests/arrange.rs
+expression: look(&mut app)
+---
+┌──────────────────────────────────────────────────────────────────────────────┐
+│🔶  no output of the layout of alpha/aria shows the stream pages, so its lines │
+│do not show                                                                   │
+│🔶  no output of the layout of alpha/aria shows the stream chan-public, so its │
+│lines do not show                                                             │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                    ▄██▄                                      │
+│                                   ██  ██                                     │
+│                      ╭not shown──────────────────────╮                       │
+│                      │ chan-public  no pane shows it │                       │
+│                      │ pages        main omits it    │                       │
+│                      ╰───────────────────────────────╯                       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+────────────────────────────────────────────────────────────────────────────────
+                                       B
+ No pane shows: chan-public, pages · ' list
+ ARRANGE mine  mark pick · + add · w save as · ctrl+s save · esc cancel

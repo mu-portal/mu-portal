@@ -41,7 +41,7 @@ The dictionary is the list of the nouns of each group and the list of the verbs.
 | Modal | `modal` |
 | Client | `alert`, `leader`, `help`, `commands`, `client` |
 
-The verbs are `send`, `newline`, `join`, `delete`, `undo`, `redo`, `next`, `prev`, `accept`, `menu`, `search`, `page`, `up`, `down`, `top`, `bottom`, `open`, `kind`, `older`, `newer`, `mark`, `range`, `preview`, `switch`, `connect`, `disconnect`, `refresh`, `place`, `hide`, `size`, `set`, `use`, `save`, `list`, `show`, `insert`, `edit`, `forget`, `rename`, `start`, `cancel`, `pick`, `above`, `below`, `left`, `right`, `stack`, `grow`, `shrink`, `add`, `close`, `run`, `erase`, `toggle`, `quit` and `dismiss`.
+The verbs are `send`, `newline`, `join`, `delete`, `undo`, `redo`, `next`, `prev`, `accept`, `menu`, `search`, `page`, `up`, `down`, `top`, `bottom`, `open`, `kind`, `older`, `newer`, `mark`, `range`, `preview`, `switch`, `connect`, `disconnect`, `refresh`, `place`, `hide`, `size`, `set`, `use`, `save`, `list`, `show`, `omit`, `insert`, `edit`, `forget`, `rename`, `start`, `cancel`, `pick`, `above`, `below`, `left`, `right`, `stack`, `grow`, `shrink`, `add`, `close`, `run`, `erase`, `toggle`, `quit` and `dismiss`.
 
 ### Name a new command
 
@@ -62,7 +62,7 @@ A key context is the state of the client in which a table of keys applies. A key
 | panes | No modal is open, and arrange mode is off | `[keys]` |
 | modal | A modal is open, such as the help or the search view | `[keys.modal]` |
 | completion | The completion menu is open | `[keys.completion]` |
-| arrange | Arrange mode is on | `[keys.arrange]` |
+| arrange | Arrange mode is on, and no box is open | `[keys.arrange]` |
 | confirm | The confirm box asks whether to leave the client | `[keys.confirm]` |
 
 An entry with an argument in angle brackets needs that argument. A key runs such an entry only if its binding gives the argument, as the part [A binding with an argument](/guides/client/#a-binding-with-an-argument) shows. An argument in square brackets is optional. A default key that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](/guides/client/#key-sequences) describes.
@@ -207,6 +207,8 @@ Arrange mode, which moves the blocks of the screen with keys or the mouse.
 | `arrange-add` |  | arrange | `plus` | no | List the blocks that the layout can take, to pick one |
 | `arrange-rename` |  | arrange | `,` | no | Give the pick another name |
 | `arrange-show` |  | arrange | `period` | no | Set the streams that the picked output shows |
+| `arrange-omit` |  | arrange | `;` | no | Set the streams that the picked output leaves out |
+| `arrange-list-unshown` |  | arrange | `'` | no | List the streams that no pane shows |
 | `arrange-save-as` |  | arrange | `w` | no | Save the layout under another name |
 
 ### Modal

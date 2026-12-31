@@ -5,7 +5,6 @@ use super::change::{PANE_COLUMNS_MIN, PANE_ROWS_MIN};
 use super::step::{BlockName, Dir, EDITOR_MAX_DEFAULT, PartSize};
 use super::tree::{Block, Node, Part};
 use super::{Layout, OutputTable};
-use crate::stream::{MAIN, NOTICES};
 use std::fmt::Write as _;
 
 /// A rectangle of cells.
@@ -639,11 +638,7 @@ pub struct Described {
 
 /// What the output `block` with `table` shows, in words.
 fn shown(block: &BlockName, table: &OutputTable) -> String {
-    let patterns: Vec<String> = match &table.show {
-        Some(show) => show.to_texts(),
-        None if block.as_str() == MAIN => vec![MAIN.to_owned(), NOTICES.to_owned()],
-        None => vec![block.to_string()],
-    };
+    let patterns = table.shown_patterns(block);
     let worlds = match &table.worlds {
         Some(worlds) => format!("the worlds {worlds}"),
         None => "the current world".to_owned(),
