@@ -60,7 +60,8 @@ use sight::{Sight, is_visible};
 use tabs::Tabs;
 
 /// The text `1 line` or `<count> lines`.
-pub(crate) fn line_count(count: usize) -> String {
+#[must_use]
+pub fn line_count(count: usize) -> String {
     if count == 1 {
         "1 line".to_owned()
     } else {

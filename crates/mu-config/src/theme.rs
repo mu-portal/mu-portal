@@ -46,6 +46,10 @@ pub enum Part {
     /// The words and the rule of a time divider, the row between two lines of an output that a new
     /// date or a lost connection keeps apart.
     TimeDivider,
+    /// The counts of an editor on a divider line, added to the style of the line.
+    EditorCount,
+    /// The counts of a text over the draft limit, added to the style of `notice-warning`.
+    EditorCountOver,
     /// The statusline.
     Statusline,
     /// The hint with no world.
@@ -122,7 +126,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in the order of `mu config show`.
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 50] = [
         Self::Tab,
         Self::TabFocus,
         Self::TabUnseen,
@@ -137,6 +141,8 @@ impl Part {
         Self::SourceBar,
         Self::Link,
         Self::TimeDivider,
+        Self::EditorCount,
+        Self::EditorCountOver,
         Self::Statusline,
         Self::Hint,
         Self::NoticeInfo,
@@ -201,6 +207,8 @@ impl Part {
             Self::SourceBar => "source-bar",
             Self::Link => "link",
             Self::TimeDivider => "time-divider",
+            Self::EditorCount => "editor-count",
+            Self::EditorCountOver => "editor-count-over",
             Self::Statusline => "statusline",
             Self::Hint => "hint",
             Self::NoticeInfo => "notice-info",

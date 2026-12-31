@@ -17,13 +17,19 @@ type Refuses = Callable[[str], None]
 
 REPO = "owner/name"
 DECIDED = ("affected", "success")
-SKIP = ("rust (${{ matrix.os }})", "skipped")
+# GitHub prints each expression of the name again, with brackets around each `&&` and `||`.
+SKIP = ("rust (${{ matrix.os }}${{ ((matrix.slow && ', slow-connect') || '') }})", "skipped")
 SKIPPED: Checks = [DECIDED, SKIP]
 
 
-def rust(macos: str | None) -> Checks:
+def rust(macos: str | None, slow: str | None = "success") -> Checks:
     """The checks of a commit whose job `rust` passed on Linux."""
-    return [DECIDED, ("rust (ubuntu-latest)", "success"), ("rust (macos-latest)", macos)]
+    return [
+        DECIDED,
+        ("rust (ubuntu-latest)", "success"),
+        ("rust (macos-latest)", macos),
+        ("rust (ubuntu-latest, slow-connect)", slow),
+    ]
 
 
 PASSED = rust("success")
@@ -128,11 +134,20 @@ def test_only_skipped_paths_after_a_checked_commit(
     assert checked_commit(REPO, "c0") == checked
 
 
-@pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", None])
+@pytest.mark.parametrize(
+    "checks",
+    [
+        pytest.param(rust("failure"), id="macOS failed"),
+        pytest.param(rust("cancelled"), id="macOS was cancelled"),
+        pytest.param(rust("skipped"), id="macOS was skipped"),
+        pytest.param(rust(None), id="macOS still runs"),
+        pytest.param(rust("success", slow="failure"), id="the slow connect failed"),
+    ],
+)
 def test_the_last_rust_check_did_not_pass(
-    github: GitHub, refuses: Refuses, result: str | None
+    github: GitHub, refuses: Refuses, checks: Checks
 ) -> None:
-    github(SKIPPED, rust(result), PASSED)
+    github(SKIPPED, checks, PASSED)
     refuses("commit c1 did not pass")
 
 

@@ -60,9 +60,18 @@ Each command step of each workflow in `.github/workflows/` SHALL be one `mise` t
 
 #### Scenario: CI runs the tests with a slow connect
 - **WHEN** a reader reads the job `rust` in `.github/workflows/ci.yml` and the task `test:slow-connect` in `mise.toml`
-- **THEN** one step of the job runs `mise run test:slow-connect`, and only on `ubuntu-latest`
+- **THEN** the matrix of the job holds one entry for the slow connect beside the entry of each system, and that entry runs on `ubuntu-latest`
+- **AND** one step of the job runs `mise run test:slow-connect`, and only in that entry
+- **AND** that entry runs neither `mise run check` nor `mise run build`
+- **AND** no step of the job removes the build output, because no entry makes two builds
+- **AND** the entry of the slow connect sets another value for a key that the entry of each system holds, so it is a job of its own and not a part of the Linux entry
 - **AND** the task runs the tests of `mu-cli` with the feature `slow-connect` of `mu-server`
 - **AND** with that feature, each connect of the server to a game that succeeds takes 100 ms longer. The feature delays only the connect step, not the login and not a reload of the scripts
+
+#### Scenario: One entry saves the Rust cache of GitHub
+- **WHEN** a reader reads the step of `Swatinem/rust-cache` in the job `rust` in `.github/workflows/ci.yml`
+- **THEN** the step saves the cache only in the entry of a system
+- **AND** the entry of the slow connect reads that cache and does not save it
 
 ### Requirement: Production code includes no spike file
 No Rust file in `crates/` SHALL include a file from `spikes/` at build time.
@@ -118,8 +127,8 @@ The repository SHALL provide one task, `build`, that builds the `mu` binary and 
 
 #### Scenario: CI runs the build task
 - **WHEN** a reader reads the job `rust` in `.github/workflows/ci.yml`
-- **THEN** one step runs `mise run build`, and the job runs on Linux, and on macOS where the requirement "The Rust check runs on macOS only where the platform can matter" asks for it
-- **AND** the step has no `if`, and the job has no `if` but the condition on the output of the job `affected`
+- **THEN** one step runs `mise run build`, and it runs in the entry of each system: on Linux, and on macOS where the requirement "The Rust check runs on macOS only where the platform can matter" asks for it
+- **AND** the step has no `if` but the condition that leaves out the entry of the slow connect, and the job has no `if` but the condition on the output of the job `affected`
 - **AND** neither the step nor the job has `continue-on-error`
 
 #### Scenario: An unchanged build stays in place
@@ -481,10 +490,10 @@ WHEN a pull request is edited and its base branch stays the same, the CI workflo
 - **AND** it also cancels for an `edited` event that changes the base branch
 
 ### Requirement: An edit reuses a passed Rust result
-WHEN a pull request is edited, its base branch stays the same, the newest Rust result of each system that ran for the head commit passed, macOS ran if the pull request needs it, and no doubt of the requirement "A doubt runs the Rust check" holds, the job `affected` SHALL answer that the job `rust` does not run.
+WHEN a pull request is edited, its base branch stays the same, the newest result of each entry of the job `rust` that ran for the head commit passed, macOS ran if the pull request needs it, and no doubt of the requirement "A doubt runs the Rust check" holds, the job `affected` SHALL answer that the job `rust` does not run.
 
 #### Scenario: Each system passed
-- **GIVEN** a commit whose job `rust` passed on each system
+- **GIVEN** a commit whose job `rust` passed on each system and in the entry of the slow connect
 - **WHEN** the check of the earlier result runs for that commit
 - **THEN** it answers that the commit passed
 
@@ -507,6 +516,11 @@ IF an edit asks for the earlier results and they do not prove that the Rust chec
 
 #### Scenario: One system failed
 - **GIVEN** a commit whose job `rust` failed on one system
+- **WHEN** the check of the earlier result runs
+- **THEN** it answers that the commit did not pass
+
+#### Scenario: The run with a slow connect failed
+- **GIVEN** a commit whose job `rust` passed on each system, and failed in the entry of the slow connect
 - **WHEN** the check of the earlier result runs
 - **THEN** it answers that the commit did not pass
 

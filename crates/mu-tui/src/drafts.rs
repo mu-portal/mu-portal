@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use mu_config::layout::BlockKind;
 use mu_model::{
-    DRAFT_MAX, Draft, DraftAsk, DraftId, DraftRefusal, DraftReply, Level, ListedDraft,
-    draft_too_large,
+    Draft, DraftAsk, DraftId, DraftRefusal, DraftReply, Level, ListedDraft, draft_too_large,
+    over_draft_max,
 };
 
 use crate::draft_list::DraftList;
@@ -297,7 +297,7 @@ impl Model {
             !text.is_empty()
                 && match key.owner {
                     Owner::World(_) => {
-                        text.len() > DRAFT_MAX || state.draft.known_id().is_some_and(is_unsaved)
+                        over_draft_max(text.len()) || state.draft.known_id().is_some_and(is_unsaved)
                     }
                     Owner::Client | Owner::Worlds(_) => true,
                 }
@@ -429,7 +429,7 @@ impl Model {
         self.save_drafts();
         let state = self.editors.at(target.clone(), &self.caps);
         let text = state.draft_text();
-        if text.len() > DRAFT_MAX {
+        if over_draft_max(text.len()) {
             self.say(Level::Warning, &draft_too_large(&target.block), false);
             self.load_draft_list();
             return;
@@ -578,7 +578,7 @@ impl Model {
     pub(crate) fn too_large_draft(&mut self) -> Option<String> {
         let editors = self.editors.of_worlds();
         let blocks = editors
-            .filter(|(_, _, state)| state.draft_text().len() > DRAFT_MAX)
+            .filter(|(_, _, state)| over_draft_max(state.draft_text().len()))
             .map(|(_, key, _)| &key.block);
         let block = blocks.min_by_key(|block| block.as_str());
         block.map(draft_too_large)

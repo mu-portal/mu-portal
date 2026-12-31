@@ -2835,3 +2835,77 @@ async fn the_oldest_step_goes() {
     assert!(steps.iter().all(|step| !step.version_before.is_empty()));
     assert_eq!(steps[0].version_before, first);
 }
+
+#[tokio::test]
+async fn an_unknown_count() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[editor-counts]\nshow = [\"bytes\"]\n",
+    );
+    one_line_with(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "editor-counts.show", "bytes"],
+    );
+}
+
+#[tokio::test]
+async fn a_count_twice() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[editor-counts]\nshow = [\"chars\", \"chars\"]\n",
+    );
+    one_line_with(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "editor-counts.show", "chars"],
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_label_form() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[editor-counts]\nlabels = \"short\"\n",
+    );
+    one_line_with(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "editor-counts.labels", "short"],
+    );
+}
+
+#[tokio::test]
+async fn a_device_sets_the_count_list() {
+    let defaults = show_dir(&ConfigDir::empty()).await;
+    assert!(
+        has_lines(
+            &defaults,
+            &[
+                "editor-counts.show = [\"chars\", \"words\", \"lines\", \"limit\"] # default",
+                "editor-counts.labels = \"words\" # default",
+            ]
+        ),
+        "{}",
+        support::ended(&defaults)
+    );
+
+    let dir = ConfigDir::empty()
+        .file(
+            "clients/global.toml",
+            "[editor-counts]\nshow = [\"chars\", \"words\"]\nlabels = \"letters\"\n",
+        )
+        .file(
+            "clients/devices/laptop.toml",
+            "[editor-counts]\nshow = [\"lines\"]\n",
+        );
+    let output = show_dir(&dir).await;
+    assert!(
+        has_lines(
+            &output,
+            &[
+                "editor-counts.show = [\"lines\"] # clients/devices/laptop.toml",
+                "editor-counts.labels = \"letters\" # clients/global.toml",
+            ]
+        ),
+        "{}",
+        support::ended(&output)
+    );
+}

@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
     # `edited` runs the checks again for a new title or description. The job `rust` does not run for
-    # an edit of a commit that already passed it on each system that it needs.
+    # an edit of a commit that already passed it in each entry of the job that it needs.
     types: [opened, edited, synchronize, reopened]
   push:
     branches: [main]
@@ -43,7 +43,7 @@ jobs:
           fetch-depth: 2
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          version: v2026.12.20
+          version: v2026.12.21
           install_args: uv
       # The base that the event of a pull request records can be older than the commit of the base
       # branch in the test merge. This step names that commit, or nothing in each case of doubt. It
@@ -103,8 +103,8 @@ jobs:
           CHANGED_FILES: ${{ steps.filter.outputs.rust_files }}
           PR_BODY: ${{ github.event.pull_request.body }}
           MISE_TASK_RUN_AUTO_INSTALL: "false"
-      # An edit that keeps the base changes no file. So a commit that passed the Rust check on each
-      # system that it needs does not run it again. The script refuses each doubt. Then the filter
+      # An edit that keeps the base changes no file. So a commit that passed the Rust check in each
+      # entry that it needs does not run it again. The script refuses each doubt. Then the filter
       # above decides if the job runs, and it runs on both systems.
       - run: mise run ci:earlier-rust
         id: earlier
@@ -116,8 +116,8 @@ jobs:
           MISE_TASK_RUN_AUTO_INSTALL: "false"
 
   rust:
-    # scripts/rust_check.py finds this job by its name.
-    name: rust (${{ matrix.os }})
+    # scripts/rust_check.py and scripts/earlier_rust.py find this job by its name.
+    name: rust (${{ matrix.os }}${{ matrix.slow && ', slow-connect' || '' }})
     needs: affected
     if: needs.affected.outputs.rust != 'false'
     # The variables LINUX_RUNNER and MACOS_RUNNER of the repository name the runner of each system.
@@ -135,6 +135,14 @@ jobs:
         os: >-
           ${{ fromJSON(needs.affected.outputs.macos == 'false'
           && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        slow: [false]
+        # The tests with a slow connect run in a job of their own, beside the job of each system.
+        # The delay changes the build, and one system is enough to find a race. The entry sets
+        # another value for `slow`, so it is a new job. With no key `slow` above, its keys would
+        # go into the Linux job.
+        include:
+          - os: ubuntu-latest
+            slow: true
     steps:
       # A runner of Namespace with a cache volume sets NSC_CACHE_PATH, which an `if:` cannot read.
       # This script runs before `mise` is installed, so it cannot be a task. It also turns off
@@ -188,7 +196,7 @@ jobs:
       # With a volume, this job reads and writes no cache of GitHub.
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          version: v2026.12.20
+          version: v2026.12.21
           cache: ${{ steps.cache.outputs.kind != 'namespace' }}
       # The cache below does not key on the release of the system, and build scripts of a newer
       # system can fail on an older one.
@@ -199,13 +207,15 @@ jobs:
         if: steps.cache.outputs.kind != 'namespace'
         with:
           key: ${{ steps.system.outputs.version }}
-      - run: mise run check
-      - run: mise run build
-      # The delay changes the build, so this comes last. One system is enough to find a race. The
-      # runner has no disk for both builds, so the output of the first one goes away before.
-      - if: matrix.os == 'ubuntu-latest'
-        run: mise run ci:free-disk
-      - if: matrix.os == 'ubuntu-latest'
+          # Both Linux jobs have one key. The job of the slow connect builds less, so it only reads.
+          save-if: ${{ !matrix.slow }}
+      # Each job makes one build: the job of a system runs the check and the build for use, and
+      # the job of the slow connect runs only its tests.
+      - if: ${{ !matrix.slow }}
+        run: mise run check
+      - if: ${{ !matrix.slow }}
+        run: mise run build
+      - if: matrix.slow
         run: mise run test:slow-connect
 
   docs:
@@ -217,7 +227,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          version: v2026.12.20
+          version: v2026.12.21
       - run: mise run docs:check
 
   hooks:
@@ -229,7 +239,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          version: v2026.12.20
+          version: v2026.12.21
       # The checks of the hook before a commit. Each one is a step here, so that no edit of hk.pkl
       # can take a check out of CI. The task `check` of the job `rust` holds `fmt`.
       - run: mise run lint:files
@@ -255,7 +265,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          version: v2026.12.20
+          version: v2026.12.21
       - run: mise run lint:pr-title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
