@@ -43,6 +43,9 @@ const LINES: usize = 1_000_000;
 const LIMIT: usize = 100;
 /// The most rows of a call, the step of `SearchLines`.
 const STEP: usize = 20_000;
+/// The pause of a thread between two appends. With none, the thread takes the lock of the journal
+/// again before a search can take it, which no game does.
+const PAUSE: Duration = Duration::from_millis(1);
 /// The runs of a call whose median the program prints.
 const RUNS: usize = 5;
 const WORLD: &str = "alpha/aria";
@@ -201,12 +204,13 @@ fn print_median(
     what: &str,
     journal: &dyn Journal,
     settings: &IcSettings,
+    query: &str,
     limit: usize,
 ) -> Result<(), Box<dyn Error>> {
     let mut times = Vec::new();
     let mut last = None;
     for _ in 0..RUNS {
-        let (page, judged, took, _) = call(journal, settings, "", limit)?;
+        let (page, judged, took, _) = call(journal, settings, query, limit)?;
         times.push(took);
         last = Some((page, judged));
     }
@@ -221,7 +225,7 @@ fn print_median(
     Ok(())
 }
 
-/// Appends lines to `journal` until `done` is set. An append that fails ends them.
+/// Appends lines to `journal` until `done` is set, with [`PAUSE`] after each one. An append that fails ends them.
 fn appends(journal: &FileJournal, done: &AtomicBool) -> Waits {
     let mut waits = Waits::default();
     let first = Instant::now();
@@ -232,6 +236,7 @@ fn appends(journal: &FileJournal, done: &AtomicBool) -> Waits {
             break;
         }
         waits.add(at, start.elapsed());
+        thread::sleep(PAUSE);
     }
     waits
 }
@@ -286,12 +291,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         "32 patterns that match no line",
         &of_words,
         &excluding(&none)?,
+        "",
         LIMIT,
     )?;
     print_median(
         "a limit of 1 line, each line dropped",
         &of_words,
         &excluding(&["^".to_owned()])?,
+        "",
         1,
     )?;
     drop(of_words);
@@ -323,7 +330,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         ic: Ic::new(&fields).map_err(|error| error.to_string())?,
         ..IcSettings::default()
     };
-    print_median("a scene", &of_scene, &settings, LIMIT)?;
+    print_median("a scene", &of_scene, &settings, "", LIMIT)?;
+    print_median(
+        "a word of the answers",
+        &of_scene,
+        &settings,
+        "xylophone",
+        LIMIT,
+    )?;
     with_appends("a word of the answers", &of_scene, pairs, &|| {
         call(&of_scene, &settings, "xylophone", LIMIT)
     })
