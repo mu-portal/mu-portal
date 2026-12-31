@@ -49,8 +49,8 @@ A test name below stands in backticks. A scenario of a MODIFIED requirement that
 
 ## 8. The whole change
 
-- [ ] 8.1 Merge the newest `origin/main`, and read `openspec/changes/` there for a change of the same requirements. Then run the whole check one time. Make sure that it passes. Verify with `mise run check`. Covers: none
-- [ ] 8.2 Run the built binary in a temporary directory with a server of `origin/main` first and this build second, and a layout in the settings of the host. Start `mu client`, `mu client --surface chat` and a second `mu client` in three terminals. Make sure that the two files move, that both surfaces show the layout of the device, that the third start fails with its message, and that a new start of `chat` shows its last world and layout. Verify with `env -i HOME=<temp> PATH="$PATH" mu surface list --json --server unix://<temp>/s.sock`. Covers: none
+- [x] 8.1 Merge the newest `origin/main`, and read `openspec/changes/` there for a change of the same requirements. Then run the whole check one time. Make sure that it passes. Verify with `mise run check`. Covers: none
+- [x] 8.2 Run the built binary in a temporary directory with a server of `origin/main` first and this build second, and a layout in the settings of the host. Start `mu client`, `mu client --surface chat` and a second `mu client` in three terminals. Make sure that the two files move, that both surfaces show the layout of the device, that the third start fails with its message, and that a new start of `chat` shows its last world and layout. Verify with `env -i HOME=<temp> PATH="$PATH" mu surface list --json --server unix://<temp>/s.sock`. Covers: none
 
 ## Scenario tests
 
