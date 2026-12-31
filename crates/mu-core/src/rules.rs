@@ -1,7 +1,6 @@
 //! The line rules of a world: a match part, and the actions that apply to a line that matches.
 //! [`RuleState::route`] is the one function that gives the streams that the rules decide for a
-//! line from the game. A hook that sets streams wins over them (see
-//! [`HookAction::Change`](crate::HookAction::Change)).
+//! line from the game.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -23,11 +22,8 @@ use crate::journal::{Journal, JournalError, Judged};
 use crate::world::{ConfigError, Entry, FieldError, Ic, MatchKib, Quote};
 use crate::world_name::WorldName;
 
-/// The name in the errors of the streams that a hook set.
-const HOOK: &str = "hook";
-
-/// The streams that only the client writes, so no rule and no hook can name them for a line from
-/// the game.
+/// The streams that only the client writes, so no rule can name them for a line from the
+/// game.
 const CLIENT_STREAMS: [&str; 2] = [NOTICES, SENT];
 
 /// The count of lines of a capture with no `lines`.
@@ -483,7 +479,6 @@ pub(crate) const UNTIL_CONNECT: &str = "until the world connects again";
 pub struct RuleState {
     /// The open capture of each rule, by the name of the rule.
     captures: BTreeMap<String, Capture>,
-    hook_reported: bool,
     /// The rule of a capture is never off.
     matches: MatchGuard,
 }
@@ -492,7 +487,6 @@ impl Default for RuleState {
     fn default() -> Self {
         Self {
             captures: BTreeMap::new(),
-            hook_reported: false,
             matches: MatchGuard::new("rule", UNTIL_CONNECT),
         }
     }
@@ -618,45 +612,9 @@ impl RuleState {
         }
     }
 
-    /// The streams that a hook set for a line from the game. Streams that hold
-    /// [`NOTICES`], [`SENT`] or an internal stream give [`Streams::main`] and an error. One such
-    /// error is reported
-    /// until [`Self::reset`], whatever the name.
-    pub fn hooked(&mut self, streams: Streams) -> Route {
-        let mut errors = Vec::new();
-        let Some(name) = streams
-            .names()
-            .iter()
-            .find(|name| name.is_internal() || CLIENT_STREAMS.contains(&name.as_str()))
-        else {
-            return Route { streams, errors };
-        };
-        if !self.hook_reported {
-            self.hook_reported = true;
-            errors.push(RuleError {
-                rule: HOOK.to_owned(),
-                kind: ErrorKind::BadName,
-                text: format!(
-                    "a hook named the stream {}, which only {} writes, so the line goes to main",
-                    name.as_str(),
-                    if name.is_internal() {
-                        "mu"
-                    } else {
-                        "the client"
-                    }
-                ),
-            });
-        }
-        Route {
-            streams: Streams::main(),
-            errors,
-        }
-    }
-
     /// Ends each capture, forgets the errors already reported, and turns each rule on again.
     pub fn reset(&mut self) {
         self.captures.clear();
-        self.hook_reported = false;
         self.matches.reset();
     }
 }
@@ -1188,26 +1146,6 @@ mod tests {
                 .len(),
             1
         );
-    }
-
-    #[test]
-    fn reset_reports_a_hook_of_the_notices_again() {
-        let notices = || Streams::new(vec![StreamName::notices()]).unwrap();
-        let mut state = RuleState::default();
-        let first = state.hooked(notices()).errors.len();
-        let again = state.hooked(notices()).errors.len();
-        state.reset();
-        let after = state.hooked(notices()).errors.len();
-        assert_eq!((first, again, after), (1, 0, 1));
-    }
-
-    #[test]
-    fn a_rule_named_hook_reports_apart_from_a_hook() {
-        let rules = rules(&[("hook", "pattern = '^\\[([^\\]]+)\\] '\nstream = 'chan-$1'")]);
-        let mut state = RuleState::default();
-        let hooked = state.hooked(Streams::new(vec![StreamName::notices()]).unwrap());
-        let routed = state.route(&rules, "[Role.Play] one", MatchKib::DEFAULT);
-        assert_eq!((hooked.errors.len(), routed.errors.len()), (1, 1));
     }
 
     /// A pattern that passes the backtrack limit on a line of 40 `a` characters.

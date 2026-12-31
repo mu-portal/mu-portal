@@ -528,10 +528,7 @@ impl LuaHost {
             }
         }
         match changed {
-            Some(text) => HookAction::Change {
-                text: Some(text),
-                streams: None,
-            },
+            Some(text) => HookAction::Change { text },
             None => HookAction::Pass,
         }
     }
@@ -1055,8 +1052,7 @@ mod tests {
 
     fn change(text: &str) -> HookAction {
         HookAction::Change {
-            text: Some(text.to_owned()),
-            streams: None,
+            text: text.to_owned(),
         }
     }
 

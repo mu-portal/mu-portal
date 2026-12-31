@@ -99,7 +99,7 @@ For the cause `Streams`, `on_client` in `crates/mu-model/src/server.rs` clears a
 
 ### D11: The migration to the format 5
 
-- Migration: one more step in `migrations_with` of `crates/mu-core/src/journal/migrate.rs`. It writes the new table `events` with the chain V3. `Rekey` moves a chain to V3 for this step and for the restore of the versions 1 and 2. A line with the one stream `__player_names` gets `mu.reply`. Streams of a file that are not `main` become rows of `line_streams`, and each world gets a row in `stream_rules` with a value that no fingerprint has. So the first pass has the old streams for D8, and it judges each line.
+- Migration: one more step in `migrations_with` of `crates/mu-core/src/journal/migrate.rs`. The SQL of the step makes the new table `events_5` and the two tables beside it. The hook runs after the SQL in the same transaction. It copies each row with the chain V3, drops the old table and renames the new one to `events`. An error of the hook rolls all of it back. `Rekey` moves a chain to V3 for this step and for the restore of the versions 1 and 2. A line with the one stream `__player_names` gets `mu.reply`. Streams of a file that are not `main` become rows of `line_streams`, and each world gets a row in `stream_rules` with a value that no fingerprint has. So the first pass has the old streams for D8, and it judges each line.
 - Library: `rusqlite_migration`, with `M::up_with_hook` as the older steps use it.
 - Copy: the file `<file>.format-<n>` stays, as today.
 - Test with old data: the files of the formats 1 to 4 in `crates/mu-cli/tests/fixtures/`.

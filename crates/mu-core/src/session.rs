@@ -35,8 +35,7 @@ use crate::rules::{
 };
 use crate::script::{
     DEPTH_LIMIT, Handler, Hook, IDLE_LINE_BREAK_ERROR, IdleSend, LINE_BREAK_ERROR, LOG_KIND,
-    LogLevel, Note, PlayerLine, PlayerSend, RATE_PER_SECOND, run_game_hooks, run_idle_hooks,
-    run_player_hooks,
+    LogLevel, Note, PlayerLine, PlayerSend, RATE_PER_SECOND, run_idle_hooks, run_player_hooks,
 };
 use crate::secret::{MASK, Secret, SecretSource};
 use crate::telnet;
@@ -2133,7 +2132,7 @@ impl Session {
                     for error in &errors {
                         self.script_error(error.kind.name(), &error.text, 0).await?;
                     }
-                    // A line of a hidden reply runs no hook and no rule.
+                    // No rule runs on a line of a hidden reply.
                     if listed {
                         self.record_in(
                             EventKind::Line,
@@ -2145,32 +2144,17 @@ impl Session {
                         .await?;
                         continue;
                     }
-                    let hooked = run_game_hooks(&self.settings.hooks, &line);
                     // The rules see the masked line, so no stream name and no error holds the
                     // password.
-                    let masked = self.masked(&hooked.text);
-                    // The rules run on a gagged line too, so a capture counts it.
-                    let mut route =
+                    let masked = self.masked(&line);
+                    let route =
                         self.route
                             .route(&self.settings.rules, &masked, self.settings.match_kib);
-                    if let Some(streams) = hooked.streams {
-                        let checked = self.route.hooked(streams);
-                        route.errors.extend(checked.errors);
-                        route.streams = checked.streams;
-                    }
                     for error in &route.errors {
                         self.script_error(error.kind.name(), &error.text, 0).await?;
                     }
-                    if !hooked.gagged {
-                        self.record_in(
-                            EventKind::Line,
-                            Origin::System,
-                            &hooked.text,
-                            0,
-                            route.streams,
-                        )
+                    self.record_in(EventKind::Line, Origin::System, &line, 0, route.streams)
                         .await?;
-                    }
                 }
                 Inbound::Prompt(prompt) if !has_visible_text(&prompt) => self.dropped_prompt(),
                 Inbound::Prompt(prompt) => {

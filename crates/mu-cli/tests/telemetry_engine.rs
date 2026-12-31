@@ -547,8 +547,7 @@ struct Break;
 impl Hook for Break {
     fn on_player_line(&self, _line: PlayerLine<'_>, _notes: &mut Vec<Note>) -> HookAction {
         HookAction::Change {
-            text: Some("say hi\nsay bye".to_owned()),
-            streams: None,
+            text: "say hi\nsay bye".to_owned(),
         }
     }
 }

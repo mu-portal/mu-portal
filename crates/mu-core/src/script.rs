@@ -1,7 +1,5 @@
-//! Hooks and handlers: code that changes lines and reacts to events. The binary registers
+//! Hooks and handlers: code that changes a line from the player and reacts to events. The binary registers
 //! none.
-
-use mu_config::stream::Streams;
 
 use std::sync::Arc;
 
@@ -20,19 +18,14 @@ pub const RATE_PER_SECOND: u32 = 20;
 pub enum HookAction {
     /// The line goes on as it is.
     Pass,
-    /// The line goes on with a new text, new streams, or both. A field of none keeps what the
-    /// line has. The streams of a line from the game win over the rules. A line from the
-    /// player always has the one stream `main`, so the session drops its streams.
+    /// The line goes on with a new text.
     Change {
         /// The new text.
-        text: Option<String>,
-        /// The new streams.
-        streams: Option<Streams>,
+        text: String,
     },
     /// The line stops here: it makes no event and does not reach the game.
     Gag,
-    /// The line from the player stops here, and the player gets the text and then the line. For
-    /// a line from the game, a refusal is a pass.
+    /// The line stops here, and the player gets the text and then the line.
     Refuse {
         /// Why the hook refused the line.
         text: String,
@@ -124,13 +117,9 @@ pub enum Note {
     },
 }
 
-/// Changes a line before the journal records it. A hook does no I/O.
+/// Changes a line from the player before the game gets it. The journal holds each line from the game
+/// as the game sent it, so no hook runs on one. A hook does no I/O.
 pub trait Hook: Send + Sync + 'static {
-    /// Runs on each line from the game.
-    fn on_game_line(&self, _line: &str) -> HookAction {
-        HookAction::Pass
-    }
-
     /// Runs on each line from the player. The hook can add to `notes`.
     fn on_player_line(&self, _line: PlayerLine<'_>, _notes: &mut Vec<Note>) -> HookAction {
         HookAction::Pass
@@ -159,8 +148,6 @@ pub(crate) struct Hooked {
     /// The text after the hooks. For a line that a hook gagged or refused, the text that the
     /// hook received.
     pub(crate) text: String,
-    /// The streams that the hooks set, the last one winning, or none.
-    pub(crate) streams: Option<Streams>,
     /// Whether a hook gagged the line.
     pub(crate) gagged: bool,
     /// The text of the hook that refused the line, or none.
@@ -175,21 +162,13 @@ pub(crate) fn run_hooks(
 ) -> Hooked {
     let mut hooked = Hooked {
         text: line.to_owned(),
-        streams: None,
         gagged: false,
         refused: None,
     };
     for hook in hooks {
         match apply(hook.as_ref(), &hooked.text) {
             HookAction::Pass => {}
-            HookAction::Change { text, streams } => {
-                if let Some(text) = text {
-                    hooked.text = text;
-                }
-                if streams.is_some() {
-                    hooked.streams = streams;
-                }
-            }
+            HookAction::Change { text } => hooked.text = text,
             HookAction::Gag => {
                 hooked.gagged = true;
                 break;
@@ -201,14 +180,6 @@ pub(crate) fn run_hooks(
         }
     }
     hooked
-}
-
-/// Runs each hook on a line from the game. A refusal is a pass, so the hooks after it run.
-pub(crate) fn run_game_hooks(hooks: &[Arc<dyn Hook>], line: &str) -> Hooked {
-    run_hooks(hooks, line, |hook, line| match hook.on_game_line(line) {
-        HookAction::Refuse { .. } => HookAction::Pass,
-        action => action,
-    })
 }
 
 /// The text of the script error for a line that [`PlayerSend::LineBreak`] drops.
@@ -312,8 +283,7 @@ mod tests {
     impl Hook for Idle {
         fn on_idle(&self, _line: &str, _notes: &mut Vec<Note>) -> HookAction {
             HookAction::Change {
-                text: Some(self.0.to_owned()),
-                streams: None,
+                text: self.0.to_owned(),
             }
         }
     }
@@ -341,7 +311,7 @@ mod tests {
             gagged in any::<bool>(),
             refused in proptest::option::of(any::<String>()),
         ) {
-            let hooked = Hooked { text, streams: None, gagged, refused };
+            let hooked = Hooked { text, gagged, refused };
             if let IdleSend::Line(line) = idle_send(hooked) {
                 prop_assert!(!line.is_empty());
                 prop_assert!(!line.contains(['\r', '\n']), "{line:?}");

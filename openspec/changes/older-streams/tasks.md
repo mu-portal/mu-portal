@@ -2,11 +2,11 @@
 
 ## 1. Facts about the libraries
 
-- [ ] 1.1 Read the current documentation of `rusqlite_migration` for `M::up_with_hook` and for a step that replaces a table, and of the protobuf language for a new arm of a `oneof` that an older reader gets. Make sure that D7 and D11 agree with both, and bring a difference to the owner before the work goes on. Verify by a read of `openspec/changes/older-streams/design.md`: a reader learns what an older client does with the new message, and how the migration step replaces the table. Covers: none
+- [x] 1.1 Read the current documentation of `rusqlite_migration` for `M::up_with_hook` and for a step that replaces a table, and of the protobuf language for a new arm of a `oneof` that an older reader gets. Make sure that D7 and D11 agree with both, and bring a difference to the owner before the work goes on. Verify by a read of `openspec/changes/older-streams/design.md`: a reader learns what an older client does with the new message, and how the migration step replaces the table. Covers: none
 
 ## 2. The hook on a line from the game
 
-- [ ] 2.1 Remove `Hook::on_game_line`, `run_game_hooks`, `RuleState::hooked` and the streams of `HookAction::Change`, with their tests. Keep the tests `hook_replaces_player_line`, `hook_line_break_is_dropped`, `hook_gags_player_line` and `a_hook_refuses_a_player_line`, and add `a_rule_and_a_script_leave_the_text_alone`. Make sure that no function of a hook takes a line from the game. Verify with `cargo nextest run -p mu-core --test scripts --test hook_contract --locked`. Covers: The journal holds each line as the game sent it; A hook can change a line from the player; A hook can refuse a line from the player
+- [x] 2.1 Remove `Hook::on_game_line`, `run_game_hooks`, `RuleState::hooked` and the streams of `HookAction::Change`, with their tests. Keep the tests `hook_replaces_player_line`, `hook_line_break_is_dropped`, `hook_gags_player_line` and `a_hook_refuses_a_player_line`, and add `a_rule_and_a_script_leave_the_text_alone`. Make sure that no function of a hook takes a line from the game. Verify with `cargo nextest run -p mu-core --test scripts --test hook_contract --locked`. Covers: The journal holds each line as the game sent it; A hook can change a line from the player; A hook can refuse a line from the player
 
 ## 3. The metadata and the journal
 
