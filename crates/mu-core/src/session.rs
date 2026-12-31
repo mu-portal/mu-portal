@@ -30,7 +30,8 @@ use crate::journal::{Journal, RETRY, RETRY_TOTAL};
 use crate::player_names::{NameSettings, guarded_captures};
 use crate::registry::Router;
 use crate::rules::{
-    ErrorKind, MatchGuard, RuleError, RuleState, Rules, UNTIL_CONNECT, Watch, cut as cut_text,
+    ErrorKind, IcSettings, MatchGuard, RuleError, RuleState, Rules, UNTIL_CONNECT, Watch,
+    cut as cut_text,
 };
 use crate::script::{
     DEPTH_LIMIT, Handler, Hook, IDLE_LINE_BREAK_ERROR, IdleSend, LINE_BREAK_ERROR, LOG_KIND,
@@ -43,8 +44,8 @@ use crate::transport::Refused;
 use crate::transport::{ByteStream, Transport};
 use crate::who::{ListReader, PendingList};
 use crate::world::{
-    AntiIdle, Backoff, ImagesMode, Keepalive, LineBreak, Login, MatchKib, QuitPattern, Quote,
-    Reconnect, ResolvedWorld, idle_deadline,
+    AntiIdle, Backoff, ImagesMode, Keepalive, LineBreak, Login, MatchKib, QuitPattern, Reconnect,
+    ResolvedWorld, idle_deadline,
 };
 use crate::world_ids::IdCell;
 use crate::world_name::WorldName;
@@ -341,7 +342,7 @@ pub(crate) struct Published {
     pub(crate) line_break: Option<LineBreak>,
     pub(crate) names: Arc<NameSettings>,
     pub(crate) images: ImagesMode,
-    pub(crate) quote: Quote,
+    pub(crate) ic: IcSettings,
     pub(crate) line_styles: StyleRules,
 }
 
@@ -352,7 +353,12 @@ impl Settings {
             line_break: self.line_break.clone(),
             names: Arc::clone(&self.names),
             images: self.images,
-            quote: self.world.quote.clone(),
+            ic: IcSettings {
+                quote: self.world.quote.clone(),
+                rules: self.rules.ic(),
+                ic: self.world.ic.clone(),
+                match_kib: self.match_kib,
+            },
             line_styles: self.rules.styles(self.match_kib),
         }
     }

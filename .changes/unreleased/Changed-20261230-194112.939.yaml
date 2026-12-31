@@ -1,0 +1,3 @@
+kind: Changed
+body: The IC lines of the search view leave out the text of a login, the answers to your commands and the connect notices of the game. An empty line stays only between two IC lines. The table `[ic]` sets the pose commands of a game with `commands`, and the two times with `answer_ms` and `login_ms`. The new action `ic` of a line rule takes a line out or keeps it. The change also acts on the lines that the journal already holds.
+time: 2026-12-30T19:41:12.93999-05:00
