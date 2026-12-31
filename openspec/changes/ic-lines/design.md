@@ -46,7 +46,7 @@ The window grows by at most 20,000 rows on each side of a line, which is the ste
 
 All windows of one call together read at most 100,000 rows. A call that passes this stops after its line and names it as the place of the next call, as a call that passes the time of the patterns does. So each call judges one line or more.
 
-The pure function `verdict` takes the rows, the place of the line and the values of the table `ic`. It says IC, not IC, or that the neighbors decide. A question to the journal for each fact was the other option. It reads the same rows several times, and it reads far back in a world with few connects.
+The window answers two questions with its rows, the place of the line and the values of the table `ic`: whether the line is text of a login or the answer to a command, and which lines with text are next to an empty line. It reads a block only when an answer needs it. A question to the journal for each fact was the other option. It reads the same rows several times, and it reads far back in a world with few connects.
 
 ### D3: The patterns run before the window
 
@@ -74,7 +74,7 @@ The value `Ic` of a resolved world holds the joined list and the two times, and 
 
 ### D7: The built-in types hold the lists and the rules
 
-The tables in `crates/mu-core/src/world/types/` get `ic.commands`, the rule `mux-connect`, and `mux-ooc` for `aresmush`. `Quirks` gets a table with only `commands`, as `QuirkAntiIdle` has only `command`. `rhostmush` takes `mux-connect` and the scene commands from `tinymux`. `pennmush` has its own, with the hidden notice.
+The tables in `crates/mu-core/src/world/types/` get `ic.commands`, the rule `mux-connect`, and `mux-ooc` for `aresmush`. `Quirks` gets a table with only `commands`, as `QuirkAntiIdle` has only `command`. `rhostmush` takes `mux-connect` and the scene commands from `tinymux`. `pennmush` has its own, with the hidden notice. Three scenarios that turn off each built-in rule by its name also name `mux-connect`.
 
 ### D8: What enforces each rule
 
@@ -121,10 +121,13 @@ No stored data changes, so no migration runs. An older build refuses the table `
 | Built-in types set only quirks and line rules | D7 |
 | The tables of a layer | D5 |
 | The line rules of the built-in types | D7 |
+| Rules and scripts accumulate | D7 |
+| Disable names rules and scripts apart | D7 |
+| `mu world match` shows the streams of each line | D7 |
 
 ## Reuse
 
-- The window and the verdict in `crates/mu-core/src/ic.rs` (new) read through `Journal::search` of `crates/mu-core/src/journal.rs`.
+- The window in `crates/mu-core/src/ic.rs` (new) read through `Journal::search` of `crates/mu-core/src/journal.rs`.
 - The walk over the patterns extends the drop test of `crates/mu-core/src/rules.rs`, with `MatchGuard` of `crates/mu-config/src/pattern.rs`.
 - `Rules::ic` follows `Rules::styles` in `crates/mu-core/src/rules.rs`.
 - The value `Ic` in `crates/mu-core/src/world/ic.rs` (new) follows `crates/mu-core/src/world/quote.rs`.

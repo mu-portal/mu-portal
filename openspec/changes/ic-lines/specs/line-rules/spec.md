@@ -103,3 +103,24 @@ A rule SHALL be a table `rules.<name>` of a layer, and the name of the table SHA
 - **WHEN** the user runs `mu world show alpha/aria --config <dir>`
 - **THEN** stdout lists the rule `sep` with `ic = false`
 - **AND** the exit status is 0
+
+### Requirement: `mu world match` shows the streams of each line
+`mu world match <world> --config <dir>` SHALL read lines from stdin. It SHALL match each one as a line from the game of that world, with one capture state for the whole input. For each line it SHALL print the streams with a comma between them, then a tab, then the line. It SHALL print each script error on stderr and still exit 0. An unknown world or a bad configuration SHALL be an error with the exit status 1.
+
+#### Scenario: An unknown world
+- **WHEN** the user runs `mu world match nowhere/nobody --config <dir>` with an empty stdin
+- **THEN** stderr names `nowhere/nobody`
+- **AND** the exit status is 1
+
+#### Scenario: No rules
+- **GIVEN** the configuration has no rule with an action
+- **AND** `global.toml` sets `disable.rules = ["mux-page", "mux-channel", "mux-connect"]`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `hi`
+- **THEN** stdout is the line `main` TAB `hi`
+- **AND** the exit status is 0
+
+#### Scenario: A bad name on stderr
+- **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[([^\]]+)\] '` and `stream = "chan-$1"`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Role.Play] hi`
+- **THEN** stderr holds one line that contains `chan` and `chan-role.play`
+- **AND** the exit status is 0

@@ -89,7 +89,7 @@ WHERE a world has a scene command, a line of the game that came less than `ic.an
 - **THEN** the reply holds the line `Bob waves.` of `alpha/aria`
 
 #### Scenario: A world with no scene command
-- **GIVEN** the game `alpha` extends no type, no layer sets `ic.commands`, `ic.answer_ms` is 1000 and `ic.login_ms` is 0
+- **GIVEN** the game `alpha` extends the user type `plain`, which extends no type, no layer sets `ic.commands`, `ic.answer_ms` is 1000 and `ic.login_ms` is 0
 - **AND** the player sent `who`, and the game sent the line `Bob  3m  0s` 100 ms after it
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with an empty query and `ic` set
 - **THEN** the reply holds the line `Bob  3m  0s`

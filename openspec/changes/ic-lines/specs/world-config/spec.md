@@ -50,7 +50,7 @@ The scene commands of a world SHALL be the items of `ic.commands` of each of its
 - **THEN** under `ic`, `commands` is exactly `:`, with the comment `# types/mine.toml`
 
 #### Scenario: No layer sets a scene command
-- **GIVEN** the game `alpha` extends no type, and no layer sets `ic.commands`
+- **GIVEN** the game `alpha` extends the user type `plain`, which extends no type, and no layer sets `ic.commands`
 - **WHEN** the user runs `mu world show alpha/aria --config <dir>`
 - **THEN** under `ic`, `commands` is an empty list, with the source `default`
 
@@ -157,3 +157,72 @@ Each built-in type SHALL give its worlds the line rules `mux-page`, `mux-channel
 - **GIVEN** the game `alpha` extends `tinymux` and has the rule `quiet` with `pattern = '^\[Public\] '`, `stream = "public"` and `stop = true`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `[Public] hi`
 - **THEN** stdout is the line `public` TAB `[Public] hi`
+
+### Requirement: Rules and scripts accumulate
+The rules and the scripts of the layers SHALL accumulate in the merge order. The name of a script SHALL be the name of its file without `.lua`. Of two rules with one name, the rule whose layer is first in the order of the check SHALL replace the other. A script with the name of an inherited script SHALL replace that script in its place.
+
+#### Scenario: Entries from each layer
+- **GIVEN** `global.toml` has the rule `hl-page`, the game `alpha` has the rule `hl-ooc`, and the character has the rule `hl-aria`
+- **WHEN** the user runs `mu world show alpha/aria --config <dir>`
+- **THEN** stdout lists the rules `hl-aria`, `hl-ooc` and `hl-page`, in that order
+
+#### Scenario: A layer disables an inherited rule
+- **GIVEN** `global.toml` has the rules `hl-page` and `hl-ooc`, and the character sets `disable.rules = ["hl-ooc"]`
+- **AND** `global.toml` sets `disable.rules = ["mux-page", "mux-channel", "mux-connect"]`
+- **WHEN** the user runs `mu world show alpha/aria --config <dir>`
+- **THEN** stdout lists only the rule `hl-page`
+
+#### Scenario: A layer replaces an inherited rule
+- **GIVEN** `global.toml` has the rule `hl-page` with `pattern = "pages"` and the rule `hl-ooc`, and the game has the rule `hl-page` with `pattern = "pages you"`
+- **WHEN** the user runs `mu world show alpha/aria --config <dir>`
+- **THEN** stdout lists `hl-page`, then `hl-ooc`
+- **AND** the table of `hl-page` has the line `pattern = "pages you"`, and stdout does not have the line `pattern = "pages"`
+
+#### Scenario: An entry with no id
+- **GIVEN** the game `alpha` sets `pattern = "x"` in the table `[rules]` itself, so no table names the rule
+- **WHEN** the user runs `mu world list --config <dir>`
+- **THEN** stderr names `games/alpha.toml` and `rules.pattern`
+- **AND** the exit status is 1
+
+#### Scenario: A disable with no target
+- **GIVEN** the character sets `disable.rules = ["nosuch"]` or `disable.scripts = ["nosuch"]`
+- **WHEN** the user runs `mu world list --config <dir>`
+- **THEN** stderr names `characters/alpha/aria.toml` and `nosuch`
+- **AND** the exit status is 1
+
+#### Scenario: A layer disables an inherited script
+- **GIVEN** `scripts/global/a.lua` adds `!` to each line of input, and the character sets `disable.scripts = ["a"]`
+- **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin line `hi`
+- **THEN** stdout is the line `hi`
+
+#### Scenario: A layer replaces an inherited script
+- **GIVEN** `scripts/global/a.lua` adds `!` to each line of input, and `scripts/games/alpha/a.lua` adds `?`
+- **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin line `hi`
+- **THEN** stdout is the line `hi?`
+
+#### Scenario: A rule of global.toml with the id of a built-in rule
+- **GIVEN** a test gives the resolver the built-in type `tinymux` with the rule `page`
+- **AND** the game `alpha` extends `tinymux`, and `global.toml` has the rule `page`
+- **WHEN** the test resolves the world `alpha/aria`
+- **THEN** the world holds one rule `page`, and its source is `global.toml`
+
+#### Scenario: A game disables a rule that two layers hold
+- **GIVEN** a test gives the resolver the built-in type `tinymux` with the rule `page`
+- **AND** `global.toml` has the rule `page`, and the game `alpha` extends `tinymux` and sets `disable.rules = ["page"]`
+- **WHEN** the test resolves the world `alpha/aria`
+- **THEN** the world holds no rule
+
+### Requirement: Disable names rules and scripts apart
+The table `disable` of a layer SHALL hold the lists `rules` and `scripts`, both optional. Each name in `disable.rules` SHALL remove the inherited rule with that name, and each name in `disable.scripts` the inherited script. A name SHALL NOT remove an entry of the other kind. A name that names no inherited entry of its kind SHALL be an error that names the file, the list and the name.
+
+#### Scenario: A disable of the rule keeps the script
+- **GIVEN** `global.toml` has the rule `greet`, `scripts/global/greet.lua` exists, and the character sets `disable.rules = ["greet"]`
+- **AND** `global.toml` sets `disable.rules = ["mux-page", "mux-channel", "mux-connect"]`
+- **WHEN** the user runs `mu world show alpha/aria --config <dir>`
+- **THEN** stdout lists the script `greet` and no rule
+
+#### Scenario: An id of the other kind
+- **GIVEN** `global.toml` has the rule `page`, no script has that name, and the character sets `disable.scripts = ["page"]`
+- **WHEN** the user runs `mu world list --config <dir>`
+- **THEN** stderr names `characters/alpha/aria.toml`, `disable.scripts` and `page`
+- **AND** the exit status is 1
