@@ -1125,11 +1125,7 @@ fn search_of(
             )));
         }
     };
-    let mut kinds = LineKinds {
-        game: false,
-        sent: false,
-        typed: false,
-    };
+    let mut kinds = LineKinds::NONE;
     for kind in &request.kinds {
         match kind.as_known() {
             Some(proto::LineKind::LINE_KIND_GAME) => kinds.game = true,
@@ -1152,11 +1148,7 @@ fn search_of(
                 "a search for the IC lines names no kind, or only the lines of the game",
             ));
         }
-        kinds = LineKinds {
-            game: true,
-            sent: false,
-            typed: false,
-        };
+        kinds = LineKinds::GAME;
     }
     Ok(SearchRequest {
         world,
@@ -1173,8 +1165,8 @@ fn search_of(
     })
 }
 
-/// The page of `search` on `journal`. A search for the IC lines drops each line that an exclude
-/// pattern of its world matches, with the patterns that `portal` holds at this call. It writes
+/// The page of `search` on `journal`. A search for the IC lines drops each line that is none, with
+/// the settings of its world that `portal` holds at this call. It writes
 /// each error of a pattern to the log, with the name of the world and with no text of a line.
 fn search_page(
     portal: &Portal,
@@ -1184,7 +1176,7 @@ fn search_page(
     if !search.only_main {
         return journal.search(search);
     }
-    let mut test = drop_test(|world| portal.exclude(world));
+    let mut test = drop_test(journal, |world| portal.ic_settings(world));
     let page = search_dropping(journal, search, &mut |event| test.judge(event));
     for (world, error) in test.take_errors() {
         tracing::warn!(

@@ -90,7 +90,7 @@ If the scope of a caller is too low for a call, the server refuses the call befo
 
 A device can repeat a refused call without end, so these warnings have a limit. A window of one minute starts at the first refusal, and the server writes at most 10 warnings in it. The first warning after the window tells how many refusals wrote no line. The refused connections of devices have the same limit with a count of their own. The limit changes no span and no metric.
 
-Only the span of the call `SearchLines` has the three `mu.search` fields. `mu.search.examined` is the count of the lines that the call examined. `mu.search.matches` is the count of the lines of its reply. `mu.search.indexed` is true when the index of the journal file gave the lines to examine. The query stays out.
+Only the span of the call `SearchLines` has the three `mu.search` fields. `mu.search.examined` is the count of the lines that the call examined. For the IC lines, it leaves out the events that the call read around those lines, so a slow call can have a small count. `mu.search.matches` is the count of the lines of its reply. `mu.search.indexed` is true when the index of the journal file gave the lines to examine. The query stays out.
 
 ### No text in a field
 

@@ -18,6 +18,7 @@ mod builtin;
 mod check;
 mod dir;
 mod error;
+mod ic;
 mod layer;
 mod merge;
 mod names;
@@ -31,10 +32,11 @@ pub use builtin::{BUILT_IN_TYPES, BuiltInType, built_in_layers, built_in_names, 
 pub(crate) use check::check_login;
 pub use dir::{SERVER_FILE, TomlDirSource, WorldLoad};
 pub use error::{ConfigError, FieldError};
+pub use ic::Ic;
 pub use layer::{
-    AntiIdleFields, EscapeFields, ImagesFields, KeepaliveFields, Layer, LayerFields, LayerKey,
-    LayerOrigin, LayerSource, LoginFields, NamesFields, QuoteFields, ReconnectFields, ScriptFile,
-    TlsFields, Trust, WhoFields,
+    AntiIdleFields, EscapeFields, IcFields, ImagesFields, KeepaliveFields, Layer, LayerFields,
+    LayerKey, LayerOrigin, LayerSource, LoginFields, NamesFields, QuoteFields, ReconnectFields,
+    ScriptFile, TlsFields, Trust, WhoFields,
 };
 pub use merge::merge_layers;
 pub use names::{Names, WhoList};
@@ -740,6 +742,8 @@ pub struct ResolvedWorld {
     pub images: ImagesMode,
     /// How the world takes a quote of lines of its log.
     pub quote: Quote,
+    /// What counts as an IC line of the world.
+    pub ic: Ic,
     /// The rules, in the order of the check: the character, a plugin, the game, the user types
     /// from the type of the game, the global layer, and then the built-in types. The rules of
     /// one layer are in the order of its file. A rule that replaces an inherited rule has the
@@ -795,6 +799,7 @@ impl ResolvedWorld {
             names: Names::default(),
             images: defaults.images_mode,
             quote: Quote::default(),
+            ic: Ic::default(),
             rules: Rules::default(),
             scripts: Vec::new(),
             types: Vec::new(),
@@ -837,6 +842,7 @@ impl ResolvedWorld {
             names,
             images,
             quote,
+            ic,
             rules,
             scripts: _,
             types: _,
@@ -854,6 +860,7 @@ impl ResolvedWorld {
             || *names != old.names
             || *images != old.images
             || *quote != old.quote
+            || *ic != old.ic
             || !rules.same_tables(&old.rules);
         Changes {
             live,
@@ -964,9 +971,9 @@ mod tests {
         }
     }
 
-    /// The world `alpha/aria` of a game that extends no type, with the table `quote` of its
+    /// The world `alpha/aria` of a game that extends no type, with the fields `character` of its
     /// character.
-    fn with_quote(quote: QuoteFields) -> ResolvedWorld {
+    fn with_character(character: LayerFields) -> ResolvedWorld {
         let layer = |key, path: &str, fields| Layer {
             key,
             origin: LayerOrigin::File(path.to_owned()),
@@ -979,10 +986,6 @@ mod tests {
             port: Some(4201),
             ..LayerFields::default()
         };
-        let character = LayerFields {
-            quote: Some(quote),
-            ..LayerFields::default()
-        };
         let layers = Layers(vec![
             layer(LayerKey::Game("alpha".to_owned()), "games/alpha.toml", game),
             layer(
@@ -992,6 +995,52 @@ mod tests {
             ),
         ]);
         resolve(&[&layers]).unwrap().remove(0)
+    }
+
+    /// The world of [`with_character`] with the table `quote` of its character.
+    fn with_quote(quote: QuoteFields) -> ResolvedWorld {
+        with_character(LayerFields {
+            quote: Some(quote),
+            ..LayerFields::default()
+        })
+    }
+
+    #[test]
+    fn a_change_of_each_ic_field_is_live() {
+        let with_ic = |ic: IcFields| {
+            with_character(LayerFields {
+                ic: Some(ic),
+                ..LayerFields::default()
+            })
+        };
+        let old = with_ic(IcFields::default());
+        let equal = with_ic(IcFields::default());
+        assert_eq!(equal.changes_from(&old), Changes::default());
+        for (field, ic) in [
+            (
+                "commands",
+                IcFields {
+                    commands: Some(vec!["say".to_owned()]),
+                    ..IcFields::default()
+                },
+            ),
+            (
+                "answer_ms",
+                IcFields {
+                    answer_ms: Some(500),
+                    ..IcFields::default()
+                },
+            ),
+            (
+                "login_ms",
+                IcFields {
+                    login_ms: Some(500),
+                    ..IcFields::default()
+                },
+            ),
+        ] {
+            assert!(with_ic(ic).changes_from(&old).live, "{field}");
+        }
     }
 
     #[test]

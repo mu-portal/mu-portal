@@ -8,6 +8,7 @@ pub mod error;
 pub mod event;
 pub mod framer;
 mod hold;
+mod ic;
 pub mod import;
 pub mod journal;
 pub mod lua;

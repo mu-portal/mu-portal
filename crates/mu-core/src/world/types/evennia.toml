@@ -46,3 +46,14 @@ stream = ["pages", "main"]
 [rules.mux-channel]
 pattern = '''^\[([A-Za-z0-9_-](?:[A-Za-z0-9_ -]{0,57}[A-Za-z0-9_-])?)\] '''
 stream = ["chan-$1", "main"]
+
+# The commands of the server that talk, pose or emit in a room.
+[ic]
+commands = [
+    '"', "'", ":", "say", "pose", "emote", "emit", "@emit",
+]
+
+# The notice of a connect in the room, from the source of the server.
+[rules.mux-connect]
+pattern = '''^[^,:="“”\[\]]{1,64} has (?:entered the game|left the game(?: \([^)]*\))?)\.$'''
+ic = false

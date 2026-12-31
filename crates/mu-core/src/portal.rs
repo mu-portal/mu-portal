@@ -16,7 +16,7 @@ use crate::hold::{Hold, NoTurn, Owed, RestoreTurn};
 use crate::journal::{Journal, RETRY, StreamError, Subscription};
 use crate::player_names::NameSettings;
 use crate::registry::{Entry, Registry, Router};
-use crate::rules::Exclude;
+use crate::rules::IcSettings;
 use crate::script::{Handler, Hook, Note};
 use crate::secret::{Secret, SecretSource};
 use crate::session::{self, Reply, Request, SessionParts, Settings, WorldState, WorldStatus};
@@ -492,7 +492,7 @@ impl Portal {
         self.router
             .read()
             .get(world)
-            .map(|entry| entry.published.borrow().quote.clone())
+            .map(|entry| entry.published.borrow().ic.quote.clone())
     }
 
     /// The line rules of the session of `world` that decide the styles of its lines, or none for a
@@ -505,17 +505,14 @@ impl Portal {
             .map(|entry| entry.published.borrow().line_styles.clone())
     }
 
-    /// The exclude patterns that the session of `world` holds and the count of KiB of a line
-    /// that they see, or none for a world that is not listed.
+    /// What says in the session of `world` which lines are IC lines, or none for a world that is
+    /// not listed.
     #[must_use]
-    pub fn exclude(&self, world: &WorldName) -> Option<Exclude> {
-        self.router.read().get(world).map(|entry| {
-            let published = entry.published.borrow();
-            Exclude {
-                quote: published.quote.clone(),
-                match_kib: published.names.match_kib,
-            }
-        })
+    pub fn ic_settings(&self, world: &WorldName) -> Option<IcSettings> {
+        self.router
+            .read()
+            .get(world)
+            .map(|entry| entry.published.borrow().ic.clone())
     }
 
     /// The journal of the server.

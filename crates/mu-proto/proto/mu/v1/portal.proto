@@ -1305,9 +1305,10 @@ message SearchLinesRequest {
   }
   // The most lines of the reply, at most 200. 0 means 100.
   uint32 limit = 6;
-  // Reads only the IC lines: the lines of the game whose one stream is `main`, and which no
-  // exclude pattern of the configuration of their world matches. A request with this field
-  // names no kind or only LINE_KIND_GAME. False means the lines of the kinds, as before the
+  // Reads only the IC lines: the lines of the game whose one stream is `main`, without the text of
+  // a login, the answers to a command, the empty lines outside a scene, and the lines that an
+  // exclude pattern or a line rule of their world takes out. A request with this field names no
+  // kind or only LINE_KIND_GAME. False means the lines of the kinds, as before the
   // field existed.
   bool ic = 7;
   // The worlds to read.
@@ -1330,8 +1331,10 @@ message SearchLinesResponse {
   // `Subscribe` gives it.
   repeated Event events = 2;
   // The sequence number to start the next call from, in the same direction: the last line of
-  // the reply if the reply is full, or the last line that the call examined if it stopped at
-  // its count of 20,000 lines. 0 means that the read reached the end of the journal.
+  // the reply if the reply is full, or the last line that the call examined if it stopped
+  // earlier. A call stops at its count of 20,000 lines. A call with `ic` also stops when its
+  // patterns or its reads around the lines take too long, so a short reply is not the end. 0
+  // means that the read reached the end of the journal.
   uint64 next = 3;
   // The time of the last line that the call examined, in milliseconds since the Unix epoch.
   // 0 means that the call examined no line.
