@@ -1,0 +1,13 @@
+[modules.dang-sdk]
+source = "dagger.io/sdk/dang"
+
+[sdks.dang]
+module = "dang-sdk"
+
+[modules.mu-ci]
+main = true
+source = ".dagger/modules/mu-ci"
+
+[sdks.dang.scopes.".dagger/modules/mu-ci"]
+is-module = true
+name = "mu-ci"

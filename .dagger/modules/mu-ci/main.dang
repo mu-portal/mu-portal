@@ -1,0 +1,129 @@
+"""
+The checks of the Rust workspace of mu-portal. Each check runs one task of mise.toml in a
+container, so mise.toml stays the only list of the tools and the commands.
+"""
+type MuCi {
+  let ws: Workspace!
+
+  """
+  The files that a Rust check reads. A change to any other file keeps the result of each check
+  in the cache. The job rust of .github/workflows/ci.yml leaves out the same paths, and here
+  the files of GitHub, of Dagger and of the agents are out too, because no Rust code reads them.
+  """
+  let source: Directory! {
+    ws.directory("/", gitignore: true, exclude: [
+      ".git",
+      ".github",
+      ".dagger",
+      "dagger.toml",
+      "dagger.lock",
+      ".agents",
+      ".claude",
+      ".codegraph",
+      ".coderabbit",
+      "spikes",
+      "openspec",
+      "architecture",
+      "docs",
+      ".changes",
+      "scripts",
+      "packaging",
+      "hk.pkl",
+      "renovate.json",
+      "dist-workspace.toml",
+      ".changie.yaml",
+      "pytest.toml",
+      "**/*.md",
+    ])
+  }
+
+  """
+  A container with mise and the tools of the Rust checks, in the releases that mise.toml and
+  rust-toolchain.toml pin. Only a change to one of these two files builds it again. The release
+  of mise is the one that the workflows install.
+  """
+  pub tools: Container! {
+    container
+      .from("jdxcode/mise:2026.12.20-debian")
+      .withExec(["sh", "-c", "apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates curl git pkg-config && rm -rf /var/lib/apt/lists/*"])
+      # Some tests ask who owns a file, and root owns each file. The runner of GitHub is no
+      # root either.
+      .withExec(["sh", "-c", "useradd --create-home --uid 1000 mu && mkdir /src && chown -R mu: /mise /src"])
+      .withUser("mu")
+      .withEnvVariable("HOME", "/home/mu")
+      .withWorkdir("/src")
+      .withEnvVariable("MISE_TRUSTED_CONFIG_PATHS", "/src")
+      .withFile("mise.toml", ws.file("/mise.toml"), owner: "mu")
+      .withFile("rust-toolchain.toml", ws.file("/rust-toolchain.toml"), owner: "mu")
+      .withExec(["mise", "install", "rust", "cargo-deny", "cargo:cargo-nextest", "protoc"])
+      # A task must not install the other tools of mise.toml, which no Rust check needs.
+      .withEnvVariable("MISE_TASK_RUN_AUTO_INSTALL", "false")
+      # The same marker as on a runner of GitHub: the build script of mu-cli records it.
+      .withEnvVariable("CI", "true")
+  }
+
+  """
+  The tools with the source, and the volumes of one check. Each check has its own downloads
+  and its own build directory: Cargo guards its downloads with a lock file that a volume does
+  not hold, so two checks that share them damage them. The checks also run side by side so.
+  """
+  let workspace(check: String!): Container! {
+    tools
+      .withMountedDirectory("/src", source, owner: "mu")
+      .withMountedCache("/home/mu/.cargo/registry", cacheVolume(`mu-${check}-registry`), owner: "mu")
+      .withMountedCache("/home/mu/.cargo/git", cacheVolume(`mu-${check}-git`), owner: "mu")
+      .withMountedCache("/src/target", cacheVolume(`mu-${check}-target`), owner: "mu")
+      # A build directory in a volume grows with each incremental build.
+      .withEnvVariable("CARGO_INCREMENTAL", "0")
+  }
+
+  """
+  The workspace of a check that compiles, without the build output of the crates of mu.
+  Cargo builds a crate again when a source file is newer than the output. In a Git checkout
+  of Dagger, the time of a file comes from its content and is older than each output, so the
+  output of an older commit would stay. The compiled dependencies stay in the volume.
+  """
+  let build(check: String!): Container! {
+    workspace(check).withExec(["mise", "exec", "--", "cargo", "clean", "--workspace", "--locked"])
+  }
+
+  """
+  Check the Rust formatting.
+  """
+  pub fmt: Void @check {
+    tools.withMountedDirectory("/src", source, owner: "mu").withExec(["mise", "run", "fmt"]).sync
+    null
+  }
+
+  """
+  Run Clippy with warnings as errors.
+  """
+  pub lint: Void @check {
+    build("lint").withExec(["mise", "run", "lint"]).sync
+    null
+  }
+
+  """
+  Run the tests and the doc tests.
+  """
+  pub test: Void @check {
+    build("test").withExec(["mise", "run", "test"]).sync
+    null
+  }
+
+  """
+  Build the API documentation with warnings as errors.
+  """
+  pub doc: Void @check {
+    build("doc").withExec(["mise", "run", "doc"]).sync
+    null
+  }
+
+  """
+  Check the dependency policy.
+  """
+  pub deny: Void @check {
+    workspace("deny").withExec(["mise", "run", "deny"]).sync
+    null
+  }
+}
