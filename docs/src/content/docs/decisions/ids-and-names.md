@@ -32,15 +32,15 @@ A stream, a layout, a world type and a device had a name before.
 A world, a device, a block and a surface each get an id. A line rule and a script get no id.
 
 - The journal holds the id of each world beside its name. A rename of a world changes its name, and the id stays.
-- A configuration file keeps the name of a world. When the server loads the file, it finds the id for the name. The settings file of a device is the one file whose path holds an id.
+- A configuration file keeps the name of a world. When the server loads the file, it finds the id for the name. The settings files of a device and of a surface are the only ones whose path holds an id.
 - The sentences of a plan keep the name of a block.
 - The part [The identity of a surface](/decisions/surfaces/#the-identity-of-a-surface) of the decision Surfaces states the id of a surface.
 
-Today the journal, each event, each start of the server, each world and each device have an id.
+Today the journal, each event, each start of the server, each world, each device and each surface have an id.
 
 ### The id of a world
 
-The ids of a world and of a device are built. The ids of a block and of a surface are not built yet.
+The ids of a world, a device and a surface are built. The id of a block is not built yet.
 
 - A world gets its id from the journal when the server loads it: at the start, at a reload and at an add. The journal finds the id for the name. For a name that it does not hold, it makes a new ULID and stores it. So a world has its id before its first event. A journal in memory does the same, and it keeps the ids for its run only.
 - The id never changes. It stays across a restart of the server and across a rename. A world that the user removes and then adds again with the same name gets the id of before.
@@ -60,6 +60,16 @@ The ids of a world and of a device are built. The ids of a block and of a surfac
 - The settings file is a configuration file with an id and no name in its path. With the name, each rename must move the file, and a copy of the name must stay in step with the device file. `mu device edit <name>` opens the file, so a person does not need the id.
 - A person reads the id with `mu device list --json` and `mu device show --json`.
 
+### The id of a surface
+
+- The server gives a surface its id when a client first runs it. The device file holds the id beside the name and the id of the device.
+- The id never changes. It stays across a rename, a restart of the server and a new start of the client. A surface that is made again after a remove gets a new id.
+- A request that acts on a surface holds the id of its device and the id of the surface. The device of a call that changes a layout or reports the presence comes from the connection, so such a call holds only the id of the surface. A device cannot name a surface of another device in it.
+- The presence file and the path of the settings, `clients/surfaces/<device id>/<surface id>.toml`, name a surface by the two ids. So a rename changes only the device file.
+- Two devices can each have a surface with the same name. A person types `<device>#<surface>` for a surface of another device. No name of a device or of a surface holds a `#`, so the text has one meaning.
+- A client sends the name with its first call, because it does not know the id yet. The answer holds the id.
+- A person reads the id with `mu surface list --json` and `mu surface show --json`.
+
 ### The id in a request
 
 - Each request that names a world that exists holds the id of that world, and not its name. These are a send, a typed text, a connect, a disconnect, a refresh of the player names, a remove, a rename, a new password, a read of the password status, a search of one world, and a report of the presence.
@@ -76,7 +86,7 @@ The ids of a world and of a device are built. The ids of a block and of a surfac
 - mu writes an id as 26 characters in upper case, such as `01JG3ZK0A1B2C3D4E5F6G7H8J9`. An id starts with a digit, and the name of a world and the name of a block each start with a letter. So for these two, a text is never both a name and an id. The name of a device can hold only digits, so a text of 26 digits can have the form of both. No command takes an id, so mu reads such a text as a name.
 - The short form of an id is its last 8 characters, such as `F6G7H8J9`. They are a part of the random part.
 - A person sees an id only on request. mu shows a name in each other place. Machine output and a backup file hold an id, and no command takes an id.
-- A thing with no name, such as a surface that the person gave none, shows the short form of its id.
+- A thing with no name shows the short form of its id.
 
 ### The code and the keys that a program reads
 

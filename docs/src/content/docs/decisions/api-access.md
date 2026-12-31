@@ -18,14 +18,14 @@ Each scope allows all calls of the scope before it.
 | Scope | What it allows |
 |---|---|
 | `read` | See the worlds, the whole journal, the pictures, the layouts and the client configuration |
-| `play` | Send lines, connect and disconnect worlds, change layouts, and reload the configuration |
-| `owner` | Change the worlds, the secrets and the devices, and control the server and its stored data |
+| `play` | Send lines, connect and disconnect worlds, run a surface, change layouts, and reload the configuration |
+| `owner` | Change the worlds, the secrets, the devices and the surfaces, and control the server and its stored data |
 
-A caller with the scope `read` sees the whole journal, with the lines that the player sent. It also sees the [presence](/decisions/presence/): which devices are attached, when they were used, and their current worlds. It cannot report a presence, so it marks nothing as seen for the player.
+A caller with the scope `read` sees the whole journal, with the lines that the player sent. It also sees the [presence](/decisions/presence/): which devices are attached and which of their surfaces run, when they were used, and their current worlds. It cannot report a presence, so it marks nothing as seen for the player.
 
-### Each service needs one scope
+### The scope follows from the service
 
-The API has eight services, and each service needs one scope. So the scope of a call follows from its service.
+Each service of the API needs one scope, except `SurfaceService`. So the scope of a call follows from its service, and for `SurfaceService` the policy names each call.
 
 | Service | Scope | Its calls |
 |---|---|---|
@@ -36,13 +36,15 @@ The API has eight services, and each service needs one scope. So the scope of a 
 | `SecretService` | `owner` | `GetSecretStore`, `SetWorldPassword`, `SetServerSecret`, `ListServerSecrets`, `RemoveServerSecret`, `CheckSecret` |
 | `ServerService` | `owner` | `StopServer`, `RestartServer`, `MigrateConfig`, `BackupJournal`, `RestoreJournal` |
 | `DeviceService` | `owner` | `ListDevices`, `RenameDevice`, `GetDeviceSettings`, `SaveDeviceSettings`, `RevokeDevice` |
+| `SurfaceService` | `play` | `OpenSurface` |
+| `SurfaceService` | `owner` | `ListSurfaces`, `RenameSurface`, `GetSurfaceSettings`, `SaveSurfaceSettings`, `RemoveSurface` |
 | `PairingService` | `owner`, and only on the host | `OpenPairing`, `AnswerPairing` |
 
 ### Some calls work only on the host
 
 The calls of `PairingService` pair a device. They need the Unix socket, so they work only on the host of the server. A device with the scope `owner` cannot make them, and it gets the text `this works only on the host of the server`. So a stolen device can never add another device.
 
-The other calls about devices need only the scope `owner`, because a server can run where the owner has no shell at hand. `RevokeDevice` refuses the host and the device of the caller.
+The other calls about devices and the calls that manage the surfaces need only the scope `owner`, because a server can run where the owner has no shell at hand. `RevokeDevice` refuses the host and the device of the caller.
 
 A device with the scope `owner` can add a world, but it cannot give a [secret reference](/guides/secrets/) for the password. The server sends the secret to the game at the login, and the same call names the address of the game. So a stolen device could else read the secrets of the server. A device gives the password itself. For the same reason, a device cannot add a new game that gets a login from its type or from `global.toml`. It also cannot add or rename a world to a new game that has a character file already.
 
@@ -85,4 +87,4 @@ The next rules can be about a device or a world. Cedar can express them in the s
 
 ## Source
 
-The OpenSpec change `api-listener` built the listener and the check. The OpenSpec change `device-pairing` added the devices, the second listener and the calls of the host. The OpenSpec change `presence` added the calls of the presence. The OpenSpec change `change-device-id` moved the pairing into a service of its own.
+The OpenSpec change `api-listener` built the listener and the check. The OpenSpec change `device-pairing` added the devices, the second listener and the calls of the host. The OpenSpec change `presence` added the calls of the presence. The OpenSpec change `change-device-id` moved the pairing into a service of its own. The OpenSpec change `surfaces` added the calls of the surfaces.

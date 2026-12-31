@@ -1051,7 +1051,7 @@ A refused rename changes nothing. The command names the world or the path on std
 - The game of the new name gives another host, another port or another TLS value. The TLS value is `tls.enabled` and `tls.pin`.
 - A client layer file does not read as TOML.
 - A layout file does not load, also if no client uses that layout. For a file in an old form, the error names `mu migrate --apply`.
-- The server cannot read the directory `clients`, or one of its directories `devices`, `kinds`, `os` and `layouts`.
+- The server cannot read the directory `clients`, or one of its directories `devices`, `surfaces`, `kinds`, `os` and `layouts`.
 - The journal holds the history of an earlier world with the new name. That history stays with the earlier world.
 - The server must move an item of a password, and it has no store for passwords or cannot read the password.
 - The secret is a 1Password reference, and the server cannot ask 1Password whether it made the item. The server asks with `op item get`.

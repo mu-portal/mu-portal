@@ -435,7 +435,7 @@ The command `/block-place output as sent right of main` adds the same pane to th
 
 ## A second screen
 
-A second client of the same person can show other streams than the first one. For example, a desktop shows the game, and a laptop beside it shows only the pages and the channels. The second screen must be another [device](/guides/devices/), because all clients on one device share the configuration of their layouts. Write a layout with no `main`:
+A second client of the same person can show other streams than the first one. For example, one terminal shows the game, and a terminal beside it shows only the pages and the channels. The second client can run on the same machine as another [surface](/guides/client/#the-surfaces-of-a-device), or on another [device](/guides/devices/). Write a layout with no `main`:
 
 ```toml
 # clients/layouts/side.toml
@@ -446,17 +446,19 @@ quiet = ["*"]
 show = ["pages", "chan-*", "notices"]
 ```
 
-Then run `mu config reload`, and run `mu layout use side` on the laptop. The output `side` shows the pages, the channels and the notices of the current world. The table `[outputs.side]` is necessary, because the output `main` is not there to show the notices.
+Then run `mu config reload`, and start the second client with `mu client --surface side`. In that client, run `/layout-use side`. The surface keeps the layout, so it shows it again at the next start. The output `side` shows the pages, the channels and the notices of the current world. The table `[outputs.side]` is necessary, because the output `main` is not there to show the notices.
 
 The lines of the stream `main` show in no pane of this layout. So each world gives the notice of a stream with no output for `main`, one time, as for any other stream. The field `quiet = ["*"]` makes each stream quiet and stops that notice. If you want the notice for other streams, write `quiet = ["main"]`.
 
 The pane of a world is the pane that the scroll keys move by default, that the alert bar covers, and that returns to the bottom after you send a line. With no world, it also shows the hint. In a layout with `main`, it is the pane of `main`. In a layout with no `main`, it is the pane of the output on the lowest-numbered output line of the plan, here `side`. If that output is in a stack, it is the pane of the block in front of the stack. Alt+S gives the scroll keys to the next output pane, as the part [The scroll of a pane](/guides/client/#the-scroll-of-a-pane) describes. The alert bar and the return to the bottom stay with the pane of the world.
 
-An entry of `[world-layouts]` in `clients/global.toml` beats the field `layout` of the device, on each device. So if `global.toml` gives the world `alpha/aria` or the game `alpha` its own layout, the second screen shows that layout for that world, and not `side`. To keep `side` on the second screen, switch to that world there and run `/layout-use-world side`. The command writes the entry into the settings of the laptop, and an entry of the device beats an entry of `global.toml`. Do it for each game or world that has an entry in `global.toml`.
+An entry of `[world-layouts]` in `clients/global.toml` beats the field `layout` of each later layer, on each surface. So if `global.toml` gives the world `alpha/aria` or the game `alpha` its own layout, the second screen shows that layout for that world, and not `side`. To keep `side` on the second screen, switch to that world there and run `/layout-use-world side`. The command writes the entry into the settings of the surface, and an entry of the surface beats an entry of `global.toml`. Do it for each game or world that has an entry in `global.toml`.
 
 ## Change the layout in the client
 
 You can change the layout while the client runs. The screen shows each change at once, and the client saves it on the server.
+
+A command that chooses a layout changes only the [surface](/guides/client/#the-surfaces-of-a-device) of your client. The other surfaces of the device keep their screens. To choose a layout for each surface of a device, use [`mu layout`](#change-a-layout-from-the-shell).
 
 | Command | Result |
 |---|---|
@@ -474,13 +476,15 @@ You can change the layout while the client runs. The screen shows each change at
 | `/plan-insert <number> <sentence>` | Puts a line at that number |
 | `/plan-edit <line> <sentence>` | Replaces a line. The line is a number or the name of its block |
 | `/plan-delete <line>` | Removes a line |
-| `/layout-use <name>` | Sets the layout of this device |
-| `/layout-use-world <name>` | Sets the layout of the current world |
-| `/layout-forget` | Removes the layout of the current world, so the layout of its game or device shows |
+| `/layout-use <name>` | Sets the layout of this surface |
+| `/layout-use-world <name>` | Sets the layout of the current world on this surface |
+| `/layout-forget` | Removes the layout of the current world from the settings of this surface, so another layout of the settings shows. If only the settings of the device hold the layout, the command changes nothing, and a warning names `mu layout forget` |
 | `/layout-save <name>` | Saves the layout on the screen under a new name |
 | `/layout-list` | Shows the name of each layout |
 
 Commas or spaces separate the patterns of `/output-set` and `/quiet-set`.
+
+No command in the client removes the layout that `/layout-use` chose. To show the layout of the device again, run `mu surface edit <name>` in a shell and delete the line `layout`.
 
 The layout on the screen can change just before you press Enter, for example because another client saved it. A command that changes or saves the layout then changes nothing, because its line numbers and its blocks belong to the old layout. A notice says `the layout on the screen changed first, so this command changed nothing`. Your command stays in the editor. Look at the new layout, correct the command if it needs it, and press Enter again. `/layout-use` names its layout, so it always runs.
 
@@ -623,8 +627,10 @@ If the layout rules refuse a change, the screen stays, and the last row shows th
 ### Where a change is saved
 
 - If the layout on the screen is one of your own layouts, the change goes into that file. Each world that uses the layout gets the change.
-- If the layout is built in, the change makes a new layout with the name of the device. The layer of the device then names it.
-- If an entry of `[world-layouts]` chose the built-in layout, the new layout has the name `<device>.<game>.<character>`. Only that entry then names it, so the other worlds keep their screen.
+- If the layout is built in, the change makes a new layout. On the surface `default`, it has the name of the device, such as `desk`. On another surface, it has the name of the device and the name of the surface, such as `desk-chat`. The settings of the surface then name it.
+- If an entry of `[world-layouts]` chose the built-in layout, the name of the world follows with a dot before each part, such as `desk.alpha.aria` or `desk-chat.alpha.aria`. Only that entry then names the new layout, so the other worlds keep their screen.
+
+A layout file can serve more than one surface. If two surfaces use the layout `evening`, a change of its blocks shows on both of them.
 
 If the new name is not a good layout name, the client does not save, and a notice tells you to use `/layout-save <name>`. That happens for a name of more than 64 characters, and for a device with the name of a built-in layout.
 
@@ -644,7 +650,7 @@ A change of a built-in layout and `/layout-save <name>` make a new layout. If a 
 
 Make the same change again to replace the existing layout. The client asks again if you make another change or choose another layout first, or if the existing layout changed after the notice.
 
-A layout file or a device file can be a symbolic link to a regular file. A save then writes the linked file and keeps the link. The server refuses a save through a link to anything else.
+A layout file, or a file with the settings of a device or of a surface, can be a symbolic link to a regular file. A save then writes the linked file and keeps the link. The server refuses a save through a link to anything else.
 
 A line of a plan has at most 256 characters, and names an anchor only once.
 
@@ -656,8 +662,8 @@ The verb `mu layout` changes a layout on a running server. A script or an agent 
 |---|---|
 | `mu layout list` | Each layout with its picture |
 | `mu layout plan-show <name>` | The numbered lines of one layout, its quiet streams and tables, and its picture |
-| `mu layout use <name>` | The layout of this device |
-| `mu layout use <name> --world <world>` | The layout of one world on this device. `--game <game>` sets it for a game |
+| `mu layout use <name>` | Sets the layout of this device |
+| `mu layout use <name> --world <world>` | Sets the layout of one world on this device. `--game <game>` sets it for a game |
 | `mu layout forget --world <world>` | Removes the layout of one world. `--game <game>` removes it for a game |
 | `mu layout block-place <layout> "<sentence>"` | Puts a block on the screen, or moves it |
 | `mu layout block-hide <layout> <block>` | Takes a block off the screen |
@@ -672,9 +678,17 @@ The verb `mu layout` changes a layout on a running server. A script or an agent 
 
 For example, `mu layout output-set sidebar comms --show 'chan-*,pages'` sets the streams of the output `comms`.
 
-Each command takes `--server` as `mu client` does. No command starts a server. A command that sets a choice of a device sets it for the device where you run it.
+Each command takes `--server` as `mu client` does. No command starts a server.
 
-You cannot change a built-in layout. A change of one saves a new layout with the name of the device, and the layer of that device then names it. With `--world`, the new layout has the name `<device>.<game>.<character>`, and only the entry of that world names it.
+A command that chooses a layout writes the choice into the settings of the device where you run it, so it applies to each surface of that device. A surface with its own choice keeps it, and the command prints one line for it, such as `chat keeps its own layout`. To choose the layout of one surface, add `--surface <name>`:
+
+```bash
+mu layout use side --surface chat
+```
+
+The surface must be one of the device where you run the command. If the device has no surface with that name, the command changes nothing and exits with status 1.
+
+You cannot change a built-in layout. A change of one saves a new layout with the name of the device, and the settings of that device then name it. With `--world`, the new layout has the name `<device>.<game>.<character>`, and only the entry of that world names it. With `--surface`, the new layout gets the name that a change in that client gives it, and the settings of the surface name it.
 
 If a layout with the new name exists, the command changes nothing and exits with an error. Add `--replace` to replace that layout. The flag has no effect on a change of one of your own layouts, because that change goes into the same file.
 
