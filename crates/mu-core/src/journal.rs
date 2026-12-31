@@ -100,33 +100,67 @@ pub struct LineKinds {
     pub sent: bool,
     /// The typed texts: the events of the kind `typed` from the player.
     pub typed: bool,
+    /// Each event that is no line of the three kinds, such as a connect.
+    pub other: bool,
 }
 
 impl LineKinds {
+    /// No event.
+    pub const NONE: Self = Self {
+        game: false,
+        sent: false,
+        typed: false,
+        other: false,
+    };
+
+    /// The lines of the game alone.
+    pub const GAME: Self = Self {
+        game: true,
+        ..Self::NONE
+    };
+
+    /// The sent lines alone.
+    pub const SENT: Self = Self {
+        sent: true,
+        ..Self::NONE
+    };
+
     /// The lines of the game and the sent lines.
     pub const BOTH: Self = Self {
         game: true,
         sent: true,
-        typed: false,
+        ..Self::NONE
     };
 
     /// The typed texts alone.
     pub const TYPED: Self = Self {
-        game: false,
-        sent: false,
         typed: true,
+        ..Self::NONE
     };
 
-    /// Whether `event` is a line of one of these kinds. No other event is a line.
+    /// Each event of the journal.
+    pub const EVERY: Self = Self {
+        game: true,
+        sent: true,
+        typed: true,
+        other: true,
+    };
+
+    /// Whether `event` is of one of these kinds.
     #[must_use]
     pub fn holds(self, event: &Event) -> bool {
         match (event.kind, event.source) {
             (EventKind::Line, Source::Game) => self.game,
             (EventKind::Input, Source::Player) => self.sent,
             (EventKind::Typed, Source::Player) => self.typed,
-            _ => false,
+            _ => self.other,
         }
     }
+}
+
+/// Whether the one stream of `event` is `main`.
+pub(crate) fn only_in_main(event: &Event) -> bool {
+    matches!(event.streams.names(), [name] if name.as_str() == MAIN)
 }
 
 /// Where a search starts, and its direction.
@@ -168,7 +202,7 @@ impl SearchRequest {
             .as_ref()
             .is_none_or(|world| *world == event.world)
             && self.kinds.holds(event)
-            && (!self.only_main || matches!(event.streams.names(), [name] if name.as_str() == MAIN))
+            && (!self.only_main || only_in_main(event))
             && self.query.find(&plain(&event.text)).is_some()
     }
 
@@ -198,7 +232,8 @@ pub struct Judged {
 /// The function calls the journal one time or more. Each call asks for the lines that the page
 /// still needs and for the rows that the step still allows, so the limit and the step of
 /// `request` hold for the whole call, and a dropped line counts as examined. `judge` runs
-/// between two calls of the journal, so it never runs under the lock of the journal.
+/// between two calls of the journal, so it never runs under the lock of the journal, and it can
+/// read the journal itself. The rows that it reads do not count against the step.
 ///
 /// The call ends at a full page, at the end of the rows, at the step, or after a line for
 /// which `judge` says stop. The `next` of its page is the place of its last call of the
@@ -206,11 +241,11 @@ pub struct Judged {
 ///
 /// # Errors
 ///
-/// The errors of [`Journal::search`].
+/// The errors of [`Journal::search`] and of `judge`.
 pub fn search_dropping(
     journal: &dyn Journal,
     request: &SearchRequest,
-    judge: &mut dyn FnMut(&Event) -> Judged,
+    judge: &mut dyn FnMut(&Event) -> Result<Judged, JournalError>,
 ) -> Result<SearchPage, JournalError> {
     let (limit, step) = (request.limit.max(1), request.step.max(1));
     let mut page = SearchPage {
@@ -232,7 +267,7 @@ pub fn search_dropping(
         page.indexed |= part.indexed;
         page.reached = part.reached.or(page.reached);
         for event in part.events {
-            let judged = judge(&event);
+            let judged = judge(&event)?;
             let (seq, time) = (event.seq, event.time);
             if !judged.dropped {
                 page.events.push(event);
@@ -683,10 +718,10 @@ impl MemoryJournal {
     }
 }
 
-impl Journal for MemoryJournal {
-    fn append(&self, event: &NewEvent) -> Result<Event, JournalError> {
+impl MemoryJournal {
+    /// Records `event` with the time `time`.
+    pub(crate) fn append_at(&self, event: &NewEvent, time: SystemTime) -> Event {
         let mut inner = self.lock();
-        let time = SystemTime::now();
         let id = match inner.ids.generate_from_datetime(time) {
             Ok(id) => id,
             Err(overflow) => overflow.commit_overflow_increment(),
@@ -713,7 +748,13 @@ impl Journal for MemoryJournal {
         inner.events.push_back(event.clone());
         // No receiver is not an error: the event stays in the journal.
         let _ = inner.live.send(event.clone());
-        Ok(event)
+        event
+    }
+}
+
+impl Journal for MemoryJournal {
+    fn append(&self, event: &NewEvent) -> Result<Event, JournalError> {
+        Ok(self.append_at(event, SystemTime::now()))
     }
 
     fn read(&self, from: Seq, limit: usize) -> Result<Page, JournalError> {
@@ -1109,10 +1150,10 @@ mod tests {
                 let mut judged = 0;
                 let page = search_dropping(&journal, &request, &mut |event| {
                     judged += 1;
-                    Judged {
+                    Ok(Judged {
                         dropped: dropped.contains(&event.seq.0),
                         stop: stops.contains(&event.seq.0),
-                    }
+                    })
                 })
                 .unwrap();
                 kept.extend(page.events.iter().map(|event| event.seq.0));

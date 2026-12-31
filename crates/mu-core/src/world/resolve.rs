@@ -2,7 +2,7 @@
 //! accumulates the rules and the scripts, and checks the result.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::framer::Charset;
 use crate::rules::Rules;
@@ -14,13 +14,13 @@ use super::builtin::built_in_layers;
 use super::check::{SERVER_SECRET, check_first_wait, check_layer};
 use super::error::ConfigError;
 use super::layer::{
-    AntiIdleFields, DisableFields, EscapeFields, ImagesFields, KeepaliveFields, Layer, LayerFields,
-    LayerKey, LayerOrigin, LayerSource, LoginFields, NamesFields, QuoteFields, ReconnectFields,
-    TlsFields, WhoFields,
+    AntiIdleFields, DisableFields, EscapeFields, IcFields, ImagesFields, KeepaliveFields, Layer,
+    LayerFields, LayerKey, LayerOrigin, LayerSource, LoginFields, NamesFields, QuoteFields,
+    ReconnectFields, TlsFields, WhoFields,
 };
 use super::merge::merge_layers;
 use super::{
-    AntiIdle, Backoff, Entry, Keepalive, KeepaliveMode, LineBreak, Login, MatchKib, Names,
+    AntiIdle, Backoff, Entry, Ic, Keepalive, KeepaliveMode, LineBreak, Login, MatchKib, Names,
     QuitPattern, Quote, Reconnect, ReconnectMode, ResolvedWorld, Script, TlsSettings,
     WorldDefaults,
 };
@@ -70,7 +70,13 @@ pub const FIELD_PATHS: &[&str] = &[
     "quote.header",
     "quote.footer",
     "quote.exclude",
+    IC_COMMANDS,
+    "ic.answer_ms",
+    "ic.login_ms",
 ];
+
+/// The field of the scene commands, whose lists add up over the layers.
+const IC_COMMANDS: &str = "ic.commands";
 
 /// The field of the names of the rules that a layer disables.
 const DISABLE_RULES: &str = "disable.rules";
@@ -354,6 +360,11 @@ fn defaults() -> LayerFields {
             footer: Some(String::new()),
             exclude: Some(Vec::new()),
         }),
+        ic: Some(IcFields {
+            commands: None,
+            answer_ms: Some(Ic::DEFAULT_ANSWER_MS),
+            login_ms: Some(Ic::DEFAULT_LOGIN_MS),
+        }),
         ..LayerFields::default()
     }
 }
@@ -370,10 +381,12 @@ fn world(world: WorldName, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigErro
     let paths: Vec<String> = FIELD_PATHS.iter().map(|path| (*path).to_owned()).collect();
     let (merged, places) =
         merge_layers(&layers, &paths).map_err(|error| ConfigError::new(&world, error))?;
-    let sources = places
+    let mut sources: BTreeMap<String, LayerOrigin> = places
         .into_iter()
         .filter_map(|(path, place)| origins.get(place).map(|origin| (path, origin.clone())))
         .collect();
+    let (scene_commands, origin) = accumulate_scene_commands(chain);
+    sources.insert(IC_COMMANDS.to_owned(), origin);
     let rules = accumulate_rules(chain)?;
     let scripts = accumulate_scripts(chain)?;
     // The chain goes from the most general layer to the character.
@@ -385,7 +398,9 @@ fn world(world: WorldName, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigErro
             _ => None,
         })
         .collect();
-    finish(world, merged, sources, rules, scripts, types)
+    let merged_ic = merged.ic.clone().unwrap_or_default();
+    let ic = Ic::of_layers(scene_commands, merged_ic.answer_ms, merged_ic.login_ms);
+    finish(world, merged, sources, ic, rules, scripts, types)
 }
 
 /// The rank of the layer at `place` of `chain` in the run order of the scripts. The character
@@ -484,6 +499,33 @@ fn check_global_disable(global: &Layer, built_in: &[Layer]) -> Result<(), Config
 /// global default must not override a quirk.
 fn check_place(layer: &Layer, place: usize) -> (bool, Reverse<usize>) {
     (is_built_in(layer), Reverse(place))
+}
+
+/// The scene commands of `chain`, from the most general layer to the character, and the source of
+/// the list: each layer that gave an item. An item that an earlier layer has in any case counts
+/// one time.
+fn accumulate_scene_commands(chain: &[&Layer]) -> (Vec<String>, LayerOrigin) {
+    let mut commands: Vec<String> = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut origins: Vec<LayerOrigin> = Vec::new();
+    for layer in chain {
+        let own = layer.fields.ic.as_ref().and_then(|ic| ic.commands.as_ref());
+        let before = commands.len();
+        for command in own.into_iter().flatten() {
+            if seen.insert(command.to_lowercase()) {
+                commands.push(command.clone());
+            }
+        }
+        if commands.len() > before {
+            origins.push(layer.origin.clone());
+        }
+    }
+    let origin = match origins.len() {
+        0 => LayerOrigin::Default,
+        1 => origins.remove(0),
+        _ => LayerOrigin::Several(origins),
+    };
+    (commands, origin)
 }
 
 /// The rules of `chain` in the order of the check. The rules of one layer keep the order of
@@ -589,6 +631,7 @@ fn finish(
     world: WorldName,
     merged: LayerFields,
     sources: BTreeMap<String, LayerOrigin>,
+    ic: Ic,
     rules: Vec<Entry>,
     scripts: Vec<Script>,
     types: Vec<String>,
@@ -686,6 +729,7 @@ fn finish(
             .and_then(|images| images.mode)
             .unwrap_or(defaults.images_mode),
         quote,
+        ic,
         rules,
         scripts,
         types,

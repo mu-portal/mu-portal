@@ -2,8 +2,8 @@
 //! [`Login::new`](super::Login::new), [`Keepalive::new`](super::Keepalive::new),
 //! [`AntiIdle::new`](super::AntiIdle::new),
 //! [`LineBreak::new`](super::LineBreak::new), [`MatchKib::new`](super::MatchKib::new),
-//! [`QuitPattern::new`](super::QuitPattern::new), [`Names::new`](super::Names::new) and
-//! [`Quote::new`](super::Quote::new) run the same checks of their values.
+//! [`QuitPattern::new`](super::QuitPattern::new), [`Names::new`](super::Names::new),
+//! [`Quote::new`](super::Quote::new) and [`Ic::new`](super::Ic::new) run the same checks of their values.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,7 +16,7 @@ use crate::tls::Fingerprint;
 
 use super::error::{ConfigError, FieldError};
 use super::layer::{Layer, LayerFields, ReconnectFields, Trust, WhoFields};
-use super::{MatchKib, QuitPattern, Quote};
+use super::{Ic, MatchKib, QuitPattern, Quote};
 
 /// The text of a `login.secret` that names a secret of the server itself.
 pub(crate) const SERVER_SECRET: &str =
@@ -40,17 +40,20 @@ const MAX_ATTEMPTS: u32 = 10_000;
 /// The highest count of characters of `line_break`.
 const MAX_LINE_BREAK_CHARS: usize = 16;
 
-/// The most items of `names.commands` and of `names.patterns`.
+/// The most items of a list of the table `names`, and of `ic.commands`.
 const MAX_NAME_ITEMS: usize = 32;
 
-/// The most characters of an item of `names.commands`.
-const MAX_NAME_COMMAND_CHARS: usize = 32;
+/// The most characters of an item of `names.commands` and of `ic.commands`.
+const MAX_COMMAND_CHARS: usize = 32;
 
 /// The highest value of `quote.max_bytes`.
 const MAX_QUOTE_BYTES: u32 = 65_536;
 
 /// The highest value of `quote.wait_ms`: one minute.
 const MAX_QUOTE_WAIT_MS: u32 = 60_000;
+
+/// The highest value of `ic.answer_ms` and `ic.login_ms`: ten seconds.
+const MAX_IC_MS: u32 = 10_000;
 
 /// The most entries of `quote.escape`, and the most texts of `quote.exclude`.
 const MAX_QUOTE_ITEMS: usize = 32;
@@ -189,7 +192,7 @@ pub(crate) fn check_match_kib(kib: u16) -> Result<(), FieldError> {
     ))
 }
 
-/// Checks the count of the items of the list `field` of the table `names`.
+/// Checks the count of the items of the list `field`.
 fn check_name_items(field: &str, items: &[String]) -> Result<(), FieldError> {
     if items.len() > MAX_NAME_ITEMS {
         return Err(FieldError::new(
@@ -200,28 +203,50 @@ fn check_name_items(field: &str, items: &[String]) -> Result<(), FieldError> {
     Ok(())
 }
 
+/// Checks the count of the characters of one command of a list, whose field is `field`.
+fn check_command_length(field: &str, command: &str) -> Result<(), FieldError> {
+    if (1..=MAX_COMMAND_CHARS).contains(&command.chars().count()) {
+        return Ok(());
+    }
+    Err(FieldError::new(
+        field,
+        format!("must have from 1 to {MAX_COMMAND_CHARS} characters"),
+    ))
+}
+
+/// Checks the list `ic.commands` of one layer.
+pub(crate) fn check_scene_commands(commands: &[String]) -> Result<(), FieldError> {
+    check_name_items("ic.commands", commands)?;
+    for (index, command) in commands.iter().enumerate() {
+        let field = format!("ic.commands[{index}]");
+        check_command_length(&field, command)?;
+        if command.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err(FieldError::new(
+                field,
+                "must hold no space and no control character",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Checks the list `names.commands`.
 pub(crate) fn check_name_commands(commands: &[String]) -> Result<(), FieldError> {
     check_name_items("names.commands", commands)?;
     for (index, command) in commands.iter().enumerate() {
-        let fail =
-            |message: String| Err(FieldError::new(format!("names.commands[{index}]"), message));
-        if !(1..=MAX_NAME_COMMAND_CHARS).contains(&command.chars().count()) {
-            return fail(format!(
-                "must have from 1 to {MAX_NAME_COMMAND_CHARS} characters"
-            ));
-        }
+        let field = format!("names.commands[{index}]");
+        check_command_length(&field, command)?;
+        let fail = |message: &str| Err(FieldError::new(&field, message));
         if command
             .chars()
             .any(|c| c.is_whitespace() || c.is_control() || matches!(c, ',' | '=' | '"'))
         {
             return fail(
-                "must hold no space, no control character, no comma, no equals sign and no double quote"
-                    .to_owned(),
+                "must hold no space, no control character, no comma, no equals sign and no double quote",
             );
         }
         if command.starts_with('/') {
-            return fail("must not start with /".to_owned());
+            return fail("must not start with /");
         }
     }
     Ok(())
@@ -315,10 +340,27 @@ pub(crate) fn check_quote_numbers(
     max_bytes: Option<u32>,
     wait_ms: Option<u32>,
 ) -> Result<(), FieldError> {
-    for (field, value, max) in [
+    check_most(&[
         ("quote.max_bytes", max_bytes, MAX_QUOTE_BYTES),
         ("quote.wait_ms", wait_ms, MAX_QUOTE_WAIT_MS),
-    ] {
+    ])
+}
+
+/// Checks the ranges of `ic.answer_ms` and `ic.login_ms`.
+pub(crate) fn check_ic_numbers(
+    answer_ms: Option<u32>,
+    login_ms: Option<u32>,
+) -> Result<(), FieldError> {
+    check_most(&[
+        ("ic.answer_ms", answer_ms, MAX_IC_MS),
+        ("ic.login_ms", login_ms, MAX_IC_MS),
+    ])
+}
+
+/// Checks that each value of `numbers`, a field with its value and its highest value, is not
+/// above the highest one.
+fn check_most(numbers: &[(&str, Option<u32>, u32)]) -> Result<(), FieldError> {
+    for &(field, value, max) in numbers {
         if value.is_some_and(|value| value > max) {
             return Err(FieldError::new(field, format!("must be from 0 to {max}")));
         }
@@ -497,6 +539,9 @@ fn check_fields(fields: &LayerFields) -> Result<(), FieldError> {
     }
     if let Some(quote) = &fields.quote {
         Quote::new(quote)?;
+    }
+    if let Some(ic) = &fields.ic {
+        Ic::new(ic)?;
     }
     check_names(fields)?;
     check_rules(fields)

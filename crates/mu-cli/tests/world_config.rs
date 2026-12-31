@@ -1227,6 +1227,105 @@ fn a_type_with_no_quote_value() {
     }
 }
 
+// The table ic.
+
+/// The base directory whose game file also holds `[ic]` with the line `line`.
+fn with_ic(line: &str) -> Config {
+    Config::base().file("games/alpha.toml", &game(&[], &format!("[ic]\n{line}\n")))
+}
+
+#[test]
+fn the_edges_of_the_ic_times() {
+    for field in ["answer_ms", "login_ms"] {
+        let time = |value: i64| with_ic(&format!("{field} = {value}")).list();
+        for value in [0, 10_000] {
+            assert_eq!(time(value).status.code(), Some(0), "{field} {value}");
+        }
+        let path = format!("ic.{field}");
+        for value in [10_001, -1] {
+            fails_naming(&time(value), &["games/alpha.toml", &path]);
+        }
+    }
+}
+
+#[test]
+fn the_default_ic_times() {
+    let config = Config::base().file("global.toml", "[ic]\nlogin_ms = 500\n");
+    let text = succeeds(&config.show("alpha/aria"));
+    let ic = lines_under(&text, "ic");
+    for line in ["answer_ms = 1000 # default", "login_ms = 500 # global.toml"] {
+        assert!(ic.contains(&line), "{line}: {text}");
+    }
+}
+
+#[test]
+fn a_field_that_ic_does_not_have() {
+    fails_naming(
+        &with_ic("window = 5").list(),
+        &["games/alpha.toml", "ic.window"],
+    );
+}
+
+#[test]
+fn the_edges_of_a_scene_command() {
+    let command = |text: &str| with_ic(&format!("commands = ['{text}']")).list();
+    for text in ["\"", "scene/emit", &"é".repeat(32)] {
+        assert_eq!(command(text).status.code(), Some(0), "{text}");
+    }
+    for text in ["", &"é".repeat(33), "a b", "a\t"] {
+        fails_naming(&command(text), &["games/alpha.toml", "ic.commands"]);
+    }
+}
+
+#[test]
+fn the_edges_of_the_scene_commands() {
+    let list = |count| with_ic(&format!("commands = [{}]", vec!["'say'"; count].join(", ")));
+    for count in [0, 32] {
+        assert_eq!(list(count).list().status.code(), Some(0), "{count}");
+    }
+    fails_naming(&list(33).list(), &["games/alpha.toml", "ic.commands"]);
+}
+
+/// The base directory whose game `alpha` extends the user type `mine`, which extends no type, with
+/// the lists `mine` and `alpha` of scene commands.
+fn with_scene_commands(mine: &str, alpha: &str) -> Config {
+    let ic = |list: &str| format!("[ic]\ncommands = {list}\n");
+    Config::base().file("types/mine.toml", &ic(mine)).file(
+        "games/alpha.toml",
+        &game(&["extends"], &format!("extends = \"mine\"\n{}", ic(alpha))),
+    )
+}
+
+#[test]
+fn a_game_adds_a_scene_command() {
+    let config = with_scene_commands(r#"[":", "say"]"#, r#"["+spose", "SAY"]"#);
+    let text = succeeds(&config.show("alpha/aria"));
+    let line = r#"commands = [":", "say", "+spose"] # types/mine.toml, games/alpha.toml"#;
+    assert!(lines_under(&text, "ic").contains(&line), "{text}");
+}
+
+#[test]
+fn an_empty_list_removes_no_scene_command() {
+    let config = with_scene_commands(r#"[":"]"#, "[]")
+        .file("characters/alpha/aria.toml", "[ic]\ncommands = []\n");
+    let text = succeeds(&config.show("alpha/aria"));
+    let line = r#"commands = [":"] # types/mine.toml"#;
+    assert!(lines_under(&text, "ic").contains(&line), "{text}");
+}
+
+#[test]
+fn no_layer_sets_a_scene_command() {
+    let config = Config::base()
+        .file("types/plain.toml", "columns = 90\n")
+        .file(
+            "games/alpha.toml",
+            &game(&["extends"], "extends = \"plain\"\n"),
+        );
+    let text = succeeds(&config.show("alpha/aria"));
+    let line = "commands = [] # default";
+    assert!(lines_under(&text, "ic").contains(&line), "{text}");
+}
+
 // The line break of a type.
 
 /// The base directory with the game `game` on the type `type_`, and its character `character`.
@@ -2232,6 +2331,38 @@ fn a_rule_with_a_stream_loads() {
     );
     let text = succeeds(&config.show("alpha/aria"));
     assert_eq!(names(&text, "rules"), ["chan"]);
+}
+
+#[test]
+fn a_rule_with_only_ic_loads() {
+    let config = Config::base().file(
+        "global.toml",
+        &rule("sep", "pattern = '^-----'\nic = false"),
+    );
+    let text = succeeds(&config.show("alpha/aria"));
+    let table: toml::Table = text.parse().expect("show prints TOML");
+    assert_eq!(table["rules"]["sep"]["ic"].as_bool(), Some(false), "{text}");
+}
+
+#[test]
+fn an_ic_that_is_no_truth_value() {
+    let config = game_rule("pattern = '^-----'\nic = \"no\"");
+    fails_naming(&config.list(), &["games/alpha.toml", "chan", "ic"]);
+}
+
+#[test]
+fn a_rule_with_ic_changes_no_stream() {
+    let rules = [rule("sep", "pattern = '^-----'\nic = false")];
+    assert_eq!(fields(&rules, &["-----"]), ["main"]);
+}
+
+#[test]
+fn an_ic_on_a_capture() {
+    let config = game_rule("pattern = '^Player Name'\nuntil = 'connected\\.$'\nic = false");
+    fails_naming(
+        &config.list(),
+        &["games/alpha.toml", "rules.chan.ic", "until"],
+    );
 }
 
 #[test]

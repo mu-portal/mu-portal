@@ -19,11 +19,14 @@ use proptest::test_runner::TestRunner;
 use ulid::Ulid;
 
 use super::{
-    Journal, Judged, LineKinds, SearchPage, SearchRequest, SearchStart, Subscription,
+    Journal, JournalError, Judged, LineKinds, SearchPage, SearchRequest, SearchStart, Subscription,
     search_dropping,
 };
 use crate::error::PortalError;
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
+use crate::ic::Limits;
+use crate::rules::{IcSettings, drop_test_within};
+use crate::world::{Ic, IcFields};
 use crate::world_name::WorldName;
 
 /// A function that makes a fresh, empty journal.
@@ -95,7 +98,9 @@ macro_rules! journal_contract {
             a_drop_test_with_a_query,
             a_small_limit_reads_on_through_dropped_lines,
             a_stop_names_the_last_judged_line,
-            a_match_outside_the_lock
+            a_match_outside_the_lock,
+            a_search_for_every_event,
+            a_window_has_a_limit
         );
     };
     (@properties $make:expr, $config:expr, $($name:ident),+) => {
@@ -922,7 +927,7 @@ pub fn a_search_gives_what_the_match_rule_gives(make: Make<'_>, config: Proptest
                     kinds: LineKinds {
                         game,
                         sent,
-                        typed: false,
+                        ..LineKinds::NONE
                     },
                     start,
                     limit,
@@ -1054,7 +1059,7 @@ pub fn a_search_filters_the_kinds(make: Make<'_>) {
             kinds: LineKinds {
                 game,
                 sent,
-                typed: false,
+                ..LineKinds::NONE
             },
             ..search_for(Some("alpha/aria"), "bob")
         };
@@ -1271,11 +1276,7 @@ fn line_in(text: &str, streams: &[&str]) -> NewEvent {
 /// newest line.
 fn ic_search() -> SearchRequest {
     SearchRequest {
-        kinds: LineKinds {
-            game: true,
-            sent: false,
-            typed: false,
-        },
+        kinds: LineKinds::GAME,
         only_main: true,
         ..search_for(Some("alpha/aria"), "")
     }
@@ -1299,10 +1300,12 @@ fn page_texts(page: &SearchPage) -> Vec<&str> {
 }
 
 /// A drop test that drops each line whose text `dropped` holds, and stops after no line.
-fn dropping<'a>(dropped: &'a [&'a str]) -> impl FnMut(&Event) -> Judged + 'a {
-    |event| Judged {
-        dropped: dropped.contains(&event.text.as_str()),
-        stop: false,
+fn dropping<'a>(dropped: &'a [&'a str]) -> impl FnMut(&Event) -> Result<Judged, JournalError> + 'a {
+    |event| {
+        Ok(Judged {
+            dropped: dropped.contains(&event.text.as_str()),
+            stop: false,
+        })
     }
 }
 
@@ -1364,7 +1367,7 @@ pub fn a_search_asks_the_drop_test_for_each_line_of_main(make: Make<'_>) {
     let mut asked = Vec::new();
     let page = search_dropping(&*journal, &ic_search(), &mut |event| {
         asked.push(event.text.clone());
-        Judged::default()
+        Ok(Judged::default())
     })
     .unwrap();
     assert_eq!(
@@ -1403,10 +1406,10 @@ pub fn a_drop_test_with_a_query(make: Make<'_>) {
     let mut asked = Vec::new();
     let page = search_dropping(&*journal, &request, &mut |event| {
         asked.push(event.text.clone());
-        Judged {
+        Ok(Judged {
             dropped: event.text.starts_with('x'),
             stop: false,
-        }
+        })
     })
     .unwrap();
     assert_eq!(
@@ -1439,10 +1442,10 @@ pub fn a_stop_names_the_last_judged_line(make: Make<'_>) {
     let mut asked = Vec::new();
     let first = search_dropping(&*journal, &ic_search(), &mut |event| {
         asked.push(event.text.clone());
-        Judged {
+        Ok(Judged {
             dropped: false,
             stop: event.text == "4",
-        }
+        })
     })
     .unwrap();
     let request = SearchRequest {
@@ -1476,7 +1479,7 @@ pub fn a_match_outside_the_lock(make: Make<'_>) {
         if event.text == "a1" {
             appended = Some(journal.append(&new_event("alpha/aria", "a2")).map(|_| ()));
         }
-        Judged::default()
+        Ok(Judged::default())
     })
     .unwrap();
     assert!(
@@ -1484,4 +1487,77 @@ pub fn a_match_outside_the_lock(make: Make<'_>) {
         "the append in the drop test"
     );
     assert_eq!((page_texts(&page), journal.last()), (vec!["a1"], Seq(2)));
+}
+
+/// A search with [`LineKinds::EVERY`] and no query gives each event of its world, in both
+/// directions. A search for the three kinds of line gives no other event.
+pub fn a_search_for_every_event(make: Make<'_>) {
+    let journal = make();
+    let mut stored = Vec::new();
+    for kind in EventKind::ALL {
+        for source in Source::ALL {
+            let event = NewEvent {
+                kind,
+                source,
+                ..new_event("alpha/aria", "bob")
+            };
+            stored.push(journal.append(&event).unwrap());
+            journal.append(&new_event("beta/bryn", "bob")).unwrap();
+        }
+    }
+    let every = SearchRequest {
+        kinds: LineKinds::EVERY,
+        limit: 1000,
+        ..search_for(Some("alpha/aria"), "")
+    };
+    let newer = SearchRequest {
+        start: SearchStart::After(Seq(0)),
+        ..every.clone()
+    };
+    let lines = SearchRequest {
+        kinds: LineKinds {
+            other: false,
+            ..LineKinds::EVERY
+        },
+        ..every.clone()
+    };
+    assert_eq!(journal.search(&newer).unwrap().events, stored);
+    stored.reverse();
+    assert_eq!(journal.search(&every).unwrap().events, stored);
+    assert_eq!(journal.search(&lines).unwrap().events.len(), 3);
+}
+
+/// A search for the IC lines reads at most its limit of events of the world back from a line. The
+/// events of another world do not count.
+pub fn a_window_has_a_limit(make: Make<'_>) {
+    let journal = make();
+    let disconnect = NewEvent {
+        kind: EventKind::Disconnected,
+        source: Source::System,
+        ..new_event("alpha/aria", "")
+    };
+    journal.append(&disconnect).unwrap();
+    for text in ["1", "2", "3", "4", "5"] {
+        for _ in 0..3 {
+            journal.append(&new_event("beta/bryn", "x")).unwrap();
+        }
+        journal.append(&new_event("alpha/aria", text)).unwrap();
+    }
+    let limits = Limits {
+        most: 3,
+        block: 2,
+        ..Limits::SEARCH
+    };
+    let fields = IcFields {
+        login_ms: Some(0),
+        ..IcFields::default()
+    };
+    let settings = IcSettings {
+        ic: Ic::new(&fields).unwrap(),
+        ..IcSettings::default()
+    };
+    let mut test = drop_test_within(&*journal, limits, |_| Some(settings.clone()));
+    let page = search_dropping(&*journal, &ic_search(), &mut |event| test.judge(event)).unwrap();
+    // The disconnect is the third event before the line `3`.
+    assert_eq!(page_texts(&page), ["5", "4"]);
 }
