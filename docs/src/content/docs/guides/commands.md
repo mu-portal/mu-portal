@@ -41,7 +41,7 @@ The dictionary is the list of the nouns of each group and the list of the verbs.
 | Modal | `modal` |
 | Client | `alert`, `leader`, `help`, `commands`, `client` |
 
-The verbs are `send`, `newline`, `join`, `delete`, `undo`, `redo`, `next`, `prev`, `accept`, `menu`, `search`, `page`, `up`, `down`, `top`, `bottom`, `open`, `kind`, `older`, `newer`, `mark`, `range`, `preview`, `switch`, `connect`, `disconnect`, `refresh`, `place`, `hide`, `size`, `set`, `use`, `save`, `list`, `show`, `insert`, `edit`, `forget`, `rename`, `start`, `cancel`, `pick`, `above`, `below`, `left`, `right`, `stack`, `grow`, `shrink`, `add`, `close`, `run`, `erase`, `toggle`, `quit` and `dismiss`.
+The verbs are `send`, `newline`, `join`, `delete`, `undo`, `redo`, `next`, `prev`, `accept`, `menu`, `search`, `page`, `up`, `down`, `top`, `bottom`, `open`, `kind`, `older`, `newer`, `mark`, `range`, `preview`, `switch`, `connect`, `disconnect`, `refresh`, `place`, `hide`, `size`, `set`, `use`, `save`, `list`, `show`, `omit`, `insert`, `edit`, `forget`, `rename`, `start`, `cancel`, `pick`, `above`, `below`, `left`, `right`, `stack`, `grow`, `shrink`, `add`, `close`, `run`, `erase`, `toggle`, `quit` and `dismiss`.
 
 ### Name a new command
 
@@ -207,6 +207,8 @@ Arrange mode, which moves the blocks of the screen with keys or the mouse.
 | `arrange-add` |  | arrange | `plus` | no | List the blocks that the layout can take, to pick one |
 | `arrange-rename` |  | arrange | `,` | no | Give the pick another name |
 | `arrange-show` |  | arrange | `period` | no | Set the streams that the picked output shows |
+| `arrange-omit` |  | arrange | `;` | no | Set the streams that the picked output leaves out |
+| `arrange-list-unshown` |  | arrange | `'` | no | List the streams that no pane shows |
 | `arrange-save-as` |  | arrange | `w` | no | Save the layout under another name |
 
 ### Modal

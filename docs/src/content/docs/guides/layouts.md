@@ -527,7 +527,7 @@ This picture shows the mode after the key `c` picked the block `notices`:
 ◀                       ██▄▄█▀                        ▶│◀       ██             ┃
 │                       ██  ██                        ││┃       ▀█▄  ▄▄        ┃
 │                      ▀▀▀▀▀▀   ◆                     ││┃         ▀▀▀▀         ┃
-│                                                     ││┃                      ┃
+│                                                     ││┃    shows notices     ┃
 │                                                     ││┃                      ┃
 │                                                     ││┃                      ┃
 │                                                     ││┃                      ┃
@@ -537,7 +537,7 @@ This picture shows the mode after the key `c` picked the block `notices`:
  ◀  ▲                                  D  ◆                                ▼  ▶
 ────────────────────────────────────────────────────────────────────────────────
 a◀ph▲/aria                             E  ◆                                ▼  ▶
- C notices  h/j/k/l move · , name · . shows · </> size · - hide · esc drop
+ C notices  h/j/k/l move · , name · . shows · ; omits · - hide · esc drop
 ```
 
 The frame of the picked pane has heavy lines, and the mark of the picked block is reversed. In a stack, that is the mark of the block in the pane tab row, if another block is in front. If you name a second block, its frame has double lines.
@@ -560,6 +560,8 @@ The arrow keys do what `h`, `j`, `k` and `l` do.
 | `-` | Hides the picked block |
 | `,` | Opens a line for a new name of the picked block |
 | `.` | Opens a line for the streams that the picked output shows |
+| `;` | Opens a line for the streams that the picked output leaves out |
+| `'` | Opens a box that lists the [streams that no pane shows](#streams-that-no-pane-shows) |
 | `w` | Opens a line for a name under which to save the layout |
 | `+` | Lists the blocks that the layout can take. A mark of the list picks one. A new block needs a second block before it moves, and it stays picked once it is placed |
 | Ctrl+Z | Takes back the last change of the mode |
@@ -572,9 +574,25 @@ These are the default keys. The table `[keys.arrange]` of a client layer changes
 
 To name a pane, pick its block, press `,`, type the name and press Enter. To say what an output shows, pick it and press `.`. The line starts with the patterns that the output has now. Type the patterns, such as `chan-*`, with spaces or commas between them, and press Enter. An empty line gives the default again. The row lists the streams of the lines that this client got, and Tab completes the last pattern from that list. A new block must be placed before it can take a name or patterns.
 
+To say what an output leaves out, pick it and press `;`. This line works as the line of `.` does. An empty line leaves out nothing. A stream that the output leaves out does not show there, also if the output shows it by a pattern such as `*`.
+
+While an output is picked, the mode writes its patterns below its mark: a row that starts with `shows`, and a row that starts with `omits` if the output leaves out a stream. A pane that is too small for each row shows none of them.
+
 To save the layout under another name, press `w`, type the name and press Enter. The mode ends, and the client saves the layout as `/layout-save <name>` does. If another layout has that name, the line stays open and the client says so, and you lose nothing. To write over that layout, save under another name and use `/layout-save`.
 
 While a line is open, each key that types a character goes into it. Enter accepts the text. Esc closes only the line. Ctrl+S accepts the text and then saves. A text that the client refuses keeps the line open and shows the reason.
+
+#### Streams that no pane shows
+
+A change of the panes can leave a stream with no pane. While there is such a stream, arrange mode names it in the row above the last row, and each pane gets one row less:
+
+```text
+ No pane shows: chan-public, pages · ' list
+```
+
+The row counts the names that do not fit, as `+2`. It knows the streams of the lines that this client got for the [current world](/glossary/#current-world), and it remembers the last 256 sets of streams. It also names a stream that an output leaves out by name before a line of it came. A [quiet stream](#quiet-streams) is never in the row.
+
+Press `'`, or click the row, to open the box `not shown`. It has one line for each stream, with the reason: `main omits it`, or `no pane shows it`. The box changes nothing. Esc closes it, and arrange mode goes on. With no such stream, `'` writes `each stream shows in a pane` in the last row.
 
 #### Move a block with the mouse
 
