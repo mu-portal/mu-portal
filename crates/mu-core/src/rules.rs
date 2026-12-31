@@ -611,8 +611,7 @@ impl RuleState {
     /// The streams of the line `text` from the game, by `rules`. The rules see the first
     /// `match_kib` KiB of the text of the line without its colors.
     ///
-    /// Give the same `rules` at each call. Rules with the same fingerprint can take the state
-    /// over with [`Self::follow`].
+    /// Give the same `rules` at each call.
     pub fn route(&mut self, rules: &Rules, text: &str, match_kib: MatchKib) -> Route {
         self.route_with(&mut Watch, rules, text, match_kib)
     }

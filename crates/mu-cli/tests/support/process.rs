@@ -811,8 +811,11 @@ impl Session {
                 let item = futures::StreamExt::next(&mut self.events)
                     .await
                     .expect("the stream has no end");
-                if let mu_client::ClientEvent::Event(event) = &item {
-                    self.seen.push(event.clone());
+                match &item {
+                    mu_client::ClientEvent::Event(event) => self.seen.push(event.clone()),
+                    // The stream starts again from its first event.
+                    mu_client::ClientEvent::Reset { .. } => self.seen.clear(),
+                    _ => {}
                 }
                 self.items.push(item.clone());
                 if check(&item) {
@@ -851,15 +854,16 @@ impl Session {
         if let Some(event) = self.seen.iter().find(|event| check(event)) {
             return event.clone();
         }
-        let items = &mut self.items;
-        let events = futures::StreamExt::filter_map(&mut self.events, |item| {
-            items.push(item.clone());
-            std::future::ready(match item {
-                mu_client::ClientEvent::Event(event) => Some(event),
-                _ => None,
-            })
-        });
-        read_until(events, what, check, &mut self.seen).await
+        let found = self
+            .next_item(
+                what,
+                |item| matches!(item, mu_client::ClientEvent::Event(event) if check(event)),
+            )
+            .await;
+        match found {
+            mu_client::ClientEvent::Event(event) => event,
+            other => panic!("{other:?} is no event"),
+        }
     }
 
     /// Reads to the game line `text` of `world`.
@@ -890,7 +894,7 @@ impl Session {
         self.line(world, &greeting(world)).await
     }
 
-    /// Every event that the stream gave so far.
+    /// Every event that the stream gave since its last Reset.
     pub fn seen(&self) -> &[mu_proto::Event] {
         &self.seen
     }
