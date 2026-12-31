@@ -137,9 +137,9 @@ pub const STOP_WITH_PID: &str = "MU_STOP_WITH_PID";
 
 /// The changes to the environment of each `mu` that a test starts, in the shape
 /// `(name, Some(value))` to set a variable and `(name, None)` to remove one. They remove
-/// `MU_SOCKET` and `MU_SERVER` and point `MU_CONFIG` at an empty directory, so that the socket, the server and the
-/// configuration of the developer never reach a test. They also remove each variable whose name
-/// starts with `OTEL_`, so that the telemetry of the developer never reaches a test, and
+/// `MU_SOCKET` and `MU_SERVER` and point `MU_CONFIG` at an empty directory, so that the socket, the
+/// server and the configuration of the developer never reach a test. They also remove each variable
+/// whose name starts with `OTEL_`, so that the telemetry of the developer never reaches a test, and
 /// `COLORTERM`, so that each test of 24-bit colors sets it. They point `XDG_CACHE_HOME` and
 /// `XDG_DATA_HOME` at directories of the tests. They set [`STOP_WITH_PID`] to the id of the test
 /// process, so that each server stops when the test ends.
