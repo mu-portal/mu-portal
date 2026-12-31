@@ -1040,7 +1040,7 @@ fn list_rows(scene: &Scene, block: &BlockName, view: &PaneView) -> Vec<ListRow> 
         .zip(top..)
         .map(|(mut text, y)| {
             if columns_of(&text) > width {
-                let room = usize::from(width).saturating_sub(columns_of(ELLIPSIS).into());
+                let room = usize::from(width).saturating_sub(scene.profile.width(ELLIPSIS));
                 let (kept, _) = scene.profile.cut(&text, room, false);
                 text = format!("{kept}{ELLIPSIS}");
             } else if columns_of(&text).saturating_add(2) <= width {

@@ -225,7 +225,7 @@ impl Modal {
             if profile.width_of(text) <= room {
                 return text.to_owned();
             }
-            let (kept, _) = profile.cut(text, room.saturating_sub(1), false);
+            let (kept, _) = profile.cut(text, room.saturating_sub(profile.width(ELLIPSIS)), false);
             format!("{kept}{ELLIPSIS}")
         };
         let reasons: Vec<String> = unshown.iter().map(reason).collect();

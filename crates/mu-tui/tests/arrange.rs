@@ -4,6 +4,7 @@ use mu_proto::{Binding, GetClientConfigResponse};
 use mu_tui::arrange_view::{FrameKind, Hit, PointKind, overlay};
 use mu_tui::probe::Outcome;
 use mu_tui::view;
+use mu_tui::width::Profile;
 use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -4439,4 +4440,50 @@ fn a_long_key_name_leaves_out_the_key() {
     let buffer = arrange_at(&mut app, 40, 24);
     let row = text_at(&buffer, 23, 1..=40);
     assert_eq!(row.trim_end(), " No pane shows: chan-public");
+}
+
+/// Tells `app` that its terminal draws `…` in 2 cells.
+fn wide_ellipsis(app: &mut Client) {
+    let outcome = Outcome {
+        profile: Profile::learn(&[("…", 2)]),
+        complete: true,
+        measured: true,
+        ..Outcome::default()
+    };
+    assert_eq!(update(app, Msg::Probe(outcome)), []);
+}
+
+#[test]
+fn a_wide_ellipsis_leaves_the_reason_whole() {
+    let mut app = laptop_set(None, &[], &[]);
+    wide_ellipsis(&mut app);
+    line_in(&mut app, &["chan-a-very-long-name-of-a-channel"]);
+    arrange_at(&mut app, 40, 24);
+    keys(&mut app, "'");
+    let rows = rows_of(&draw_at(&mut app, 40, 24));
+    assert!(
+        rows.iter().any(|row| row.contains("no pane shows it")),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn a_wide_ellipsis_takes_one_cell_more_of_a_list() {
+    let shown = |wide: bool| {
+        let lines = [
+            "output",
+            "editor below main",
+            "output as side right of main, 20",
+            "[outputs.side]",
+            r#"show = ["chan-public", "chan-newbie"]"#,
+        ];
+        let mut app = laptop_with(&lines);
+        if wide {
+            wide_ellipsis(&mut app);
+        }
+        arrange(&mut app);
+        click_pane(&mut app, "side");
+        lists_of(&mut app, "side")[0].1.chars().count()
+    };
+    assert_eq!(shown(true), shown(false) - 1);
 }
