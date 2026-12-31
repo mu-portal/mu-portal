@@ -187,7 +187,7 @@ A rename SHALL close no connection of the device. A client that runs on the devi
 - **THEN** the file `clients/layouts/attic.toml` exists, and the client did not lose its connection
 
 ### Requirement: mu device edit opens the settings in an editor
-`mu device edit <name>` SHALL get the settings of the device from the server, and open them in the editor of `VISUAL`, then of `EDITOR`, then in `vi`. After the editor ends with status 0, the verb SHALL send the text to the server. The server SHALL check it as a client layer, write it and apply it as a reload does. The verb SHALL then print `<name>: saved`. IF the text did not change, THEN it SHALL write nothing and print `<name>: not changed`. For a device with no settings, the editor SHALL open an empty text.
+`mu device edit <name>` SHALL get the settings of the device from the server, and open them in the editor of `VISUAL`, then of `EDITOR`, then in `vi`. For a device with no settings, the editor SHALL open an empty text.
 
 #### Scenario: The first settings of a device
 - **GIVEN** the host is a device with the name `desk` and no settings, and `EDITOR` is a program that writes `echo = "hide"` to its file
@@ -198,6 +198,14 @@ A rename SHALL close no connection of the device. A client that runs on the devi
 - **GIVEN** the device `laptop` is paired with the scope `owner`, the host is a device with the name `desk`, and `EDITOR` on `laptop` is a program that writes `echo = "hide"` to its file
 - **WHEN** the user runs `mu device edit desk` on `laptop`
 - **THEN** `clients/devices/<id of the host>.toml` on the machine of the server holds `echo = "hide"`
+
+### Requirement: mu device edit saves the text of the editor
+After the editor ends with status 0, `mu device edit <name>` SHALL send the text to the server. The server SHALL check it as a client layer, write it and apply it as a reload does. The verb SHALL then print `<name>: saved`. IF the text did not change, THEN it SHALL write nothing and print `<name>: not changed`.
+
+#### Scenario: A client that runs
+- **GIVEN** the settings of the host `desk` hold `echo = "show"`, `mu client` runs on the host, and `EDITOR` is a program that writes `echo = "hide"` to its file
+- **WHEN** the user runs `mu device edit desk`
+- **THEN** stdout is `desk: saved` and a line end, and the client hides the echo lines with no restart
 
 #### Scenario: No change
 - **GIVEN** the settings of `desk` hold `echo = "hide"`, and `EDITOR` is a program that changes nothing

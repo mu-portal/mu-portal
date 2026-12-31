@@ -11,7 +11,7 @@ A test name below stands in backticks. Each scenario of a MODIFIED requirement t
 
 ## 2. The calls and their rules
 
-- [ ] 2.1 Change `crates/mu-proto/proto/mu/v1/portal.proto` as the table of D4 says, with `reserved` for each field that goes. Put the pairing calls into `PairingService`, and give `DeviceService` the rule of the scope `owner` in `crates/mu-server/src/access/policy.cedar`. Make sure that each call is in one table of the test. Verify with `cargo nextest run --locked -p mu-server --lib -E 'test(/access/)'`. Covers: The calls that need the scope owner; The calls that only the host can make; A device with the scope owner manages the devices
+- [ ] 2.1 Change `crates/mu-proto/proto/mu/v1/portal.proto` as the table of D4 says, with `reserved` for each field that goes. Put the pairing calls into `PairingService`, and give `DeviceService` the rule of the scope `owner` in `crates/mu-server/src/access/policy.cedar`. Make sure that each call is in one table of the test. Verify with `cargo nextest run --locked -p mu-server --lib -E 'test(/access/)'`. Covers: The calls about the devices need the scope owner; The calls that only the host can make; A device with the scope owner manages the devices
 - [ ] 2.2 Serve `ListDevices` with the id and `has_settings`, `RenameDevice`, and the revoke that refuses the host and the caller and deletes the settings in a task of its own (D8). Make sure that a caller that goes away does not stop the delete. Verify with `cargo nextest run --locked -p mu-server --lib --test devices`. Covers: mu device rename changes the name of a device; What a revoke refuses; mu device revoke removes a device; A revoke leaves no copy of the device file; A device file that the server cannot use
 - [ ] 2.3 Send `device_name` in `GetClientConfig` and `WatchConfig`, take it as an event in `mu-client`, and put it into the state of `mu-model` (D5). Remove the device from the reports and from the calls of the model. Make sure that the next saved layout has the new name with no restart. Verify with `cargo nextest run --locked -p mu-client -p mu-model`. Covers: The core reports its presence; The client names itself to the server; The span of a report ends early; The telemetry holds no presence; The name of a layout saved from a built-in layout
 
@@ -25,7 +25,7 @@ A test name below stands in backticks. Each scenario of a MODIFIED requirement t
 
 - [ ] 4.1 Remove `--device` from `BootstrapArgs` and `MU_DEVICE` from the code, and give `mu config show` a flag of its own (D11). Make `mu pair --device` set the name of the host. Make sure that `mu join` still offers a name. Verify with `cargo nextest run --locked -p mu-cli --test bootstrap --test pairing`. Covers: mu client takes no device name; mu config show can show another device; mu config show prints one client configuration; mu layout reaches only a private socket; The name of the server in the link
 - [ ] 4.2 Let `mu device` work on a joined server, add `--json`, `show` and `rename`, add the question to `revoke`, and remove `forget` and `DevicePattern` (D9). Make sure that `revoke` with no yes changes nothing. Verify with `cargo nextest run --locked -p mu-cli --test presence --test pairing --test remote`. Covers: mu device list can print JSON; mu device show prints one device; mu device list shows the devices; A line of mu device list shows the presence; A joined server needs no socket; The verbs of the host refuse a joined server
-- [ ] 4.3 Add `mu device edit` with `crates/mu-cli/src/editor.rs` (D9). A test uses a small script as the editor. Make sure that a refused text stays in a file with the mode 0600. Verify with `cargo nextest run --locked -p mu-cli --test config_store -E 'test(/device_edit/)'`. Covers: mu device edit opens the settings in an editor
+- [ ] 4.3 Add `mu device edit` with `crates/mu-cli/src/editor.rs` (D9). A test uses a small script as the editor. Make sure that a refused text stays in a file with the mode 0600. Verify with `cargo nextest run --locked -p mu-cli --test config_store -E 'test(/device_edit/)'`. Covers: mu device edit opens the settings in an editor; mu device edit saves the text of the editor
 
 ## 5. The tests of the other specs
 
@@ -50,6 +50,8 @@ A test name below stands in backticks. Each scenario of a MODIFIED requirement t
 
 | Scenario | Test |
 |---|---|
+| The calls about the devices need the scope owner: A paired device with the scope owner | `an_owner_device_makes_each_call_about_the_devices` |
+| The calls about the devices need the scope owner: A device with a lower scope | `a_lower_scope_makes_no_call_about_the_devices` |
 | Each device has an id that never changes: A rename keeps the id | `a_rename_keeps_the_id_over_a_restart` |
 | Each device has an id that never changes: The same key pairs again | `the_same_key_keeps_its_id` |
 | Each device has an id that never changes: A pairing after a revoke | `a_pairing_after_a_revoke_gives_a_new_id` |
@@ -80,7 +82,8 @@ A test name below stands in backticks. Each scenario of a MODIFIED requirement t
 | A rename reaches a client that runs: A layout after a rename | `a_rename_reaches_an_open_client` |
 | mu device edit opens the settings in an editor: The first settings of a device | `device_edit_makes_the_first_settings` |
 | mu device edit opens the settings in an editor: From another machine | `device_edit_from_a_paired_device` |
-| mu device edit opens the settings in an editor: No change | `device_edit_with_no_change` |
+| mu device edit saves the text of the editor: A client that runs | `device_edit_reaches_an_open_client` |
+| mu device edit saves the text of the editor: No change | `device_edit_with_no_change` |
 | mu device edit loses no text: A bad value | `device_edit_keeps_a_refused_text` |
 | mu device edit loses no text: A change in the meantime | `device_edit_refuses_a_change_in_the_meantime` |
 | mu device revoke asks first and deletes the settings: A yes | `device_revoke_with_a_yes` |
@@ -108,7 +111,6 @@ A test name below stands in backticks. Each scenario of a MODIFIED requirement t
 | A revoked device leaves no copy of the presence file: A copy that stays after a write that failed | `a_copy_that_stays_after_a_failed_write` |
 | A revoked device leaves no copy of the presence file: A write that removes no record | `a_report_leaves_the_copy` |
 | A revoked device leaves no copy of the presence file: A revoke of a device with no record | `a_revoke_with_no_record_deletes_the_copy` |
-| The calls that need the scope owner: A paired device with the scope owner | `an_owner_device_lists_the_devices` |
 | The calls that only the host can make: The Unix socket | `the_host_opens_a_pairing` |
 | The span of a report ends early: A bad first report | `a_bad_first_report_marks_its_span` |
 | The tab of a world marks unseen news: A second screen | `a_second_screen_loses_the_mark` |

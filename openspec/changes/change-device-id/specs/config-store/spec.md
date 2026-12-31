@@ -315,7 +315,7 @@ The field `layout` of a client layer SHALL name a built-in layout or a layout fi
 - **THEN** the two first lines differ
 
 ### Requirement: SaveLayout writes a layout file
-The call `SaveLayout` SHALL take a name, the lines, quiet streams and tables of a layout, a version, and whether the device of the caller uses the layout from now on. The server SHALL check the name and the layout with the rules of a layout file, and then the version. If each check passes, it SHALL write `clients/layouts/<name>.toml` as a whole, so that a reader never sees a part of it. It SHALL then read the directory again, as a reload does. A failed check SHALL be an error that names the reason, and SHALL write nothing.
+The call `SaveLayout` SHALL take a name, the lines, quiet streams and tables of a layout, a version, and whether the caller's device uses the layout. The server SHALL check the name and the layout with the rules of a layout file, and then the version. If each check passes, it SHALL write `clients/layouts/<name>.toml` as a whole, so a reader never sees a part of it. It SHALL then read the directory again, as a reload does. A failed check SHALL give an error with the reason and write nothing.
 
 #### Scenario: A save writes the file
 - **GIVEN** a server serves `<dir>`, which holds no `clients` directory

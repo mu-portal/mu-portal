@@ -183,7 +183,7 @@ The settings files have no migration. A notice names the new path, and the perso
 
 | Requirement | Decision |
 |---|---|
-| The calls that need the scope owner | D4 |
+| The calls about the devices need the scope owner | D4 |
 | The calls that only the host can make | D4 |
 | The client names itself to the server | D9, D11 |
 | A joined server needs no socket | D9, D11 |
@@ -252,6 +252,7 @@ The settings files have no migration. A notice names the new path, and the perso
 | mu device rename changes the name of a device | D8, D9 |
 | A rename reaches a client that runs | D3, D5 |
 | mu device edit opens the settings in an editor | D7, D9 |
+| mu device edit saves the text of the editor | D7, D9 |
 | mu device edit loses no text | D7, D9 |
 | mu device revoke asks first and deletes the settings | D8, D9 |
 | What a revoke refuses | D8, D9 |
