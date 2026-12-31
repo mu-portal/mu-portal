@@ -1,5 +1,5 @@
 //! The resolver: it builds the chain of each world, merges the fields with `figment2`,
-//! accumulates the rules and the scripts, and checks the result.
+//! accumulates the rules, the scripts and the scene commands, and checks the result.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};

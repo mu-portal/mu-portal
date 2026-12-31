@@ -1331,8 +1331,10 @@ message SearchLinesResponse {
   // `Subscribe` gives it.
   repeated Event events = 2;
   // The sequence number to start the next call from, in the same direction: the last line of
-  // the reply if the reply is full, or the last line that the call examined if it stopped at
-  // its count of 20,000 lines. 0 means that the read reached the end of the journal.
+  // the reply if the reply is full, or the last line that the call examined if it stopped
+  // earlier. A call stops at its count of 20,000 lines. A call with `ic` also stops when its
+  // patterns or its reads around the lines take too long, so a short reply is not the end. 0
+  // means that the read reached the end of the journal.
   uint64 next = 3;
   // The time of the last line that the call examined, in milliseconds since the Unix epoch.
   // 0 means that the call examined no line.

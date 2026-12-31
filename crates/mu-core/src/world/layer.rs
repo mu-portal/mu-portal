@@ -112,7 +112,7 @@ pub struct ScriptFile {
 /// The fields of one layer. A field that the layer does not set is `None`.
 ///
 /// The merge serializes the fields, and a `None` field is left out, so it keeps the value of
-/// an earlier layer. The rules, the scripts and `disable` stay out of the merge.
+/// an earlier layer. The rules, the scripts, `disable` and `ic.commands` stay out of the merge.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LayerFields {

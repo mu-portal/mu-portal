@@ -416,7 +416,7 @@ impl Rules {
     /// The rules that decide whether a line is an IC line: each rule with `ic`, and each rule with
     /// `stop` before the last one of them.
     #[must_use]
-    pub fn ic(&self) -> IcRules {
+    pub(crate) fn ic(&self) -> IcRules {
         IcRules(
             self.deciding(|rule| rule.ic.is_some())
                 .into_iter()
@@ -677,7 +677,7 @@ pub const EXCLUDE_BUDGET: Duration = Duration::from_millis(1000);
 pub struct IcSettings {
     /// The quote values of the world, which hold the exclude patterns.
     pub quote: Quote,
-    /// The line rules with the action `ic`.
+    /// The line rules that decide whether a line is an IC line, as [`Rules::ic`] gives them.
     pub rules: IcRules,
     /// The table `ic`.
     pub ic: Ic,
@@ -702,8 +702,9 @@ struct WorldTest {
     settings: IcSettings,
     matches: MatchGuard,
     window: Window,
-    /// Whether each line with text that the test judged is an IC line. An empty line asks for its
-    /// neighbors, so the test can meet a line more than one time.
+    /// What [`Self::keeps`] gave for each line that the test met. For an empty line, this is the
+    /// answer before the look at its neighbors. An empty line asks for its neighbors, so the test
+    /// can meet a line more than one time.
     judged: BTreeMap<Seq, bool>,
 }
 
@@ -848,6 +849,7 @@ impl WorldTest {
     }
 
     /// Whether an exclude pattern, or the first rule with `ic` that matches, drops the line `text`.
+    /// A rule with `stop` that matches before that rule keeps the line.
     fn drops(&mut self, guard: &mut impl Guard, call: &mut Call<'_>, text: &str) -> bool {
         let Self {
             world,
@@ -869,7 +871,7 @@ impl WorldTest {
             }
             let timed = guard.run(subject, || pattern.is_match(text));
             call.spent = call.spent.saturating_add(timed.took);
-            matches.judge(&mut found, subject, timed) == Some(true)
+            matches.judge_quietly(&mut found, subject, timed) == Some(true)
         };
         let dropped = patterns
             .iter()
@@ -1679,6 +1681,23 @@ mod tests {
             [
                 "pattern quote.exclude[0]: one match took more than 250 ms, so the pattern is off \
                  for the rest of this call"
+            ]
+        );
+    }
+
+    /// The text of a panic can quote the line, and the server writes the error to its log.
+    #[test]
+    fn a_pattern_that_panics_gives_an_error_with_no_text_of_the_panic() {
+        let journal = journal_of(&["a1"]);
+        let mut guard = Fake::plan(&[("quote.exclude[0]", &[Act::Panic(Duration::ZERO)])]);
+        let settings = settings(&["^a"], &Rules::default());
+        let (page, errors) = ic_page(&journal, &mut guard, &settings, Seq(0));
+        assert_eq!(page_texts(&page), ["a1"]);
+        assert_eq!(
+            errors,
+            [
+                "pattern quote.exclude[0]: the match panicked, so the pattern is off for the rest \
+                 of this call"
             ]
         );
     }

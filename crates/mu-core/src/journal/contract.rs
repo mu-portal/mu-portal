@@ -86,6 +86,7 @@ macro_rules! journal_contract {
             a_search_for_typed_texts_reads_only_typed_texts,
             a_search_with_no_kind_reads_no_typed_text,
             a_search_for_typed_texts_with_a_query,
+            a_search_for_other_events_with_a_query,
             a_search_reads_before_and_after_a_number,
             a_search_reads_the_text_with_no_color,
             the_pages_of_a_search_give_each_line_one_time,
@@ -1120,6 +1121,24 @@ pub fn a_search_for_typed_texts_with_a_query(make: Make<'_>) {
         ..search_for(Some("alpha/aria"), "waves")
     };
     assert_eq!(found(&*journal, &request), ["//me waves"]);
+}
+
+/// A query with a word that the index of a file could read finds an event that is no line.
+pub fn a_search_for_other_events_with_a_query(make: Make<'_>) {
+    let journal = make();
+    let echo = NewEvent {
+        kind: EventKind::Echo,
+        ..new_event("alpha/aria", "Bob waves.")
+    };
+    journal.append(&echo).unwrap();
+    let request = SearchRequest {
+        kinds: LineKinds {
+            other: true,
+            ..LineKinds::NONE
+        },
+        ..search_for(Some("alpha/aria"), "waves")
+    };
+    assert_eq!(found(&*journal, &request), ["Bob waves."]);
 }
 
 /// A search with no start reads from the newest line. A search before a number reads the lines

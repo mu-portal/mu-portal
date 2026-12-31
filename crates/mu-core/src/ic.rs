@@ -303,14 +303,14 @@ impl Window {
     }
 
     /// The row `back` places before the row `at`, or none before the oldest event of the world.
-    /// `back` grows by 1 from one call to the next. `at` moves with the rows that the call adds.
+    /// `at` moves with the rows that the call adds.
     fn before(
         &mut self,
         reader: &mut Reader<'_>,
         at: &mut usize,
         back: usize,
     ) -> Result<Option<Row>, JournalError> {
-        if back > *at && !self.at_start {
+        while back > *at && !self.at_start {
             *at += self.grow_back(reader)?;
         }
         Ok(at
@@ -323,8 +323,8 @@ impl Window {
     /// connect between them, or no such event is before it and a connect comes after it.
     ///
     /// The screen ends at a connect, at a disconnect or at the end of the journal. A line that is
-    /// too far before that event is no part of it, so a world that is connected for long needs no
-    /// long read.
+    /// too far before that event is no part of it, so only a line near such an event reads back to
+    /// the last connect.
     fn is_login_screen(
         &mut self,
         reader: &mut Reader<'_>,
@@ -369,7 +369,8 @@ impl Window {
     /// outside both times ends the read.
     fn is_reply(&mut self, reader: &mut Reader<'_>, at: &mut usize) -> Result<bool, JournalError> {
         let millis = |count: u32| Duration::from_millis(count.into());
-        let login = millis(self.ic.login_ms());
+        let mut connect = millis(self.ic.login_ms());
+        let mut login = connect;
         // With no scene command, mu cannot tell a pose from another command.
         let mut answer = if self.ic.commands().is_empty() {
             Duration::ZERO
@@ -392,13 +393,17 @@ impl Window {
             if since >= longest {
                 break;
             }
-            match row.mark {
-                Mark::Connect | Mark::Login if since < login => return Ok(true),
-                Mark::Command if since < answer => return Ok(true),
-                // Only the last line of the player decides.
-                Mark::Command | Mark::Scene => answer = Duration::ZERO,
-                _ => {}
+            let limit = match row.mark {
+                Mark::Connect => &mut connect,
+                Mark::Login => &mut login,
+                Mark::Command | Mark::Scene => &mut answer,
+                Mark::Disconnect | Mark::Text | Mark::Other => continue,
+            };
+            if row.mark != Mark::Scene && since < *limit {
+                return Ok(true);
             }
+            // Only the last connect, the last login line and the last line of the player decide.
+            *limit = Duration::ZERO;
         }
         Ok(false)
     }
@@ -627,6 +632,21 @@ mod tests {
     fn a_clock_that_goes_back_after_the_connect() {
         let events = [(0, connect()), (-5000, game("You have no mail."))];
         assert_eq!(ic_lines(&events, &settings(&[], 1000, 2000)), [""; 0]);
+    }
+
+    /// Only the last connect counts, also when an older one is later by the clock.
+    #[test]
+    fn a_clock_that_goes_back_between_two_connects() {
+        let events = [
+            (5000, connect()),
+            (5001, disconnect()),
+            (0, connect()),
+            (700, game("Bob waves.")),
+        ];
+        assert_eq!(
+            ic_lines(&events, &settings(&[":"], 1000, 500)),
+            ["Bob waves."]
+        );
     }
 
     #[test]
@@ -902,10 +922,12 @@ mod tests {
             .copied()
             .take_while(|event| since(event) < ic.login_ms().max(answer_ms))
             .collect();
-        let login = near.iter().any(|event| {
-            matches!(event.kind, EventKind::Connected | EventKind::Login)
-                && since(event) < ic.login_ms()
-        });
+        let login = [EventKind::Connected, EventKind::Login]
+            .into_iter()
+            .any(|kind| {
+                let last = near.iter().find(|event| event.kind == kind);
+                last.is_some_and(|event| since(event) < ic.login_ms())
+            });
         let command = near
             .iter()
             .find(|event| LineKinds::SENT.holds(event))

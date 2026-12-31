@@ -91,7 +91,7 @@ pub struct Opened {
     pub events: Vec<Event>,
 }
 
-/// The kinds of line that a search reads.
+/// The kinds of event that a search reads.
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each field is one kind of an open set, and any mix of them is valid"

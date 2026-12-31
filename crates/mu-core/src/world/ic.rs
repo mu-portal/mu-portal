@@ -76,7 +76,7 @@ impl Ic {
     /// a mark, which starts the line. Any other command is the first word of the line in any
     /// case, alone or with a switch such as `/room` after it.
     #[must_use]
-    pub fn is_scene(&self, line: &str) -> bool {
+    pub(crate) fn is_scene(&self, line: &str) -> bool {
         let line = line.trim_start_matches(' ');
         let word = line.split(' ').next().unwrap_or_default().to_lowercase();
         self.commands.iter().any(|command| {

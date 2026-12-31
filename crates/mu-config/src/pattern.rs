@@ -253,9 +253,7 @@ impl MatchGuard {
             }
             Ran::Panicked(payload) => {
                 self.turn_off(subject);
-                let text = format!(
-                    "{noun} {subject}: the match panicked, so the {noun} is off {until}: {payload}"
-                );
+                let text = format!("{}: {payload}", self.panicked(subject));
                 self.report(errors, subject, ErrorKind::Panicked, text);
                 return None;
             }
@@ -269,6 +267,33 @@ impl MatchGuard {
             self.report(errors, subject, ErrorKind::SlowRule, text);
         }
         value
+    }
+
+    /// The result of one match of `subject`, as [`Self::judge`] gives it. The text of an error
+    /// holds no text of the line.
+    pub fn judge_quietly<T>(
+        &mut self,
+        errors: &mut Vec<RuleError>,
+        subject: &str,
+        timed: Timed<T>,
+    ) -> Option<T> {
+        // The text of a panic can quote the line.
+        let ran = match timed.ran {
+            Ran::Panicked(_) => {
+                self.turn_off(subject);
+                let text = self.panicked(subject);
+                self.report(errors, subject, ErrorKind::Panicked, text);
+                return None;
+            }
+            ran => ran,
+        };
+        self.judge(errors, subject, Timed { ran, ..timed })
+    }
+
+    /// The text of the error of a match of `subject` that panicked, with no text of the panic.
+    fn panicked(&self, subject: &str) -> String {
+        let (noun, until) = (self.noun, self.until);
+        format!("{noun} {subject}: the match panicked, so the {noun} is off {until}")
     }
 
     /// The result of one match of `subject`, by the policy that each error turns the subject off
@@ -289,10 +314,7 @@ impl MatchGuard {
         let (noun, until) = (self.noun, self.until);
         match error.kind {
             // The text of a panic can quote the line.
-            ErrorKind::Panicked => {
-                error.text =
-                    format!("{noun} {subject}: the match panicked, so the {noun} is off {until}");
-            }
+            ErrorKind::Panicked => error.text = self.panicked(subject),
             ErrorKind::SlowMatch | ErrorKind::EngineError => {
                 self.turn_off(subject);
                 error.text = format!("{}, and the {noun} is off {until}", error.text);

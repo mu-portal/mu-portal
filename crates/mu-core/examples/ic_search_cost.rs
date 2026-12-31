@@ -16,6 +16,7 @@
 //!
 //! Each call reads from the newest line with a step of 20,000 rows, as a call of `SearchLines`
 //! does. The program keeps its three journal files in the directory, so a second run makes none.
+//! The appended lines stay in the files, so the fourth call needs a new file `scene.db`.
 //!
 //! `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory> [<runs>]`
 //!
@@ -33,8 +34,8 @@ use mu_core::journal::search_dropping;
 use mu_core::rules::{EXCLUDE_BUDGET, IcSettings, drop_test};
 use mu_core::world::{Ic, IcFields, QuoteFields};
 use mu_core::{
-    EventKind, FileJournal, Journal, LineKinds, NewEvent, Quote, SearchPage, SearchRequest,
-    SearchStart, Source, WorldName,
+    EventKind, FileJournal, Journal, JournalError, LineKinds, NewEvent, Quote, SearchPage,
+    SearchRequest, SearchStart, Source, WorldName,
 };
 
 /// The events of each journal file.
@@ -49,6 +50,7 @@ const PAUSE: Duration = Duration::from_millis(1);
 /// The runs of a call whose median the program prints.
 const RUNS: usize = 5;
 const WORLD: &str = "alpha/aria";
+const APPENDER_PANICKED: &str = "the thread that appends panicked";
 const WORDS: &[&str] = &[
     "the", "dragon", "enters", "cave", "with", "a", "torch", "and", "looks", "around", "slowly",
     "then", "says", "hello", "to", "everyone", "in", "room", "smiles", "waves",
@@ -131,7 +133,8 @@ fn scene(number: usize) -> NewEvent {
     }
 }
 
-/// The journal file `name` of `dir`. If the file is new, it gets [`LINES`] events of `event`.
+/// The journal file `name` of `dir`. If the file is new, it gets [`LINES`] events of `event`. A file
+/// with fewer events is an error, because an earlier run did not fill it.
 fn journal(
     dir: &Path,
     name: &str,
@@ -144,6 +147,14 @@ fn journal(
         for number in 0..LINES {
             journal.append(&event(number))?;
         }
+    }
+    let events = journal.last().0;
+    if events < u64::try_from(LINES)? {
+        return Err(format!(
+            "{} holds only {events} events, so delete it",
+            path.display()
+        )
+        .into());
     }
     Ok(journal)
 }
@@ -225,20 +236,18 @@ fn print_median(
     Ok(())
 }
 
-/// Appends lines to `journal` until `done` is set, with [`PAUSE`] after each one. An append that fails ends them.
-fn appends(journal: &FileJournal, done: &AtomicBool) -> Waits {
+/// Appends lines to `journal` until `done` is set, with [`PAUSE`] after each one.
+fn appends(journal: &FileJournal, done: &AtomicBool) -> Result<Waits, JournalError> {
     let mut waits = Waits::default();
     let first = Instant::now();
     while !done.load(Ordering::Relaxed) {
         let at = first.elapsed();
         let start = Instant::now();
-        if journal.append(&line("a".repeat(40))).is_err() {
-            break;
-        }
+        journal.append(&line("a".repeat(40)))?;
         waits.add(at, start.elapsed());
         thread::sleep(PAUSE);
     }
-    waits
+    Ok(waits)
 }
 
 /// Prints `runs` runs of `search`, each while a thread appends to `journal`, and the waits of the
@@ -255,16 +264,18 @@ fn with_appends(
             let appender = scope.spawn(|| appends(journal, &done));
             thread::sleep(EXCLUDE_BUDGET);
             done.store(true, Ordering::Relaxed);
-            appender.join().unwrap_or_default()
-        });
+            appender.join()
+        })
+        .map_err(|_| APPENDER_PANICKED)??;
         println!("run {run}, appends for 1 second with no search: {alone}");
         let done = AtomicBool::new(false);
         let (result, waits) = thread::scope(|scope| {
             let appender = scope.spawn(|| appends(journal, &done));
             let result = search();
             done.store(true, Ordering::Relaxed);
-            (result, appender.join().unwrap_or_default())
+            (result, appender.join())
         });
+        let waits = waits.map_err(|_| APPENDER_PANICKED)??;
         let (page, judged, took, first_read) = result?;
         println!(
             "run {run}, {what}: {took:?}, {} rows examined, {judged} lines judged, {} lines given, \
