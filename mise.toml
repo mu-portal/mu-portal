@@ -4,23 +4,22 @@
 [settings]
 # The Rust release comes from rust-toolchain.toml, which rustup also reads.
 idiomatic_version_file_enable_tools = ["rust"]
-# mise takes a `cargo:` tool as a prebuilt program where its crate offers one, and builds it otherwise.
-cargo.binstall_native = true
 
 [tools]
 actionlint = "1.7.12"
 cargo-deny = "0.22.3"
 # dist-workspace.toml pins the same release, and `mise run lint:release` compares them.
 cargo-dist = "0.34.0"
+cargo-insta = "1.49.0"
 cargo-zigbuild = "0.25.1"
-"cargo:cargo-insta" = "1.49.0"
-"cargo:cargo-nextest" = "0.9.154"
 changie = "1.27.0"
 cosign = "3.1.7"
 # The two tools for the licenses and the crates of a release come as programs, and not as crates,
 # because a build of them takes minutes.
 "github:CycloneDX/cyclonedx-rust-cargo" = { version = "0.5.10", version_prefix = "cargo-cyclonedx-" }
 "github:EmbarkStudios/cargo-about" = "0.9.3"
+# cargo-nextest. The tags of its releases start with the name of the program.
+"github:nextest-rs/nextest" = { version = "0.9.154", version_prefix = "cargo-nextest-" }
 gitleaks = "8.30.1"
 hk = "2.19.0"
 node = "26.15.1"
