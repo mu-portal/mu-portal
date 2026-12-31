@@ -38,7 +38,7 @@ A game file can set each value of the table again. The part [Types and extends](
 
 ## Pages and channels
 
-The type has a line rule for pages and a line rule for channels. A page that you receive or send starts with `<PM> (to`, and it gets the stream `pages`. A line of a channel starts with the name of the channel between `<` and `>`, and it gets a stream with that name, such as `chan-public`. Each line also stays in the stream `main`. So if your layout has no pane for these streams, you lose no line. Some lines start like a channel line and are none, such as the OOC talk of a room. The part [The line rules of the built-in types](/guides/configuration/#the-line-rules-of-the-built-in-types) names them.
+The type has a line rule for pages and a line rule for channels. A page that you receive or send starts with `<PM> (to`, and it gets the stream `pages`. A line of a channel starts with the name of the channel between `<` and `>`, and it gets a stream with that name, such as `chan-public`. Each line also stays in the stream `main`. So if your layout has no pane for these streams, you lose no line. Some lines start like a channel line and are none, such as the OOC talk of a room, which starts with `<OOC>`. The part [The line rules of the built-in types](/guides/configuration/#the-line-rules-of-the-built-in-types) names them.
 
 `mu world match` shows the streams of a line. It needs no connection to the game:
 
@@ -49,6 +49,10 @@ chan-public,main	<Public> Bob says, "Hello."
 ```
 
 To give the pages and each channel a pane of their own, read [An output for each channel](/guides/layouts/#an-output-for-each-channel).
+
+## IC lines
+
+The [IC lines](/guides/configuration/#ic-lines) of the search view leave out the OOC talk of a room, which starts with `<OOC>`. They also leave out the notices `Bob has connected.` and `Bob has disconnected.`, also with ` here` before the period. A roll with `<FS3>` and a combat message with `<FS3Combat>` stay. The answer to a command is no IC line. The scene commands of the type are `"`, `:`, `;`, `\`, `'`, `>`, `say`, `pose`, `emit`, `ooc` and `scene/emit`, so what they show in the room stays. If your game has another pose command, add it to `ic.commands`.
 
 ## The commands that you type
 

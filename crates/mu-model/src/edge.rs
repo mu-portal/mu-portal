@@ -338,8 +338,8 @@ pub enum SearchKinds {
     Game,
     /// The lines that the player sent.
     Sent,
-    /// The IC lines: the lines of the game whose one stream is `main`, without the lines that an
-    /// exclude pattern of their world matches.
+    /// The IC lines: the lines of the game that are in character, as the server finds them with the
+    /// configuration of their world.
     Ic,
 }
 

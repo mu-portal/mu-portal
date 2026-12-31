@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fancy_regex::{Captures, Regex};
-use mu_config::ansi::plain;
+use mu_config::ansi::{has_visible_text, plain};
 use mu_config::layout::NAME_MAX;
 use mu_config::line_style::{LineStyle, StyleRule, StyleRules};
 use mu_config::pattern;
@@ -17,9 +17,10 @@ pub(crate) use mu_config::pattern::{Guard, MatchGuard, SLOW_CALL, Watch, compile
 use mu_config::stream::{NOTICES, SENT, STREAMS_MAX, StreamName, Streams};
 use mu_config::theme::ThemeValue;
 
-use crate::event::Event;
-use crate::journal::Judged;
-use crate::world::{ConfigError, Entry, FieldError, MatchKib, Quote};
+use crate::event::{Event, Seq};
+use crate::ic::{Limits, Reader, Window};
+use crate::journal::{Journal, JournalError, Judged};
+use crate::world::{ConfigError, Entry, FieldError, Ic, MatchKib, Quote};
 use crate::world_name::WorldName;
 
 /// The name in the errors of the streams that a hook set.
@@ -36,10 +37,10 @@ pub const LINES_DEFAULT: u16 = 100;
 pub const LINES_MAX: u16 = 1000;
 
 /// The fields of a rule with an action.
-const FIELDS: &[&str] = &["pattern", "until", "lines", "stream", "stop", "style"];
+const FIELDS: &[&str] = &["pattern", "until", "lines", "stream", "stop", "style", "ic"];
 
 /// The fields that are actions.
-const ACTIONS: &[&str] = &["stream", "stop", "style"];
+const ACTIONS: &[&str] = &["stream", "stop", "style", "ic"];
 
 /// One entry of `stream`: a fixed name, or a text with `$` that the captures expand.
 #[derive(Clone, Debug)]
@@ -69,6 +70,8 @@ pub struct Rule {
     stop: bool,
     /// The action `style`, which each client applies.
     style: Option<LineStyle>,
+    /// The action `ic`: whether a search for the IC lines keeps the line.
+    ic: Option<bool>,
 }
 
 fn regex(name: &str, field: &str, value: &toml::Value) -> Result<Regex, FieldError> {
@@ -192,6 +195,18 @@ fn style(name: &str, matcher: &Match, value: &toml::Value) -> Result<LineStyle, 
     })
 }
 
+/// The field `field` of the rule `name` in `table`, or none if the rule does not have it.
+fn truth(name: &str, field: &str, table: &toml::Table) -> Result<Option<bool>, FieldError> {
+    table
+        .get(field)
+        .map(|value| {
+            value
+                .as_bool()
+                .ok_or_else(|| field_error(name, field, "must be true or false"))
+        })
+        .transpose()
+}
+
 impl Rule {
     /// The rule `name` of `table`, or none for a table with no action, which does nothing. TOML
     /// reads `[rules.a.b]` as the table `b` of the rule `a`, so an action in there is an error.
@@ -234,22 +249,24 @@ impl Rule {
         let streams = table
             .get("stream")
             .map_or_else(|| Ok(Vec::new()), |stream| templates(name, stream))?;
-        let stop = table.get("stop").map_or(Ok(false), |stop| {
-            stop.as_bool()
-                .ok_or_else(|| field_error(name, "stop", "must be true or false"))
-        })?;
+        let stop = truth(name, "stop", table)?.unwrap_or(false);
         let style = table
             .get("style")
             .map(|value| style(name, &matcher, value))
             .transpose()?;
+        let ic = truth(name, "ic", table)?;
+        if ic.is_some() && matcher.until.is_some() {
+            return Err(field_error(name, "ic", "does not go with until"));
+        }
         // A rule with only `stop = false` has no action.
         Ok(
-            (stop || !streams.is_empty() || style.is_some()).then(|| Self {
+            (stop || !streams.is_empty() || style.is_some() || ic.is_some()).then(|| Self {
                 name: name.to_owned(),
                 matcher,
                 streams,
                 stop,
                 style,
+                ic,
             }),
         )
     }
@@ -261,7 +278,7 @@ impl Rule {
     }
 
     /// Whether the rule has no effect on the streams of a line.
-    fn only_styles(&self) -> bool {
+    fn keeps_streams(&self) -> bool {
         self.streams.is_empty() && !self.stop
     }
 
@@ -365,14 +382,13 @@ impl Rules {
     /// for each `match_kib`.
     #[must_use]
     pub fn styles(&self, match_kib: MatchKib) -> StyleRules {
-        let compiled = self.compiled();
-        let Some(last) = compiled.iter().rposition(|rule| rule.style.is_some()) else {
+        let rules = self.deciding(|rule| rule.style.is_some());
+        if rules.is_empty() {
             return StyleRules::default();
-        };
+        }
         StyleRules {
-            rules: compiled[..=last]
-                .iter()
-                .filter(|rule| rule.stop || rule.style.is_some())
+            rules: rules
+                .into_iter()
                 .map(|rule| StyleRule {
                     name: rule.name.clone(),
                     pattern: rule.matcher.pattern.clone(),
@@ -383,6 +399,61 @@ impl Rules {
             match_kib: match_kib.kib().into(),
         }
     }
+
+    /// The rules that decide the action that `acts` finds, in order: each rule with the action, and
+    /// each rule with `stop` before the last one of them.
+    fn deciding(&self, acts: impl Fn(&Rule) -> bool) -> Vec<&Rule> {
+        let compiled = self.compiled();
+        let Some(last) = compiled.iter().rposition(&acts) else {
+            return Vec::new();
+        };
+        compiled[..=last]
+            .iter()
+            .filter(|rule| rule.stop || acts(rule))
+            .collect()
+    }
+
+    /// The rules that decide whether a line is an IC line: each rule with `ic`, and each rule with
+    /// `stop` before the last one of them.
+    #[must_use]
+    pub(crate) fn ic(&self) -> IcRules {
+        IcRules(
+            self.deciding(|rule| rule.ic.is_some())
+                .into_iter()
+                .map(|rule| IcRule {
+                    subject: format!("rules.{}", rule.name),
+                    pattern: rule.matcher.pattern.clone(),
+                    ic: rule.ic,
+                })
+                .collect(),
+        )
+    }
+}
+
+/// The rules of a world that decide whether a line is an IC line, in order. A clone is cheap.
+#[derive(Clone, Debug, Default)]
+pub struct IcRules(Arc<[IcRule]>);
+
+impl PartialEq for IcRules {
+    fn eq(&self, other: &Self) -> bool {
+        fn parts(rules: &IcRules) -> impl Iterator<Item = (&str, &str, Option<bool>)> {
+            rules
+                .0
+                .iter()
+                .map(|rule| (rule.subject.as_str(), rule.pattern.as_str(), rule.ic))
+        }
+        parts(self).eq(parts(other))
+    }
+}
+
+/// One rule of [`IcRules`].
+#[derive(Clone, Debug)]
+struct IcRule {
+    /// What an error calls the pattern: `rules.` and the name of the rule.
+    subject: String,
+    pattern: Regex,
+    /// The action `ic`, or none for a rule that only stops the check.
+    ic: Option<bool>,
 }
 
 /// The streams of one line, and the errors of the rules on it.
@@ -448,7 +519,7 @@ impl RuleState {
         let mut errors = Vec::new();
         let mut streams = Vec::new();
         for rule in rules.compiled() {
-            if rule.only_styles() || self.matches.is_off(&rule.name) {
+            if rule.keeps_streams() || self.matches.is_off(&rule.name) {
                 continue;
             }
             let Some(names) = self.apply(guard, &mut errors, rule, plain) else {
@@ -596,113 +667,223 @@ pub(crate) fn cut(text: &str, match_kib: MatchKib) -> &str {
     pattern::cut(text, match_kib.bytes())
 }
 
-/// The most time that the matches of the exclude patterns take together in one call of a search.
-/// A call that passes it stops after its line.
+/// The most time that the matches of the exclude patterns and of the rules with `ic` take together
+/// in one call of a search. A call that passes it stops after its line.
 pub const EXCLUDE_BUDGET: Duration = Duration::from_millis(1000);
 
-/// The exclude patterns of one world, as a drop test reads them.
-#[derive(Clone, Debug)]
-pub struct Exclude {
-    /// The quote values of the world, which hold the patterns.
+/// What says in a world which lines are IC lines. The default is the one of a world that the
+/// configuration does not have.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct IcSettings {
+    /// The quote values of the world, which hold the exclude patterns.
     pub quote: Quote,
+    /// The line rules that decide whether a line is an IC line, as `Rules::ic` gives them.
+    pub rules: IcRules,
+    /// The table `ic`.
+    pub ic: Ic,
     /// The count of KiB of a line that a pattern sees.
     pub match_kib: MatchKib,
 }
 
-/// The function that gives a drop test the exclude patterns of a world.
-type PatternsOf<'a> = Box<dyn FnMut(&WorldName) -> Option<Exclude> + 'a>;
+/// The function that gives a drop test the settings of a world.
+type SettingsOf<'a> = Box<dyn FnMut(&WorldName) -> Option<IcSettings> + 'a>;
 
-/// The patterns of one world in a drop test, and the guard of their matches.
-struct Excluded {
-    exclude: Exclude,
-    matches: MatchGuard,
-}
-
-/// The drop test of one search for IC lines. It drops a line that an exclude pattern of the
-/// world of the line matches. It lives for one call of the search, so a pattern that it turns
-/// off is on again in the next call.
-pub struct DropTest<'a> {
-    patterns: PatternsOf<'a>,
-    /// The patterns of each world that the test asked for. A world with no pattern has none.
-    worlds: BTreeMap<WorldName, Option<Excluded>>,
+/// What a drop test shares between the worlds of one call.
+struct Call<'a> {
+    reader: Reader<'a>,
     /// The time of each match so far.
     spent: Duration,
     errors: Vec<(WorldName, RuleError)>,
 }
 
-/// A drop test that asks `patterns` one time for the exclude patterns of each world. A world
-/// for which `patterns` gives none has no pattern, so the test keeps each of its lines.
+/// One world in a drop test.
+struct WorldTest {
+    world: WorldName,
+    settings: IcSettings,
+    matches: MatchGuard,
+    window: Window,
+    /// What [`Self::keeps`] gave for each line that the test met. For an empty line, this is the
+    /// answer before the look at its neighbors. An empty line asks for its neighbors, so the test
+    /// can meet a line more than one time.
+    judged: BTreeMap<Seq, bool>,
+}
+
+/// The drop test of one search for IC lines. It drops each line that is no IC line of its world.
+/// It lives for one call of the search, so a pattern that it turns off is on again in the next
+/// call.
+pub struct DropTest<'a> {
+    settings: SettingsOf<'a>,
+    worlds: BTreeMap<WorldName, WorldTest>,
+    call: Call<'a>,
+}
+
+/// A drop test that reads the events around a line from `journal`, and asks `settings` one time
+/// for the settings of each world. A world for which `settings` gives none has the default ones.
 #[must_use]
-pub fn drop_test<'a>(patterns: impl FnMut(&WorldName) -> Option<Exclude> + 'a) -> DropTest<'a> {
+pub fn drop_test<'a>(
+    journal: &'a dyn Journal,
+    settings: impl FnMut(&WorldName) -> Option<IcSettings> + 'a,
+) -> DropTest<'a> {
+    drop_test_within(journal, Limits::SEARCH, settings)
+}
+
+/// The test of [`drop_test`] with the limits `limits` for its reads.
+pub(crate) fn drop_test_within<'a>(
+    journal: &'a dyn Journal,
+    limits: Limits,
+    settings: impl FnMut(&WorldName) -> Option<IcSettings> + 'a,
+) -> DropTest<'a> {
     DropTest {
-        patterns: Box::new(patterns),
+        settings: Box::new(settings),
         worlds: BTreeMap::new(),
-        spent: Duration::ZERO,
-        errors: Vec::new(),
+        call: Call {
+            reader: Reader::new(journal, limits),
+            spent: Duration::ZERO,
+            errors: Vec::new(),
+        },
     }
 }
 
 impl DropTest<'_> {
-    /// Whether an exclude pattern of the world of `event` drops it, and whether the search
-    /// stops after it. A pattern sees the first `match_kib` KiB of the text of the line without
-    /// its colors.
+    /// Whether the search drops `event`, a line of the game whose one stream is `main`, and whether
+    /// it stops after it.
+    ///
+    /// The patterns run first: the exclude patterns of the world, and then its rules with `ic`. A
+    /// pattern sees the first `match_kib` KiB of the text of the line without its colors. Only a
+    /// line that they keep reads the events around it.
     ///
     /// A match that fails counts as no match. A pattern whose match takes more than 250 ms, or
     /// panics, is off for the rest of the test, and the result of a slow match stands for its
     /// line. The search stops when the matches of the test took more than
-    /// [`EXCLUDE_BUDGET`] together.
-    pub fn judge(&mut self, event: &Event) -> Judged {
+    /// [`EXCLUDE_BUDGET`] together, or when the test read too many rows.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Journal::search`].
+    pub fn judge(&mut self, event: &Event) -> Result<Judged, JournalError> {
         self.judge_with(&mut Watch, event)
     }
 
-    pub(crate) fn judge_with<G: Guard>(&mut self, guard: &mut G, event: &Event) -> Judged {
+    pub(crate) fn judge_with<G: Guard>(
+        &mut self,
+        guard: &mut G,
+        event: &Event,
+    ) -> Result<Judged, JournalError> {
         let Self {
-            patterns,
+            settings,
             worlds,
-            spent,
-            errors,
+            call,
         } = self;
-        if !worlds.contains_key(&event.world) {
-            let excluded = patterns(&event.world).map(|exclude| Excluded {
-                exclude,
-                matches: MatchGuard::new("exclude pattern", "for the rest of this call"),
-            });
-            worlds.insert(event.world.clone(), excluded);
-        }
-        let Some(Some(Excluded { exclude, matches })) = worlds.get_mut(&event.world) else {
-            return Judged::default();
-        };
-        let patterns = exclude.quote.exclude();
-        if patterns.is_empty() {
-            return Judged::default();
-        }
-        let plain = plain(&event.text);
-        let text = cut(&plain, exclude.match_kib);
-        let mut found = Vec::new();
-        let mut dropped = false;
-        for (index, pattern) in patterns.iter().enumerate() {
-            let subject = format!("quote.exclude[{index}]");
-            if matches.is_off(&subject) {
-                continue;
+        let test = worlds.entry(event.world.clone()).or_insert_with(|| {
+            let world = event.world.clone();
+            let settings = settings(&world).unwrap_or_default();
+            WorldTest {
+                window: Window::new(world.clone(), settings.ic.clone()),
+                world,
+                settings,
+                matches: MatchGuard::new("pattern", "for the rest of this call"),
+                judged: BTreeMap::new(),
             }
-            let timed = guard.run(&subject, || pattern.is_match(text));
-            *spent = spent.saturating_add(timed.took);
-            if matches.judge(&mut found, &subject, timed) == Some(true) {
-                dropped = true;
-                break;
-            }
-        }
-        errors.extend(found.into_iter().map(|error| (event.world.clone(), error)));
-        Judged {
-            dropped,
-            stop: *spent > EXCLUDE_BUDGET,
-        }
+        });
+        let is_ic = test.is_ic(guard, call, event)?;
+        Ok(Judged {
+            dropped: !is_ic,
+            stop: call.spent > EXCLUDE_BUDGET || call.reader.is_spent(),
+        })
     }
 
     /// The errors of the patterns since the last call of this function, each with its world. An
-    /// error names its pattern by its place in `quote.exclude`, and holds no text of a line.
+    /// error names its pattern by its place in `quote.exclude` or by the name of its rule, and holds
+    /// no text of a line.
     pub fn take_errors(&mut self) -> Vec<(WorldName, RuleError)> {
-        std::mem::take(&mut self.errors)
+        std::mem::take(&mut self.call.errors)
+    }
+}
+
+impl WorldTest {
+    /// Whether `event` is an IC line. An empty line is one only between two of them.
+    fn is_ic(
+        &mut self,
+        guard: &mut impl Guard,
+        call: &mut Call<'_>,
+        event: &Event,
+    ) -> Result<bool, JournalError> {
+        if has_visible_text(&event.text) {
+            return self.keeps(guard, call, event);
+        }
+        if !self.keeps(guard, call, event)? {
+            return Ok(false);
+        }
+        let Some(neighbors) = self.window.neighbors(&mut call.reader, event)? else {
+            return Ok(false);
+        };
+        for seq in neighbors {
+            let is_ic = match self.judged.get(&seq) {
+                Some(is_ic) => *is_ic,
+                None => match call.reader.event(&self.world, seq)? {
+                    Some(line) => self.keeps(guard, call, &line)?,
+                    None => false,
+                },
+            };
+            if !is_ic {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Whether the patterns and the events around `event` let it be an IC line.
+    fn keeps(
+        &mut self,
+        guard: &mut impl Guard,
+        call: &mut Call<'_>,
+        event: &Event,
+    ) -> Result<bool, JournalError> {
+        if let Some(keeps) = self.judged.get(&event.seq) {
+            return Ok(*keeps);
+        }
+        let keeps = !self.drops(guard, call, &event.text)
+            && !self.window.is_login_or_answer(&mut call.reader, event)?;
+        self.judged.insert(event.seq, keeps);
+        Ok(keeps)
+    }
+
+    /// Whether an exclude pattern, or the first rule with `ic` that matches, drops the line `text`.
+    /// A rule with `stop` that matches before that rule keeps the line.
+    fn drops(&mut self, guard: &mut impl Guard, call: &mut Call<'_>, text: &str) -> bool {
+        let Self {
+            world,
+            settings,
+            matches,
+            ..
+        } = self;
+        let patterns = settings.quote.exclude();
+        let rules = &settings.rules.0;
+        if patterns.is_empty() && rules.is_empty() {
+            return false;
+        }
+        let plain = plain(text);
+        let text = cut(&plain, settings.match_kib);
+        let mut found = Vec::new();
+        let mut hit = |subject: &str, pattern: &Regex| {
+            if matches.is_off(subject) {
+                return false;
+            }
+            let timed = guard.run(subject, || pattern.is_match(text));
+            call.spent = call.spent.saturating_add(timed.took);
+            matches.judge_quietly(&mut found, subject, timed) == Some(true)
+        };
+        let dropped = patterns
+            .iter()
+            .enumerate()
+            .any(|(index, pattern)| hit(&format!("quote.exclude[{index}]"), pattern))
+            || rules
+                .iter()
+                .find(|rule| hit(&rule.subject, &rule.pattern))
+                .is_some_and(|rule| rule.ic == Some(false));
+        call.errors
+            .extend(found.into_iter().map(|error| (world.clone(), error)));
+        dropped
     }
 }
 
@@ -713,10 +894,10 @@ mod tests {
     use mu_config::pattern::{Ran, Timed};
 
     use super::*;
-    use crate::event::{EventKind, NewEvent, Seq, Source};
+    use crate::event::{EventKind, NewEvent, Source};
     use crate::journal::{
-        DEFAULT_CAPACITY, Journal as _, LineKinds, MemoryJournal, SearchPage, SearchRequest,
-        SearchStart, search_dropping,
+        DEFAULT_CAPACITY, LineKinds, MemoryJournal, SearchPage, SearchRequest, SearchStart,
+        search_dropping,
     };
     use crate::world::{LayerOrigin, QuoteFields};
     use mu_config::matching::Query;
@@ -1420,41 +1601,38 @@ mod tests {
         journal
     }
 
-    /// The exclude patterns `patterns` of a world.
-    fn exclude(patterns: &[&str]) -> Exclude {
+    /// The settings of a world with the exclude patterns `patterns` and the rules `rules`.
+    fn settings(patterns: &[&str], rules: &Rules) -> IcSettings {
         let fields = QuoteFields {
             exclude: Some(patterns.iter().map(|text| (*text).to_owned()).collect()),
             ..QuoteFields::default()
         };
-        Exclude {
+        IcSettings {
             quote: Quote::new(&fields).expect("good patterns"),
-            match_kib: MatchKib::DEFAULT,
+            rules: rules.ic(),
+            ..IcSettings::default()
         }
     }
 
     /// One call of a search for the IC lines of `alpha/aria` on `journal`, toward newer lines
-    /// from the line after `after`, with the exclude patterns `patterns` and the guard `guard`.
+    /// from the line after `after`, with the settings `settings` and the guard `guard`.
     /// Gives the page and the text of each error of a pattern.
     fn ic_page(
         journal: &MemoryJournal,
         guard: &mut Fake,
-        patterns: &[&str],
+        settings: &IcSettings,
         after: Seq,
     ) -> (SearchPage, Vec<String>) {
         let request = SearchRequest {
             world: Some("alpha/aria".parse().expect("a name")),
             query: Query::new(""),
-            kinds: LineKinds {
-                game: true,
-                sent: false,
-                typed: false,
-            },
+            kinds: LineKinds::GAME,
             start: SearchStart::After(after),
             limit: 100,
             step: 20_000,
             only_main: true,
         };
-        let mut test = drop_test(|_| Some(exclude(patterns)));
+        let mut test = drop_test(journal, |_| Some(settings.clone()));
         let page = search_dropping(journal, &request, &mut |event| {
             test.judge_with(guard, event)
         })
@@ -1479,9 +1657,10 @@ mod tests {
         let journal = journal_of(&lines);
         let took = [Act::Took(Duration::from_millis(200)); 9];
         let mut guard = Fake::plan(&[("quote.exclude[0]", &took)]);
-        let (first, _) = ic_page(&journal, &mut guard, &["^x"], Seq(0));
+        let settings = settings(&["^x"], &Rules::default());
+        let (first, _) = ic_page(&journal, &mut guard, &settings, Seq(0));
         let next = first.next.expect("the place of the next call");
-        let (second, _) = ic_page(&journal, &mut guard, &["^x"], next);
+        let (second, _) = ic_page(&journal, &mut guard, &settings, next);
         assert_eq!((page_texts(&first), next), (lines[..6].to_vec(), Seq(6)));
         assert_eq!(
             (page_texts(&second), second.next),
@@ -1493,16 +1672,72 @@ mod tests {
     fn a_slow_pattern_is_off_for_the_rest_of_the_call() {
         let journal = journal_of(&["a1", "a2", "b1"]);
         let mut guard = Fake::plan(&[("quote.exclude[0]", &[Act::Took(SLOWER)])]);
-        let (page, errors) = ic_page(&journal, &mut guard, &["^a", "^b"], Seq(0));
+        let settings = settings(&["^a", "^b"], &Rules::default());
+        let (page, errors) = ic_page(&journal, &mut guard, &settings, Seq(0));
         assert_eq!(page_texts(&page), ["a2"]);
         assert_eq!(guard.calls("quote.exclude[0]"), 1);
         assert_eq!(
             errors,
             [
-                "exclude pattern quote.exclude[0]: one match took more than 250 ms, so the \
-              exclude pattern is off for the rest of this call"
+                "pattern quote.exclude[0]: one match took more than 250 ms, so the pattern is off \
+                 for the rest of this call"
             ]
         );
+    }
+
+    #[test]
+    fn the_patterns_after_one_that_fails_judge_the_same_line() {
+        let failed = Act::Backtrack(Duration::ZERO);
+        let rules = rules(&[
+            ("fails", "pattern = '^a'\nic = false"),
+            ("drops", "pattern = '^a'\nic = false"),
+        ]);
+        let journal = journal_of(&["a1"]);
+        let mut guard = Fake::plan(&[("quote.exclude[0]", &[failed]), ("rules.fails", &[failed])]);
+        let (page, errors) = ic_page(&journal, &mut guard, &settings(&["^a"], &rules), Seq(0));
+        assert_eq!(page_texts(&page), [""; 0]);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+    }
+
+    /// The text of a panic can quote the line, and the server writes the error to its log.
+    #[test]
+    fn a_pattern_that_panics_gives_an_error_with_no_text_of_the_panic() {
+        let journal = journal_of(&["a1"]);
+        let mut guard = Fake::plan(&[("quote.exclude[0]", &[Act::Panic(Duration::ZERO)])]);
+        let settings = settings(&["^a"], &Rules::default());
+        let (page, errors) = ic_page(&journal, &mut guard, &settings, Seq(0));
+        assert_eq!(page_texts(&page), ["a1"]);
+        assert_eq!(
+            errors,
+            [
+                "pattern quote.exclude[0]: the match panicked, so the pattern is off for the rest \
+                 of this call"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pattern_of_a_rule_counts_too() {
+        let journal = journal_of(&["a1", "a2", "a3", "a4"]);
+        let took = [Act::Took(Duration::from_millis(200)); 4];
+        let mut guard = Fake::plan(&[("quote.exclude[0]", &took), ("rules.sep", &took)]);
+        let rules = rules(&[("sep", "pattern = '^y'\nic = false")]);
+        let (page, _) = ic_page(&journal, &mut guard, &settings(&["^x"], &rules), Seq(0));
+        assert_eq!(
+            (page_texts(&page), page.next),
+            (vec!["a1", "a2", "a3"], Some(Seq(3)))
+        );
+    }
+
+    #[test]
+    fn a_slow_rule_with_ic_is_off_for_the_rest_of_the_call() {
+        let journal = journal_of(&["a1", "a2"]);
+        let mut guard = Fake::plan(&[("rules.sep", &[Act::Took(SLOWER)])]);
+        let rules = rules(&[("sep", "pattern = '^a'\nic = false")]);
+        let (page, errors) = ic_page(&journal, &mut guard, &settings(&[], &rules), Seq(0));
+        assert_eq!(page_texts(&page), ["a2"]);
+        assert_eq!(guard.calls("rules.sep"), 1);
+        assert!(errors[0].starts_with("pattern rules.sep: "), "{errors:?}");
     }
 
     #[test]

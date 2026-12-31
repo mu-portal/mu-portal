@@ -118,32 +118,44 @@ The longest call is a search text of common words in an order that no line holds
 
 ### What a search for IC lines costs
 
-An IC line is a line of the game whose one stream is `main`, and which no exclude pattern of its world matches. A search for IC lines reads the lines of `main` from the journal, and then it asks the exclude patterns about each line. The read holds the lock of the journal. The matches run after the read, without the lock.
+The journal stores no mark for an IC line. The server decides at each search with the configuration of that moment, so a changed rule also acts on older lines. The section [IC lines](/guides/configuration/#ic-lines) gives each condition.
 
-The example `ic_search_cost` of `mu-core` measures three calls. Each call reads from the newest line, with the step of 20,000 rows. These numbers come from a release build on a laptop with an Apple M4 Max. Each journal file held 1 million lines of the game of one world.
+A search for IC lines reads the lines of `main` from the journal. For each line, it first runs the exclude patterns and the line rules with `ic`. If they keep the line, it reads the events around it, to find a login, a command of the player, or the lines before and after an empty line. It reads these events in blocks of 1024 and keeps only the number, the time and the kind of each one. So lines that are near to each other share one read. A question reads at most 20,000 events on each side of a line. When a call read more than 100,000 events around its lines, it stops, and the next call goes on after that line.
+
+Each read holds the lock of the journal. The matches and the decision run between the reads, without the lock.
+
+The example `ic_search_cost` of `mu-core` measures five calls. Each call reads from the newest line, with the step of 20,000 rows. These numbers come from a release build on a laptop with an Apple M4 Max. Each journal file held 1 million events of one world.
 
 | Call | Time | Rows examined |
 |---|---|---|
-| 32 patterns that match no line, on lines of 80 characters, for 100 lines | 0.4 milliseconds | 100 |
-| One pattern at the backtrack limit, on lines of 40 letters `a`, for 100 lines | 1000 to 1011 milliseconds | 100 |
-| A pattern that drops each line, on lines of 80 characters, for 1 line | 220 to 260 milliseconds | 20,000 |
+| 32 patterns that match no line, on lines of 80 characters, for 100 lines | 46 milliseconds | 100 |
+| One pattern at the backtrack limit, on lines of 40 letters `a`, for 100 lines | 1031 to 1166 milliseconds | 100 |
+| A pattern that drops each line, on lines of 80 characters, for 1 line | 254 milliseconds | 20,000 |
+| A scene with poses, commands and their answers, for 100 lines | 44 milliseconds | 147 |
+| A word in that scene that only the answers hold, for 100 lines | 351 to 396 milliseconds | 19,900 |
 
-The first and the third time are the median of 5 runs. The second time is the range of 60 runs.
+The second and the fifth time are the range of 30 runs. Each other time is the median of 5 runs. The rows are those of the search itself, without the events around the lines.
 
-The pattern of the second call is `^(a|aa)+\1b`. On a line of 40 letters `a`, the match passes the backtrack limit of the engine and fails after about 13 milliseconds. A match that fails counts as no match, so the line stays. The call stops after the line with which its matches took more than 1000 milliseconds together. So the call judged 88 to 96 lines, and it took at most the time of one match more than 1000 milliseconds. The read of the journal took 0.15 milliseconds of that time.
+Most of the time of the first and the fourth call goes into the events around the lines. The program wrote each file at full speed, so the two seconds after a login hold more than 10,000 events, and the call reads them all. A real game sends far fewer lines in that time.
+
+The pattern of the second call is `^(a|aa)+\1b`. On a line of 40 letters `a`, the match passes the backtrack limit of the engine and fails after about 15 milliseconds. A match that fails counts as no match, so the line stays. The call stops after the line with which its matches took more than 1000 milliseconds together. So the call judged 44 to 84 lines.
 
 The third call asks for one line, and the pattern drops each line. So the server reads the journal again after each dropped line, 20,000 times in one call. One read takes about 12 microseconds.
 
-A second thread appended lines to the journal while the second call ran. Before each run, it also appended for 1 second with no search. It appended about 19,000 lines a second in both cases, and the longest wait of an append was about 1 millisecond in most runs.
+The fifth call is the longest case of the events around the lines. The index gives 19,900 lines, each one is the answer to a command, and the call drops them all. It ends near the limit of 100,000 events.
 
-| Appends | Runs | Runs with a wait of more than 100 milliseconds | Longest wait |
-|---|---|---|---|
-| While the second call ran | 91 | 4 | 307 milliseconds |
-| With no search | 90 | 2 | 116 milliseconds |
+A second thread appended lines to the journal while the second and the fifth call ran, with a pause of 1 millisecond between two appends. Before each run, it also appended for 1 second with no search.
 
-The search holds the lock for 0.15 milliseconds in one call, so it cannot make an append wait for 100 milliseconds. Long waits also came with no search. The measurement did not find their cause. The lines of this file are all equal, so the index holds one very long list for them, and that is probably why some records took long.
+| Appends | Runs | Longest wait of an append |
+|---|---|---|
+| While the second call ran | 30 | 40 milliseconds |
+| Before it, with no search | 30 | 31 milliseconds |
+| While the fifth call ran | 30 | 10 milliseconds |
+| Before it, with no search | 30 | 11 milliseconds |
 
-To measure again, run `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory>`. The program keeps its two journal files in the directory.
+So a search makes an append wait no longer than the journal does by itself. The other direction has a limit: if a thread appends with no pause at all, it takes the lock again before the search can take it. The fifth call then took more than a minute. No game sends lines in that way.
+
+To measure again, run `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory> 30`. The program keeps its three journal files in the directory. The appended lines stay in the files, so delete the files before you measure the fourth call again.
 
 ## The hash chain
 

@@ -802,6 +802,9 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
             .map(|pattern| pattern.as_str().to_owned())
             .collect::<Vec<_>>()
             .into(),
+        "ic.commands" => world.ic.commands().to_vec().into(),
+        "ic.answer_ms" => i64::from(world.ic.answer_ms()).into(),
+        "ic.login_ms" => i64::from(world.ic.login_ms()).into(),
         _ => return None,
     })
 }

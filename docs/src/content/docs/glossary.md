@@ -320,9 +320,16 @@ A stream is a named set of lines. The lines of a world are in the stream `main`,
 
 ## line rule
 
-A line rule is a pattern that sends a line of a game to one or more [streams](#stream). It can also give a style to the line or to the text that it matches. A line that no rule sends elsewhere is in the stream `main`. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
+A line rule is a pattern that sends a line of a game to one or more [streams](#stream). It can also give a style to the line or to the text that it matches, and it can say whether the line is an [IC line](#ic-line). A line that no rule sends elsewhere is in the stream `main`. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
 
 - Do not say: "trigger", "stream rule".
+
+## IC line
+
+An IC line is a line of a game that is in character, so it is a part of a scene. A page, a line of a channel, the text of a login and the answer to a command are no IC lines. A [line rule](#line-rule) can take a line out. The [search view](/guides/client/#the-search-view) can show only the IC lines. The guide [The configuration files](/guides/configuration/#ic-lines) gives the whole definition.
+
+- Not: each line in the [stream](#stream) `main`, which also holds the replies of the game.
+- Do not say: "scene line", "pose line".
 
 ## quiet stream
 

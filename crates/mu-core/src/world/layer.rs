@@ -48,6 +48,8 @@ pub enum LayerOrigin {
     Plugin(String),
     /// The defaults of a world.
     Default,
+    /// More than one layer, each of which gave a part of the value, in the order of the merge.
+    Several(Vec<LayerOrigin>),
 }
 
 impl fmt::Display for LayerOrigin {
@@ -57,6 +59,15 @@ impl fmt::Display for LayerOrigin {
             Self::BuiltIn(name) => write!(f, "built-in {name}"),
             Self::Plugin(name) => write!(f, "plugin {name}"),
             Self::Default => f.write_str("default"),
+            Self::Several(origins) => {
+                for (place, origin) in origins.iter().enumerate() {
+                    if place > 0 {
+                        f.write_str(", ")?;
+                    }
+                    origin.fmt(f)?;
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -101,7 +112,7 @@ pub struct ScriptFile {
 /// The fields of one layer. A field that the layer does not set is `None`.
 ///
 /// The merge serializes the fields, and a `None` field is left out, so it keeps the value of
-/// an earlier layer. The rules, the scripts and `disable` stay out of the merge.
+/// an earlier layer. The rules, the scripts, `disable` and `ic.commands` stay out of the merge.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LayerFields {
@@ -156,6 +167,9 @@ pub struct LayerFields {
     /// The table `quote`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quote: Option<QuoteFields>,
+    /// The table `ic`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ic: Option<IcFields>,
     /// The table `rules`: the table of each rule by its name, in the order of the file.
     #[serde(skip)]
     pub rules: toml::Table,
@@ -315,6 +329,22 @@ pub struct QuoteFields {
     pub exclude: Option<Vec<String>>,
 }
 
+/// The fields of the table `ic`: what counts as an IC line.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IcFields {
+    /// The scene commands. The merge replaces a list, and the lists of the layers add up, so the
+    /// list stays out of the merge.
+    #[serde(default, skip_serializing)]
+    pub commands: Option<Vec<String>>,
+    /// The time after a sent line in which a line of the game is its answer, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_ms: Option<u32>,
+    /// The time after a login in which a line of the game is text of the login, in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_ms: Option<u32>,
+}
+
 /// The table `quote.escape`: the text that replaces each character of a quoted line.
 ///
 /// The merge joins two tables key by key, and a later layer must replace the whole table. So
@@ -414,6 +444,8 @@ pub(crate) struct LayerFile {
     images: Option<ImagesFields>,
     #[serde(default, deserialize_with = "table")]
     quote: Option<QuoteFile>,
+    #[serde(default, deserialize_with = "table")]
+    ic: Option<IcFields>,
     #[serde(default)]
     rules: toml::Table,
     #[serde(default, deserialize_with = "table")]
@@ -441,6 +473,7 @@ impl LayerFile {
             names: self.names,
             images: self.images,
             quote: self.quote.map(QuoteFields::from),
+            ic: self.ic,
             rules: self.rules,
             scripts: Vec::new(),
             disable: self.disable.unwrap_or_default(),
@@ -465,6 +498,8 @@ pub(crate) struct Quirks {
     names: Option<NamesFields>,
     #[serde(default, deserialize_with = "table")]
     quote: Option<QuirkQuote>,
+    #[serde(default, deserialize_with = "table")]
+    ic: Option<QuirkIc>,
     #[serde(default)]
     rules: toml::Table,
 }
@@ -494,6 +529,13 @@ struct QuirkAntiIdle {
     command: Option<String>,
 }
 
+/// The table `ic` of a built-in type: its scene commands alone.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QuirkIc {
+    commands: Option<Vec<String>>,
+}
+
 impl Quirks {
     /// The `extends` of the type, and its fields.
     pub(crate) fn split(self) -> (Option<String>, LayerFields) {
@@ -515,6 +557,10 @@ impl Quirks {
                 escape: quote.escape.map(EscapeFields),
                 max_bytes: quote.max_bytes,
                 ..QuoteFields::default()
+            }),
+            ic: self.ic.map(|ic| IcFields {
+                commands: ic.commands,
+                ..IcFields::default()
             }),
             rules: self.rules,
             ..LayerFields::default()

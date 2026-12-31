@@ -51,6 +51,10 @@ chan-public,main	[Public] Bob: Hello.
 
 The part [The line rules of the built-in types](/guides/configuration/#the-line-rules-of-the-built-in-types) lists each page format that the rule knows. To give the pages and each channel a pane of their own, read [An output for each channel](/guides/layouts/#an-output-for-each-channel).
 
+## IC lines
+
+The [IC lines](/guides/configuration/#ic-lines) of the search view leave out the notice of a connect or a disconnect, such as `Bob has entered the game.` The answer to a command is no IC line. The scene commands of the type are `"`, `'`, `:`, `say`, `pose`, `emote`, `emit` and `@emit`, so what they show in the room stays. If your game has another pose command, add it to `ic.commands`.
+
 ## The commands that you type
 
 You can type a page, a whisper and a pose in the form of TinyMUX. The type holds three scripts that write each one in the form that Evennia reads:

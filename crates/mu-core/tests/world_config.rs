@@ -11,8 +11,8 @@ use mu_core::rules::{ErrorKind, RuleState, Rules};
 use mu_core::secret::SecretRef;
 use mu_core::world::{
     AntiIdleFields, BUILT_IN_TYPES, CharacterSettings, ConfigError, DirSnapshot, FIELD_PATHS,
-    FieldError, ImagesFields, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak,
-    LoginFields, MatchKib, NamesFields, NewGame, NewLogin, QuoteFields, ReconnectFields,
+    FieldError, IcFields, ImagesFields, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource,
+    LineBreak, LoginFields, MatchKib, NamesFields, NewGame, NewLogin, QuoteFields, ReconnectFields,
     ResolvedWorld, TlsFields, Trust, WhoFields, WorldLoad, built_in_layers, character_path,
     character_text, game_path, parse_quirks, resolve,
 };
@@ -446,6 +446,12 @@ fn built_in_types_hold_only_quirks_rules_and_scripts() {
         if rest.quote == Some(QuoteFields::default()) {
             rest.quote = None;
         }
+        if let Some(ic) = &mut rest.ic {
+            ic.commands = None;
+        }
+        if rest.ic == Some(IcFields::default()) {
+            rest.ic = None;
+        }
         assert_eq!(rest, LayerFields::default(), "{}", layer.origin);
         assert!(
             layer.extends.is_some() || layer.fields != LayerFields::default(),
@@ -459,7 +465,9 @@ fn built_in_types_hold_only_quirks_rules_and_scripts() {
 fn the_built_in_rules_keep_main() {
     for layer in built_in_layers().unwrap() {
         for (rule_name, rule) in &layer.fields.rules {
+            // A rule with no `stream` keeps the line where it is.
             let streams: Vec<&str> = match rule.get("stream") {
+                None => vec!["main"],
                 Some(toml::Value::String(name)) => vec![name],
                 Some(toml::Value::Array(names)) => {
                     names.iter().filter_map(toml::Value::as_str).collect()
@@ -501,6 +509,16 @@ fn line_break_outside_its_range() {
         assert!(LineBreak::new(text).is_err(), "{text:?}");
     }
     assert_eq!(LineBreak::new("%r").unwrap().as_str(), "%r");
+}
+
+#[test]
+fn a_built_in_type_sets_no_ic_time() {
+    for field in ["answer_ms", "login_ms"] {
+        let error = parse_quirks("tinymux", &format!("[ic]\n{field} = 5\n"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(field), "{error}");
+    }
 }
 
 #[test]

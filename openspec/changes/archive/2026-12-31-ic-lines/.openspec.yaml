@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-30
+goal: "Issue #985: what counts as an IC line. Today an IC line is a line with the
+  one stream `main` that no pattern of `quote.exclude` matches. The new
+  definition is a decision of the owner."
