@@ -30,6 +30,7 @@ Where this differs from the usual tool: many editors show counts in a status lin
 Not in this change:
 
 - The 65,536 byte limit of the input history. It does not stop a send.
+- A separate count of the part of the limit that is left. The percent used of 1 MiB gives it.
 - A setting for one editor of a layout.
 - A setting for the readout in arrange mode, and a command that changes these settings.
 - Any change to the draft limit or to the `typed` segment.
@@ -43,6 +44,7 @@ Not in this change:
 ### Modified Capabilities
 
 - `client-theme`: two new theme parts and their built-in styles.
+- `client-config`: a client layer can hold the table `[editor-counts]`.
 
 ## Impact
 

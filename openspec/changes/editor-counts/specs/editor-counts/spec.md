@@ -48,8 +48,13 @@ WHERE one divider line lies below an editor and above a second editor, the line 
 - **THEN** row 23, the line between the two editors, ends with ` 3 chars · 1 word · 1 line · <1% of 1 MiB ─`
 - **AND** no row holds `9 chars`
 
+#### Scenario: The upper editor is empty
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `editor as notes below editor`, in a terminal of 80 columns and 24 rows
+- **WHEN** the user presses Alt+E and types `two three` in `notes`
+- **THEN** each cell of row 23, the line between the two editors, holds `─`
+
 ### Requirement: Each count has one meaning
-Characters SHALL be the code points of the text, with each line break. Words SHALL be the runs of characters between white space. Lines SHALL be the lines that the line breaks of the text make, not the wrapped rows. A count of one SHALL read `char`, `word` or `line`, and each other count `chars`, `words` or `lines`. A count SHALL show in plain digits.
+Characters SHALL be the code points of the text, with each line break. Words SHALL be the runs of characters between Unicode white space. Lines SHALL be the lines that the line breaks of the text make, not the wrapped rows. A count of one SHALL read `char`, `word` or `line`, and each other count `chars`, `words` or `lines`. A count SHALL show in plain digits.
 
 #### Scenario: A character of two bytes
 - **GIVEN** the layout `default` is in use
@@ -65,6 +70,11 @@ Characters SHALL be the code points of the text, with each line break. Words SHA
 - **GIVEN** the layout `default` is in use
 - **WHEN** the user types 100 letters `x` with no space, in a terminal of 80 columns and 24 rows
 - **THEN** the line below the editor holds `100 chars · 1 word · 1 line`
+
+#### Scenario: A tab
+- **GIVEN** the layout `default` is in use, and the editor is empty
+- **WHEN** the user pastes `one`, a tab and `two`
+- **THEN** the line below the editor holds `2 words`
 
 #### Scenario: Only spaces
 - **GIVEN** the layout `default` is in use
@@ -83,6 +93,11 @@ The limit count SHALL show the bytes of the text as a percent of 1,048,576, roun
 - **GIVEN** the layout `default` is in use, and the editor is empty
 - **WHEN** the user pastes 5,243 letters `é`, which are 10,486 bytes
 - **THEN** the line below the editor holds `5243 chars` and `1% of 1 MiB`, and no `<1%`
+
+#### Scenario: One byte below the limit
+- **GIVEN** the layout `default` is in use, and the editor is empty
+- **WHEN** the user pastes 1,048,575 letters `a`
+- **THEN** the line below the editor holds `99% of 1 MiB`
 
 #### Scenario: The largest text
 - **GIVEN** the layout `default` is in use, and the editor is empty

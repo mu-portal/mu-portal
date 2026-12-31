@@ -22,19 +22,19 @@ The draft limit is `DRAFT_MAX` of `mu-model`, in bytes of the text of one editor
 
 ### D1: The table is a table of a client layer
 
-`[editor-counts]` holds `show` and `labels`, as `[time-dividers]` holds its two fields. Each field is optional in a layer, so a later layer keeps what it does not set. The names of the counts and of the label forms are checked as the segments of the statusline are, so a bad value makes the layer bad with the path of the field. `editor-counts.show` and `editor-counts.labels` join `FIELD_PATHS`.
+`[editor-counts]` holds `show` and `labels`, as `[time-dividers]` holds its two fields. Each field is optional in a layer, so a later layer keeps what it does not set. The names of the counts and of the label forms are checked as the segments of the statusline are, so a bad value makes the layer bad with the path of the field. The label forms are a closed set of one word, made as `Echo` is. `editor-counts.show` and `editor-counts.labels` join `FIELD_PATHS`.
 
 Alternative: fields of the editor line of a layout. It would set one editor apart from another, which nobody asked for, and it changes the layout language.
 
 ### D2: The configuration reply gets one message
 
-`GetClientConfigResponse` gets the message `EditorCounts` with `repeated string show` and `string labels`. The message can be absent. A client that gets no message keeps its defaults, so an empty `show` in a message means "off" and never "not sent". A new field of a reply breaks no older reader.
+`GetClientConfigResponse` gets the message `EditorCounts` with `repeated string show` and `string labels`. The message can be absent. A client that gets no message keeps its defaults, so an empty `show` in a message means "off" and never "not sent". A new field of a reply breaks no older reader. A message with an unknown count, a count twice or an unknown label form, as a newer server could send, leaves the client with what it has and gives a notice, as a bad statusline does.
 
 ### D3: The text of the readout is a module of its own
 
-A new module of `mu-tui` counts a text and builds the readout for a width. It takes the lines of an editor and gives the counts: code points with the line breaks, runs between white space, lines, and bytes. The bytes include one for each line break, as the text that the client saves does. The editor state keeps the counts and drops them at each edit and at each new text.
+A new module of `mu-tui` counts a text and builds the readout for a width. It takes the `&str` of `EditorState::text()`, so the join of the lines has one owner, and gives the counts: code points, runs between Unicode white space, lines and bytes. The statusline segment `typed` calls the same function for its count of characters. The `words` form of the lines count is `line_count` of `mu-model`, which the crate exports. The editor state keeps the counts and drops them at each edit and at each new text. The completion reads the text at each draw through the accessor for an edit, so it gets a read accessor that drops no counts.
 
-The module builds the list of parts in the order of `show`. With more bytes than `DRAFT_MAX`, the limit part becomes the warning, and the warning is added at the end if `show` has no `limit`. It then leaves out parts in a fixed order until the text, two blank cells and one cell of the line fit in the columns of the editor. The widths come from the width profile of the terminal.
+The module builds the list of parts in the order of `show`. For a text over the draft limit, the limit part becomes the warning, and the warning is added at the end if `show` has no `limit`. It then leaves out parts in a fixed order until the text, two blank cells and one cell of the line fit in the columns of the editor. The widths come from the width profile of the terminal. The test of the limit is one predicate, `over_draft_max`, beside `DRAFT_MAX` in `mu-model`, and each place that compares a text with the limit calls it.
 
 Alternative: count in the draw. A text near 1 MiB would be read at each draw.
 
@@ -65,6 +65,7 @@ The change adds an optional table to the client layers and an optional message t
 | Requirement | Decision |
 |---|---|
 | An editor shows the counts of its text | D3, D4 |
+| The fields of a client layer | D1 |
 | The readout sits on a divider line | D4 |
 | A shared line belongs to the upper editor | D4 |
 | Each count has one meaning | D3 |
@@ -83,18 +84,23 @@ The change adds an optional table to the client layers and an optional message t
 
 - The table and its merge: `TimeDividersTable` in `crates/mu-config/src/layer.rs`.
 - The check of the names: `Segment::check` in `crates/mu-config/src/label.rs`.
+- The label forms: `Echo` in `crates/mu-config/src/layer.rs`.
+- The limit and its predicate: `DRAFT_MAX` in `crates/mu-model/src/state/drafts.rs`.
+- The lines wording: `line_count` in `crates/mu-model/src/state.rs`.
+- The count of characters shared with `typed`: `crates/mu-tui/src/statusline.rs`.
 - The theme parts: `Part` in `crates/mu-config/src/theme.rs`.
 - The message of the reply: `TimeDividers` in `crates/mu-proto/proto/mu/v1/portal.proto`, filled in `crates/mu-server/src/service.rs`, read in `crates/mu-model/src/configure.rs` and printed in `crates/mu-cli/src/config_verb.rs`.
 - The counts module: `crates/mu-tui/src/editor_counts.rs` (new), shaped as `crates/mu-tui/src/time_divider.rs`, which builds the text of a row apart from its draw.
 - The draw step: `draw_scroll_title` in `crates/mu-tui/src/view.rs`.
-- The tests: `crates/mu-tui/tests/editor_counts.rs` (new), with the helpers of `crates/mu-tui/tests/time_divider.rs`.
+- The tests: `crates/mu-tui/tests/editor_counts.rs` (new), with the helpers of `crates/mu-tui/tests/support/mod.rs` and `crates/mu-tui/tests/support/client.rs`.
 
 ## Invariants
 
-- I1: The readout changes no cell of a pane, only cells of a divider line. Enforced: `crates/mu-tui/src/view.rs`. Test: `default_readout`.
-- I2: The readout stays inside the columns of its editor. Enforced: `crates/mu-tui/src/editor_counts.rs` (new). Test: `two_editors_side_by_side`.
+- I1: The readout changes no cell of a pane, only cells of a divider line. Enforced: `crates/mu-tui/src/view.rs`. Test: `the_readout_changes_only_divider_cells`, a property over layouts, sizes, texts and lists.
+- I2: The readout stays inside the columns of its editor. Enforced: `crates/mu-tui/src/editor_counts.rs` (new). Test: `a_narrow_editor_shortens_the_readout`.
 - I3: The characters count of a text is the count of the statusline segment `typed` for that text. Enforced: `crates/mu-tui/src/editor_counts.rs` (new). Test: `chars_match_the_typed_segment`.
 - I4: The counts are of the text that the editor holds now, also after a walk through the input history or a pulled draft. Enforced: `crates/mu-tui/src/editor.rs`. Test: `counts_follow_a_new_text`.
+- I5: A reply with an empty `show` turns the readout off, and a reply without the message changes nothing. Enforced: `crates/mu-model/src/configure.rs`. Test: `a_server_that_sends_no_editor_counts`.
 
 ## Not covered
 
