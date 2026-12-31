@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: plan
-reviewed_at: 2026-12-31T01:47:42+00:00
-head: 744bd4e3f21802fe22c27baa6eb77f2e5b333c0a
-round: 1
+reviewed_at: 2026-12-31T01:52:40+00:00
+head: 39f9f65c3ff50bedd9dd9d641ef9190bcf55cdd3
+round: 2
 next_id: 18
 lenses:
   spec-lint: ok
@@ -48,23 +48,6 @@ None.
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-1 | plan-approach | blocker | deviates-design | With an invalid host name, first_name of D2 gives `host` for the link, so the server never lacks a name and mu pair never offers one. Today the offer starts only when the server refuses a pairing with no name. | specs/device-pairing/spec.md > Scenario: A host name that is no device name — "**WHEN** the user runs `mu pair` and accepts the offered name"; scope basis: design.md > D2: The host becomes a device at its first use — "The link of `mu pair` uses the same function before the host is a device, so the link and the later name agree." | State in D2 that OpenPairing with no name, no host row, no server.name and an invalid host name is refused with invalid_argument as today, so mu pair offers a name. Use the fallback `host` only when the host becomes a device. |  | scope? in-change 0.60; severity? should-fix 0.69 | unmet-requirement |
-| R-2 | plan-fit | blocker | in-change | DeviceId adds a third copy of the strict ULID text rule that WorldId::parse and mu-drafts parse_id already hold. The Reuse row names the lenient use in presence/store.rs and neither copy. | specs/device-management/spec.md > Requirement: Each device has an id that never changes — "The server SHALL give each device an id, a ULID as text of 26 upper-case characters." | Plan one strict parse in a crate that mu-server, mu-client and mu-drafts can all use (for example mu-config, with its new ulid and mu-client edges in workspace_boundary.rs), and call it from DeviceId, WorldId and parse_id. Name it in Reuse. Else name both copies in design.md with a ticket that collapses them. |  |  | drift |
-| R-3 | plan-approach | should-fix | in-change | The first client on the host now makes the device file, but the unchanged requirement of device-pairing still says that the server makes it at the first pairing. After the archive the spec contradicts D2 and choice C21. | openspec/specs/device-pairing/spec.md:227 — "It SHALL make the file at the first pairing." | Add the requirement `The server keeps its keys and its devices in one private file` to the MODIFIED part of the device-pairing delta: the file comes at the first pairing or the first use of the host, and it holds the id of each device and the host. Add its row to the requirement map and to a task. |  | severity? blocker 0.73 | next-change |
-| R-4 | plan-edges | should-fix | in-change | I4 names the store as the enforcement point, but only SaveDeviceSettings asks whether the device still exists. A layout call of the revoked device that enters the write queue after the delete makes its settings file again. | design.md > Invariants — "I4: No settings file of a revoked device stays, unless its delete failed and the answer names it." | State in D7 that each write of a settings file, also from SaveLayout, UseLayout and EditLayout, asks the registry for the id inside the work of Store::write. Add to task 3.2 a test in crates/mu-server/tests/store.rs that calls use_layout with the id of a revoked device, and asserts an error and no file. |  |  | unmet-requirement |
-| R-5 | plan-edges | should-fix | in-change | The table names a_revoke_with_a_copy_that_stays for a copy of the presence file. The test with that name checks a copy of the device file, and asserts neither the presence rows nor the one warning in the log. | tasks.md > Scenario tests — "\| A revoked device leaves no copy of the presence file: A copy that the server cannot delete \| `a_revoke_with_a_copy_tha" | Name a_copy_that_the_server_cannot_delete of crates/mu-server/tests/presence.rs in that row, and change its forget to a revoke of laptop in task 1.4. |  |  | false-test |
-| R-6 | plan-edges | should-fix | in-change | The requirement gives a result for a settings file that the server cannot delete, and no scenario and no planned test reaches that failure. | specs/device-management/spec.md > Requirement: mu device revoke asks first and deletes the settings — "IF the server cannot delete the file, THEN the revoke SHALL still take effect, and the verb SHALL exit with status 1 and" | Add a scenario with a settings path that the server cannot remove, such as a directory clients/devices of the mode 0500. Plan the test device_revoke_with_settings_that_stay in crates/mu-cli/tests/pairing.rs: exit status 1, stderr names the file, and mu device list does not show the device. |  |  | unmet-requirement |
-| R-7 | plan-edges | should-fix | in-change | No scenario and no planned test ends the editor with a status other than 0, so a verb that saves the text after a failed editor passes each test. | specs/device-management/spec.md > Requirement: mu device edit loses no text — "IF the editor ends with another status than 0, THEN the verb SHALL send nothing and exit with status 1." | Add a scenario with an EDITOR that writes echo = "hide" and ends with status 1. Plan the test device_edit_with_a_failed_editor in crates/mu-cli/tests/config_store.rs: exit status 1, unchanged settings, and stderr names a file of the mode 0600 with the text. |  |  | unmet-requirement |
-| R-8 | plan-edges | should-fix | in-change | No planned test checks that a call that writes no settings leaves the host out of the list. The one negative test runs mu world list, but the edge is a refused UseLayout, or an EditLayout of a player layout. | specs/device-management/spec.md > Requirement: The host of the server is one device — "No other call SHALL make the host a device." | Say in D2 that host_or_new runs after the checks of the write. Extend task 3.2 with a test on a server where no client ran: mu layout use gone, and mu layout block-hide mine tabs on a player layout, and then mu device list prints no devices. |  |  | unmet-requirement |
-| R-9 | plan-edges | should-fix | in-change | The two edges of first_name have no test: a host name that is no valid device name, which gives host, and a taken name of 64 characters, which must lose its end for the number. | specs/device-management/spec.md > Requirement: The name of the host — "IF that is no valid device name, THEN it SHALL be `host`." | Add to task 1.2 a table test of first_name in crates/mu-server/tests/devices.rs: my desk! gives host, an empty host name gives host, a taken host gives host-2, a taken desk and desk-2 give desk-3, and a taken name of 64 characters gives a valid name of 64 characters that ends with -2. |  |  | unmet-requirement |
-| R-10 | plan-edges | should-fix | in-change | mu pair --device with the name of a paired device must fail, but no scenario and no planned test gives it a taken name. Before the host is a device, the name goes into server.name, where the UNIQUE rule of the table does not hold it. | design.md > D2: The host becomes a device at its first use — "In both cases a name of a paired device is refused with `failed_precondition`." | Add a scenario for mu pair --device laptop with a paired laptop. Plan its test in crates/mu-cli/tests/pairing.rs in both states, before and after the host is a device: exit status 1, stderr names laptop, and the name of the host stays. |  |  | unmet-requirement |
-| R-11 | plan-edges | should-fix | in-change | The notice for a settings file whose id no device has is a requirement of its own. No scenario and no planned test puts such a file in place. | specs/device-management/spec.md > Requirement: A settings file with a name that is no id is not used — "IF the name is an id that no device has, THEN the server SHALL do the same with a notice that says that no device has it" | Add a scenario with a file clients/devices/<ULID of no device>.toml. Plan the test a_settings_file_with_an_unknown_id in crates/mu-server/tests/store.rs for task 3.1: one notice with the path at the start and at a reload, and no such notice if the device file cannot be read. |  |  | unmet-requirement |
-| R-12 | plan-edges | should-fix | in-change | Task 3.3 covers two requirements whose THEN steps are the exit status, stdout and stderr of mu device edit and mu device revoke. Its verification runs only mu-server tests, and tasks 4.2 and 4.3, which build the verbs, do not cover them. | tasks.md > 3. The settings by id — "Covers: mu device edit loses no text; mu device revoke asks first and deletes the settings" | Add 'mu device edit loses no text' to Covers of task 4.3 and 'mu device revoke asks first and deletes the settings' to Covers of task 4.2, so that the nextest runs of these tasks assert the exit status and the output of the verbs. |  |  | false-test |
-| R-13 | plan-edges | should-fix | in-change | The proposal marks the end of mu device forget as BREAKING. The deltas remove its three requirements, and no scenario proves that the verb is gone. | proposal.md > What Changes — "**BREAKING**: `mu device forget` goes, because old host names no longer make devices." | Add a scenario to device-management: the user runs mu device forget desk, the exit status is 2, and mu device list is as before. Plan its test in crates/mu-cli/tests/presence.rs for task 4.2, as client_has_no_device_flag does for the old flag. |  |  | unmet-requirement |
-| R-14 | plan-fit | should-fix | in-change | first_name writes again the rule of the import's part(): add -2, -3 until the name is free, and cut the base so the number fits. Reuse does not name it. | design.md > D2: The host becomes a device at its first use — "While a device has that name, it adds `-2`, `-3` and so on. A name of 64 characters loses its end, so that the number fi" | Move the loop to a helper in mu-config that takes the base, the longest length and a test for a taken name. Call it from part() and from first_name, and add it to Reuse. |  |  | drift |
-| R-15 | plan-approach | suggestion | in-change | At the first start after the upgrade the host has no row yet, so the notice about its old settings file names no new path. The path shows only after a client ran and a reload or restart followed, and no artifact says so. | design.md > D6: The store finds the settings by the id — "\| a name that is no id, and no device has it \| the path, and that the server does not use it \|" | Say in D6 and in the guide step of task 6.1 that the person first runs mu client on the host and then mu config reload to see the new path, and put that order into task 7.2. |  | severity? should-fix 0.80 |  |
-| R-16 | plan-approach | suggestion | in-change | Only SaveDeviceSettings asks the registry whether the device exists. A SaveLayout, EditLayout or UseLayout of the revoked device that waits in the write queue behind the delete makes its settings file again, against invariant I4. | design.md > D7: The settings have a read, a save and a delete — "It asks the registry whether the device still exists, and then writes with `write::write_whole`" | Say in D7 that each write of a settings file, also of the layout calls, asks the registry inside the write queue whether the device still exists. |  |  |  |
-| R-17 | plan-approach | suggestion | in-change | The risk of the forwarded socket relies on a sentence in the guide Devices, and no task asks for that sentence. | design.md > Risks / Trade-offs — "Accepted in the exploration. The guide Devices says it." | Add to task 6.1 that the guide Devices says that a client on a forwarded socket counts as the host. |  |  |  |
 
 ## Repeats
 
@@ -79,10 +62,11 @@ None.
 | round | phase | kind | head | digest | specs | verdict | new | repeats | regressions | resolved | decision |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | 744bd4e3f21802fe22c27baa6eb77f2e5b333c0a | bfb7f04a3a914720b6755d78f35a34810b8e44469b8c035bd003fbfd007f0386 | e03907288f62 | changes-requested | 17 | 0 | 0 | 0 |  |
+| 2 | plan | check | 39f9f65c3ff50bedd9dd9d641ef9190bcf55cdd3 | 5fcc6cebffa41c4e8a429d57468fa2ed64608361e10baeba8695990b48fcebad | 0fef97780d9a | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
-judge: 34 questions, 0.001 USD
+judge: 0 questions, 0.000 USD
 
 ## Coverage matrix
 
@@ -100,30 +84,6 @@ None.
 ## Dropped
 
 None.
-
-## Lens notes
-
-- plan-approach: The goal asks for CRUD of devices in the client and for pairing `eventually`. The choices C5 and C9 of explore.md and the proposal move these to #1163 and #1164, so this is no finding.
-- plan-approach: The Migration Plan supports no downgrade. The page contributing/stored-data.md states the same rule, so no rollback finding.
-- plan-approach: The category of pap-2 is the nearest one of the table: D2 departs from an unchanged requirement of the main spec, and not from clarify.md or the goal.
-- plan-edges: I1: No two devices have one name, and at most one row is the host \| enforced at crates/mu-server/src/devices/store.rs (UNIQUE and CHECK, task 1.1) \| boundary test the_file_refuses_a_second_host_and_a_second_name. server.name is outside the constraint, see ped-6
-- plan-edges: I2: An id never changes and no other device gets it \| enforced at crates/mu-server/src/devices/store.rs \| boundary test the_same_key_keeps_its_id and a_pairing_after_a_revoke_gives_a_new_id
-- plan-edges: I3: The device of a call comes from the connection \| enforced at crates/mu-server/src/access.rs \| boundary test each_layout_call_acts_on_the_device_of_the_caller
-- plan-edges: I4: No settings file of a revoked device stays \| enforced at crates/mu-server/src/store.rs for SaveDeviceSettings only \| boundary test a_save_after_a_revoke_writes_nothing, see ped-1 and ped-2
-- plan-edges: I5: A refused save of settings changes no byte \| enforced at crates/mu-server/src/store.rs \| boundary test a_refused_save_of_settings_writes_nothing
-- plan-edges: I6: A rename changes no configuration file and closes no connection \| enforced at crates/mu-server/src/devices/registry.rs \| boundary test a_rename_keeps_the_connection_and_the_files
-- plan-edges: I7: Each migration keeps the named values \| enforced at crates/mu-server/src/devices/store.rs and crates/mu-server/src/presence/store.rs \| boundary test a_device_file_of_format_1_gets_ids and a_presence_file_of_format_2_keeps_the_positions_of_the_person
-- plan-edges: I8: No device below owner makes a call about the devices, and no paired device makes a pairing call \| enforced at crates/mu-server/src/access/policy.cedar \| boundary test each_call_is_in_one_table, an_owner_device_opens_no_pairing and a_lower_scope_makes_no_call_about_the_devices
-- plan-edges: I9: mu device edit deletes no text that the server did not store \| enforced at crates/mu-cli/src/editor.rs \| boundary test a_refused_text_stays_in_a_file. The filter test(/device_edit/) of task 4.3 does not run a test of that name, and the table names device_edit_keeps_a_refused_text instead
-- plan-edges: I10: A device name has 1 to 64 characters of the allowed set \| enforced at crates/mu-config/src/names.rs (exists) \| boundary test a_device_name_of_64_characters and a_device_name_of_65_characters
-- plan-edges: I11: The host becomes a device only at its first client or its first settings write \| enforced at Registry::host_or_new \| boundary test another_verb_makes_no_device, see ped-4
-- plan-edges: I12: DeviceId takes only the 26 upper-case characters that it writes \| enforced at crates/mu-server/src/devices/id.rs \| boundary test none, see the next note
-- plan-edges: Four suggestions are past the limit of 10 findings. (1) property-candidate: a proptest round trip of DeviceId in crates/mu-server/src/devices/id.rs, as crates/mu-drafts/tests/store.rs uses proptest. The decoder of ulid 3.0.0 also takes lower case, and a first character above 7 loses bits. (2) unlisted-edge: a rename or the first use of the host takes the name of a pairing after its code shows, so the store of the pairing fails at the UNIQUE rule. (3) unlisted-edge: mu layout use on the host with a device file that the server cannot read. (4) unlisted-edge: mu device rename laptop laptop.
-- plan-edges: Tasks 2.1 and 2.2 have the fault of ped-8 in a smaller form: they cover requirements with stdout and exit status in the THEN, such as 'mu device rename changes the name of a device', and run only mu-server tests.
-- plan-edges: The removed requirement 'The server moves a presence file of the format 1' has the scenario 'A removed world that the journal holds'. The new text still covers it, but no scenario keeps it, so its test must stay when the requirement goes.
-- plan-edges: No enforcement script exists for these invariants, so none was run. The scenarios of the MODIFIED requirements that the table does not name differ from the current specs in paths, flags, format numbers and the way to name the device.
-- plan-fit: For the edges or approach reviewer: D2 makes first_name fall back to `host`, also for the link of mu pair, but device-pairing 'The name of the server in the link' still requires an offer when the host name is bad. D2 does not say whether PairingError::NoName and request_of_host in pair_verb.rs stay.
-- plan-fit: The other Reuse rows (migration, private copies, Store::write and read_whole/write_whole, verb helpers, --json form, tempfile, StoreHash event, Cedar policy, test data) fit the code that they name.
 
 ## Ledger
 
@@ -153,7 +113,7 @@ None.
 |---|---|---|
 | openspec/changes/change-device-id/.openspec.yaml | e9f02328c8e2314e5fd762f6840dc7c3f3e58e4c |  |
 | openspec/changes/change-device-id/clarify.md | afcd967f7cc14b7da6a2e1ded1995a0c8fbfa556 |  |
-| openspec/changes/change-device-id/design.md | cf8de06efbfbc98534b9397f8372e0c3500e98ff |  |
+| openspec/changes/change-device-id/design.md | df93dfd2a509e93cedd6ff4461f1fd199984a5e4 |  |
 | openspec/changes/change-device-id/explore.md | e3b5986e09d4c76289b01e113d76610cf44a5e97 |  |
 | openspec/changes/change-device-id/proposal.md | 447a0804c22f0ac54f2088d15829288fe1b73f98 |  |
 | openspec/changes/change-device-id/specs/api-access/spec.md | e8d4c363a3f0b86990fb9b7b3afe19fb5d4142c3 |  |
@@ -166,8 +126,8 @@ None.
 | openspec/changes/change-device-id/specs/client-theme/spec.md | 76af38fb0c395e300b894274dc966e06b3d4b00f |  |
 | openspec/changes/change-device-id/specs/config-store/spec.md | 2c9cc3b0210113a8caabb0792c08c771ec3b79a4 |  |
 | openspec/changes/change-device-id/specs/data-migration/spec.md | 7d7c7d04eee6909cd83f7abbb0421d82cc939fca |  |
-| openspec/changes/change-device-id/specs/device-management/spec.md | e7243a876958a24ef617857c3a8ca15fd0310a30 |  |
-| openspec/changes/change-device-id/specs/device-pairing/spec.md | b2ed0e5042230382d5dccb69e5e87b6ccc7a949e |  |
+| openspec/changes/change-device-id/specs/device-management/spec.md | 9af6c50b9b9df17ca13f72b60ef3f7c03e0c5ffa |  |
+| openspec/changes/change-device-id/specs/device-pairing/spec.md | 1b187bd1930953daae87318c55c45315387fb9cb |  |
 | openspec/changes/change-device-id/specs/device-presence/spec.md | d197271470d1c9820853ff46fb28055f67c0b050 |  |
 | openspec/changes/change-device-id/specs/installation-doctor/spec.md | eeb3443fd5bf0c710c534d69c1992c48325e65c1 |  |
 | openspec/changes/change-device-id/specs/layout-editing/spec.md | 1ef51bbc008cf0b7095cb5d8ff503c00bbf7a6df |  |
@@ -175,4 +135,4 @@ None.
 | openspec/changes/change-device-id/specs/telemetry/spec.md | f967e8a3f92c3bf90346c59684fa9fb00f93f8eb |  |
 | openspec/changes/change-device-id/specs/terminal-client/spec.md | 92122c2208255c3bdf8e8dd3bd65c751a9ab223f |  |
 | openspec/changes/change-device-id/specs/world-rename/spec.md | 111db41451a6dfa5803fb75796b0889a81026763 |  |
-| openspec/changes/change-device-id/tasks.md | sha256:5e3a3173b7c742a7e1256467b72ae6b22d460f11ac2623cd28cdbbec1d2a4ab6 |  |
+| openspec/changes/change-device-id/tasks.md | sha256:f19465140577f390d28bd45b295982b26fe3999f58f5457c3e3c44daffb0b15a |  |
