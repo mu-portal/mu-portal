@@ -1294,6 +1294,35 @@ async fn a_pairing_after_a_revoke_gives_a_new_id() {
 }
 
 #[tokio::test]
+async fn a_call_with_no_id_of_a_device() {
+    let server = Setup::new().start();
+    let host = server.host(proto::DeviceServiceClient::new);
+    let refusals = [
+        host.rename_device(proto::RenameDeviceRequest::default())
+            .await
+            .map(drop),
+        host.get_device_settings(proto::GetDeviceSettingsRequest::default())
+            .await
+            .map(drop),
+        host.save_device_settings(proto::SaveDeviceSettingsRequest::default())
+            .await
+            .map(drop),
+        host.revoke_device(proto::RevokeDeviceRequest::default())
+            .await
+            .map(drop),
+    ];
+    for refusal in refusals {
+        let error = refusal.unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidArgument);
+        let message = error.message.unwrap_or_default();
+        assert!(
+            message.contains("id: required") && message.contains("different builds"),
+            "{message}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn the_host_opens_a_pairing() {
     let server = Setup::new().start();
     let (link, _pairing) = server.pair().await;

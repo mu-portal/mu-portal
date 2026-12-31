@@ -170,7 +170,8 @@ async fn a_relay_that_does_not_answer() {
     let (mut pair, link) = open_pairing(&server, &[]).await;
     let warning = pair.err("warning").await;
     assert!(warning.contains(&relay), "{warning}");
-    let mut join = join(&Device::new(), &link, &[]).await;
+    let device = Device::new();
+    let mut join = join(&device, &link, &[]).await;
     agree(&mut pair, &mut join).await;
 }
 
@@ -217,7 +218,8 @@ async fn pair_with_the_name_of_a_paired_device() {
 async fn a_pairing_with_the_name_of_the_host() {
     let server = desk().start().await;
     let (pair, link) = open_pairing(&server, &[]).await;
-    let mut join = join(&Device::new(), &link, &["--device", "desk"]).await;
+    let device = Device::new();
+    let mut join = join(&device, &link, &["--device", "desk"]).await;
     join.err("has the name desk").await;
     offer(&join).await;
     // The server shows its code after an answer of the device, and the device gives none.
@@ -231,7 +233,8 @@ async fn a_pairing_with_the_name_of_the_host() {
 async fn a_pipe_gets_the_link_alone() {
     let server = host().start().await;
     let (mut pair, link) = open_pairing(&server, &[]).await;
-    let mut join = join(&Device::new(), &link, &[]).await;
+    let device = Device::new();
+    let mut join = join(&device, &link, &[]).await;
     agree(&mut pair, &mut join).await;
     assert_eq!(pair.out_lines(), [link]);
 }
@@ -322,7 +325,8 @@ fn a_link_as_an_argument_is_a_usage_error() {
 async fn both_commands_show_the_same_code() {
     let server = host().start().await;
     let (pair, link) = open_pairing(&server, &[]).await;
-    let join = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    let device = Device::new();
+    let join = join(&device, &link, &["--device", "laptop"]).await;
     let question = pair.err("its code must be").await;
     assert!(question.contains("laptop"), "{question}");
     assert!(question.contains("play"), "{question}");
@@ -363,7 +367,8 @@ async fn an_empty_stdin_stores_nothing() {
 async fn a_used_link() {
     let server = host().start().await;
     let (mut pair, link) = open_pairing(&server, &[]).await;
-    let mut first = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    let device = Device::new();
+    let mut first = join(&device, &link, &["--device", "laptop"]).await;
     agree(&mut pair, &mut first).await;
     let error = join(&Device::new(), &link, &["--device", "tablet"])
         .await
@@ -376,7 +381,8 @@ async fn a_used_link() {
 async fn a_second_device_during_the_question() {
     let server = host().start().await;
     let (mut pair, link) = open_pairing(&server, &[]).await;
-    let mut first = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    let device = Device::new();
+    let mut first = join(&device, &link, &["--device", "laptop"]).await;
     pair.err("its code must be").await;
     let error = join(&Device::new(), &link, &["--device", "tablet"])
         .await
@@ -421,7 +427,8 @@ async fn a_memory_journal_cannot_pair() {
 async fn a_taken_name_gets_an_offer() {
     let (server, _laptop) = joined_host(&[]).await;
     let (mut pair, link) = open_pairing(&server, &[]).await;
-    let mut join = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    let device = Device::new();
+    let mut join = join(&device, &link, &["--device", "laptop"]).await;
     let offered = offer(&join).await;
     join.err("has the name laptop").await;
     join.answer("").await;
@@ -434,7 +441,8 @@ async fn a_taken_name_gets_an_offer() {
 async fn a_taken_name_and_no_answer() {
     let (server, _laptop) = joined_host(&[]).await;
     let (_pair, link) = open_pairing(&server, &[]).await;
-    let mut ended = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    let device = Device::new();
+    let mut ended = join(&device, &link, &["--device", "laptop"]).await;
     offer(&ended).await;
     ended.end_stdin();
     let error = ended.fails().await;

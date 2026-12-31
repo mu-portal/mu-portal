@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use clap::{Args, Subcommand};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use mu_client::PortalClient;
+use mu_client::{DeviceId, NO_ID, PortalClient};
 use mu_proto as proto;
 use serde_json::{Value, json};
 
@@ -120,8 +120,8 @@ fn list(is_json: bool, bootstrap: &BootstrapArgs) -> Result<String, String> {
 fn show(name: &str, is_json: bool, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let server = bootstrap.server()?;
     let (device, settings) = remote::run(&server, async |client| {
-        let device = Box::pin(named(&server, &client, name)).await?;
-        let settings = Box::pin(answered(&server, client.device_settings(&device.id))).await?;
+        let (id, device) = Box::pin(named(&server, &client, name)).await?;
+        let settings = Box::pin(answered(&server, client.device_settings(id))).await?;
         Ok((device, settings.text))
     })?;
     if is_json {
@@ -149,8 +149,8 @@ fn show(name: &str, is_json: bool, bootstrap: &BootstrapArgs) -> Result<String, 
 fn rename(old: &str, new: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let server = bootstrap.server()?;
     remote::run(&server, async |client| {
-        let device = Box::pin(named(&server, &client, old)).await?;
-        Box::pin(answered(&server, client.rename_device(&device.id, new))).await
+        let (id, _) = Box::pin(named(&server, &client, old)).await?;
+        Box::pin(answered(&server, client.rename_device(id, new))).await
     })?;
     Ok(format!("{old}: renamed to {new}\n"))
 }
@@ -159,8 +159,8 @@ fn edit(name: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let server = bootstrap.server()?;
     remote::run(&server, async |client| {
         // The name can move to another device while the editor runs, and the id cannot.
-        let id = Box::pin(named(&server, &client, name)).await?.id;
-        let settings = Box::pin(answered(&server, client.device_settings(&id))).await?;
+        let (id, _) = Box::pin(named(&server, &client, name)).await?;
+        let settings = Box::pin(answered(&server, client.device_settings(id))).await?;
         let text = settings.text.unwrap_or_default();
         // The editor of the person takes as long as it takes, and the tasks of the connection go
         // on meanwhile.
@@ -168,7 +168,7 @@ fn edit(name: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
         let Some(changed) = edited else {
             return Ok(format!("{name}: not changed\n"));
         };
-        let save = client.save_device_settings(&id, &changed.text, &settings.version);
+        let save = client.save_device_settings(id, &changed.text, &settings.version);
         match Box::pin(answered(&server, save)).await {
             Ok(()) => Ok(format!("{name}: saved\n")),
             Err(error) => Err(changed.kept(&error)),
@@ -179,7 +179,7 @@ fn edit(name: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
 fn revoke(name: &str, yes: bool, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let server = bootstrap.server()?;
     remote::run(&server, async |client| {
-        let device = Box::pin(named(&server, &client, name)).await?;
+        let (id, device) = Box::pin(named(&server, &client, name)).await?;
         if device.on_host {
             return Err(format!(
                 "{name}: this is the host of the server, and it stays"
@@ -188,22 +188,25 @@ fn revoke(name: &str, yes: bool, bootstrap: &BootstrapArgs) -> Result<String, St
         if !yes && !is_wanted(&device).await {
             return Err(format!("{name}: not revoked"));
         }
-        Box::pin(answered(&server, client.revoke_device(&device.id))).await?;
+        Box::pin(answered(&server, client.revoke_device(id))).await?;
         Ok(format!("{name}: revoked\n"))
     })
 }
 
-/// The device of `server` with the name `name`.
+/// The device of `server` with the name `name`, and its id.
 async fn named(
     server: &Server,
     client: &PortalClient,
     name: &str,
-) -> Result<proto::Device, String> {
+) -> Result<(DeviceId, proto::Device), String> {
     let devices = Box::pin(answered(server, client.list_devices())).await?;
     let mut devices = devices.into_iter();
-    devices
+    let device = devices
         .find(|device| device.name == name)
-        .ok_or_else(|| format!("{name}: no device has this name"))
+        .ok_or_else(|| format!("{name}: no device has this name"))?;
+    let id = DeviceId::parse(&device.id)
+        .ok_or_else(|| format!("{name}: the server gave no id for the device, {NO_ID}"))?;
+    Ok((id, device))
 }
 
 /// Asks whether `device` goes.
