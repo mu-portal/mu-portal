@@ -251,7 +251,7 @@ fn four_ttype_requests() {
 #[test]
 fn ttype_request_while_ttype_is_off() {
     let request = subnegotiation(opt::TTYPE, &[ttype::SEND]);
-    assert_eq!(reply_to(&mut framer(), &request), []);
+    assert!(reply_to(&mut framer(), &request).is_empty());
     let before_do = [&request[..], &[IAC, DO, opt::TTYPE]].concat();
     assert_eq!(reply_to(&mut framer(), &before_do), [IAC, WILL, opt::TTYPE]);
 }
@@ -279,9 +279,8 @@ fn ttype_answer_in_the_order_of_the_read() {
         ]
         .concat();
         assert_eq!(replies, expected, "split at {point}");
-        assert_eq!(
-            reply_to(&mut framer, &request),
-            [],
+        assert!(
+            reply_to(&mut framer, &request).is_empty(),
             "after DONT, split at {point}"
         );
     }

@@ -45,6 +45,7 @@ fn record(journal: &dyn Journal, count: usize) {
             source: Source::Game,
             text: "a line".to_owned(),
             depth: 0,
+            metadata: mu_core::Metadata::default(),
             streams: Streams::main(),
         };
         journal.append(&line).unwrap();
@@ -808,6 +809,7 @@ async fn a_removed_world_that_the_journal_holds() {
             source: Source::Game,
             text: "a line".to_owned(),
             depth: 0,
+            metadata: mu_core::Metadata::default(),
             streams: Streams::main(),
         };
         journal.append(&line).unwrap();

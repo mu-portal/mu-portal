@@ -29,6 +29,14 @@
 //! prompt of two color resets, the input `look`, and a prompt of two spaces. Step 4 made the
 //! backup from the second one.
 //!
+//! The files `journal-format-4-streams.db.hex` and `journal-backup-v2.jsonl` are old data of the
+//! last build that writes the journal format 4. The steps 1, 3 and 5 made the first one, with five
+//! events: the lines `Bob pages: hi` in the stream `old`, `Bob waves.` in the stream `main` and
+//! `Bob  1:02  3m` in the stream `__player_names` of `alpha/aria`, the line `Welcome, bryn.` of
+//! `beta/bryn`, and the input `look` of `alpha/aria`. The backup comes from a second file of
+//! `alpha/aria` by the steps 3 and 4: the lines `Bob waves.` in the stream `old`, `Bob  1:02  3m`
+//! in the stream `__player_names` and `Welcome, aria.`, the input `look`, and the line `Bob bows.`.
+//!
 //! The worlds and each text are made up. Each test works on a copy in a temporary directory.
 
 use std::fs;
@@ -151,12 +159,13 @@ fn old_rows(path: &Path) -> Vec<OldRow> {
 }
 
 /// The rows of the file of the format 2 or later at `path`, in order, each with the name of its
-/// world. The read works on a copy, so the file keeps its bytes.
+/// world. The read works on a copy, so the file keeps its bytes. The field `streams` stays empty,
+/// because a file of the format 5 has no such column.
 fn rows_of(path: &Path) -> Vec<OldRow> {
     rows_with(
         path,
         "SELECT e.seq, e.id, e.origin_journal, e.origin_seq, w.name AS world, e.kind, e.source, e.text, \
-         e.time_ns, e.depth, e.streams, e.hash \
+         e.time_ns, e.depth, '' AS streams, e.hash \
          FROM events e JOIN worlds w ON w.key = e.world_key ORDER BY e.seq",
     )
 }
@@ -253,7 +262,7 @@ async fn a_journal_of_the_format_1_opens() {
     assert_ne!(fs::metadata(&path).unwrap().ino(), inode);
     held_by(&server, &old).await;
     stop(server).await;
-    assert_eq!(format_of(&path), 4);
+    assert_eq!(format_of(&path), 5);
 }
 
 /// Checks that the stream of `server` gives one event for each row of `old`, and that each one has
@@ -303,7 +312,7 @@ async fn a_journal_of_the_format_2() {
     assert_eq!(hello(&server).await.journal_id, id);
     held_by(&server, &old).await;
     stop(server).await;
-    assert_eq!(format_of(&path), 4);
+    assert_eq!(format_of(&path), 5);
 }
 
 #[tokio::test]
@@ -316,7 +325,62 @@ async fn a_journal_of_the_format_3() {
     assert_eq!(hello(&server).await.journal_id, id);
     held_by(&server, &old).await;
     stop(server).await;
-    assert_eq!(format_of(&path), 4);
+    assert_eq!(format_of(&path), 5);
+}
+
+#[tokio::test]
+async fn a_journal_of_the_format_4() {
+    let (dir, path) = copy_of("journal-format-4-streams.db");
+    let id = journal_id(&path);
+    let old = rows_of(&path);
+    assert_eq!((format_of(&path), old.len()), (4, 5));
+    let server = on(&dir, &path).start().await;
+    assert_eq!(hello(&server).await.journal_id, id);
+    held_by(&server, &old).await;
+    stop(server).await;
+    assert_eq!(format_of(&path), 5);
+}
+
+// The move to the format 5 takes the streams out
+
+#[tokio::test]
+async fn the_lines_of_a_file_of_the_format_4() {
+    let (dir, path) = copy_of("journal-format-4-streams.db");
+    let conf = ConfigDir::base().file(
+        "global.toml",
+        "disable.rules = [\"mux-page\"]\n\n\
+         [rules.mine]\npattern = 'pages: '\nstream = \"new\"\n",
+    );
+    let server = on(&dir, &path)
+        .arg("--config")
+        .arg(conf.path())
+        .start()
+        .await;
+    let seen: Vec<(String, Vec<String>)> = events(&server)
+        .await
+        .into_iter()
+        .take(3)
+        .map(|event| (event.text, event.streams))
+        .collect();
+    let line = |text: &str, stream: &str| (text.to_owned(), vec![stream.to_owned()]);
+    assert_eq!(
+        seen,
+        [
+            line("Bob pages: hi", "new"),
+            line("Bob waves.", "main"),
+            line("Bob  1:02  3m", "__player_names"),
+        ]
+    );
+    stop(server).await;
+    let metadata: Vec<(i64, String)> = Connection::open(&path)
+        .unwrap()
+        .prepare("SELECT seq, metadata FROM events WHERE metadata IS NOT NULL")
+        .unwrap()
+        .query_map([], |row| Ok((row.get("seq")?, row.get("metadata")?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(metadata, [(3, r#"{"mu.reply":"player_names"}"#.to_owned())]);
 }
 
 // The move to the format 4 removes each prompt with no visible text
@@ -423,7 +487,7 @@ async fn an_empty_journal_of_the_format_1_opens() {
     let hello = hello(&server).await;
     assert_eq!((hello.journal_id, hello.last_seq), (id, 0));
     stop(server).await;
-    assert_eq!(format_of(&path), 4);
+    assert_eq!(format_of(&path), 5);
 }
 
 // A migration checks the old chain first
@@ -615,7 +679,7 @@ async fn a_migration_that_fails_on_the_new_file_keeps_the_old_file() {
         .unwrap();
     let text = refused(on(&dir, &path), &path).await;
     assert!(
-        text.contains(&format!("{}: ", path.display())) && text.contains("format 4"),
+        text.contains(&format!("{}: ", path.display())) && text.contains("format 5"),
         "{text}"
     );
     assert!(!beside(&path, ".format-1").exists());
@@ -687,7 +751,7 @@ async fn a_directory_that_does_not_sync_keeps_the_line() {
     let lines = server.stderr();
     let moved: Vec<&String> = lines
         .iter()
-        .filter(|line| line.contains("format 1") && line.contains("format 4"))
+        .filter(|line| line.contains("format 1") && line.contains("format 5"))
         .collect();
     assert_eq!(moved.len(), 1, "{lines:?}");
     assert!(
@@ -712,7 +776,7 @@ async fn the_line_of_a_migration() {
     let line = &lines[0];
     assert!(
         line.contains(&path.display().to_string())
-            && line.contains("format 4")
+            && line.contains("format 5")
             && line.contains(&copy.display().to_string()),
         "{line}"
     );
@@ -734,7 +798,7 @@ async fn the_line_of_a_move_from_the_format_2() {
     let line = &lines[0];
     assert!(
         line.contains(&path.display().to_string())
-            && line.contains("format 4")
+            && line.contains("format 5")
             && line.contains(&copy.display().to_string()),
         "{line}"
     );
@@ -755,7 +819,7 @@ async fn the_line_of_the_server_with_a_removal() {
     let copy = beside(&path, ".format-3").display().to_string();
     let parts = [
         "format 3",
-        "format 4",
+        "format 5",
         "3 prompts with no visible text",
         &copy,
     ];
@@ -791,10 +855,10 @@ async fn no_line_for_a_current_file() {
     let lines: Vec<String> = server
         .stderr()
         .into_iter()
-        .filter(|line| line.contains("format 3"))
+        .filter(|line| line.contains("format 4"))
         .collect();
     assert_eq!(lines, Vec::<String>::new());
-    assert!(!beside(&path, ".format-3").exists());
+    assert!(!beside(&path, ".format-4").exists());
 }
 
 // A journal file of a later format stops the start
@@ -807,13 +871,13 @@ async fn a_journal_of_a_later_format_stops_the_start() {
     stop(server).await;
     Connection::open(&path)
         .unwrap()
-        .pragma_update(None, "user_version", 5)
+        .pragma_update(None, "user_version", 6)
         .unwrap();
     let text = refused(on(&dir, &path), &path).await;
     assert!(
         text.contains(&path.display().to_string())
-            && text.contains("format 5")
-            && text.contains("format 4"),
+            && text.contains("format 6")
+            && text.contains("format 5"),
         "{text}"
     );
 }

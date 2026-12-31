@@ -1532,6 +1532,7 @@ mod tests {
                 source: Source::Game,
                 text: (*text).to_owned(),
                 depth: 0,
+                metadata: crate::metadata::Metadata::default(),
                 streams: Streams::main(),
             };
             journal.append(&event).expect("an append");

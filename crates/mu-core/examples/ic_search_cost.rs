@@ -63,6 +63,7 @@ fn line(text: String) -> NewEvent {
         source: Source::Game,
         text,
         depth: 0,
+        metadata: mu_core::Metadata::default(),
         streams: Streams::main(),
     }
 }

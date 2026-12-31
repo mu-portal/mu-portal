@@ -117,6 +117,7 @@ fn new_event(text: &str) -> NewEvent {
         source: Source::Game,
         text: text.to_owned(),
         depth: 0,
+        metadata: mu_core::Metadata::default(),
         streams: mu_config::stream::Streams::main(),
     }
 }

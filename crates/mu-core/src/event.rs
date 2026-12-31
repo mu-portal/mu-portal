@@ -6,6 +6,7 @@ use std::time::SystemTime;
 use ulid::Ulid;
 
 use crate::command::Origin;
+use crate::metadata::Metadata;
 use crate::world_name::WorldName;
 
 /// The sequence number of an event. The journal starts at 1 and has no gap.
@@ -174,8 +175,11 @@ pub struct NewEvent {
     pub text: String,
     /// The depth of the command chain that made the event. A line of the game has 0.
     pub depth: u8,
-    /// The streams of the event: for a line from the game, the streams that a hook set, else the
-    /// streams of the rules; [`Streams::main`] for each other event.
+    /// What mu knows about the event beside its text.
+    pub metadata: Metadata,
+    /// The streams that the rules in use give the event: [`Streams::main`] for an event that no
+    /// rule judges. The journal keeps them beside the event, and [`Metadata::streams`] can
+    /// overrule them.
     pub streams: Streams,
 }
 
@@ -203,7 +207,10 @@ pub struct Event {
     pub time: SystemTime,
     /// The depth of the command chain that made the event. The schema does not carry it.
     pub depth: u8,
-    /// The streams of the event.
+    /// What mu knows about the event beside its text.
+    pub metadata: Metadata,
+    /// The streams of the event. The journal finds them at each read, and they are no part of the
+    /// stored event.
     pub streams: Streams,
 }
 

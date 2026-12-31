@@ -9,7 +9,7 @@ use futures::StreamExt as _;
 use mu_config::stream::{StreamName, Streams};
 use mu_core::journal::file::{Hash, time_ns, time_of};
 use mu_core::{
-    Chain, Event, EventKind, Head, Journal, JournalError, NoTurn, Portal, RestoreError,
+    Chain, Event, EventKind, Head, Journal, JournalError, Metadata, NoTurn, Portal, RestoreError,
     RestoreTurn, Restored, Seq, Source, StoredEvent, Ulid, WorldName,
 };
 use mu_proto as proto;
@@ -23,7 +23,7 @@ use crate::presence::Presence;
 pub(crate) const PAGE: usize = 256;
 
 /// The version of the backup that this server writes.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 /// The header message of `head`, made by the server of version `mu`.
 fn header(head: &Head, mu: &str) -> proto::JournalHeader {
@@ -59,7 +59,11 @@ fn stored_event(row: &StoredEvent, worlds: &BTreeMap<Ulid, WorldName>) -> proto:
         text: event.text.clone(),
         time_ns: time_ns(event.time),
         depth: u32::from(event.depth),
-        streams: event.streams.to_wire(),
+        metadata: event
+            .metadata
+            .iter()
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .collect(),
         hash: row.hash.to_vec(),
         world_id: row
             .world_id
@@ -82,9 +86,10 @@ fn hash(field: &str, bytes: &[u8]) -> Result<Hash, String> {
 fn chain_of(header: &proto::JournalHeader) -> Result<Chain, String> {
     match header.version {
         0 | 1 => Ok(Chain::V1),
-        VERSION => Ok(Chain::V2),
+        2 => Ok(Chain::V2),
+        VERSION => Ok(Chain::V3),
         other => Err(format!(
-            "the backup has the version {other}, and this server reads the versions 1 and {VERSION}"
+            "the backup has the version {other}, and this server reads the versions 1 to {VERSION}"
         )),
     }
 }
@@ -102,13 +107,33 @@ fn head_of(header: &proto::JournalHeader) -> Result<Head, String> {
     })
 }
 
-/// The stored event of the message `event`.
-fn event_of(event: &proto::StoredEvent) -> Result<StoredEvent, String> {
+/// The metadata and the streams of the message `event` of a backup with the hashes of `chain`. The
+/// hashes of an older backup cover the streams, and the restore makes the metadata from them.
+fn metadata_and_streams(
+    event: &proto::StoredEvent,
+    chain: Chain,
+) -> Result<(Metadata, Streams), String> {
+    if chain == Chain::V3 {
+        let pairs = event
+            .metadata
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()));
+        let metadata = Metadata::new(pairs).map_err(|error| error.to_string())?;
+        let streams = metadata.streams(Streams::main());
+        return Ok((metadata, streams));
+    }
     let names = event
         .streams
         .iter()
         .map(|name| StreamName::stored(name).map_err(|error| format!("streams: {error}")))
         .collect::<Result<Vec<_>, _>>()?;
+    let streams = Streams::new(names).map_err(|error| format!("streams: {error}"))?;
+    Ok((Metadata::default(), streams))
+}
+
+/// The stored event of the message `event` of a backup with the hashes of `chain`.
+fn event_of(event: &proto::StoredEvent, chain: Chain) -> Result<StoredEvent, String> {
+    let (metadata, streams) = metadata_and_streams(event, chain)?;
     let world_id = match event.world_id.as_slice() {
         [] => None,
         bytes => Some(Ulid::from_bytes(bytes.try_into().map_err(|_| {
@@ -132,7 +157,8 @@ fn event_of(event: &proto::StoredEvent) -> Result<StoredEvent, String> {
             time: time_of(event.time_ns),
             depth: u8::try_from(event.depth)
                 .map_err(|_| format!("depth: {} is above 255", event.depth))?,
-            streams: Streams::new(names).map_err(|error| format!("streams: {error}"))?,
+            metadata,
+            streams,
         },
         origin_journal: ulid("origin_journal", &event.origin_journal)?,
         origin_seq: Seq(event.origin_seq),
@@ -280,7 +306,7 @@ pub(crate) async fn restore(
             Some(RestorePart::Header(_)) => return Err(bad(line, "a second header".to_owned())),
             None => return Err(bad(line, "the line holds no event".to_owned())),
         };
-        let stored = event_of(&event).map_err(|text| bad(line, text))?;
+        let stored = event_of(&event, chain).map_err(|text| bad(line, text))?;
         restore
             .event(&stored)
             .map_err(|error| status(&error, Some(line)))?;
@@ -313,6 +339,7 @@ mod tests {
                 source: Source::Game,
                 text: text.to_owned(),
                 depth: 0,
+                metadata: Metadata::default(),
                 streams: Streams::main(),
             })
             .unwrap();
@@ -355,11 +382,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let journal = FileJournal::open(&dir.path().join("j.db")).unwrap();
         append(&journal, "one");
-        let row = journal.stored(Seq(1), 1).unwrap().remove(0);
+        journal
+            .append(&NewEvent {
+                world: "alpha/aria".parse().unwrap(),
+                kind: EventKind::Line,
+                source: Source::Game,
+                text: "Bob".to_owned(),
+                depth: 0,
+                metadata: Metadata::player_names(),
+                streams: Streams::player_names(),
+            })
+            .unwrap();
+        let rows = journal.stored(Seq(1), 2).unwrap();
         let head = journal.head().unwrap();
-        assert_eq!(event_of(&stored_event(&row, &head.worlds)).unwrap(), row);
+        for row in rows {
+            let message = stored_event(&row, &head.worlds);
+            assert_eq!(event_of(&message, Chain::V3).unwrap(), row);
+        }
         let message = header(&head, "test");
-        assert_eq!(chain_of(&message), Ok(Chain::V2));
+        assert_eq!(chain_of(&message), Ok(Chain::V3));
         // The header of a backup names no world: its events do.
         let named = Head {
             worlds: BTreeMap::new(),
@@ -377,10 +418,10 @@ mod tests {
             })
         };
         assert_eq!(
-            (of(0), of(1), of(2)),
-            (Ok(Chain::V1), Ok(Chain::V1), Ok(Chain::V2))
+            (of(0), of(1), of(2), of(3)),
+            (Ok(Chain::V1), Ok(Chain::V1), Ok(Chain::V2), Ok(Chain::V3))
         );
-        assert!(of(3).unwrap_err().contains("version 3"));
+        assert!(of(4).unwrap_err().contains("version 4"));
     }
 
     #[tokio::test]

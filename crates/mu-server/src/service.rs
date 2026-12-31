@@ -2247,6 +2247,7 @@ mod tests {
                 source: Source::Game,
                 text: text.to_owned(),
                 depth: 0,
+                metadata: mu_core::Metadata::default(),
                 streams: mu_config::stream::Streams::main(),
             })
             .unwrap();
@@ -2528,6 +2529,25 @@ mod tests {
             self.0.open(from, limit)
         }
 
+        fn set_streams(
+            &self,
+            world: &WorldName,
+            change: &mu_core::StreamsChange,
+        ) -> Result<(), JournalError> {
+            self.0.set_streams(world, change)
+        }
+
+        fn stream_rules(
+            &self,
+            world: &WorldName,
+        ) -> Result<Option<mu_core::Fingerprint>, JournalError> {
+            self.0.stream_rules(world)
+        }
+
+        fn stream_versions(&self) -> &mu_core::StreamVersions {
+            self.0.stream_versions()
+        }
+
         fn last(&self) -> Seq {
             self.0.last()
         }
@@ -2624,6 +2644,25 @@ mod tests {
 
         fn open(&self, from: Seq, limit: usize) -> Result<mu_core::Opened, mu_core::JournalError> {
             self.journal.open(from, limit)
+        }
+
+        fn set_streams(
+            &self,
+            world: &WorldName,
+            change: &mu_core::StreamsChange,
+        ) -> Result<(), JournalError> {
+            self.journal.set_streams(world, change)
+        }
+
+        fn stream_rules(
+            &self,
+            world: &WorldName,
+        ) -> Result<Option<mu_core::Fingerprint>, JournalError> {
+            self.journal.stream_rules(world)
+        }
+
+        fn stream_versions(&self) -> &mu_core::StreamVersions {
+            self.journal.stream_versions()
         }
 
         fn last(&self) -> Seq {

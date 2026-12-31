@@ -512,6 +512,7 @@ async fn wait_on_journal_with_events_at_start() {
             source: Source::Script,
             text: "early".to_owned(),
             depth: 0,
+            metadata: mu_core::Metadata::default(),
             streams: mu_config::stream::Streams::main(),
         })
         .unwrap();
@@ -990,6 +991,7 @@ async fn server_handlers_wait_after_a_failed_read() {
             source: Source::Script,
             text: "late".to_owned(),
             depth: 0,
+            metadata: mu_core::Metadata::default(),
             streams: mu_config::stream::Streams::main(),
         })
         .unwrap();

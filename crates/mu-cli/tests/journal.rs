@@ -1,5 +1,6 @@
 //! The scenarios of the event-journal capability, run on the built binary.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -882,7 +883,7 @@ fn with_length(value: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The encoding of the event in `row`, by the byte layout of the decision page
+/// The encoding of the event in `row` of a file of the format 5, by the byte layout of the decision page
 /// `docs/src/content/docs/decisions/journal-storage.md`.
 fn encode(row: &rusqlite::Row<'_>) -> Vec<u8> {
     let column = |name: &str| -> rusqlite::types::Value { row.get(name).unwrap() };
@@ -909,11 +910,16 @@ fn encode(row: &rusqlite::Row<'_>) -> Vec<u8> {
     }
     out.extend(be(integer("time_ns")));
     out.extend(be(integer("depth")));
-    let streams = text("streams");
-    let names: Vec<&str> = streams.split(' ').collect();
-    out.extend(be(i64::try_from(names.len()).unwrap()));
-    for name in names {
-        out.extend(with_length(name.as_bytes()));
+    // A row with no metadata holds NULL, and the count is then 0.
+    let metadata: BTreeMap<String, String> = match column("metadata") {
+        rusqlite::types::Value::Null => BTreeMap::new(),
+        rusqlite::types::Value::Text(table) => serde_json::from_str(&table).unwrap(),
+        other => panic!("metadata is {other:?}"),
+    };
+    out.extend(be(i64::try_from(metadata.len()).unwrap()));
+    for (key, value) in metadata {
+        out.extend(with_length(key.as_bytes()));
+        out.extend(with_length(value.as_bytes()));
     }
     out
 }
@@ -922,7 +928,7 @@ fn encode(row: &rusqlite::Row<'_>) -> Vec<u8> {
 /// its world and its fields, and compares it with the hash that the file holds. It gives the
 /// count of the events.
 fn checked_chain(path: &Path) -> i64 {
-    let mut genesis = b"mu-journal-v2\0".to_vec();
+    let mut genesis = b"mu-journal-v3\0".to_vec();
     genesis.extend(journal_id_bytes(path));
     let mut previous = Sha3_512::digest(&genesis).to_vec();
     let conn = Connection::open(path).unwrap();
@@ -946,6 +952,48 @@ async fn a_test_recomputes_the_chain() {
     let dir = shared_dir();
     let path = five_events(&dir).await;
     assert_eq!(checked_chain(&path), RECORDED);
+}
+
+// An event holds metadata
+
+#[tokio::test]
+async fn a_line_of_the_game_has_no_metadata() {
+    let dir = shared_dir();
+    let config = support::ConfigDir::empty().file(
+        "global.toml",
+        "[rules.chan]\npattern = '^You say'\nstream = \"chat\"\n",
+    );
+    let server = on_file(&dir, "j.db").arg("--config").arg(config.path());
+    let mut session = Session::start(server).await;
+    session.client.send_text("alpha/aria", "hi").await.unwrap();
+    let said = session.line("alpha/aria", "You say, \"hi\"").await;
+    assert_eq!(said.streams, ["chat"]);
+    stop(session.server).await;
+
+    let conn = Connection::open(dir.path().join("j.db")).unwrap();
+    let mut statement = conn.prepare("SELECT * FROM events WHERE seq = ?1").unwrap();
+    let names: Vec<String> = statement
+        .column_names()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let row: BTreeMap<String, rusqlite::types::Value> = statement
+        .query_row([i64::try_from(said.seq).unwrap()], |row| {
+            names
+                .iter()
+                .map(|name| Ok((name.clone(), row.get(name.as_str())?)))
+                .collect()
+        })
+        .unwrap();
+    assert_eq!(row["metadata"], rusqlite::types::Value::Null);
+    assert_eq!(
+        row["text"],
+        rusqlite::types::Value::Text("You say, \"hi\"".to_owned())
+    );
+    let holds_the_stream = row.iter().filter(
+        |(_, value)| matches!(value, rusqlite::types::Value::Text(text) if text.contains("chat")),
+    );
+    assert_eq!(holds_the_stream.count(), 0, "{row:?}");
 }
 
 // Each world of the journal has an id
@@ -1003,7 +1051,7 @@ async fn a_loaded_world_with_no_event() {
     let format: i64 = conn
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!((events, format), (0, 4));
+    assert_eq!((events, format), (0, 5));
 }
 
 /// The id of the world of the event `seq` in the journal file at `path`.
@@ -1255,7 +1303,10 @@ async fn a_journal_file_of_an_older_build() {
     };
     assert_eq!(name, "alpha/aria");
     let id = Ulid::from_bytes(key.as_slice().try_into().unwrap()).to_string();
-    let old_events = checked_chain(&path);
+    let old_events: i64 = Connection::open(&path)
+        .unwrap()
+        .query_row("SELECT count(*) FROM events", [], |row| row.get(0))
+        .unwrap();
 
     let mut session = Session::start(on_file(&dir, "j.db")).await;
     assert_eq!(listed_id(&session.server).await, id);
@@ -1319,12 +1370,28 @@ async fn the_format_3_passes_the_check() {
 }
 
 #[tokio::test]
+async fn the_format_4_passes_the_check() {
+    let dir = shared_dir();
+    let path = fixture(&dir, "journal-format-4.db");
+    let before = fs::read(&path).unwrap();
+    let output = ServerBuilder::new()
+        .in_dir(&dir)
+        .journal_file(&path)
+        .arg("--check")
+        .output()
+        .await;
+    support::succeeded(&output);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(!dir.path().join("j.db.format-4").exists());
+}
+
+#[tokio::test]
 async fn a_later_format_fails_the_check() {
     let dir = shared_dir();
     let path = five_events(&dir).await;
     Connection::open(&path)
         .unwrap()
-        .pragma_update(None, "user_version", 5)
+        .pragma_update(None, "user_version", 6)
         .unwrap();
     let before = fs::read(&path).unwrap();
     let output = ServerBuilder::new()
@@ -1341,7 +1408,7 @@ async fn a_later_format_fails_the_check() {
         support::ended(&output)
     );
     assert!(
-        text.contains(&path.display().to_string()) && text.contains("format 5"),
+        text.contains(&path.display().to_string()) && text.contains("format 6"),
         "{text}"
     );
     assert_eq!(fs::read(&path).unwrap(), before);

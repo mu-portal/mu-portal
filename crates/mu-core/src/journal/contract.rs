@@ -19,12 +19,13 @@ use proptest::test_runner::TestRunner;
 use ulid::Ulid;
 
 use super::{
-    Journal, JournalError, Judged, LineKinds, SearchPage, SearchRequest, SearchStart, Subscription,
-    search_dropping,
+    Fingerprint, Journal, JournalError, Judged, LineKinds, SearchPage, SearchRequest, SearchStart,
+    StreamsChange, Subscription, search_dropping,
 };
 use crate::error::PortalError;
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::ic::Limits;
+use crate::metadata::Metadata;
 use crate::rules::{IcSettings, drop_test_within};
 use crate::world::{Ic, IcFields};
 use crate::world_name::WorldName;
@@ -101,7 +102,11 @@ macro_rules! journal_contract {
             a_stop_names_the_last_judged_line,
             a_match_outside_the_lock,
             a_search_for_every_event,
-            a_window_has_a_limit
+            a_window_has_a_limit,
+            each_read_gives_the_same_streams,
+            a_change_of_the_streams_reaches_each_read,
+            a_change_of_the_streams_gives_a_version,
+            a_world_with_no_rules_has_only_main
         );
     };
     (@properties $make:expr, $config:expr, $($name:ident),+) => {
@@ -131,6 +136,7 @@ pub fn new_event(world: &str, text: &str) -> NewEvent {
         source: Source::Game,
         text: text.to_owned(),
         depth: 0,
+        metadata: Metadata::default(),
         streams: Streams::main(),
     }
 }
@@ -1579,4 +1585,155 @@ pub fn a_window_has_a_limit(make: Make<'_>) {
     let page = search_dropping(&*journal, &ic_search(), &mut |event| test.judge(event)).unwrap();
     // The disconnect is the third event before the line `3`.
     assert_eq!(page_texts(&page), ["5", "4"]);
+}
+
+/// The streams `names`.
+fn streams(names: &[&str]) -> Streams {
+    Streams::new(names.iter().map(|name| StreamName::new(name).unwrap())).unwrap()
+}
+
+/// The streams of the events 1 to 10 in each way to read them. The function makes sure that each
+/// way gives the same events.
+fn streams_of_each_read(journal: &dyn Journal) -> Vec<Streams> {
+    let read = journal.read(Seq(1), 10).unwrap().events;
+    let opened = journal.open(Seq(1), 10).unwrap();
+    let mut searched = journal
+        .search(&SearchRequest {
+            kinds: LineKinds::EVERY,
+            ..search_for(None, "")
+        })
+        .unwrap()
+        .events;
+    searched.reverse();
+    assert_eq!(opened.events, read);
+    assert_eq!(journal.read_world(&alpha(), Seq(1), 10).unwrap(), read);
+    assert_eq!(searched, read);
+    read.into_iter().map(|event| event.streams).collect()
+}
+
+/// Each way to read an event gives the streams of its record, and a reply has the streams of its
+/// metadata.
+pub fn each_read_gives_the_same_streams(make: Make<'_>) {
+    let journal = make();
+    let mut live = journal.open(Seq(1), 10).unwrap().live;
+    let events = [
+        line_in("one", &["main"]),
+        line_in("two", &["pages"]),
+        line_in("three", &["main", "talk"]),
+        NewEvent {
+            metadata: Metadata::player_names(),
+            ..line_in("four", &["pages"])
+        },
+        sent("alpha/aria", "five"),
+    ];
+    let expected = [
+        Streams::main(),
+        streams(&["pages"]),
+        streams(&["main", "talk"]),
+        Streams::player_names(),
+        Streams::main(),
+    ];
+    for (event, streams) in events.iter().zip(&expected) {
+        let recorded = journal.append(event).unwrap();
+        assert_eq!(&recorded.streams, streams);
+        assert_eq!(live.try_recv().unwrap(), recorded);
+    }
+    assert_eq!(streams_of_each_read(&*journal), expected);
+}
+
+/// A change of the streams reaches each way to read, and it changes nothing else of an event.
+pub fn a_change_of_the_streams_reaches_each_read(make: Make<'_>) {
+    let journal = make();
+    for event in [
+        line_in("one", &["main"]),
+        line_in("two", &["pages"]),
+        line_in("three", &["talk"]),
+    ] {
+        journal.append(&event).unwrap();
+    }
+    let before = journal.read(Seq(1), 10).unwrap().events;
+    let change = StreamsChange {
+        lines: vec![
+            (Seq(1), streams(&["pages", "main"])),
+            (Seq(2), Streams::main()),
+        ],
+        rules: Some(Fingerprint::new([1; 32])),
+    };
+    journal.set_streams(&alpha(), &change).unwrap();
+    assert_eq!(
+        streams_of_each_read(&*journal),
+        [
+            streams(&["pages", "main"]),
+            Streams::main(),
+            streams(&["talk"])
+        ]
+    );
+    let after = journal.read(Seq(1), 10).unwrap().events;
+    for (before, after) in before.into_iter().zip(after) {
+        let streams = after.streams.clone();
+        assert_eq!(Event { streams, ..before }, after);
+    }
+}
+
+/// A change of the streams gives a new version only if the world holds a line of the game. An
+/// announcement waits for the last guard, and only the newest version comes.
+pub fn a_change_of_the_streams_gives_a_version(make: Make<'_>) {
+    let journal = make();
+    let version = || journal.open(Seq(1), 1).unwrap().streams_version;
+    let change = |number: u8| StreamsChange {
+        lines: Vec::new(),
+        rules: Some(Fingerprint::new([number; 32])),
+    };
+    let mut announced = journal.stream_versions().subscribe();
+    let first = version();
+    assert_eq!(*announced.borrow_and_update(), first);
+
+    journal.append(&sent("alpha/aria", "look")).unwrap();
+    journal.append(&new_event("beta/bryn", "Hi.")).unwrap();
+    journal.set_streams(&alpha(), &change(1)).unwrap();
+    assert_eq!(version(), first);
+    assert!(!announced.has_changed().unwrap());
+
+    journal.append(&new_event("alpha/aria", "Hi.")).unwrap();
+    journal.set_streams(&alpha(), &change(2)).unwrap();
+    let second = version();
+    assert_ne!(second, first);
+    assert_eq!(*announced.borrow_and_update(), second);
+
+    let outer = journal.stream_versions().hold();
+    let inner = journal.stream_versions().hold();
+    journal.set_streams(&alpha(), &change(3)).unwrap();
+    journal.set_streams(&alpha(), &change(4)).unwrap();
+    drop(inner);
+    assert!(!announced.has_changed().unwrap());
+    drop(outer);
+    assert_eq!(*announced.borrow_and_update(), version());
+    assert_ne!(version(), second);
+}
+
+/// A world has no rules before the first change and after a change with none, and its lines are
+/// then all in `main`. The rules stay with the world through a rename.
+pub fn a_world_with_no_rules_has_only_main(make: Make<'_>) {
+    let journal = make();
+    let rules = Some(Fingerprint::new([1; 32]));
+    assert_eq!(journal.stream_rules(&alpha()).unwrap(), None);
+    journal.append(&new_event("alpha/aria", "one")).unwrap();
+    let change = |streams, rules| StreamsChange {
+        lines: vec![(Seq(1), streams)],
+        rules,
+    };
+    let into = change(streams(&["pages"]), rules.clone());
+    journal.set_streams(&alpha(), &into).unwrap();
+    assert_eq!(journal.stream_rules(&alpha()).unwrap(), rules);
+
+    let other: WorldName = "beta/bryn".parse().unwrap();
+    journal.rename_world(&alpha(), &other).unwrap();
+    assert_eq!(journal.stream_rules(&alpha()).unwrap(), None);
+    assert_eq!(journal.stream_rules(&other).unwrap(), rules);
+
+    let none = change(Streams::main(), None);
+    journal.set_streams(&other, &none).unwrap();
+    assert_eq!(journal.stream_rules(&other).unwrap(), None);
+    let events = journal.read(Seq(1), 10).unwrap().events;
+    assert_eq!(events[0].streams, Streams::main());
 }

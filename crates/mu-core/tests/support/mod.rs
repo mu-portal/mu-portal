@@ -600,6 +600,25 @@ impl Journal for FlakyJournal {
         self.inner.open(from, limit)
     }
 
+    fn set_streams(
+        &self,
+        world: &WorldName,
+        change: &mu_core::StreamsChange,
+    ) -> Result<(), JournalError> {
+        self.inner.set_streams(world, change)
+    }
+
+    fn stream_rules(
+        &self,
+        world: &WorldName,
+    ) -> Result<Option<mu_core::Fingerprint>, JournalError> {
+        self.inner.stream_rules(world)
+    }
+
+    fn stream_versions(&self) -> &mu_core::StreamVersions {
+        self.inner.stream_versions()
+    }
+
     fn last(&self) -> Seq {
         self.inner.last()
     }

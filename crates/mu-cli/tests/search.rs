@@ -194,6 +194,7 @@ fn game_line(world: &str, text: &str) -> NewEvent {
         source: From::Game,
         text: text.to_owned(),
         depth: 0,
+        metadata: mu_core::Metadata::default(),
         streams: Streams::main(),
     }
 }

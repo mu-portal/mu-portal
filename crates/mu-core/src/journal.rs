@@ -21,9 +21,11 @@ use ulid::Ulid;
 pub mod contract;
 pub mod file;
 pub mod migrate;
+mod streams;
 mod subscription;
 
 pub use file::FileJournal;
+pub use streams::{Fingerprint, StreamVersions, StreamsChange, VersionsHold};
 pub use subscription::{StreamError, Subscription};
 
 /// The capacity of the live channel of the server.
@@ -89,6 +91,8 @@ pub struct Opened {
     pub live: broadcast::Receiver<Event>,
     /// The first page from `max(from, first)`, at most `limit` events, none past `last`.
     pub events: Vec<Event>,
+    /// The version of the streams of the page.
+    pub streams_version: Ulid,
 }
 
 /// The kinds of event that a search reads.
@@ -383,9 +387,12 @@ pub enum Chain {
     /// The chain of the journal format 1 and of a backup of the version 1. Each hash covers
     /// the name of the world of its event.
     V1,
-    /// The chain of the journal format 2, of each later format, and of a backup of the version 2.
-    /// Each hash covers the id of the world of its event.
+    /// The chain of the journal formats 2 to 4 and of a backup of the version 2. Each hash covers
+    /// the id of the world of its event, and its streams.
     V2,
+    /// The chain of the journal format 5 and of a backup of the version 3. Each hash covers the id
+    /// of the world of its event and its metadata, and no stream.
+    V3,
 }
 
 /// What names a journal file and its hash chain.
@@ -493,7 +500,7 @@ pub trait Restore: Send {
 
 /// The record of every event of the server, in order.
 pub trait Journal: Send + Sync + 'static {
-    /// Numbers the event, records it and sends it to each live subscriber.
+    /// Numbers the event, records it with its streams and sends it to each live subscriber.
     ///
     /// # Errors
     ///
@@ -556,6 +563,26 @@ pub trait Journal: Send + Sync + 'static {
     ///
     /// [`JournalError`] when the journal cannot read.
     fn worlds(&self) -> Result<BTreeMap<Ulid, WorldName>, JournalError>;
+
+    /// Gives lines of `world` other streams and names the rules that gave them, both or neither.
+    /// If the journal holds a line of the world from the game, the streams get a new version. No
+    /// event changes, and no event is recorded. Each line of `change` is a line of `world`.
+    ///
+    /// # Errors
+    ///
+    /// [`JournalError`] when the journal cannot write. The streams then stay as they were.
+    fn set_streams(&self, world: &WorldName, change: &StreamsChange) -> Result<(), JournalError>;
+
+    /// The rules of the last [`Journal::set_streams`] for `world`, or none for a world with no
+    /// rules, whose lines are all in `main`.
+    ///
+    /// # Errors
+    ///
+    /// [`JournalError`] when the journal cannot read.
+    fn stream_rules(&self, world: &WorldName) -> Result<Option<Fingerprint>, JournalError>;
+
+    /// The announcements of the version of the streams.
+    fn stream_versions(&self) -> &StreamVersions;
 
     /// The bounds, a live receiver and the first page from `from`, taken under the lock of
     /// `append`. So no event falls between the page and the receiver, and no drop falls between
@@ -639,6 +666,10 @@ struct Inner {
     ids: ulid::Generator,
     /// The id of each world, by its current name.
     worlds: HashMap<WorldName, Ulid>,
+    /// The rules that gave the streams of each world, by the id of the world.
+    rules: HashMap<Ulid, Fingerprint>,
+    /// The version of the streams.
+    streams_version: Ulid,
 }
 
 impl Inner {
@@ -677,6 +708,7 @@ pub struct MemoryJournal {
     inner: Mutex<Inner>,
     limit: usize,
     id: Ulid,
+    versions: StreamVersions,
 }
 
 impl MemoryJournal {
@@ -704,15 +736,19 @@ impl MemoryJournal {
             return Err(BadJournal::Limit);
         }
         let (live, _) = broadcast::channel(capacity);
+        let streams_version = Ulid::generate();
         Ok(Self {
             inner: Mutex::new(Inner {
                 events: VecDeque::new(),
                 live,
                 ids: ulid::Generator::new(),
                 worlds: HashMap::new(),
+                rules: HashMap::new(),
+                streams_version,
             }),
             limit,
             id: Ulid::generate(),
+            versions: StreamVersions::new(streams_version),
         })
     }
 
@@ -754,7 +790,8 @@ impl MemoryJournal {
             text: event.text.clone(),
             time,
             depth: event.depth,
-            streams: event.streams.clone(),
+            metadata: event.metadata.clone(),
+            streams: event.metadata.streams(event.streams.clone()),
         };
         if inner.events.len() == self.limit {
             inner.events.pop_front();
@@ -824,7 +861,9 @@ impl Journal for MemoryJournal {
             event.world = new.clone();
         }
         // A world with no event that had the new name loses its id, and the id of `old` moves.
-        inner.worlds.remove(new);
+        if let Some(taken) = inner.worlds.remove(new) {
+            inner.rules.remove(&taken);
+        }
         if let Some(id) = inner.worlds.remove(old) {
             inner.worlds.insert(new.clone(), id);
         }
@@ -850,7 +889,49 @@ impl Journal for MemoryJournal {
             last: inner.last(),
             live: inner.live.subscribe(),
             events: inner.from(from, limit, |_| true),
+            streams_version: inner.streams_version,
         })
+    }
+
+    fn set_streams(&self, world: &WorldName, change: &StreamsChange) -> Result<(), JournalError> {
+        let mut inner = self.lock();
+        let id = *inner
+            .worlds
+            .entry(world.clone())
+            .or_insert_with(Ulid::generate);
+        let first = inner.first();
+        for (seq, streams) in &change.lines {
+            // The journal can drop an old line between the read of the caller and this call.
+            let place = seq.0.checked_sub(first.0).map(usize::try_from);
+            if let Some(Ok(place)) = place
+                && let Some(event) = inner.events.get_mut(place)
+            {
+                event.streams = event.metadata.streams(streams.clone());
+            }
+        }
+        match &change.rules {
+            Some(rules) => inner.rules.insert(id, rules.clone()),
+            None => inner.rules.remove(&id),
+        };
+        let holds_line = inner
+            .events
+            .iter()
+            .any(|event| event.world == *world && LineKinds::GAME.holds(event));
+        if holds_line {
+            inner.streams_version = Ulid::generate();
+            self.versions.announce(inner.streams_version);
+        }
+        Ok(())
+    }
+
+    fn stream_rules(&self, world: &WorldName) -> Result<Option<Fingerprint>, JournalError> {
+        let inner = self.lock();
+        let id = inner.worlds.get(world);
+        Ok(id.and_then(|id| inner.rules.get(id)).cloned())
+    }
+
+    fn stream_versions(&self) -> &StreamVersions {
+        &self.versions
     }
 
     fn last(&self) -> Seq {

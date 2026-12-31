@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 use mu_config::ansi::{has_visible_text, plain};
 use mu_config::matching::{Query, fold};
 use mu_config::stream::{StreamName, Streams};
+use rusqlite::OptionalExtension as _;
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags, Row, Statement, params};
 use rusqlite_migration::{HookError, HookResult};
@@ -23,10 +24,12 @@ use ulid::Ulid;
 
 use super::migrate::{self, Rekey, State};
 use super::{
-    Chain, DEFAULT_CAPACITY, Head, Journal, JournalError, LineKinds, Opened, Page, Restore,
-    RestoreError, Restored, SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent, by_id,
+    Chain, DEFAULT_CAPACITY, Fingerprint, Head, Journal, JournalError, LineKinds, Opened, Page,
+    Restore, RestoreError, Restored, SearchPage, SearchRequest, SearchRun, SearchStart,
+    StoredEvent, StreamVersions, StreamsChange, by_id,
 };
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
+use crate::metadata::Metadata;
 use crate::world_name::WorldName;
 use mu_config::lock::{FileLock, LockError, lock_file};
 
@@ -34,10 +37,13 @@ use mu_config::lock::{FileLock, LockError, lock_file};
 pub const APPLICATION_ID: i64 = 0x6d75_6a6c;
 
 /// The format of a journal file, as its `user_version`.
-pub const FORMAT: i64 = 4;
+pub const FORMAT: i64 = 5;
 
 /// The text at the start of the genesis hash.
-pub const GENESIS_TAG: &[u8] = b"mu-journal-v2";
+pub const GENESIS_TAG: &[u8] = b"mu-journal-v3";
+
+/// The text at the start of the genesis hash of the formats 2 to 4.
+const GENESIS_TAG_V2: &[u8] = b"mu-journal-v2";
 
 /// The text at the start of the genesis hash of the format 1.
 const GENESIS_TAG_V1: &[u8] = b"mu-journal-v1";
@@ -49,30 +55,44 @@ pub type Hash = [u8; 64];
 const WINDOWS: usize = 32;
 
 /// The columns of an event in a read of [`TABLES`]. The world is its current name, and
-/// `world_key` is its id. Each column has the name that [`SELECT_V1`] gives it.
-pub(super) const COLUMNS: &str = "e.seq AS seq, e.id AS id, w.name AS world, e.kind AS kind, \
+/// `world_key` is its id. Each column has the name that [`SELECT_V1`] gives it. The column
+/// `streams` is null for an event that has only `main`.
+const COLUMNS: &str = "e.seq AS seq, e.id AS id, w.name AS world, e.kind AS kind, \
     e.source AS source, e.text AS text, e.time_ns AS time_ns, e.depth AS depth, \
-    e.streams AS streams, e.world_key AS world_key";
+    e.metadata AS metadata, s.streams AS streams, e.world_key AS world_key";
 
-/// The events with the name of their world.
-pub(super) const TABLES: &str = "events e JOIN worlds w ON w.key = e.world_key";
+/// The events with the name of their world and the row of their streams.
+const TABLES: &str =
+    "events e JOIN worlds w ON w.key = e.world_key LEFT JOIN line_streams s ON s.seq = e.seq";
 
 /// Each event of a file of the format 1 with its origin and its hash, in order. A world of
 /// the format 1 has no id, so `world_key` is null.
-pub(super) const SELECT_V1: &str = "SELECT seq, id, world, kind, source, text, time_ns, depth, \
+const SELECT_V1: &str = "SELECT seq, id, world, kind, source, text, time_ns, depth, \
     streams, NULL AS world_key, origin_journal, origin_seq, hash FROM events ORDER BY seq";
 
 /// The origin and the hash of an event, after [`COLUMNS`] in a statement.
 const STORED: &str =
     "e.origin_journal AS origin_journal, e.origin_seq AS origin_seq, e.hash AS hash";
 
-/// Each event of a file of the format 2 or a later one with its origin, its hash and the id of
-/// its world. The outer join keeps an event whose id has no row in `worlds`, so a check names it.
-pub(super) fn select_v2(rest: &str) -> String {
-    format!(
-        "SELECT {COLUMNS}, {STORED} \
-         FROM events e LEFT JOIN worlds w ON w.key = e.world_key {rest}"
-    )
+/// The statement that reads each event of a file with the chain `chain`, in order, with its
+/// origin, its hash and the id of its world. `range` limits the events of a chain after the
+/// first one, whose table is `e`. The outer join keeps an event whose id has no row in `worlds`,
+/// so a check names it.
+pub(super) fn select_stored(chain: Chain, range: &str) -> String {
+    let world = "LEFT JOIN worlds w ON w.key = e.world_key";
+    match chain {
+        Chain::V1 => SELECT_V1.to_owned(),
+        Chain::V2 => format!(
+            "SELECT e.seq AS seq, e.id AS id, w.name AS world, e.kind AS kind, \
+             e.source AS source, e.text AS text, e.time_ns AS time_ns, e.depth AS depth, \
+             e.streams AS streams, e.world_key AS world_key, {STORED} \
+             FROM events e {world} {range}"
+        ),
+        Chain::V3 => format!(
+            "SELECT {COLUMNS}, {STORED} FROM events e {world} \
+             LEFT JOIN line_streams s ON s.seq = e.seq {range}"
+        ),
+    }
 }
 
 /// A journal file that cannot open. Each error names the file.
@@ -245,9 +265,13 @@ pub fn genesis(id: Ulid) -> Hash {
     genesis_with(GENESIS_TAG, id)
 }
 
-/// The genesis hash of the journal `id` in the format 1.
-pub(super) fn genesis_v1(id: Ulid) -> Hash {
-    genesis_with(GENESIS_TAG_V1, id)
+/// The genesis hash of the journal `id` in the chain `chain`.
+pub(super) fn genesis_in(chain: Chain, id: Ulid) -> Hash {
+    match chain {
+        Chain::V1 => genesis_with(GENESIS_TAG_V1, id),
+        Chain::V2 => genesis_with(GENESIS_TAG_V2, id),
+        Chain::V3 => genesis(id),
+    }
 }
 
 fn genesis_with(tag: &[u8], id: Ulid) -> Hash {
@@ -275,34 +299,43 @@ fn bytes(hasher: &mut Sha3_512, value: &[u8]) {
 }
 
 /// The hash of `event` of the world with the id `key` and with the origin `origin`, after
-/// the hash `previous`. The hash covers the id of the world, and not its name.
+/// the hash `previous`. The hash covers the id of the world, and not its name. It covers the
+/// metadata of the event, and not its streams.
 pub(super) fn link(previous: &Hash, event: &Event, key: Ulid, origin: Origin) -> Hash {
-    link_with(previous, event, origin, |hasher| {
-        hasher.update(key.to_bytes());
-    })
+    link_in(Chain::V3, previous, event, key, origin)
 }
 
-/// The hash of `event` in the chain of the format 1, which covers the name of the world.
-pub(super) fn link_v1(previous: &Hash, event: &Event, origin: Origin) -> Hash {
-    link_with(previous, event, origin, |hasher| {
-        bytes(hasher, event.world.to_string().as_bytes());
-    })
-}
-
-fn link_with(
+/// The hash of `event` in the chain `chain`. The chain of the format 1 covers the name of the
+/// world and not its id `key`, and each chain before the format 5 covers the streams.
+pub(super) fn link_in(
+    chain: Chain,
     previous: &Hash,
     event: &Event,
+    key: Ulid,
     origin: Origin,
-    world: impl FnOnce(&mut Sha3_512),
 ) -> Hash {
     let mut hasher = Sha3_512::new();
     hasher.update(previous);
     number(&mut hasher, event.seq.0);
-    event_fields(&mut hasher, event, origin, world);
+    event_fields(&mut hasher, event, origin, |hasher| match chain {
+        Chain::V1 => bytes(hasher, event.world.to_string().as_bytes()),
+        Chain::V2 | Chain::V3 => hasher.update(key.to_bytes()),
+    });
+    match chain {
+        Chain::V1 | Chain::V2 => {
+            let names = event.streams.names();
+            number(&mut hasher, names.len() as u64);
+            for name in names {
+                bytes(&mut hasher, name.as_str().as_bytes());
+            }
+        }
+        Chain::V3 => hasher.update(event.metadata.hashed()),
+    }
     hasher.finalize().into()
 }
 
-/// Adds each field of `event` but its number to `hasher`, with `world` in the place of its world.
+/// Adds the fields of `event` that each format stores to `hasher`, but not its number, with
+/// `world` in the place of its world.
 fn event_fields(
     hasher: &mut Sha3_512,
     event: &Event,
@@ -318,11 +351,6 @@ fn event_fields(
     bytes(hasher, event.text.as_bytes());
     hasher.update(time_ns(event.time).to_be_bytes());
     number(hasher, u64::from(event.depth));
-    let names = event.streams.names();
-    number(hasher, names.len() as u64);
-    for name in names {
-        bytes(hasher, name.as_str().as_bytes());
-    }
 }
 
 /// Nanoseconds since the Unix epoch, negative before it, saturated at the bounds of `i64`.
@@ -362,10 +390,16 @@ pub(super) fn ulid_of(value: &[u8]) -> Result<Ulid, String> {
     Ok(Ulid::from_bytes(bytes))
 }
 
-/// Reads one event from a row of [`COLUMNS`]. A world that is null is an id with no row in
-/// the table `worlds`. The id of the world is the column `world_key`, and a null there gives an
-/// event with no id of its world.
-pub(super) fn event_of(row: &Row<'_>) -> rusqlite::Result<Result<Event, BadRow>> {
+/// Reads one event from a row of [`COLUMNS`].
+fn event_of(row: &Row<'_>) -> rusqlite::Result<Result<Event, BadRow>> {
+    event_in(Chain::V3, row)
+}
+
+/// Reads one event from a row of a file with the chain `chain`. A world that is null is an id
+/// with no row in the table `worlds`. The id of the world is the column `world_key`, and a null
+/// there gives an event with no id of its world. An event of a file before the format 5 has its
+/// stored streams and the metadata that they give.
+pub(super) fn event_in(chain: Chain, row: &Row<'_>) -> rusqlite::Result<Result<Event, BadRow>> {
     let seq: i64 = row.get("seq")?;
     let id: Vec<u8> = row.get("id")?;
     let Some(world) = row.get::<_, Option<String>>("world")? else {
@@ -379,7 +413,11 @@ pub(super) fn event_of(row: &Row<'_>) -> rusqlite::Result<Result<Event, BadRow>>
     let text: String = row.get("text")?;
     let time: i64 = row.get("time_ns")?;
     let depth: i64 = row.get("depth")?;
-    let streams: String = row.get("streams")?;
+    let streams: Option<String> = row.get("streams")?;
+    let metadata: Option<String> = match chain {
+        Chain::V1 | Chain::V2 => None,
+        Chain::V3 => row.get("metadata")?,
+    };
     let key: Option<Vec<u8>> = row.get("world_key")?;
     Ok(build(
         seq,
@@ -391,15 +429,19 @@ pub(super) fn event_of(row: &Row<'_>) -> rusqlite::Result<Result<Event, BadRow>>
         text,
         time,
         depth,
-        &streams,
+        streams.as_deref(),
+        (chain == Chain::V3).then_some(metadata.as_deref()),
     )
     .map_err(|reason| BadRow { seq, reason }))
 }
 
 /// Reads one event with its origin and its hash, from a row that holds them in the columns
 /// `origin_journal`, `origin_seq` and `hash` next to the columns of the event.
-pub(super) fn stored_of(row: &Row<'_>) -> rusqlite::Result<Result<(Event, Origin, Hash), String>> {
-    let event = match event_of(row)? {
+pub(super) fn stored_in(
+    chain: Chain,
+    row: &Row<'_>,
+) -> rusqlite::Result<Result<(Event, Origin, Hash), String>> {
+    let event = match event_in(chain, row)? {
         Ok(event) => event,
         Err(bad) => return Ok(Err(bad.reason)),
     };
@@ -462,22 +504,48 @@ const fn direction(start: SearchStart) -> (Seq, &'static str, &'static str) {
     }
 }
 
-/// The statement that inserts one event into `table`.
-pub(super) fn insert_sql(table: &str) -> String {
+/// The statement that inserts one event into `table` of a file with the chain `chain`, which has
+/// an id for each world.
+pub(super) fn insert_sql(chain: Chain, table: &str) -> String {
+    let last = match chain {
+        Chain::V1 | Chain::V2 => "streams",
+        Chain::V3 => "metadata",
+    };
     format!(
         "INSERT INTO {table} (seq, id, origin_journal, origin_seq, world_key, kind, source, text, \
-         time_ns, depth, streams, hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)"
+         time_ns, depth, {last}, hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)"
     )
 }
 
-/// Inserts `event` of the world with the id `key` through a statement of [`insert_sql`].
+/// The names of `streams` as a file stores them.
+pub(super) fn streams_text(streams: &Streams) -> String {
+    streams.to_wire().join(" ")
+}
+
+/// The metadata of an event as a file stores it: a JSON object, or null with no key.
+fn metadata_text(metadata: &Metadata) -> rusqlite::Result<Option<String>> {
+    if metadata.is_empty() {
+        return Ok(None);
+    }
+    serde_json::to_string(metadata)
+        .map(Some)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))
+}
+
+/// Inserts `event` of the world with the id `key` through the statement that [`insert_sql`]
+/// gives for `chain`.
 pub(super) fn insert_event(
+    chain: Chain,
     insert: &mut Statement<'_>,
     event: &Event,
     key: Ulid,
     origin: Origin,
     hash: &Hash,
 ) -> rusqlite::Result<()> {
+    let last = match chain {
+        Chain::V1 | Chain::V2 => Some(streams_text(&event.streams)),
+        Chain::V3 => metadata_text(&event.metadata)?,
+    };
     insert.execute(params![
         sql_seq(event.seq),
         &event.id.to_bytes()[..],
@@ -489,7 +557,7 @@ pub(super) fn insert_event(
         event.text,
         time_ns(event.time),
         i64::from(event.depth),
-        event.streams.to_wire().join(" "),
+        last,
         &hash[..],
     ])?;
     Ok(())
@@ -509,13 +577,26 @@ fn build(
     text: String,
     time: i64,
     depth: i64,
-    streams: &str,
+    streams: Option<&str>,
+    metadata: Option<Option<&str>>,
 ) -> Result<Event, String> {
-    let names = streams
-        .split(' ')
-        .map(StreamName::stored)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(str::to_owned)?;
+    let kept = match streams {
+        None => Streams::main(),
+        Some(names) => Streams::new(
+            names
+                .split(' ')
+                .map(StreamName::stored)
+                .collect::<Result<Vec<_>, _>>()?,
+        )?,
+    };
+    let metadata = match metadata {
+        // A file before the format 5 has no column for the metadata.
+        None => Metadata::of_old_streams(&kept),
+        Some(None) => Metadata::default(),
+        Some(Some(text)) => {
+            serde_json::from_str(text).map_err(|error| format!("the metadata: {error}"))?
+        }
+    };
     Ok(Event {
         seq: Seq(u64::try_from(seq).map_err(|_| format!("the number {seq}"))?),
         id: ulid_of(id)?,
@@ -531,7 +612,8 @@ fn build(
         text,
         time: time_of(time),
         depth: u8::try_from(depth).map_err(|_| format!("the depth {depth}"))?,
-        streams: Streams::new(names)?,
+        streams: metadata.streams(kept),
+        metadata,
     })
 }
 
@@ -550,6 +632,8 @@ struct Inner {
     worlds: HashMap<WorldName, Ulid>,
     /// The last number of the latest restore, or none with no restore.
     restored_last: Option<Seq>,
+    /// The version of the streams.
+    streams_version: Ulid,
 }
 
 impl Inner {
@@ -642,7 +726,7 @@ impl Inner {
         let (bound, range, order) = direction(start);
         let sql = format!(
             "SELECT {COLUMNS} FROM line_index i JOIN events e ON e.seq = i.rowid \
-             JOIN worlds w ON w.key = e.world_key \
+             JOIN worlds w ON w.key = e.world_key LEFT JOIN line_streams s ON s.seq = e.seq \
              WHERE line_index MATCH ?1 AND i.rowid {range} ?2 ORDER BY i.rowid {order} LIMIT ?3"
         );
         self.examine(
@@ -698,8 +782,8 @@ impl Inner {
             tx.prepare_cached("INSERT INTO worlds (key, name) VALUES (?1, ?2)")?
                 .execute(params![&key.to_bytes()[..], event.world.to_string()])?;
         }
-        let mut insert = tx.prepare_cached(&insert_sql("events"))?;
-        insert_event(&mut insert, event, key, origin, hash)?;
+        let mut insert = tx.prepare_cached(&insert_sql(Chain::V3, "events"))?;
+        insert_event(Chain::V3, &mut insert, event, key, origin, hash)?;
         drop(insert);
         index_line(tx, event)?;
         tx.prepare_cached("UPDATE meta SET value = ?1 WHERE key = 'last_seq'")?
@@ -708,6 +792,24 @@ impl Inner {
             .execute(params![&hash[..]])?;
         Ok(())
     }
+}
+
+/// Stores `streams` as the streams of the event `seq`, whose metadata is `metadata`. Only streams
+/// that the metadata does not give and that are not `main` alone have a row.
+fn store_streams(
+    tx: &Connection,
+    seq: Seq,
+    metadata: &Metadata,
+    streams: &Streams,
+) -> rusqlite::Result<()> {
+    if metadata.is_reply() || *streams == Streams::main() {
+        tx.prepare_cached("DELETE FROM line_streams WHERE seq = ?1")?
+            .execute([sql_seq(seq)])?;
+    } else {
+        tx.prepare_cached("INSERT OR REPLACE INTO line_streams (seq, streams) VALUES (?1, ?2)")?
+            .execute(params![sql_seq(seq), streams_text(streams)])?;
+    }
+    Ok(())
 }
 
 fn limit_of(limit: usize) -> i64 {
@@ -719,6 +821,7 @@ fn limit_of(limit: usize) -> i64 {
 pub struct FileJournal {
     inner: Mutex<Inner>,
     path: PathBuf,
+    versions: StreamVersions,
     /// Set while a restore is open, so a second restore is refused and leaves the `.new` file
     /// of the first alone.
     restoring: AtomicBool,
@@ -736,6 +839,19 @@ struct Checked {
     last_id: Option<Ulid>,
     /// The id of each world of the table `worlds`. A file of the format 1 has none.
     worlds: HashMap<WorldName, Ulid>,
+    /// The version of the streams. A file before the format 5 has none.
+    streams_version: Option<Ulid>,
+}
+
+impl Checked {
+    /// The version of the streams of the file at `path`, which has the format of this build.
+    fn streams_version(&self, path: &Path) -> Result<Ulid, OpenError> {
+        self.streams_version.ok_or_else(|| OpenError::Meta {
+            path: path.to_owned(),
+            key: "streams_version",
+            reason: "is missing".to_owned(),
+        })
+    }
 }
 
 /// The flags of each connection to a journal file. The open refuses a link at the file
@@ -787,6 +903,7 @@ impl FileJournal {
             migrate::run(path, &lock)?;
         }
         let (conn, checked) = connect(path)?;
+        let streams_version = checked.streams_version(path)?;
         let (live, _) = broadcast::channel(DEFAULT_CAPACITY);
         Ok(Self {
             inner: Mutex::new(Inner {
@@ -800,8 +917,10 @@ impl FileJournal {
                 last_id: checked.last_id,
                 worlds: checked.worlds,
                 restored_last: None,
+                streams_version,
             }),
             path: path.to_owned(),
+            versions: StreamVersions::new(streams_version),
             restoring: AtomicBool::new(false),
             _lock: lock,
         })
@@ -1012,6 +1131,7 @@ fn write_meta(conn: &mut Connection, id: Ulid, created_ms: i64) -> rusqlite::Res
     insert.execute(params!["anchor_hash", &genesis[..]])?;
     insert.execute(params!["last_seq", 0_i64])?;
     insert.execute(params!["last_hash", &genesis[..]])?;
+    insert.execute(params!["streams_version", Ulid::generate().to_string()])?;
     drop(insert);
     tx.commit()
 }
@@ -1075,18 +1195,35 @@ fn check(conn: &Connection, path: &Path) -> Result<Checked, OpenError> {
     walk(conn, path, FORMAT)
 }
 
-/// The encoding of the hash chain of a journal file of the format `format`. The format 1 has
-/// its own chain, and each later format has the chain of the format 2.
+/// The encoding of the hash chain of a journal file of the format `format`.
 const fn chain_of(format: i64) -> Chain {
-    if format == 1 { Chain::V1 } else { Chain::V2 }
+    match format {
+        1 => Chain::V1,
+        2..=4 => Chain::V2,
+        _ => Chain::V3,
+    }
 }
 
-/// The statement that reads each event of a file with the chain `chain`, in order.
-fn select_all(chain: Chain) -> String {
-    match chain {
-        Chain::V1 => SELECT_V1.to_owned(),
-        Chain::V2 => select_v2("ORDER BY e.seq"),
-    }
+/// Reads the row `streams_version` of the table `meta`.
+fn read_streams_version(conn: &Connection, path: &Path) -> Result<Option<Ulid>, OpenError> {
+    let text: Option<String> = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'streams_version'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|source| OpenError::Sqlite {
+            path: path.to_owned(),
+            source,
+        })?;
+    text.map(|text| Ulid::from_string(&text))
+        .transpose()
+        .map_err(|error| OpenError::Meta {
+            path: path.to_owned(),
+            key: "streams_version",
+            reason: format!("is not a ULID: {error}"),
+        })
 }
 
 /// Makes sure that the file of `conn` is a journal of mu with the format `wanted`.
@@ -1138,15 +1275,11 @@ fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checked, OpenErro
         last_seq,
         last_hash,
     } = read_meta(conn, path)?;
-    let start = match chain {
-        Chain::V1 => genesis_v1(id),
-        Chain::V2 => genesis(id),
-    };
     // The genesis covers the journal id, so a changed id breaks the chain at its start.
-    if anchor_seq == 0 && anchor_hash != start {
+    if anchor_seq == 0 && anchor_hash != genesis_in(chain, id) {
         return Err(breaks(1));
     }
-    let select = select_all(chain);
+    let select = select_stored(chain, "ORDER BY e.seq");
     let mut statement = conn.prepare(&select).map_err(sqlite)?;
     let mut rows = statement.query([]).map_err(sqlite)?;
     let mut seq = anchor_seq;
@@ -1159,19 +1292,18 @@ fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checked, OpenErro
             seq: expected,
             reason,
         };
-        let (event, origin, stored) = stored_of(row).map_err(sqlite)?.map_err(bad_event)?;
+        let (event, origin, stored) = stored_in(chain, row).map_err(sqlite)?.map_err(bad_event)?;
         if event.seq.0 != expected {
             return Err(breaks(expected));
         }
-        let computed = match chain {
-            Chain::V1 => link_v1(&hash, &event, origin),
-            Chain::V2 => {
-                let key = event
-                    .world_id
-                    .ok_or_else(|| bad_event("the event has no id of its world".to_owned()))?;
-                link(&hash, &event, key, origin)
-            }
+        let key = match chain {
+            // The chain of the format 1 covers no id.
+            Chain::V1 => Ulid::nil(),
+            Chain::V2 | Chain::V3 => event
+                .world_id
+                .ok_or_else(|| bad_event("the event has no id of its world".to_owned()))?,
         };
+        let computed = link_in(chain, &hash, &event, key, origin);
         if stored != computed {
             return Err(breaks(expected));
         }
@@ -1197,7 +1329,7 @@ fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checked, OpenErro
     drop(statement);
     let worlds = match chain {
         Chain::V1 => HashMap::new(),
-        Chain::V2 => read_worlds(conn, path)?,
+        Chain::V2 | Chain::V3 => read_worlds(conn, path)?,
     };
     Ok(Checked {
         id,
@@ -1210,11 +1342,12 @@ fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checked, OpenErro
         last_hash: hash,
         last_id,
         worlds,
+        streams_version: read_streams_version(conn, path)?,
     })
 }
 
-/// Whether `event` is a prompt of a game with no visible text, which a journal of the format 4
-/// does not hold.
+/// Whether `event` is a prompt of a game with no visible text, which a journal of the format 4 or
+/// a later one does not hold.
 pub(super) fn is_empty_prompt(event: &Event) -> bool {
     event.kind == EventKind::Prompt
         && event.source == Source::Game
@@ -1233,7 +1366,8 @@ pub(super) struct Content {
     pub(super) empty_prompts: u64,
     /// The count of the other events.
     pub(super) kept: u64,
-    /// The hash of each field of the other events, in their order.
+    /// The hash of each field of the other events, in their order, with the metadata that the
+    /// streams of an older format give.
     pub(super) digest: Hash,
 }
 
@@ -1248,8 +1382,9 @@ pub(super) fn content_of(
         source,
     };
     let meta = read_meta(conn, path)?;
+    let chain = chain_of(format);
     let mut statement = conn
-        .prepare(&select_all(chain_of(format)))
+        .prepare(&select_stored(chain, "ORDER BY e.seq"))
         .map_err(sqlite)?;
     let mut rows = statement.query([]).map_err(sqlite)?;
     let mut hasher = Sha3_512::new();
@@ -1259,7 +1394,7 @@ pub(super) fn content_of(
     while let Some(row) = rows.next().map_err(sqlite)? {
         seq += 1;
         let (event, origin, _) =
-            stored_of(row)
+            stored_in(chain, row)
                 .map_err(sqlite)?
                 .map_err(|reason| OpenError::BadEvent {
                     path: path.to_owned(),
@@ -1274,6 +1409,7 @@ pub(super) fn content_of(
         event_fields(&mut hasher, &event, origin, |hasher| {
             bytes(hasher, event.world.to_string().as_bytes());
         });
+        hasher.update(event.metadata.hashed());
     }
     Ok(Content {
         id: meta.id,
@@ -1365,7 +1501,8 @@ impl Journal for FileJournal {
             text: event.text.clone(),
             time,
             depth: event.depth,
-            streams: event.streams.clone(),
+            metadata: event.metadata.clone(),
+            streams: event.metadata.streams(event.streams.clone()),
         };
         let origin = Origin {
             journal: inner.id,
@@ -1378,6 +1515,11 @@ impl Journal for FileJournal {
             .map_err(|error| failed(error.into()))?;
         Inner::insert(&tx, &event, key, known.is_none(), origin, &hash)
             .map_err(|error| failed(error.into()))?;
+        // The number is new, so an event in `main` has no row to delete.
+        if event.streams != Streams::main() {
+            store_streams(&tx, event.seq, &event.metadata, &event.streams)
+                .map_err(|error| failed(error.into()))?;
+        }
         tx.commit().map_err(|error| failed(error.into()))?;
         if known.is_none() {
             inner.worlds.insert(event.world.clone(), key);
@@ -1480,11 +1622,13 @@ impl Journal for FileJournal {
                 return Ok(());
             }
             // The row of a world with no event gives its name away.
-            tx.execute(
+            for table in [
                 "DELETE FROM worlds WHERE key = ?1",
-                params![&taken.to_bytes()[..]],
-            )
-            .map_err(|error| failed(error.into()))?;
+                "DELETE FROM stream_rules WHERE world_key = ?1",
+            ] {
+                tx.execute(table, params![&taken.to_bytes()[..]])
+                    .map_err(|error| failed(error.into()))?;
+            }
         }
         if let Some(moved) = moved {
             let changed = tx
@@ -1535,7 +1679,70 @@ impl Journal for FileJournal {
             last: inner.last,
             live: inner.live.subscribe(),
             events: inner.from(&self.path, from, limit)?,
+            streams_version: inner.streams_version,
         })
+    }
+
+    fn set_streams(&self, world: &WorldName, change: &StreamsChange) -> Result<(), JournalError> {
+        let id = self.world_id(world)?.to_bytes();
+        let failed = |error: rusqlite::Error| -> JournalError { at_file(&self.path)(error.into()) };
+        let mut inner = self.lock();
+        let tx = inner.conn.transaction().map_err(failed)?;
+        for (seq, streams) in &change.lines {
+            // No rule judges a reply, so no line of a change has metadata that overrules it.
+            store_streams(&tx, *seq, &Metadata::default(), streams).map_err(failed)?;
+        }
+        match &change.rules {
+            Some(rules) => tx.execute(
+                "INSERT OR REPLACE INTO stream_rules (world_key, rules) VALUES (?1, ?2)",
+                params![&id[..], rules.as_bytes()],
+            ),
+            None => tx.execute("DELETE FROM stream_rules WHERE world_key = ?1", [&id[..]]),
+        }
+        .map_err(failed)?;
+        let holds_line: bool = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM events \
+                 WHERE world_key = ?1 AND kind = ?2 AND source = ?3)",
+                params![&id[..], EventKind::Line.name(), Source::Game.name()],
+                |row| row.get(0),
+            )
+            .map_err(failed)?;
+        let version = holds_line.then(Ulid::generate);
+        if let Some(version) = version {
+            tx.execute(
+                "UPDATE meta SET value = ?1 WHERE key = 'streams_version'",
+                [version.to_string()],
+            )
+            .map_err(failed)?;
+        }
+        tx.commit().map_err(failed)?;
+        if let Some(version) = version {
+            inner.streams_version = version;
+            self.versions.announce(version);
+        }
+        Ok(())
+    }
+
+    fn stream_rules(&self, world: &WorldName) -> Result<Option<Fingerprint>, JournalError> {
+        let inner = self.lock();
+        let Some(id) = inner.worlds.get(world) else {
+            return Ok(None);
+        };
+        let rules: Option<Vec<u8>> = inner
+            .conn
+            .query_row(
+                "SELECT rules FROM stream_rules WHERE world_key = ?1",
+                [&id.to_bytes()[..]],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| at_file(&self.path)(error.into()))?;
+        Ok(rules.map(Fingerprint::stored))
+    }
+
+    fn stream_versions(&self) -> &StreamVersions {
+        &self.versions
     }
 
     fn last(&self) -> Seq {
@@ -1610,7 +1817,7 @@ impl Journal for FileJournal {
             .map_err(|error| failed(error.into()))?;
         let mut stored = Vec::new();
         while let Some(row) = rows.next().map_err(|error| failed(error.into()))? {
-            let (event, origin, hash) = stored_of(row)
+            let (event, origin, hash) = stored_in(Chain::V3, row)
                 .map_err(|error| failed(error.into()))?
                 .map_err(|error| failed(error.into()))?;
             let world_id = event.world_id;
@@ -1633,11 +1840,7 @@ impl Journal for FileJournal {
 impl FileJournal {
     /// Checks the header of a backup, and makes the new file of its restore.
     fn start_restore(&self, head: &Head, chain: Chain) -> Result<FileRestore<'_>, RestoreError> {
-        let start = match chain {
-            Chain::V1 => genesis_v1(head.journal_id),
-            Chain::V2 => genesis(head.journal_id),
-        };
-        if head.anchor_seq == Seq(0) && head.anchor_hash != start {
+        if head.anchor_seq == Seq(0) && head.anchor_hash != genesis_in(chain, head.journal_id) {
             return Err(RestoreError::BadHead(
                 "the anchor hash is not the genesis hash of the journal id".to_owned(),
             ));
@@ -1666,20 +1869,14 @@ impl FileJournal {
         if self.restoring.swap(true, Ordering::AcqRel) {
             return Err(RestoreError::Busy);
         }
-        let mode = match chain {
-            Chain::V1 => Mode::V1(Rekey::new(
-                head.journal_id,
-                head.anchor_seq,
-                head.anchor_hash,
-            )),
-            Chain::V2 => Mode::V2 {
-                hash: head.anchor_hash,
-                keys: HashMap::new(),
-                names: HashMap::new(),
-            },
-        };
-        // A backup of the version 1 gets the chain of this format, and so its anchor hash.
-        let anchor_hash = mode.hash();
+        // An older backup gets the chain of this format, and so its anchor hash.
+        let rekey = Rekey::new(
+            (chain, Chain::V3),
+            head.journal_id,
+            head.anchor_seq,
+            head.anchor_hash,
+        );
+        let anchor_hash = rekey.hash();
         let new = beside(&self.path, ".new");
         let started = make_new(&new, head.journal_id, head.created_ms).and_then(|conn| {
             let sqlite = |source| OpenError::Sqlite {
@@ -1723,8 +1920,9 @@ impl FileJournal {
             new,
             head: head.clone(),
             seq: head.anchor_seq,
-            mode,
-            remove: |conn| migrate::remove_empty_prompts(conn, migrate::PAGE),
+            chain,
+            rekey,
+            remove: |conn| migrate::remove_empty_prompts(conn, Chain::V3, migrate::PAGE),
         })
     }
 }
@@ -1743,44 +1941,12 @@ struct FileRestore<'a> {
     head: Head,
     /// The number of the last event that the restore took.
     seq: Seq,
-    mode: Mode,
+    /// The chain of the backup.
+    chain: Chain,
+    /// The move of the chain of the backup to the chain of this format.
+    rekey: Rekey,
     /// What removes the prompts with no visible text from the new file. A test gives a wrong one.
     remove: fn(&Connection) -> HookResult,
-}
-
-/// The chain of the backup that a restore reads.
-enum Mode {
-    /// A backup of the version 1. The restore gives each world a new id and writes the chain
-    /// of this format.
-    V1(Rekey),
-    /// A backup of the version 2. The restore writes the ids of the worlds and the hashes as
-    /// they are. A removal of prompts in `finish` then computes new hashes.
-    V2 {
-        /// The hash of the last event that the restore took.
-        hash: Hash,
-        /// The id of each world that the backup named so far.
-        keys: HashMap<WorldName, Ulid>,
-        /// The world of each id.
-        names: HashMap<Ulid, WorldName>,
-    },
-}
-
-impl Mode {
-    /// The hash of this format at the last event that the restore took.
-    const fn hash(&self) -> Hash {
-        match self {
-            Self::V1(rekey) => rekey.hash(),
-            Self::V2 { hash, .. } => *hash,
-        }
-    }
-
-    /// The hash at the last event in the encoding of the backup, which its header names.
-    const fn backup_hash(&self) -> Hash {
-        match self {
-            Self::V1(rekey) => rekey.old_hash(),
-            Self::V2 { hash, .. } => *hash,
-        }
-    }
 }
 
 impl FileRestore<'_> {
@@ -1818,53 +1984,31 @@ impl Restore for FileRestore<'_> {
             seq: stored.origin_seq,
         };
         let event = &stored.event;
-        let mismatch = || {
-            bad(format!(
-                "the hash of event {expected} does not match the chain"
-            ))
-        };
-        let (key, fresh, hash) = match (&mut self.mode, stored.world_id) {
-            (Mode::V1(_), Some(_)) => {
-                return Err(bad(
-                    "an event of a backup of the version 1 has an id of its world".to_owned(),
-                ));
-            }
-            (Mode::V1(rekey), None) => {
-                let rekeyed = rekey
-                    .next(event, origin, &stored.hash)
-                    .ok_or_else(mismatch)?;
-                (rekeyed.key, rekeyed.fresh, rekeyed.hash)
-            }
-            (Mode::V2 { .. }, None) => {
-                return Err(bad("the event has no id of its world".to_owned()));
-            }
-            (Mode::V2 { hash, keys, names }, Some(key)) => {
-                let computed = link(hash, event, key, origin);
-                if computed != stored.hash {
-                    return Err(mismatch());
-                }
-                let fresh = match (keys.get(&event.world), names.get(&key)) {
-                    (Some(known), _) if *known != key => {
-                        return Err(bad(format!("the world {} has two ids", event.world)));
-                    }
-                    (None, Some(other)) => {
-                        return Err(bad(format!(
-                            "the id {key} names the worlds {other} and {}",
-                            event.world
-                        )));
-                    }
-                    (Some(_), _) => false,
-                    (None, None) => {
-                        keys.insert(event.world.clone(), key);
-                        names.insert(key, event.world.clone());
-                        true
-                    }
-                };
-                *hash = computed;
-                (key, fresh, computed)
-            }
-        };
-        Inner::insert(&self.conn, event, key, fresh, origin, &hash).map_err(self.sqlite())?;
+        if self.chain == Chain::V1 && stored.world_id.is_some() {
+            return Err(bad(
+                "an event of a backup of the version 1 has an id of its world".to_owned(),
+            ));
+        }
+        // An event of an older backup has the metadata that its streams give.
+        let older = (self.chain != Chain::V3).then(|| Event {
+            metadata: Metadata::of_old_streams(&event.streams),
+            ..event.clone()
+        });
+        let event = older.as_ref().unwrap_or(event);
+        let rekeyed = self
+            .rekey
+            .next(event, stored.world_id, origin, &stored.hash)
+            .map_err(bad)?;
+        // The file has no row for the streams, because the rules in use judge each line again.
+        Inner::insert(
+            &self.conn,
+            event,
+            rekeyed.key,
+            rekeyed.fresh,
+            origin,
+            &rekeyed.hash,
+        )
+        .map_err(self.sqlite())?;
         self.seq = expected;
         Ok(())
     }
@@ -1873,7 +2017,7 @@ impl Restore for FileRestore<'_> {
         if self.seq < self.head.last_seq {
             return Err(RestoreError::EndsEarly(self.head.last_seq));
         }
-        if self.mode.backup_hash() != self.head.last_hash {
+        if self.rekey.old_hash() != self.head.last_hash {
             return Err(RestoreError::BadHead(format!(
                 "the last hash of the header is not the hash of event {}",
                 self.seq
@@ -1895,7 +2039,7 @@ impl Restore for FileRestore<'_> {
         // The close copies the WAL into the file and removes the WAL.
         conn.close().map_err(|(_, source)| self.sqlite()(source))?;
         self.journal.swap(&self.new)?;
-        // The head of the journal now: a backup of the version 1 got the chain of this format, and
+        // The head of the journal now: an older backup got the chain of this format, and
         // a removal of prompts gave a new id, new numbers and new hashes.
         let head = self
             .journal
@@ -1963,6 +2107,9 @@ impl FileJournal {
         }
         let (conn, checked) =
             connect(&self.path).map_err(|error| RestoreError::Swapped(error.to_string()))?;
+        let streams_version = checked
+            .streams_version(&self.path)
+            .map_err(|error| RestoreError::Swapped(error.to_string()))?;
         inner.conn = conn;
         inner.id = checked.id;
         inner.first = checked.first;
@@ -1971,6 +2118,8 @@ impl FileJournal {
         inner.last_id = checked.last_id;
         inner.worlds = checked.worlds;
         inner.restored_last = Some(checked.last);
+        inner.streams_version = streams_version;
+        self.versions.announce(streams_version);
         // The old sender drops, so each open receiver ends.
         inner.live = broadcast::channel(DEFAULT_CAPACITY).0;
         Ok(())
@@ -2029,6 +2178,25 @@ mod tests {
 
         fn open(&self, from: Seq, limit: usize) -> Result<Opened, JournalError> {
             self.journal.open(from, limit)
+        }
+
+        fn set_streams(
+            &self,
+            world: &WorldName,
+            change: &crate::journal::StreamsChange,
+        ) -> Result<(), JournalError> {
+            self.journal.set_streams(world, change)
+        }
+
+        fn stream_rules(
+            &self,
+            world: &WorldName,
+        ) -> Result<Option<crate::journal::Fingerprint>, JournalError> {
+            self.journal.stream_rules(world)
+        }
+
+        fn stream_versions(&self) -> &crate::journal::StreamVersions {
+            self.journal.stream_versions()
         }
 
         fn last(&self) -> Seq {
@@ -2109,11 +2277,74 @@ mod tests {
         let (_dir, path) = file_of(0);
         let journal = FileJournal::open(&path).unwrap();
         let mut event = new_event("alpha/aria", "Bob");
-        event.streams = Streams::player_names();
+        event.metadata = Metadata::player_names();
         let written = journal.append(&event).unwrap();
         drop(journal);
         let journal = FileJournal::open(&path).unwrap();
         assert_eq!(journal.read(Seq(1), 10).unwrap().events, [written]);
+    }
+
+    fn pages() -> Streams {
+        Streams::new([StreamName::new("pages").unwrap()]).unwrap()
+    }
+
+    /// The change that puts the event `seq` in the stream `pages`.
+    fn into_pages(seq: u64) -> StreamsChange {
+        StreamsChange {
+            lines: vec![(Seq(seq), pages())],
+            rules: Some(Fingerprint::new([1; 32])),
+        }
+    }
+
+    #[test]
+    fn a_failed_change_of_the_streams_changes_nothing() {
+        let (_dir, path) = file_of(2);
+        let journal = FileJournal::open(&path).unwrap();
+        let world: WorldName = "alpha/aria".parse().unwrap();
+        // The write of the rules comes after the write of the lines.
+        let stop = "CREATE TEMP TRIGGER stop BEFORE INSERT ON stream_rules \
+                    BEGIN SELECT RAISE(ABORT, 'the disk is full'); END";
+        journal.lock().conn.execute_batch(stop).unwrap();
+        let state = || {
+            let opened = journal.open(Seq(1), 10).unwrap();
+            let rules = journal.stream_rules(&world).unwrap();
+            (opened.events, opened.streams_version, rules)
+        };
+        let before = state();
+        let announced = journal.stream_versions().subscribe();
+        let error = journal.set_streams(&world, &into_pages(1)).unwrap_err();
+        assert!(error.cause().contains("the disk is full"), "{error:?}");
+        assert_eq!(state(), before);
+        assert!(!announced.has_changed().unwrap());
+    }
+
+    #[test]
+    fn a_change_of_the_streams_keeps_the_chain() {
+        let (_dir, path) = file_of(2);
+        let journal = FileJournal::open(&path).unwrap();
+        let world: WorldName = "alpha/aria".parse().unwrap();
+        let before = (journal.head().unwrap(), journal.stored(Seq(1), 10).unwrap());
+        journal.set_streams(&world, &into_pages(1)).unwrap();
+        let hashes = |rows: &[StoredEvent]| rows.iter().map(|row| row.hash).collect::<Vec<_>>();
+        let after = journal.stored(Seq(1), 10).unwrap();
+        assert_eq!(journal.head().unwrap(), before.0);
+        assert_eq!(hashes(&after), hashes(&before.1));
+        let version = journal.open(Seq(1), 10).unwrap().streams_version;
+        drop(journal);
+        // The open checks the chain, and the streams and their version outlive it.
+        let journal = FileJournal::open(&path).unwrap();
+        let opened = journal.open(Seq(1), 10).unwrap();
+        let streams: Vec<_> = opened
+            .events
+            .into_iter()
+            .map(|event| event.streams)
+            .collect();
+        assert_eq!(streams, [pages(), Streams::main()]);
+        assert_eq!(opened.streams_version, version);
+        assert_eq!(
+            journal.stream_rules(&world).unwrap(),
+            Some(Fingerprint::new([1; 32]))
+        );
     }
 
     #[test]
@@ -2206,16 +2437,17 @@ mod tests {
     #[test]
     fn another_format_is_refused() {
         let (_dir, path) = file_of(1);
-        edit(&path, "PRAGMA user_version = 5");
+        let later = FORMAT + 1;
+        edit(&path, &format!("PRAGMA user_version = {later}"));
         let before = fs::read(&path).unwrap();
         let error = FileJournal::open(&path).err().expect("the open is refused");
         assert!(
-            matches!(error, OpenError::Format { found: 5, .. }),
+            matches!(error, OpenError::Format { found, .. } if found == later),
             "{error}"
         );
         let text = error.to_string();
         assert!(
-            text.contains("format 5") && text.contains("format 4"),
+            text.contains(&format!("format {later}")) && text.contains(&format!("format {FORMAT}")),
             "{text}"
         );
         assert_eq!(fs::read(&path).unwrap(), before);
@@ -2268,7 +2500,7 @@ mod tests {
             .unwrap()
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(format, 4);
+        assert_eq!(format, FORMAT);
         // The open checks the chain.
         let journal = FileJournal::open(&path).unwrap();
         assert_eq!(journal.world_id(&aria).unwrap(), id);
@@ -2651,10 +2883,10 @@ mod tests {
         let _open = FileJournal::open(&held).unwrap();
         assert!(FileJournal::check_header(&held).is_ok());
         let (_format_dir, format) = file_of(1);
-        edit(&format, "PRAGMA user_version = 5");
+        edit(&format, &format!("PRAGMA user_version = {}", FORMAT + 1));
         assert!(matches!(
             FileJournal::check_header(&format),
-            Err(OpenError::Format { found: 5, .. })
+            Err(OpenError::Format { found, .. }) if found == FORMAT + 1
         ));
         let (_older_dir, older) = file_of(1);
         edit(&older, "PRAGMA user_version = 1");
@@ -2694,7 +2926,7 @@ mod tests {
         let origin_seq: i64 = row.get("origin_seq").unwrap();
         let time: i64 = row.get("time_ns").unwrap();
         let depth: i64 = row.get("depth").unwrap();
-        let streams: String = row.get("streams").unwrap();
+        let metadata: Option<String> = row.get("metadata").unwrap();
         let mut message = previous.to_vec();
         message.extend(seq.to_be_bytes());
         message.extend(&id);
@@ -2709,11 +2941,12 @@ mod tests {
         }
         message.extend(time.to_be_bytes());
         message.extend(depth.to_be_bytes());
-        let names: Vec<&str> = streams.split(' ').collect();
-        message.extend((names.len() as u64).to_be_bytes());
-        for name in names {
-            message.extend(len(name.as_bytes()));
-            message.extend(name.as_bytes());
+        let metadata: BTreeMap<String, String> =
+            metadata.map_or_else(BTreeMap::new, |text| serde_json::from_str(&text).unwrap());
+        message.extend((metadata.len() as u64).to_be_bytes());
+        for text in metadata.iter().flat_map(|(key, value)| [key, value]) {
+            message.extend(len(text.as_bytes()));
+            message.extend(text.as_bytes());
         }
         Sha3_512::digest(&message).to_vec()
     }
@@ -2729,17 +2962,22 @@ mod tests {
             any::<String>(),
             any::<u8>(),
             prop::collection::vec(name, 1..=8),
+            prop::collection::btree_map("[a-z]{1,3}(\\.[a-z]{1,3})?", any::<String>(), 0..3),
         )
-            .prop_filter_map("streams", |(world, kind, source, text, depth, names)| {
-                Some(NewEvent {
-                    world: world.parse().ok()?,
-                    kind,
-                    source,
-                    text,
-                    depth,
-                    streams: Streams::new(names).ok()?,
-                })
-            });
+            .prop_filter_map(
+                "streams",
+                |(world, kind, source, text, depth, names, keys)| {
+                    Some(NewEvent {
+                        world: world.parse().ok()?,
+                        kind,
+                        source,
+                        text,
+                        depth,
+                        metadata: Metadata::new(keys).ok()?,
+                        streams: Streams::new(names).ok()?,
+                    })
+                },
+            );
         prop::collection::vec(event, 1..12)
     }
 
@@ -2757,7 +2995,7 @@ mod tests {
         head: &Head,
         events: &[StoredEvent],
     ) -> Result<Restored, RestoreError> {
-        let mut restore = journal.restore(head, Chain::V2)?;
+        let mut restore = journal.restore(head, Chain::V3)?;
         for stored in events {
             restore.event(stored)?;
         }
@@ -2810,11 +3048,6 @@ mod tests {
         restore_all(&journal, &head, &stored).unwrap();
         drop(journal);
         assert_eq!(index_rows(&target, "dra"), [1, 2]);
-
-        // A move of a file of the format 2, which has no index.
-        edit(&path, "DROP TABLE line_index; PRAGMA user_version = 2;");
-        drop(FileJournal::open(&path).unwrap());
-        assert_eq!(index_rows(&path, "dra"), [1, 2]);
     }
 
     #[test]
@@ -3049,7 +3282,7 @@ mod tests {
         let (_dir, path) = file_of(0);
         let journal = FileJournal::open(&path).unwrap();
         let id = journal.journal_id();
-        let mut restore = journal.restore(&head, Chain::V2).unwrap();
+        let mut restore = journal.restore(&head, Chain::V3).unwrap();
         for row in &stored {
             restore.event(row).unwrap();
         }
@@ -3104,7 +3337,7 @@ mod tests {
         let (_dir, path) = file_of(0);
         let journal = FileJournal::open(&path).unwrap();
         let error = journal
-            .restore(&past, Chain::V2)
+            .restore(&past, Chain::V3)
             .err()
             .expect("the restore is refused");
         assert!(matches!(error, RestoreError::BadHead(_)), "{error}");
@@ -3123,7 +3356,7 @@ mod tests {
         let (_dir, path) = file_of(0);
         let journal = FileJournal::open(&path).unwrap();
         let error = journal
-            .restore(&changed, Chain::V2)
+            .restore(&changed, Chain::V3)
             .err()
             .expect("the restore is refused");
         assert!(matches!(error, RestoreError::BadHead(_)), "{error}");
@@ -3135,13 +3368,13 @@ mod tests {
         let (head, _) = backup_of(&from);
         let (_dir, path) = file_of(0);
         let journal = FileJournal::open(&path).unwrap();
-        let first = journal.restore(&head, Chain::V2).unwrap();
+        let first = journal.restore(&head, Chain::V3).unwrap();
         assert!(matches!(
-            journal.restore(&head, Chain::V2),
+            journal.restore(&head, Chain::V3),
             Err(RestoreError::Busy)
         ));
         drop(first);
-        assert!(journal.restore(&head, Chain::V2).is_ok());
+        assert!(journal.restore(&head, Chain::V3).is_ok());
     }
 
     #[test]
@@ -3193,14 +3426,14 @@ mod tests {
     /// The backup of the version 1 that holds the events of the backup `head` and `stored`: the
     /// chain of the version 1 over the same events, and no id of a world.
     fn version_1(mut head: Head, mut stored: Vec<StoredEvent>) -> (Head, Vec<StoredEvent>) {
-        head.anchor_hash = genesis_v1(head.journal_id);
+        head.anchor_hash = genesis_in(Chain::V1, head.journal_id);
         let mut hash = head.anchor_hash;
         for row in &mut stored {
             let origin = Origin {
                 journal: row.origin_journal,
                 seq: row.origin_seq,
             };
-            hash = link_v1(&hash, &row.event, origin);
+            hash = link_in(Chain::V1, &hash, &row.event, Ulid::nil(), origin);
             row.hash = hash;
             row.world_id = None;
             row.event.world_id = None;
@@ -3323,9 +3556,9 @@ mod tests {
         let (_dir, path) = file_of(0);
         let journal = FileJournal::open(&path).unwrap();
         let id = journal.journal_id();
-        let mut restore = Box::new(journal.start_restore(&head, Chain::V2).unwrap());
+        let mut restore = Box::new(journal.start_restore(&head, Chain::V3).unwrap());
         restore.remove = |conn| {
-            migrate::remove_events(conn, migrate::PAGE, |event| {
+            migrate::remove_events(conn, Chain::V3, migrate::PAGE, |event| {
                 is_empty_prompt(event) || event.text == "3"
             })
         };
@@ -3353,7 +3586,7 @@ mod tests {
             drop(journal);
             let conn = Connection::open(&path).unwrap();
             let mut previous = {
-                let mut message = b"mu-journal-v2\0".to_vec();
+                let mut message = b"mu-journal-v3\0".to_vec();
                 message.extend(id.to_bytes());
                 Sha3_512::digest(&message).to_vec()
             };

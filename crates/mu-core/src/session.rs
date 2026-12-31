@@ -27,6 +27,7 @@ use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::framer::{Framer, Inbound, NewFramer};
 use crate::hold::Hold;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
+use crate::metadata::Metadata;
 use crate::player_names::{NameSettings, guarded_captures};
 use crate::registry::Router;
 use crate::rules::{
@@ -895,22 +896,26 @@ impl Session {
         text: &str,
         depth: u8,
     ) -> Result<Event, PortalError> {
-        self.record_in(kind, origin, text, depth, Streams::main())
-            .await
-    }
-
-    /// Masks, records with `streams` and hands an event to the world handlers.
-    async fn record_in(
-        &mut self,
-        kind: EventKind,
-        origin: Origin,
-        text: &str,
-        depth: u8,
-        streams: Streams,
-    ) -> Result<Event, PortalError> {
-        let event = self.new_event(kind, origin, text, depth, streams);
+        let event = self.new_event(kind, origin, text, depth);
         let event = self.append(&event).await?;
         self.recorded(kind, &event);
+        Ok(event)
+    }
+
+    /// Like [`Session::record`], for a line from the game with its metadata and its streams.
+    async fn record_line(
+        &mut self,
+        line: &str,
+        metadata: Metadata,
+        streams: Streams,
+    ) -> Result<Event, PortalError> {
+        let event = NewEvent {
+            metadata,
+            streams,
+            ..self.new_event(EventKind::Line, Origin::System, line, 0)
+        };
+        let event = self.append(&event).await?;
+        self.recorded(EventKind::Line, &event);
         Ok(event)
     }
 
@@ -927,7 +932,7 @@ impl Session {
             );
             return;
         }
-        let event = self.new_event(kind, origin, text, depth, Streams::main());
+        let event = self.new_event(kind, origin, text, depth);
         match self.parts.journal.append(&event) {
             Ok(event) => self.recorded(kind, &event),
             Err(error) => {
@@ -943,22 +948,17 @@ impl Session {
         }
     }
 
-    /// The event of `text` with the password of the world masked.
-    fn new_event(
-        &self,
-        kind: EventKind,
-        origin: Origin,
-        text: &str,
-        depth: u8,
-        streams: Streams,
-    ) -> NewEvent {
+    /// The event of `text` with the password of the world masked, with no metadata and in the
+    /// stream `main`.
+    fn new_event(&self, kind: EventKind, origin: Origin, text: &str, depth: u8) -> NewEvent {
         NewEvent {
             world: self.world().clone(),
             kind,
             source: Source::of(kind, origin),
             text: self.masked(text).into_owned(),
             depth,
-            streams,
+            metadata: Metadata::default(),
+            streams: Streams::main(),
         }
     }
 
@@ -2134,14 +2134,8 @@ impl Session {
                     }
                     // No rule runs on a line of a hidden reply.
                     if listed {
-                        self.record_in(
-                            EventKind::Line,
-                            Origin::System,
-                            &line,
-                            0,
-                            Streams::player_names(),
-                        )
-                        .await?;
+                        self.record_line(&line, Metadata::player_names(), Streams::main())
+                            .await?;
                         continue;
                     }
                     // The rules see the masked line, so no stream name and no error holds the
@@ -2153,7 +2147,7 @@ impl Session {
                     for error in &route.errors {
                         self.script_error(error.kind.name(), &error.text, 0).await?;
                     }
-                    self.record_in(EventKind::Line, Origin::System, &line, 0, route.streams)
+                    self.record_line(&line, Metadata::default(), route.streams)
                         .await?;
                 }
                 Inbound::Prompt(prompt) if !has_visible_text(&prompt) => self.dropped_prompt(),

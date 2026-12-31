@@ -278,13 +278,13 @@ async fn the_header_names_the_journal() {
         ),
         (
             Some("mu-journal-backup"),
-            Some(2),
+            Some(3),
             Some(id.as_str()),
             Some(0),
             Some(5)
         )
     );
-    let mut genesis = b"mu-journal-v2\0".to_vec();
+    let mut genesis = b"mu-journal-v3\0".to_vec();
     genesis.extend(ulid::Ulid::from_string(&id).unwrap().to_bytes());
     assert_eq!(
         header["anchor_hash"].as_str(),
@@ -300,7 +300,7 @@ async fn a_backup_matches_its_schema() {
     let dir = shared_dir();
     let (file, _) = backup_of_five(&dir).await;
     let schema: Value = serde_json::from_str(&support::repo_file(
-        "crates/mu-cli/schemas/journal-backup-v2.schema.json",
+        "crates/mu-cli/schemas/journal-backup-v3.schema.json",
     ))
     .unwrap();
     let validator = jsonschema::validator_for(&schema).unwrap();
@@ -644,7 +644,7 @@ async fn a_changed_empty_prompt_is_refused() {
     still_waits(&server).await;
 }
 
-// A restore reads a backup of the version 1
+// A restore reads a version 1 backup
 
 /// A copy of the version 1 backup of the fixtures as `b1.jsonl` in `dir`. It holds the
 /// events 1 to 5 of `alpha/aria` and `beta/bryn`.
@@ -701,7 +701,7 @@ async fn a_restore_of_a_version_1_backup() {
 }
 
 #[tokio::test]
-async fn a_backup_of_the_restored_journal_has_the_version_2() {
+async fn a_backup_of_the_restored_journal_has_the_version_3() {
     let dir = shared_dir();
     let file = version_1(&dir);
     let server = waiting(&dir, "new.db").start().await;
@@ -711,7 +711,7 @@ async fn a_backup_of_the_restored_journal_has_the_version_2() {
     let output = backup(&server, &again).await;
     support::succeeded(&output);
     let values = lines(&again);
-    assert_eq!(values[0]["version"].as_u64(), Some(2));
+    assert_eq!(values[0]["version"].as_u64(), Some(3));
     let keys_of = |world: &str| -> Vec<&str> {
         values[1..]
             .iter()
@@ -750,6 +750,217 @@ async fn a_version_1_line_with_a_world_key_is_refused() {
     })
     .await;
     fails_with(&output, "line 4");
+}
+
+// A restore reads a version 2 backup
+
+/// A copy of the version 2 backup of the fixtures as `b2.jsonl` in `dir`. It holds the events 1
+/// to 5 of `alpha/aria`: the event 1 is in the stream `old`, and the event 2 answers a command
+/// of mu.
+fn version_2(dir: &TempDir) -> PathBuf {
+    let file = dir.path().join("b2.jsonl");
+    std::fs::copy(support::fixture_path("journal-backup-v2.jsonl"), &file).unwrap();
+    file
+}
+
+#[tokio::test]
+async fn a_restore_of_a_version_2_backup() {
+    let dir = shared_dir();
+    let file = changed(&version_2(&dir), "two.jsonl", |values| {
+        values.truncate(3);
+        values[0]["last_seq"] = values[2]["seq"].clone();
+        values[0]["last_hash"] = values[2]["hash"].clone();
+    });
+    let id = lines(&file)[0]["journal_id"].as_str().unwrap().to_owned();
+    let server = waiting(&dir, "new.db").start().await;
+    let output = restore(&server, &file).await;
+    assert_eq!(
+        stdout(&output),
+        format!(
+            "{}: 2 events restored to the journal {id}\n",
+            file.display()
+        ),
+        "{}",
+        stderr(&output)
+    );
+    let seen: Vec<_> = events(&server)
+        .await
+        .into_iter()
+        .map(|event| (event.text, event.streams))
+        .collect();
+    let line = |text: &str, stream: &str| (text.to_owned(), vec![stream.to_owned()]);
+    assert_eq!(
+        seen,
+        [
+            line("Bob waves.", "main"),
+            line("Bob  1:02  3m", "__player_names")
+        ]
+    );
+    stop(server).await;
+    // The start checks the chain of the restored file.
+    let server = on_file(&dir, "new.db").start().await;
+    let hello = hello(&server).await;
+    assert_eq!((hello.journal_id, hello.last_seq), (id, 2));
+}
+
+/// Restores the version 2 backup of the fixtures, changed by `change`, into a server that waits,
+/// and gives the output. The server still waits after the refusal.
+async fn refused_version_2(name: &str, change: impl FnOnce(&mut Vec<Value>)) -> Output {
+    let dir = shared_dir();
+    let bad = changed(&version_2(&dir), name, change);
+    let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
+    let output = restore(&server, &bad).await;
+    still_waits(&server).await;
+    output
+}
+
+#[tokio::test]
+async fn a_changed_stream_in_a_version_2_backup() {
+    let output = refused_version_2("stream.jsonl", |values| {
+        values[3]["streams"] = vec!["other"].into();
+    })
+    .await;
+    fails_with(&output, "line 4");
+}
+
+// An event holds metadata
+
+/// The hash of the event line `line` of the version 3 after the hash `previous`.
+fn hash_after(previous: &[u8], line: &Value) -> Vec<u8> {
+    let with_length = |text: &str| {
+        let mut bytes = (text.len() as u64).to_be_bytes().to_vec();
+        bytes.extend(text.as_bytes());
+        bytes
+    };
+    let id = |key: &str| {
+        ulid::Ulid::from_string(line[key].as_str().unwrap())
+            .unwrap()
+            .to_bytes()
+    };
+    let number = |key: &str| line[key].as_u64().unwrap().to_be_bytes();
+    let mut message = previous.to_vec();
+    message.extend(number("seq"));
+    message.extend(id("id"));
+    message.extend(id("origin_journal"));
+    message.extend(number("origin_seq"));
+    message.extend(id("world_key"));
+    for key in ["kind", "source", "text"] {
+        message.extend(with_length(line[key].as_str().unwrap()));
+    }
+    let time_ns: i64 = line["time_ns"].as_str().unwrap().parse().unwrap();
+    message.extend(time_ns.to_be_bytes());
+    message.extend(number("depth"));
+    // The table of `serde_json` gives its keys in the order of their bytes.
+    let metadata = line["metadata"].as_object().unwrap();
+    message.extend((metadata.len() as u64).to_be_bytes());
+    for (key, value) in metadata {
+        message.extend(with_length(key));
+        message.extend(with_length(value.as_str().unwrap()));
+    }
+    Sha3_512::digest(&message).to_vec()
+}
+
+/// A version 3 backup `name` in `dir` with the one event 1, the line `Bob waves.` with the
+/// metadata `key` = `value`, and with hashes that match.
+async fn with_metadata(dir: &Arc<TempDir>, name: &str, key: &str, value: &str) -> PathBuf {
+    let (file, _) = backup_of_five(dir).await;
+    changed(&file, name, |values| {
+        values.truncate(2);
+        values[1]["kind"] = "line".into();
+        values[1]["source"] = "game".into();
+        values[1]["text"] = "Bob waves.".into();
+        values[1]["metadata"] = serde_json::json!({ key: value });
+        let anchor = hex::decode(values[0]["anchor_hash"].as_str().unwrap()).unwrap();
+        let hash = hex::encode(hash_after(&anchor, &values[1]));
+        values[1]["hash"] = hash.as_str().into();
+        values[0]["last_seq"] = 1.into();
+        values[0]["last_hash"] = hash.into();
+    })
+}
+
+#[tokio::test]
+async fn the_metadata_of_an_event_line() {
+    let dir = shared_dir();
+    let path = dir.path().join("j.db");
+    let journal = mu_core::FileJournal::open(&path).unwrap();
+    for (text, metadata) in [
+        ("Bob waves.", mu_core::Metadata::default()),
+        ("Bob  1:02  3m", mu_core::Metadata::player_names()),
+    ] {
+        let event = mu_core::NewEvent {
+            world: WORLD.parse().unwrap(),
+            kind: mu_core::EventKind::Line,
+            source: mu_core::Source::Game,
+            text: text.to_owned(),
+            depth: 0,
+            metadata,
+            streams: mu_config::stream::Streams::main(),
+        };
+        mu_core::Journal::append(&journal, &event).unwrap();
+    }
+    drop(journal);
+    let server = on_file(&dir, "j.db").start().await;
+    let file = dir.path().join("b.jsonl");
+    support::succeeded(&backup(&server, &file).await);
+    let values = lines(&file);
+    assert_eq!(values.len(), 3);
+    assert_eq!(values[1]["metadata"], serde_json::json!({}));
+    assert_eq!(
+        values[2]["metadata"],
+        serde_json::json!({ "mu.reply": "player_names" })
+    );
+    let with_streams = values.iter().filter(|line| line.get("streams").is_some());
+    assert_eq!(with_streams.count(), 0);
+}
+
+#[tokio::test]
+async fn metadata_of_4096_bytes_and_one_more() {
+    let dir = shared_dir();
+    let most = with_metadata(&dir, "most.jsonl", "x.a", &"v".repeat(4093)).await;
+    let server = waiting(&dir, "most.db").start().await;
+    support::succeeded(&restore(&server, &most).await);
+    assert_eq!(hello(&server).await.last_seq, 1);
+    stop(server).await;
+
+    let dir = shared_dir();
+    let more = with_metadata(&dir, "more.jsonl", "x.a", &"v".repeat(4094)).await;
+    let server = waiting(&dir, "more.db").fake_worlds(&[WORLD]).start().await;
+    fails_with(&restore(&server, &more).await, "line 2");
+    still_waits(&server).await;
+}
+
+#[tokio::test]
+async fn a_key_two_times_in_a_backup_line() {
+    let dir = shared_dir();
+    let file = with_metadata(&dir, "b.jsonl", "x.a", "2").await;
+    let once = std::fs::read_to_string(&file).unwrap();
+    let twice = once.replace(r#"{"x.a":"2"}"#, r#"{"x.a":"1","x.a":"2"}"#);
+    assert_ne!(once, twice);
+    std::fs::write(&file, twice).unwrap();
+    let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
+    fails_with(&restore(&server, &file).await, "line 2");
+    still_waits(&server).await;
+}
+
+// An unknown key of the metadata stays
+
+#[tokio::test]
+async fn a_key_of_a_later_build() {
+    let dir = shared_dir();
+    let file = with_metadata(&dir, "b.jsonl", "mu.later", "x").await;
+    let server = waiting(&dir, "new.db").start().await;
+    support::succeeded(&restore(&server, &file).await);
+    let again = dir.path().join("c.jsonl");
+    support::succeeded(&backup(&server, &again).await);
+    let (old, new) = (lines(&file).remove(1), lines(&again).remove(1));
+    assert_eq!(new["metadata"], serde_json::json!({ "mu.later": "x" }));
+    assert_eq!(new["hash"], old["hash"]);
+    let seen: Vec<_> = events(&server)
+        .await
+        .into_iter()
+        .map(|event| (event.text, event.streams))
+        .collect();
+    assert_eq!(seen, [("Bob waves.".to_owned(), vec!["main".to_owned()])]);
 }
 
 // A restore refuses a journal that holds events
@@ -829,7 +1040,7 @@ async fn a_changed_text_names_its_line() {
 
 #[tokio::test]
 async fn a_version_2_line_without_a_world_key_is_refused() {
-    let output = refused("nokey.jsonl", |values| {
+    let output = refused_version_2("nokey.jsonl", |values| {
         values[3].as_object_mut().unwrap().remove("world_key");
     })
     .await;
@@ -839,7 +1050,7 @@ async fn a_version_2_line_without_a_world_key_is_refused() {
 #[tokio::test]
 async fn an_id_with_two_world_names_is_refused() {
     // The hash covers the id and not the name, so only the check of the ids finds this line.
-    let output = refused("twoids.jsonl", |values| {
+    let output = refused_version_2("twoids.jsonl", |values| {
         values[3]["world"] = "beta/bryn".into();
     })
     .await;
@@ -858,10 +1069,10 @@ async fn a_backup_that_ends_early_fails() {
 
 #[tokio::test]
 async fn a_later_version_names_line_1() {
-    let output = refused("later.jsonl", |values| values[0]["version"] = 3.into()).await;
+    let output = refused("later.jsonl", |values| values[0]["version"] = 4.into()).await;
     fails_with(&output, "line 1");
     assert!(
-        stderr(&output).contains("version is 3"),
+        stderr(&output).contains("version is 4"),
         "{}",
         stderr(&output)
     );
@@ -1379,7 +1590,7 @@ async fn an_empty_journal_for_a_recipient() {
     let header: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(
         (text.lines().count(), header["version"].as_u64()),
-        (1, Some(2))
+        (1, Some(3))
     );
 }
 
