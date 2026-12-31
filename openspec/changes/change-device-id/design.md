@@ -129,6 +129,8 @@ A rename checks the new name and updates the row in one hold of the lock. An unk
 
 A revoke refuses the host and the device of the caller before it changes anything. It then keeps the order of today: the copies, the row, the record of the presence, the connections. The delete of the settings comes after the row. If the server stops between the two, the file stays, and the next start gives a notice that no device has the id. The other order could take the settings of a device that stays paired.
 
+`mu pair --device` renames the host after the endpoint runs, so a pairing that does not open leaves the name. A pairing checks its name again when it stores the device, because a rename can take the name while the person answers.
+
 The whole revoke runs in a task of its own, so a caller that goes away does not stop the delete.
 
 The lock of the registry is never held while a call waits for the write queue. A holder of the queue can take the lock of the registry for one read, or to make the row of the host. So the two cannot wait for each other.
@@ -312,7 +314,7 @@ The settings files have no migration. A notice names the new path, and the perso
 - The access rules stay in `crates/mu-server/src/access/policy.cedar`.
 - The old presence file for the test is `crates/mu-server/tests/data/presence-format-2.db` (new), beside `crates/mu-server/tests/data/presence-format-1.db`.
 
-The change adds no trait and no seam. The new calls get their span from `call_span` in `crates/mu-server/src/service.rs`, so they need no span or metric of their own. No span and no log line of the presence holds the name of the host. The change builds no planned part of the target architecture, so no diagram changes.
+The change adds no trait and no seam. The new calls get their span from `call_span` in `crates/mu-server/src/service.rs`, so they need no span or metric of their own. No span and no log line of the presence holds the name of the host. The change builds no planned part of the target architecture. So no diagram gets or loses a part, and only the texts about the devices change in `architecture/model.c4`, `architecture/target.c4` and `architecture/views.c4`.
 
 ## Invariants
 

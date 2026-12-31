@@ -19,7 +19,7 @@ Each scope allows all calls of the scope before it.
 |---|---|
 | `read` | See the worlds, the whole journal, the pictures, the layouts and the client configuration |
 | `play` | Send lines, connect and disconnect worlds, change layouts, and reload the configuration |
-| `owner` | Change the worlds and the secrets, and control the server and its stored data |
+| `owner` | Change the worlds, the secrets and the devices, and control the server and its stored data |
 
 A caller with the scope `read` sees the whole journal, with the lines that the player sent. It also sees the [presence](/decisions/presence/): which devices are attached, when they were used, and their current worlds. It cannot report a presence, so it marks nothing as seen for the player.
 

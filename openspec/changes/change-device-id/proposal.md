@@ -61,7 +61,7 @@ Issue #906 tracks the work. Issue #751 follows it directly.
 
 - Glossary: the entries "device", "host" and "attached".
 - Decision pages: Surfaces, IDs and names, Presence, Device pairing, API access, Configuration ownership and Command names.
-- Guides: Devices, Layouts, Client and Configuration.
+- Guides: Devices, Layouts and Client.
 - Contributing page: Stored data.
 - Architecture page: Server and clients.
 

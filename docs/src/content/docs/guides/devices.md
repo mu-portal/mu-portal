@@ -69,7 +69,7 @@ Each device has a name, by the rules of a [device name](/guides/client/#the-devi
 | The host | The host name of the host, when the host becomes a device |
 | The server, on the device | `mu join --name`, then the name in the link, which is the name of the host |
 
-If a host name does not fit the rules, or if the name is in use, `mu join` offers a random name of two words, such as `blue-fox`. Press Enter to take it, or type another name. The host asks nothing. If its host name does not fit, it gets the name `host`. If another device has the name, a number follows, such as `desk-2`.
+If a host name does not fit the rules, or if the name is in use, `mu join` offers a random name of two words, such as `blue-fox`. Press Enter to take it, or type another name. The host becomes a device with no question. If its host name does not fit, it gets the name `host`. If another device has the name, a number follows, such as `desk-2`. Only `mu pair` asks for a name of the host, because the link holds it. It asks when the host is no device yet and its host name does not fit.
 
 `mu pair --device <name>` gives the host a new name, and the link then holds that name.
 
