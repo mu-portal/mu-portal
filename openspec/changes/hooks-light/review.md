@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: plan
-reviewed_at: 2027-01-01T03:55:45+00:00
-head: 8723112a441027eaaf81ea427f4a40478208ed62
-round: 1
+reviewed_at: 2027-01-01T04:07:07+00:00
+head: 265cebcce77d997432453cbb4fde9e66c0f23d24
+round: 2
 next_id: 4
 lenses:
   spec-lint: ok
@@ -41,9 +41,6 @@ None.
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-1 | plan-edges | blocker | in-change | No task names a proof for the release scenario 'A task compares the two'. Task 1.3 covers its requirement, but names only 'CI runs the task' and verifies with lint:actions. The files meet the scenario today, so only the plan lacks the proof. | specs/release/spec.md > Scenario: A task compares the two — "the release settings hold no `allow-dirty`, which turns that check off" | In task 1.3, name the scenario 'A task compares the two': say that review alone covers it, by a read of lint:release in mise.toml and of dist-workspace.toml for allow-dirty. Add no test. |  |  | unmet-requirement |
-| R-2 | plan-edges | blocker | in-change | No task names a proof for the release scenario 'One release of dist'. Task 1.3 covers its requirement, but its verification, lint:actions, never reads the two pins. Both pins are 0.34.0 today, so only the plan lacks the proof. | specs/release/spec.md > Scenario: One release of dist — "a reader compares the release of `dist` in `mise.toml` with the one in the release settings" | In task 1.3, name the scenario 'One release of dist' and add `mise run lint:release` to the verification, because that task compares the two pins. |  | severity? should-fix 0.70 | unmet-requirement |
-| R-3 | plan-edges | should-fix | in-change | Task 1.1 calls the test the proof of 'The copies of the list are equal', but the test proves only equality. If both copies lose a path or gain one such as crates/**, it passes, and the THEN step names each pattern and 'no other'. D3 leaves that to a review that no task names. | tasks.md > 1. The hooks and the test — "It is the test of the scenario "The copies of the list are equal"." | In task 1.1, say that the test proves the equality and that review alone covers the exact patterns. In task 1.3, which already covers this requirement, add: make sure that the filter rust holds each pattern of the scenario and no other. |  |  | false-test |
 
 ## Repeats
 
@@ -58,10 +55,11 @@ None.
 | round | phase | kind | head | digest | specs | verdict | new | repeats | regressions | resolved | decision |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | 8723112a441027eaaf81ea427f4a40478208ed62 | 623e37bf2f7a06855ce784aa18df336d6c66ac75e1ca996beffef55abdbe8112 | 2f4f95c5cb89 | changes-requested | 3 | 0 | 0 | 0 |  |
+| 2 | plan | check | 265cebcce77d997432453cbb4fde9e66c0f23d24 | 8793cfd1d0debbc69e963e304081996149eebff65fb4026b7f9253d169c75d83 | 2f4f95c5cb89 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
-judge: 6 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Coverage matrix
 
@@ -80,30 +78,13 @@ None.
 
 None.
 
-## Lens notes
-
-- plan-approach: CONTRIBUTING.md lists mise run check as a first step after mise install. It does not say before a push, so the goal does not reach it, and no task changes it.
-- plan-approach: The exit status 0 of hk run pre-push with no such hook is a probe that the exploration records. This review did not run it again. The installed hook entries are in the git configuration of the clone, as the design says.
-- plan-edges: I1: Each check that no hook runs has a step in a CI job for each pull request and each push to main, except the Rust job for only skipped paths \| enforced at .github/workflows/ci.yml \| boundary test none, review alone by D2. Read: each row of the D2 table has its step, and the jobs hooks and docs have no condition. The Rust job is also skipped for an edit of a commit that already passed it, which the sentence of I1 leaves out.
-- plan-edges: I2: The filter rust and the sparse checkout hold the same skipped paths \| enforced at scripts/test_config.py \| boundary test test_one_path_list_decides_the_skip, with the edges empty list, no `!` and one lost path. See ped-3 for a fault in both copies.
-- plan-edges: I3: The hook before a commit runs only fmt, toml, yaml, merge-conflict and secrets \| enforced at hk.pkl \| boundary test none, the plan command of task 1.2 and review. Probe: a trimmed hk.pkl in the handoff directory gave a plan with exactly these five steps.
-- plan-edges: I4: An installed pre-push entry does nothing when hk.pkl has no pre-push hook \| enforced at hk, which the project does not own \| boundary test none, listed in Not covered. Probe: `hk run pre-push --from-hook` with the trimmed file and one ref line exits 0.
-- plan-edges: I5: The list of skipped paths has no exceptions \| enforced at scripts/test_config.py, because D3 asks that each pattern after the first starts with `!` \| boundary test test_one_path_list_decides_the_skip
-- plan-edges: I6: Each test file of test:config is in the folder of test:scripts \| enforced at mise.toml \| boundary test none, a read in task 1.3. Read: both files are in scripts/.
-- plan-edges: I7: The release workflow is the output of dist for the release settings \| enforced at mise run lint:release in the job hooks \| boundary test none needed, the tool is not the project's. See ped-1 and ped-2 for the scenarios that no task names.
-- plan-edges: D3 lists what the changed test checks and leaves out the existing assertion that sparse-checkout-cone-mode is false (scripts/test_config.py:82). Keep it: the requirement 'The Rust job has no skipped file' asks for it, and without it equal texts do not give equal paths.
-- plan-edges: The removal of the pre-push hook has a scenario line, 'the file holds no `pre-push` hook', and each removed requirement has a migration, so no breaking-unproven finding.
-- plan-fit: `## Reuse` of design.md says the change adds no component. The plan edits hk.pkl, scripts/test_config.py, comments of ci.yml and text files. No row of the library-preference table applies.
-- plan-fit: D3 keeps the existing test and its `workflow` and `repo` fixtures, and only moves the source of the list from hk.pkl to the filter `rust`. It adds no new helper or copy of the list.
-- plan-fit: The D5 table in build.md is not yet written. The page scripts.md already has a table of test commands under `Run the tests`, so the author can link to it rather than repeat what each command runs.
-
 ## Ledger
 
 | id | first | last | severity | scope | consequence | location | disposition | basis | fixed_after | override | judge | claim |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| R-1 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["specs/release/spec.md","Scenario: A task compares the two"],"the release settings hold no `allow-dirty`, which turns that check off"] |  |  |  |  |  | No task names a proof for the release scenario 'A task compares the two'. Task 1.3 covers its requirement, but names only 'CI runs the task' and verifies with lint:actions. The files meet the scenario today, so only the plan lacks the proof. |
-| R-2 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["specs/release/spec.md","Scenario: One release of dist"],"a reader compares the release of `dist` in `mise.toml` with the one in the release settings"] |  |  |  |  | severity? should-fix 0.70 | No task names a proof for the release scenario 'One release of dist'. Task 1.3 covers its requirement, but its verification, lint:actions, never reads the two pins. Both pins are 0.34.0 today, so only the plan lacks the proof. |
-| R-3 | 1 | 1 | should-fix | in-change | false-test | ["artifact",["tasks.md","1. The hooks and the test"],"It is the test of the scenario \\"The copies of the list are equal\\"."] |  |  |  |  |  | Task 1.1 calls the test the proof of 'The copies of the list are equal', but the test proves only equality. If both copies lose a path or gain one such as crates/**, it passes, and the THEN step names each pattern and 'no other'. D3 leaves that to a review that no task names. |
+| R-1 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["specs/release/spec.md","Scenario: A task compares the two"],"the release settings hold no `allow-dirty`, which turns that check off"] | fixed | 265cebcce77d997432453cbb4fde9e66c0f23d24 | 1 |  |  | No task names a proof for the release scenario 'A task compares the two'. Task 1.3 covers its requirement, but names only 'CI runs the task' and verifies with lint:actions. The files meet the scenario today, so only the plan lacks the proof. |
+| R-2 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["specs/release/spec.md","Scenario: One release of dist"],"a reader compares the release of `dist` in `mise.toml` with the one in the release settings"] | fixed | 265cebcce77d997432453cbb4fde9e66c0f23d24 | 1 |  | severity? should-fix 0.70 | No task names a proof for the release scenario 'One release of dist'. Task 1.3 covers its requirement, but its verification, lint:actions, never reads the two pins. Both pins are 0.34.0 today, so only the plan lacks the proof. |
+| R-3 | 1 | 1 | should-fix | in-change | false-test | ["artifact",["tasks.md","1. The hooks and the test"],"It is the test of the scenario \\"The copies of the list are equal\\"."] | fixed | 265cebcce77d997432453cbb4fde9e66c0f23d24 | 1 |  |  | Task 1.1 calls the test the proof of 'The copies of the list are equal', but the test proves only equality. If both copies lose a path or gain one such as crates/**, it passes, and the THEN step names each pattern and 'no other'. D3 leaves that to a review that no task names. |
 
 ## Reviewed files
 
@@ -111,9 +92,9 @@ None.
 |---|---|---|
 | openspec/changes/hooks-light/.openspec.yaml | 9057526d6e1b369e632c295a9e91c7ec1011f45a |  |
 | openspec/changes/hooks-light/clarify.md | bb571558fe0845e2317f4cb15ca801b5cec67209 |  |
-| openspec/changes/hooks-light/design.md | af30d37d7291c3958fa792bee485661048e60a3b |  |
+| openspec/changes/hooks-light/design.md | a2cfcad07e1de028895f2ae426bd0aa6d56bf8e6 |  |
 | openspec/changes/hooks-light/explore.md | 991b55972b46637b88805df1e25d40b3b0af6347 |  |
 | openspec/changes/hooks-light/proposal.md | e78cfc60ca7b940e957fe50ae6633591d717d3b1 |  |
 | openspec/changes/hooks-light/specs/developer-workflow/spec.md | 3adf424962395f5693ffef0d7cd39c5f84fe081d |  |
 | openspec/changes/hooks-light/specs/release/spec.md | c412499dc34345cf4525fde409894a47e4c9019f |  |
-| openspec/changes/hooks-light/tasks.md | sha256:c2947211a667c45e8085f27a31bfd4cc6ea0b61385d038dc291bfe21449d34ec |  |
+| openspec/changes/hooks-light/tasks.md | sha256:5d3063751a226b4f47f69d6c2f75ed777da1ff4284b5a7ee5eb867aba43a7c3b |  |
