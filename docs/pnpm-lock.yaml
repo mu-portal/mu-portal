@@ -53,8 +53,8 @@ importers:
         specifier: 0.7.2
         version: 0.7.2(@astrojs/starlight@0.43.4(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2))(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2)
       starlight-image-zoom:
-        specifier: 0.16.3
-        version: 0.16.3(@astrojs/starlight@0.43.4(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2))(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2)
+        specifier: 0.16.4
+        version: 0.16.4(@astrojs/starlight@0.43.4(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2))(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2)
       starlight-links-validator:
         specifier: 0.27.2
         version: 0.27.2(@astrojs/starlight@0.43.4(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2))(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2)
@@ -2050,8 +2050,8 @@ packages:
     peerDependencies:
       '@astrojs/starlight': '>=0.38.0'
 
-  starlight-image-zoom@0.16.3:
-    resolution: {integrity: sha512-Bvpb+ybxeWsIGU9QilpguiokjctzMNjiEbAvQMyQakEzcjzB7t2q8EMu4k1aIjVaRfrchD1rdbe3Nq40iLCjkA==}
+  starlight-image-zoom@0.16.4:
+    resolution: {integrity: sha512-5srzDhZW9/WFamUFtAte3krkPEMX+vEJVwhkVUOf9i477nhdUaAGGrO6VxleHpJE13iI5IGCMKvHztdDtNXsZQ==}
     peerDependencies:
       '@astrojs/starlight': '>=0.42.0'
       astro: '>=7.2.10'
@@ -4621,7 +4621,7 @@ snapshots:
       - astro
       - supports-color
 
-  starlight-image-zoom@0.16.3(@astrojs/starlight@0.43.4(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2))(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2):
+  starlight-image-zoom@0.16.4(@astrojs/starlight@0.43.4(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2))(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2):
     dependencies:
       '@astrojs/starlight': 0.43.4(astro@7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2)
       astro: 7.5.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)
