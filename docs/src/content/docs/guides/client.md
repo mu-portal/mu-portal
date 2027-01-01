@@ -474,7 +474,7 @@ A notice is a line from the client about the client itself, such as a refused se
 
 A system line is a line about a world, such as a connect or a disconnect. It has the leader 🔌. The table `[theme]` sets the style and the leader of each level, and of the system line.
 
-Each notice goes to the block `notices` of its world. If the layout has no block `notices`, the notice goes to `main`. A notice also shows in one more place, by its level:
+Each notice goes to the block `notices` of its world. If the layout has no block `notices`, the notice goes to `main`. The notice of a [notification](#notifications) is an exception: it goes only to an output that names the stream `notices`. A notice also shows in one more place, by its level:
 
 - An info notice shows in the segment `notice` of the statusline for 5 seconds. A reply to a command, such as the list of `/layout-list`, does not show there.
 - A warning shows in the alert bar for 10 seconds.
