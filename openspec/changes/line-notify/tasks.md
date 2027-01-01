@@ -43,7 +43,7 @@
 ## 7. Checks
 
 - [x] 7.1 Add the change note of the kind Added with `changie new`. Make sure that it names the action, the three ways, the table and the flag. Verify with `mise run lint:changes`. Covers: none
-- [ ] 7.2 Run every check of the workspace and of the pages. Make sure that each one passes. Verify with `mise run check` and `mise run docs:check`. Covers: none
+- [x] 7.2 Run every check of the workspace and of the pages. Make sure that each one passes. Verify with `mise run check` and `mise run docs:check`. Covers: none
 
 ## Workflow follow-up
 
