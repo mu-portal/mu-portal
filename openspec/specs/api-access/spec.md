@@ -44,6 +44,7 @@ The calls of this table SHALL need the scope `play` or a higher scope.
 |---|---|
 | `mu.v1.PlayService` | `Send`, `RecordTyped`, `Connect`, `Disconnect`, `RefreshPlayerNames`, `ReloadConfig`, `ReportPresence` |
 | `mu.v1.LayoutService` | `SaveLayout`, `EditLayout`, `UseLayout` |
+| `mu.v1.SurfaceService` | `OpenSurface` |
 
 #### Scenario: A caller with the scope play
 - **WHEN** a caller with the scope `play` makes each call of the table
@@ -196,12 +197,13 @@ IF the policy engine cannot decide a call, or reports an error of a rule, THEN t
 - **THEN** the answer has the code `internal`
 - **AND** the log holds one error with the text of the engine, and no warning of a refusal
 
-### Requirement: The calls about the devices need the scope owner
+### Requirement: The calls about the devices and the surfaces need the scope owner
 The calls of this table SHALL need the scope `owner`. They SHALL work for a caller on the Unix socket and for a paired device.
 
 | Service | Calls |
 |---|---|
 | `mu.v1.DeviceService` | `ListDevices`, `RenameDevice`, `GetDeviceSettings`, `SaveDeviceSettings`, `RevokeDevice` |
+| `mu.v1.SurfaceService` | `ListSurfaces`, `RenameSurface`, `GetSurfaceSettings`, `SaveSurfaceSettings`, `RemoveSurface` |
 
 #### Scenario: A paired device with the scope owner
 - **GIVEN** a device that is paired with the scope `owner`

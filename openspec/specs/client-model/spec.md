@@ -611,7 +611,7 @@ The command `alert-dismiss` SHALL remove the alert that the client showed, also 
 - **THEN** a new snapshot holds the warning
 
 ### Requirement: A change of the layout needs the shown layout
-IF another world is the current world in the core than the client showed, or if the layout on the screen has another id, THEN a command that changes, saves or chooses the layout of the screen SHALL change nothing and save nothing. A warning SHALL have the text `the layout on the screen changed first, so this command changed nothing`. The command `layout-use` sets the layout of the device, so it SHALL run in each case.
+IF another world is the current world in the core than the client showed, or if the layout on the screen has another id, THEN a command that changes, saves or chooses the layout of the screen SHALL change nothing and save nothing. A warning SHALL have the text `the layout on the screen changed first, so this command changed nothing`. The command `layout-use` sets the layout of the surface, so it SHALL run in each case.
 
 #### Scenario: Each command after a change of the layout
 - **GIVEN** the client took a snapshot, and then a configuration gave the current world another layout
@@ -636,7 +636,7 @@ IF another world is the current world in the core than the client showed, or if 
 #### Scenario: A layout of the device after a change of the layout
 - **GIVEN** the client took a snapshot, and then a configuration gave the current world another layout
 - **WHEN** the client runs the command `layout-use` with `mine`
-- **THEN** the core asks the server to set `mine` for the layout of the device, and no warning about the layout on the screen comes
+- **THEN** the core asks the server to set `mine` for the layout of the surface, and no warning about the layout on the screen comes
 
 #### Scenario: The layout is the shown one
 - **GIVEN** the client took a snapshot, and then the game sent a line and another world got the unseen mark
@@ -675,14 +675,14 @@ The command `layout-next` SHALL ask the server for the names of the layouts. WHE
 - **THEN** the core asks the server to set `mine` for the entry of `alpha/aria`, and it makes no other call for a layout
 
 #### Scenario: The layout changes before the names come
-- **GIVEN** the screen has the layout `default` of the device, and the client ran the command `layout-next`
+- **GIVEN** the settings of the surface hold `layout = "default"`, which is on the screen, and the client ran the command `layout-next`
 - **WHEN** a configuration puts the layout `mine` on the screen, and then the server gives the names `default`, `mine` and `wide`
-- **THEN** the core asks the server to set `mine` for the layout of the device, and not `wide`
+- **THEN** the core asks the server to set `mine` for the layout of the surface, and not `wide`
 
 #### Scenario: The names come at once
-- **GIVEN** the screen has the layout `default` of the device, and the client ran the command `layout-next`
+- **GIVEN** the settings of the surface hold `layout = "default"`, which is on the screen, and the client ran the command `layout-next`
 - **WHEN** the server gives the names `default` and `mine`
-- **THEN** the core asks the server to set `mine` for the layout of the device
+- **THEN** the core asks the server to set `mine` for the layout of the surface
 
 ### Requirement: A picture gets an image line under its text line
 WHERE the client said that it draws pictures, the core SHALL add one image line for each picture that an event names. The image lines SHALL come directly after the text line, in the order of the event, in each pane that shows the text line. The text of an image line SHALL be the URL. An image line SHALL NOT mark its world as unseen a second time.

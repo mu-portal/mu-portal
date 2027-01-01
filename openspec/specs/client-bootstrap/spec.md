@@ -112,7 +112,7 @@ The query option `connect_wait` SHALL be the longest time, in seconds, that a cl
 - **THEN** the exit status is 1, and stderr contains `<dir>/s.sock` and `0.2`
 
 ### Requirement: The client names itself to the server
-`mu client` SHALL ask the server for the configuration of the kind `tui` and the OS of the machine. The request SHALL hold no name of a device. The OS SHALL be `macos` on macOS and `linux` on Linux.
+`mu client` SHALL ask the server for the configuration of the kind `tui` and the OS of the machine. The request SHALL hold no name of a device. WHERE the client runs a surface, the request SHALL hold the id of that surface. The OS SHALL be `macos` on macOS and `linux` on Linux.
 
 #### Scenario: The kind layer applies
 - **GIVEN** `clients/kinds/tui.toml` holds `echo = "hide"`, and a server serves that directory with the fake world `alpha/aria`

@@ -132,7 +132,7 @@ If nothing listens on the socket of the server URL of `mu client`, the client SH
 
 #### Scenario: Two clients start at the same time
 - **GIVEN** no server serves `<dir>/s.sock`
-- **WHEN** two clients start with `--server unix://<dir>/s.sock` at the same time
+- **WHEN** `mu client --server unix://<dir>/s.sock` and `mu client --server unix://<dir>/s.sock --surface chat` start at the same time
 - **THEN** the screen of each client shows `no worlds` in the top row
 - **AND** `<dir>/server.log` holds exactly one line that names `<dir>/s.sock` as the socket it serves
 

@@ -98,7 +98,7 @@ At the start, `mu server` SHALL read and check each file under `clients/` in the
 - **THEN** stderr holds one line that contains `clients/kinds/tiu.toml` and `tiu`
 
 ### Requirement: The layer files of a client
-The layer files SHALL be `clients/global.toml`, `clients/kinds/<kind>.toml`, `clients/os/<os>.toml` and `clients/devices/<id>.toml`, and each SHALL be optional. A kind SHALL be `tui`. An OS SHALL be `macos` or `linux`. The `<id>` SHALL be the id of a device of the server. A kind, an OS or a device with no file SHALL have no layer and SHALL NOT be an error.
+The layer files SHALL be `clients/global.toml`, `clients/kinds/<kind>.toml`, `clients/os/<os>.toml`, `clients/devices/<id>.toml` and `clients/surfaces/<id>/<id of the surface>.toml`, and each SHALL be optional. A kind SHALL be `tui`. An OS SHALL be `macos` or `linux`. The `<id>` SHALL be the id of a device of the server, and the `<id of the surface>` the id of a surface of that device. A kind, an OS, a device or a surface with no file SHALL have no layer and SHALL NOT be an error.
 
 #### Scenario: No clients directory
 - **GIVEN** `<dir>` holds the world `alpha/aria` and no `clients` directory, and `mu server --config <dir> --socket <dir>/s.sock` serves
@@ -112,8 +112,8 @@ The layer files SHALL be `clients/global.toml`, `clients/kinds/<kind>.toml`, `cl
 - **THEN** stdout holds `echo = "dim"` with the source `default`
 - **AND** stderr is empty
 
-### Requirement: Client layers merge from global to device
-The client configuration of a kind, an OS and a device SHALL merge in this order: the defaults, `global.toml`, the kind, the OS and the device. A field SHALL take its value from the last layer that sets it. A table SHALL merge field by field. The table `[keys]` SHALL merge key by key, so a later layer replaces the binding of each key that it names and keeps the others. Two names of one key in two layers SHALL count as one key.
+### Requirement: Client layers merge from global to surface
+The client configuration of a kind, an OS, a device and a surface SHALL merge in this order: the defaults, `global.toml`, the kind, the OS, the device and the surface. A field SHALL take its value from the last layer that sets it. A table SHALL merge field by field. The table `[keys]` SHALL merge key by key, so a later layer replaces the binding of each key that it names and keeps the others. Two names of one key in two layers SHALL count as one key.
 
 #### Scenario: The device wins
 - **GIVEN** `clients/global.toml` holds `echo = "show"` and `clients/devices/<id of laptop>.toml` holds `echo = "hide"`, and a server serves that directory on `<dir>/s.sock`
@@ -149,7 +149,7 @@ The resolution SHALL skip each bad layer, as for a layer with no file. It SHALL 
 - **AND** stdout binds no key `alt+n`
 
 ### Requirement: GetClientConfig resolves one client
-The call `GetClientConfig` SHALL take a kind, an OS and an optional name of a device. With no name, it SHALL use the device of the caller. It SHALL return the resolved client configuration and its revision. It SHALL return the source of each field and of each binding, and one notice for each bad layer that applies. A source SHALL be a file path relative to the configuration directory, or `default`. A notice SHALL name the file and the reason. A bad name SHALL be an error that names it.
+The call `GetClientConfig` SHALL take a kind, an OS, and at most one of the name of a device and the id of a surface. With neither, it SHALL use the device of the caller. It SHALL return the resolved configuration, its revision, the source of each field and of each binding, and one notice for each bad layer that applies. A source SHALL be a file path relative to the configuration directory, or `default`. A notice SHALL name the file and the reason. A bad name SHALL be an error that names it.
 
 #### Scenario: A notice for a bad layer that applies
 - **GIVEN** `clients/devices/<id of laptop>.toml` holds `echo = "loud"`, and a server serves that directory on `<dir>/s.sock`
@@ -357,7 +357,7 @@ The call `ListLayouts` SHALL return each built-in layout and each good layout fi
 - **AND** stderr holds one line that contains `clients/layouts/mine.toml` and `editor`
 
 ### Requirement: SaveLayout writes a layout file
-The call `SaveLayout` SHALL take a name, the lines, quiet streams and tables of a layout, a version, and whether the caller's device uses the layout. The server SHALL check the name and the layout with the rules of a layout file, and then the version. If each check passes, it SHALL write `clients/layouts/<name>.toml` as a whole, so a reader never sees a part of it. It SHALL then read the directory again, as a reload does. A failed check SHALL give an error with the reason and write nothing.
+The call `SaveLayout` SHALL take a name, the lines, quiet streams and tables of a layout, a version, and who uses it: a surface, a device or nobody. The server SHALL check the name and the layout with the rules of a layout file, and then the version. If each check passes, it SHALL write `clients/layouts/<name>.toml` as a whole, so a reader never sees a part of it. It SHALL then read the directory again, as a reload does. A failed check SHALL give an error with the reason and write nothing.
 
 #### Scenario: A save writes the file
 - **GIVEN** a server serves `<dir>`, which holds no `clients` directory
@@ -393,7 +393,7 @@ The call `SaveLayout` SHALL take a name, the lines, quiet streams and tables of 
 - **THEN** `<dir>/clients/layouts/mine.toml` holds `quiet = ["sent"]` and `[outputs.main]` with `omit = ["pages"]`
 
 ### Requirement: A write makes the directories that it needs
-Before a write, the server SHALL make `clients`, `clients/layouts` and `clients/devices` if they are missing. A link to a directory SHALL count as a directory, and the write SHALL go through the link. If one of these paths exists and is not a directory, the call SHALL fail with an error that names the path, and SHALL write nothing.
+Before a write, the server SHALL make `clients`, `clients/layouts`, `clients/devices`, `clients/surfaces` and the directory of the device in `clients/surfaces` if the write needs them and they are missing. A link to a directory SHALL count as a directory, and the write SHALL go through the link. If one of these paths exists and is not a directory, the call SHALL fail with an error that names the path, and SHALL write nothing.
 
 #### Scenario: A save through a linked directory
 - **GIVEN** `<dir>/clients` is a symbolic link to a directory that holds `layouts/mine.toml` with the lines `output` and `editor below main`
@@ -470,7 +470,7 @@ A write call SHALL finish its files and the reload after it, also if its caller 
 - **THEN** `<dir>/clients/layouts/mine.toml` exists, and the store hash of the server changed
 
 ### Requirement: SaveLayout with a key sets the entry of a world
-The call `SaveLayout` SHALL also take an optional key, which is a world name or the name of a game. If the device of the caller uses the layout and the call holds a key, the server SHALL set the entry of that key in `[world-layouts]` of the settings of that device, in the same write as the layout file, and SHALL NOT set the field `layout`. A key in a call that does not use the layout SHALL be an error, and SHALL write nothing.
+The call `SaveLayout` SHALL also take an optional key, which is a world name or the name of a game. If the device of the caller or a surface of it uses the layout and the call holds a key, the server SHALL set the entry of that key in `[world-layouts]` of the settings of that device or of that surface, in the same write as the layout file, and SHALL NOT set the field `layout`. A key in a call that does not use the layout SHALL be an error, and SHALL write nothing.
 
 #### Scenario: A save with a key
 - **GIVEN** a server serves an empty configuration directory `<dir>`
@@ -480,11 +480,11 @@ The call `SaveLayout` SHALL also take an optional key, which is a world name or 
 
 #### Scenario: A save with a key and no device
 - **GIVEN** a server serves an empty configuration directory `<dir>`
-- **WHEN** a client calls `SaveLayout` with the name `mine`, the line `editor` and the key `alpha/aria`, and not for its device
+- **WHEN** a client calls `SaveLayout` with the name `mine`, the lines `output` and `editor below main`, and the key `alpha/aria`, and not for its device
 - **THEN** the call fails, its error contains `device`, and `<dir>/clients/layouts/mine.toml` does not exist
 
-### Requirement: UseLayout sets the layout of a device
-The call `UseLayout` SHALL take the name of a layout, and act on the device of the caller. `SaveLayout` for that device SHALL do the same in the same write as the layout file. The server SHALL set the field `layout` in `clients/devices/<id>.toml`, where `<id>` is the id of the device, and SHALL keep each other line of the file, its comments included. With no such file, it SHALL make one. It SHALL then read the directory again.
+### Requirement: UseLayout sets the layout of a device or a surface
+The call `UseLayout` SHALL take the name of a layout, and act on the device of the caller, or on the surface of that device that the call names. `SaveLayout` for that device or that surface SHALL do the same in the same write as the layout file. The server SHALL set the field `layout` in the settings file of that device or of that surface, and SHALL keep each other line of the file, its comments included. With no such file, it SHALL make one. It SHALL then read the directory again.
 
 #### Scenario: A device file with a comment
 - **GIVEN** `<dir>/clients/devices/<id of laptop>.toml` holds the comment `# my laptop` and `echo = "show"`, and a server serves `<dir>`
@@ -496,8 +496,14 @@ The call `UseLayout` SHALL take the name of a layout, and act on the device of t
 - **WHEN** the user runs `mu layout use default` on the device `laptop`
 - **THEN** `<dir>/clients/devices/<id of laptop>.toml` holds `layout = "default"`
 
+#### Scenario: A surface with no settings
+- **GIVEN** a server serves `<dir>`, which holds no `clients` directory, and the device `laptop` has the surface `chat`
+- **WHEN** a client on the device `laptop` calls `UseLayout` with the layout `default` for the surface `chat`
+- **THEN** `<dir>/clients/surfaces/<id of laptop>/<id of chat>.toml` holds `layout = "default"`
+- **AND** no file `<dir>/clients/devices/<id of laptop>.toml` exists
+
 ### Requirement: UseLayout refuses what it cannot apply
-An unknown layout SHALL be an error that names it, and SHALL write nothing. So SHALL a settings file of the device that is a bad layer.
+An unknown layout SHALL be an error that names it, and SHALL write nothing. So SHALL a settings file that the call would change and that is a bad layer.
 
 #### Scenario: An unknown layout
 - **GIVEN** a server serves `<dir>`
@@ -535,7 +541,7 @@ After a `SaveLayout` or a `UseLayout`, the watch of the configuration SHALL send
 - **AND** stdout holds a picture with the words `tabs`, `main`, `editor` and `statusline` from top to bottom
 
 ### Requirement: mu layout reaches only a private socket
-`mu layout use <name>` SHALL call `UseLayout`, which acts on the device of the caller. No `mu layout` command SHALL have the flag `--device`. Each `mu layout` command SHALL follow the requirement "mu config reaches only a private socket". No `mu layout` command SHALL start a server.
+`mu layout use <name>` SHALL call `UseLayout`, which acts on the device of the caller, or on the surface of it that `--surface` names. No `mu layout` command SHALL have the flag `--device`. Each `mu layout` command SHALL follow the requirement "mu config reaches only a private socket". No `mu layout` command SHALL start a server.
 
 #### Scenario: An open socket directory
 - **GIVEN** a server serves `<dir>`, and the directory of its socket has mode 0755
@@ -596,7 +602,7 @@ The call `EditLayout` SHALL take the name of a layout, and one change. A change 
 - **THEN** `mu layout plan-show mine` holds `quiet = ["sent", "chan-*"]`
 
 ### Requirement: EditLayout refuses what it cannot save
-For a built-in layout, `EditLayout` SHALL save under the name of the device of the caller if the name is free or if the request says to replace the layout that has it. A change that the layout rules refuse SHALL be an error with the reason, and SHALL write nothing.
+For a built-in layout, `EditLayout` SHALL save under the name of the device of the caller, or under `<device>-<surface>` for a call that names a surface other than `default`, if the name is free or if the request says to replace the layout that has it. A change that the layout rules refuse SHALL be an error with the reason, and SHALL write nothing.
 
 #### Scenario: An edit of a built-in layout
 - **GIVEN** a server serves `<dir>`, which holds no `clients` directory
@@ -609,6 +615,12 @@ For a built-in layout, `EditLayout` SHALL save under the name of the device of t
 - **WHEN** the user runs `mu layout block-hide mine editor`
 - **THEN** the exit status is 1, and stderr contains `editor`
 - **AND** the file still holds two lines
+
+#### Scenario: An edit of a built-in layout for a surface
+- **GIVEN** a server serves `<dir>`, which holds no `clients` directory, and the device `laptop` has the surface `chat`
+- **WHEN** the user runs `mu layout block-hide default tabs --surface chat` on the device `laptop`
+- **THEN** `<dir>/clients/layouts/laptop-chat.toml` holds the lines `output`, `editor below main` and `statusline below editor`
+- **AND** `mu config show --surface laptop#chat` holds `layout = "laptop-chat"`, and `mu config show --device laptop` holds `layout = "default"`
 
 ### Requirement: DescribeLayout gives the panes of a layout
 The call `DescribeLayout` SHALL take the name of a layout, a width and a height. It SHALL return one entry for each block of the layout: its name, its kind, the number of its line, the rectangle that it takes on a screen of that size, whether it is in front of its stack, and a text that names its data source. `mu layout block-list <name>` SHALL print the entries, and with `--json` it SHALL print them as one JSON document.
@@ -674,7 +686,7 @@ A key of `[world-layouts]` SHALL be a world name or the name of a game. Any othe
 - **AND** stdout does not hold `world-layouts.alpha`
 
 ### Requirement: UseLayout can set the layout of one world
-`UseLayout` SHALL also take the name of a world or of a game. The server SHALL then set that entry of `[world-layouts]` in the device file, and SHALL NOT change the field `layout`. With an empty layout name, it SHALL remove the entry. `mu layout use <name>` with `--world <world>` or `--game <game>` SHALL set the entry. `mu layout forget` with one of the two flags SHALL remove it. A bad key, and a removal of an entry that the device file does not hold, SHALL be an error, and SHALL write nothing.
+`UseLayout` SHALL also take the name of a world or of a game. The server SHALL then set that entry of `[world-layouts]` in the settings file of the call, and SHALL NOT change the field `layout`. With an empty layout name, it SHALL remove the entry. `mu layout use <name>` with `--world <world>` or `--game <game>` SHALL set the entry. `mu layout forget` with one of the two flags SHALL remove it. A bad key, and a removal of an entry that is not there, SHALL be an error, and SHALL write nothing.
 
 #### Scenario: A use for one world
 - **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `<dir>/clients/devices/<id of laptop>.toml` holds the comment `# my laptop` and `layout = "default"`, and a server serves `<dir>`
@@ -709,7 +721,7 @@ A key of `[world-layouts]` SHALL be a world name or the name of a game. Any othe
 - **AND** no file `<dir>/clients/devices/<id of laptop>.toml` exists
 
 ### Requirement: EditLayout of a built-in layout can name a world
-`EditLayout` SHALL also take a world name. For a built-in layout, the server SHALL then save by the rules of the client for the current world: the same name, and the same entry or field of the device file.
+`EditLayout` SHALL also take a world name. For a built-in layout, the server SHALL then save by the rules of the client for the current world: the same name, and the same entry or field, in the settings of the device or of the surface that the call names.
 
 #### Scenario: An edit of the built-in layout of one world
 - **GIVEN** `<dir>/clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "default"`, and a server serves `<dir>`
