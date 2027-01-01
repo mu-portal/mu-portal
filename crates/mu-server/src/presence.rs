@@ -79,7 +79,8 @@ struct Record {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct SurfaceRecord {
     last_used_ms: i64,
-    /// The last world of the surface. A report with no current world does not change it.
+    /// The last world of the surface. A report with no current world does not change it. While a
+    /// newer call for the surface is open, a report of an older call does not change it either.
     current_world: Option<Ulid>,
 }
 
@@ -89,9 +90,6 @@ struct Client {
     surface: SurfaceId,
     last_used_ms: i64,
     current_world: Option<Ulid>,
-    /// Whether a newer call reports for the surface. A late report of this call then does not
-    /// change the last world of the surface.
-    is_replaced: bool,
 }
 
 /// One report of a client, without the values that no server can use.
@@ -399,9 +397,6 @@ impl Presence {
             inner.last_client += 1;
             let client = inner.last_client;
             attached = Some(client);
-            for older in inner.clients.values_mut() {
-                older.is_replaced |= older.surface == surface;
-            }
             inner.clients.insert(
                 client,
                 Client {
@@ -409,7 +404,6 @@ impl Presence {
                     surface,
                     last_used_ms: 0,
                     current_world: None,
-                    is_replaced: false,
                 },
             );
             inner.gauge();
@@ -734,8 +728,12 @@ impl Inner {
         client.last_used_ms = client.last_used_ms.max(last_used_ms);
         client.current_world = report.current_world.and_then(|world| (known.id_of)(&world));
         let (device, surface) = (client.device, client.surface);
-        let used_ms = client.last_used_ms;
-        let world = client.current_world.filter(|_| !client.is_replaced);
+        let (used_ms, world) = (client.last_used_ms, client.current_world);
+        let mut clients = self.clients.iter();
+        let is_replaced = clients.any(|(other, client)| {
+            *other > id && (client.device, client.surface) == (device, surface)
+        });
+        let world = world.filter(|_| !is_replaced);
         let mut is_changed = self.settle(device);
         is_changed |= self.use_surface((device, surface), used_ms, world);
         if known.journal.journal_id() != self.journal {
