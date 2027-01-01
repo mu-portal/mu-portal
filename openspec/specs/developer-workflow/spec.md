@@ -442,44 +442,13 @@ WHEN each file that a pull request or a push to `main` changes is under a skippe
 - **AND** the job `rust` runs neither on Linux nor on macOS
 - **AND** the check `ci-ok` passes if every other job of the workflow succeeded
 
-### Requirement: A push of the default keys checks the documentation
-WHEN a push adds or edits the file of the default keys, the hook before a push SHALL call the `docs:check` task.
-
-#### Scenario: The docs step of the push hook names the file
-- **WHEN** a reader reads the step of the `pre-push` hook in `hk.pkl` that calls `mise run docs:check`
-- **THEN** its globs hold the path of the file of the default keys, beside `docs/` and `architecture/`
-
 ### Requirement: One list of paths has no exceptions
-The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/`, `architecture/`, `docs/`, `.changes/`, `scripts/`, `packaging/`, `.github/rulesets/`, each workflow except `ci.yml`, each file whose name ends in `.md`, and the files `.github/zizmor.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml` and `pytest.toml`. The list SHALL have no exceptions. The CI workflow and the hook before a push SHALL each hold the same list.
+The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/`, `architecture/`, `docs/`, `.changes/`, `scripts/`, `packaging/`, `.github/rulesets/`, each workflow except `ci.yml`, each file whose name ends in `.md`, and the files `.github/zizmor.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml` and `pytest.toml`. It SHALL have no exceptions, and its two copies in the CI workflow SHALL be equal.
 
 #### Scenario: The copies of the list are equal
-- **WHEN** a reader compares `skippedPaths` in `hk.pkl` with the filter `rust` of the job `affected` and with the sparse checkout of the job `rust`, both in `.github/workflows/ci.yml`
-- **THEN** `skippedPaths` holds `openspec/**`, `architecture/**`, `docs/**`, `.changes/**`, `scripts/**`, `packaging/**`, `.github/rulesets/**`, `.github/workflows/games*.yml`, `.github/workflows/release*.yml`, `.github/workflows/site.yml`, `.github/zizmor.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml` and `**/*.md`, and no other pattern
-- **AND** the filter holds `**` and then each of these patterns with `!` in front, and no other pattern
-- **AND** the sparse checkout holds `/*` and then each of these patterns with `!` in front, and no other pattern
-
-### Requirement: The push hook skips the Rust check for a push of only skipped paths
-WHEN each file that a push adds, changes, moves or deletes is under a skipped path, the hook before a push SHALL NOT call the `check` task. For each other push, the hook SHALL call the task. IF git cannot compare the pushed commits, or the push updates more than one ref, THEN the hook SHALL call the task.
-
-#### Scenario: The condition asks git for the pushed changes
-- **WHEN** a reader reads the step `check` of the `pre-push` hook in `hk.pkl`
-- **THEN** its condition compares the old commit and the new commit of the remote branch with git, with no detection of renames
-- **AND** for a branch that the remote does not have, it compares the new commit with the point where the branch left `main`
-- **AND** the step runs unless git reports with its exit code that no file outside the skipped paths changed
-- **AND** the step has no glob and no exclude
-
-#### Scenario: A push of two refs
-- **WHEN** a reader reads the condition of the step `check`
-- **THEN** the step runs if the hook gets more than one line of refs from git
-
-#### Scenario: A forced push that drops a commit
-- **WHEN** a reader reads the condition of the step `check`
-- **THEN** a push to a branch that the remote has compares the two commits directly, and not from their merge base, so a dropped Rust commit counts as a change
-
-#### Scenario: A push of only the OpenSpec configuration
-- **GIVEN** a branch that the remote has, with one new local commit whose only changed file is `openspec/config.yaml`
-- **WHEN** a contributor pushes that one branch, and git can compare the old and the new commit
-- **THEN** the hook before the push does not call `mise run check`
+- **WHEN** a reader compares the filter `rust` of the job `affected` with the sparse checkout of the job `rust`, both in `.github/workflows/ci.yml`
+- **THEN** the filter holds `**`, then each of `openspec/**`, `architecture/**`, `docs/**`, `.changes/**`, `scripts/**`, `packaging/**`, `.github/rulesets/**`, `.github/workflows/games*.yml`, `.github/workflows/release*.yml`, `.github/workflows/site.yml`, `.github/zizmor.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml` and `**/*.md` with `!` in front, and no other pattern
+- **AND** the sparse checkout holds `/*`, then the same patterns with `!` in front, and no other pattern
 
 ### Requirement: An edit of a pull request keeps the run in progress
 WHEN a pull request is edited and its base branch stays the same, the CI workflow SHALL NOT cancel the run in progress. WHEN a commit is pushed to the pull request, or its base branch changes, the workflow SHALL cancel the run in progress.
@@ -650,28 +619,6 @@ The task `lint:actions` SHALL scan each workflow in `.github/workflows/` with `z
 - **AND** `[tools]` pins `zizmor`
 - **AND** each ignored finding, in the settings of `zizmor` or in a workflow, has a comment that gives the reason
 
-### Requirement: Git hooks call the tasks
-The repository SHALL provide git hooks through `hk`. The hook before a commit SHALL call the tasks `fmt`, `lint:actions`, `lint:changes`, `lint:specs`, `test:audit`, `test:scripts` and `test:config`. It SHALL also scan the staged content for secrets. The hook before a push SHALL call the `check` task if the push can break it, and the `docs:check` task if it adds or edits a text file in `docs/` or `architecture/`. The hook for a commit message SHALL hold the conventional commit check.
-
-#### Scenario: The hook file wires the tasks
-- **WHEN** a reader reads `hk.pkl`
-- **THEN** a top-level step calls `mise run fmt`, another calls `mise run lint:actions` and another calls `mise run lint:changes`
-- **AND** the `pre-push` hook calls `mise run check`
-- **AND** the `commit-msg` hook holds the conventional commit check
-
-#### Scenario: The hook file wires the new checks
-- **WHEN** a reader reads `hk.pkl`
-- **THEN** a top-level step with a glob under `openspec/` calls `mise run lint:specs`
-- **AND** a top-level step with a glob under `.agents/skills/tracking-audit/` calls `mise run test:audit`
-- **AND** a top-level step with a glob under `scripts/` calls `mise run test:scripts`
-- **AND** a top-level step with a glob under `.github/workflows/` calls `mise run test:config`
-- **AND** the `pre-commit` hook holds the `gitleaks` builtin with the scan `staged`
-- **AND** a step of the `pre-push` hook with globs under `docs/` and `architecture/` calls `mise run docs:check`
-
-#### Scenario: The explicit hook keeps the top-level steps
-- **WHEN** a contributor runs `hk run pre-commit --all --plan`
-- **THEN** the plan holds the top-level steps `fmt`, `specs` and `audit` beside the secret scan
-
 ### Requirement: The main branch requires one check
 The repository SHALL hold a ruleset file for the `main` branch. The ruleset SHALL require one check. That check SHALL always run, and it SHALL fail unless every other job of the CI workflow succeeded. It SHALL accept only two skipped jobs: the job `commits`, and the job `rust` if the job `affected` decided the skip.
 
@@ -747,3 +694,31 @@ The released code of `mu-tui` SHALL depend on no crate of the workspace but `mu-
 - **THEN** the only crates of the workspace in `[dependencies]` are `mu-config` and `mu-model`
 - **AND** the only ones in `[dev-dependencies]` are `mu-client` and `mu-proto`
 - **AND** `crates/mu-model/Cargo.toml` does not name `mu-tui`
+
+### Requirement: CI runs each check
+For each pull request and each push to `main`, the CI workflow SHALL run these tasks with no condition: `lint:files`, `lint:actions`, `lint:changes`, `lint:release`, `lint:specs`, `test:audit` and `test:scripts` in the job `hooks`, and `docs:check` in the job `docs`.
+
+#### Scenario: The jobs hold the checks
+- **WHEN** a reader reads `.github/workflows/ci.yml`
+- **THEN** the workflow runs for a pull request and for a push to `main`
+- **AND** the job `hooks` has one step for each of the tasks `lint:files`, `lint:actions`, `lint:changes`, `lint:release`, `lint:specs`, `test:audit` and `test:scripts`
+- **AND** the job `docs` has a step `mise run docs:check`
+- **AND** neither job and none of these steps has a condition
+
+#### Scenario: CI runs the tests of the configuration
+- **WHEN** a reader compares the tasks `test:config` and `test:scripts` in `mise.toml`
+- **THEN** each test file that `test:config` names is in the folder that `test:scripts` gives to `pytest`
+
+### Requirement: Git hooks run only fast checks of a commit
+The repository SHALL provide git hooks through `hk`. The hook before a commit SHALL run only the `fmt` task, a TOML check, a YAML syntax check, a search for merge conflict markers and a secret scan of the staged content. The repository SHALL provide no hook before a push. The hook for a commit message SHALL hold the conventional commit check.
+
+#### Scenario: The hook file wires the tasks
+- **WHEN** a reader reads `hk.pkl`
+- **THEN** the top-level steps are `fmt`, `toml`, `yaml` and `merge-conflict`, and no other, and the step `fmt` calls `mise run fmt`
+- **AND** the `pre-commit` hook adds the `gitleaks` builtin with the scan `staged`, and no other step
+- **AND** the `commit-msg` hook holds the conventional commit check
+- **AND** the file holds no `pre-push` hook
+
+#### Scenario: The explicit hook keeps the top-level steps
+- **WHEN** a contributor runs `hk run pre-commit --all --plan`
+- **THEN** the plan holds the steps `fmt`, `toml`, `yaml`, `merge-conflict` and `secrets`, and no other
