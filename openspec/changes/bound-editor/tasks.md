@@ -43,6 +43,6 @@ modified requirement keeps the test that it has today.
 
 ## 8. The whole change
 
-- [ ] 8.1 Add the change note with `changie new`, which tells the player to upgrade the server and each device before the first binding. Verify by a read of `.changes/unreleased/`: a player learns that an older build ignores or removes a binding. Covers: none
-- [ ] 8.2 Update the decision page Surfaces where it differs from the built behaviour. Verify by a read of `docs/src/content/docs/decisions/surfaces.md`: a reader learns what the target of an editor is. Covers: none
-- [ ] 8.3 Run every check of the workspace. Verify with `mise run check`. Covers: none
+- [x] 8.1 Add the change note with `changie new`, which tells the player to upgrade the server and each device before the first binding. Verify by a read of `.changes/unreleased/`: a player learns that an older build ignores or removes a binding. Covers: none
+- [x] 8.2 Update the decision page Surfaces where it differs from the built behaviour. Verify by a read of `docs/src/content/docs/decisions/surfaces.md`: a reader learns what the target of an editor is. Covers: none
+- [x] 8.3 Run every check of the workspace. Verify with `mise run check`. Covers: none

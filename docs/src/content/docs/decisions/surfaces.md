@@ -66,7 +66,14 @@ The defined worlds are all worlds that the configuration of the server holds. A 
 A layout can hold several editors, and each editor has a target. An editor shows where the layout places it, also while another block has the focus. So the person sees each editor and can go to it.
 
 - The default target is the current world. The text goes there as the person typed it.
-- The target can also be an output with the group `player`, such as an output of the pages. The text then goes to the persons of the pane tab in front of that output, in the world of that pane tab. mu writes the command of the game around the text, as the entry `pane-tab-send` does.
+- The target can also be an output with the group `player`, such as an output of the pages. A layout binds the editor to it. The text then goes to the persons of the pane tab in front of that output, in the world of that pane tab. mu writes the command of the game around the text, as the entry `pane-tab-send` does.
+
+An editor that is bound to such an output is a little different from the others:
+
+- The line below it names the persons that the next text goes to.
+- On the pane tab `all`, no persons are the target, and `name=text` starts a new page.
+- A client command and a page command of the game go as the person typed them.
+- Each conversation has its own unsent text and its own history.
 
 Each text goes to one world, whatever the target is.
 
