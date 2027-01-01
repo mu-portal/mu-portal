@@ -1,5 +1,6 @@
 //! Who can make which call: the caller of a connection, its scope, and the check before each
-//! call of the API. `access/policy.cedar` holds the scope that each service needs.
+//! call of the API. `access/policy.cedar` holds the scope that each service needs, and for the
+//! surfaces the scope of each call.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -31,8 +32,8 @@ pub enum Scope {
     Read,
     /// Play in the worlds, change the layouts, and reload the configuration.
     Play,
-    /// Change the worlds, the secrets and the devices, and control the server. Only a caller on the
-    /// host opens a pairing.
+    /// Change the worlds, the secrets, the devices and the surfaces, and control the server. Only a
+    /// caller on the host opens a pairing.
     Owner,
 }
 
@@ -284,7 +285,8 @@ impl Interceptor for Access {
     }
 }
 
-/// The service whose calls need more than one scope, so each of its calls has a rule of its own.
+/// The service whose calls need more than one scope, so each of its calls is an action of its own in
+/// the policy.
 const BY_CALL: &str = "mu.v1.SurfaceService";
 
 /// The name of the action in the policy for the call `method` of `service`.

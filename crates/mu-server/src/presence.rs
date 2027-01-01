@@ -180,7 +180,7 @@ struct Inner {
 /// The file of the presence, after the open at the start.
 pub(crate) struct Saver {
     path: PathBuf,
-    /// None before the first report.
+    /// None before the first record.
     file: Option<PresenceFile>,
     /// The id of each world that the journal held at the start, for the move of a file of the
     /// format 1.
@@ -975,7 +975,7 @@ impl Inner {
     }
 
     /// The changes that the file needs, or none. They can be a removal with no row. With no file
-    /// yet, only a report makes one.
+    /// yet, only a change with a row makes one.
     fn unsaved(&mut self, has_file: bool) -> Option<Changes> {
         let unsaved = self.unsaved.as_mut()?;
         let is_empty = unsaved.records.is_empty()

@@ -25,7 +25,8 @@ const END_MAX: Duration = Duration::from_secs(5);
 /// Closes one connection for a reason, at once and with no wait.
 pub(crate) type Closer = Box<dyn Fn(Close) + Send>;
 
-/// The file of the devices and each open connection of a device.
+/// The file of the devices, each open connection of a device, and the client of each surface that
+/// runs.
 pub(crate) struct Registry {
     inner: Mutex<Inner>,
     /// The host name of the machine, for the first name of the host.
@@ -33,7 +34,8 @@ pub(crate) struct Registry {
     /// Changes after each pairing, rename and revoke, and when the host becomes a device or gets
     /// another name.
     changed: watch::Sender<()>,
-    /// Changes after each start, end, rename and remove of a surface.
+    /// Changes after each start, end, rename and remove of a surface. A revoke of its device changes
+    /// `changed` instead.
     pub(super) surfaces: watch::Sender<()>,
 }
 
@@ -106,11 +108,11 @@ pub(crate) enum Revoked {
 /// What a rename did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Renamed {
-    /// The device has the new name.
+    /// The device or the surface has the new name.
     Done,
-    /// No device has the id.
+    /// No device or no surface has the id.
     Unknown,
-    /// Another device has the new name.
+    /// Another device, or another surface of the device, has the new name.
     Taken,
 }
 
@@ -398,8 +400,8 @@ impl Registry {
         Ok(Paired::Done)
     }
 
-    /// Runs `before`, removes the paired device `id`, runs `removed`, and ends each of its
-    /// connections. With no such device, and for the device `caller`, neither of
+    /// Runs `before`, removes the paired device `id` with its surfaces, ends the stream of each one
+    /// that runs, runs `removed`, and ends each of the connections of the device. With no such device, and for the device `caller`, neither of
     /// the two runs. The first poll does all but the wait for the end of the connections, and in
     /// that wait the machine can pair again.
     ///

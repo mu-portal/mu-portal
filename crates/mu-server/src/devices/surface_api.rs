@@ -1,5 +1,5 @@
-//! The calls about the surfaces. No span, metric or log line of them holds the name or the id of a
-//! surface.
+//! The calls about the surfaces. Their spans, metrics and log lines hold no name and no id of a
+//! surface. A notice of the store about bad settings, which each write reports again, holds both.
 
 use std::sync::Arc;
 

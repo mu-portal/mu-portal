@@ -400,7 +400,8 @@ impl Devices {
         self.warned(self.registry.remove_surface(id))
     }
 
-    /// Changes after each start, end, rename and remove of a surface that comes from now on.
+    /// Changes after each start, end, rename and remove of a surface that comes from now on. A revoke
+    /// of its device changes [`Self::changes`] instead.
     pub(crate) fn surface_changes(&self) -> watch::Receiver<()> {
         self.registry.surface_changes()
     }
@@ -452,8 +453,8 @@ impl Devices {
         }
     }
 
-    /// Runs `before`, removes the paired device `id`, runs `removed`, and ends its connections. The
-    /// host and the device `caller` stay.
+    /// Runs `before`, removes the paired device `id` with its surfaces, ends the stream of each one
+    /// that runs, runs `removed`, and ends the connections of the device. The host and the device `caller` stay.
     ///
     /// # Errors
     ///

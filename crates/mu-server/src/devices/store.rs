@@ -826,6 +826,7 @@ mod tests {
         assert_eq!(file.surfaces().unwrap(), [kept]);
     }
 
+    /// A build with the format 2 made the file. It holds keys that only this test uses.
     #[test]
     fn a_device_file_of_format_2_gets_the_surfaces() {
         let dir = tempfile::tempdir().unwrap();

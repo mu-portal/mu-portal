@@ -64,7 +64,7 @@ enum DeviceCommand {
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
-    /// Remove a paired device and its settings, and end its connections
+    /// Remove a paired device, its surfaces and the settings of each, and end its connections
     Revoke {
         /// The name of the device
         name: String,

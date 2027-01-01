@@ -154,7 +154,8 @@ pub(crate) enum Removed {
 }
 
 impl Registry {
-    /// Changes after each start, end, rename and remove of a surface that comes from now on.
+    /// Changes after each start, end, rename and remove of a surface that comes from now on. A revoke
+    /// of its device changes [`Self::changes`] instead.
     pub(crate) fn surface_changes(&self) -> watch::Receiver<()> {
         self.surfaces.subscribe()
     }

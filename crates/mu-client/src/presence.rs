@@ -198,7 +198,7 @@ async fn is_due(
 
 impl PortalClient {
     /// Reports each change of `states` to the server with `reporter`, as [`Reporter::run`] says. The
-    /// surface of `reporter` is attached while this future runs.
+    /// device of this client is attached while this future runs.
     pub(crate) async fn report_presence(
         &self,
         reporter: Reporter,

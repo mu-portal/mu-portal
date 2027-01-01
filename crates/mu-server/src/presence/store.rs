@@ -1,5 +1,6 @@
-//! The file of the presence. A lost file costs only the marks of the lines that a person saw, so
-//! it stands beside the journal and not in it. The file names a world by its id, so a rename of a
+//! The file of the presence. A lost file costs only the marks of the lines that a person saw, the
+//! times of the last use and the last world of each surface, so it stands beside the journal and
+//! not in it. The file names a world by its id, so a rename of a
 //! world changes no row.
 
 use std::collections::BTreeMap;

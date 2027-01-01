@@ -123,7 +123,8 @@ pub(crate) struct State {
     pub(crate) loads: u64,
     /// The entries of the client.
     pub(crate) entries: Vec<EntryInfo>,
-    /// The name of this device, which a new layout takes. Empty until the server gives it.
+    /// The name of this device, which starts the name of a new layout. Empty until the server gives
+    /// it.
     pub(crate) device: String,
     /// The surface of this client, or why it runs none.
     pub(crate) surface: Result<Surface, String>,

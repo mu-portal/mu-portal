@@ -1077,7 +1077,8 @@ impl PortalClient {
         Ok(())
     }
 
-    /// Removes the paired device `id` with its settings, and ends its connections.
+    /// Removes the paired device `id` with its surfaces and the settings of each, and ends its
+    /// connections.
     ///
     /// # Errors
     ///
