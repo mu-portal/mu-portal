@@ -399,7 +399,7 @@ With the tab `all` in front, or with no tab yet, there is no person to send to. 
 
 The editor has no target when no line of the layout places its output, or when the tab in front is the tab of a stream. An output that several worlds share can hold such a tab. A send key then sends nothing, the client says `no target`, and your text stays in the editor. A send key also sends nothing if the world has no page command, or if another tab came to the front just before you pressed it.
 
-Each conversation has its own unsent text and its own history. When you step to the tab of another person, the editor shows what you typed for that person. Up, Down and the history search take only the texts of the conversation in front. While a bound editor has the input focus, Alt+. and Alt+, step the tabs of its output.
+Each conversation has its own unsent text and its own history. When you step to the tab of another person, the editor shows what you typed for that person. Up, Down and the history search take only the texts of the conversation in front. While a bound editor has the input focus and its output shows, Alt+. and Alt+, step the tabs of that output. If another block hides the output, the keys take a pane as [Tabs of a group](#tabs-of-a-group) says, and the editor still sends to the tab in front of the hidden output.
 
 ### Which panes give rows to an editor
 
