@@ -25,6 +25,7 @@ use crate::state::State;
 use crate::state::dividers::Stamp;
 use crate::state::layout_writes::{Save, Start, Write};
 use crate::state::lines::NewLine;
+use crate::state::notify::ways_of;
 use crate::state::paced::Step;
 use crate::state::renames::Move;
 use crate::state::session::ListAge;
@@ -101,7 +102,11 @@ impl State {
             } => {
                 self.searches.journal(journal_id.as_str());
                 self.links.clear();
-                self.sight.follow_journal(journal_id, last_seq);
+                if self.sight.follow_journal(journal_id, last_seq) {
+                    self.notify.keep_up_to(last_seq);
+                } else {
+                    self.notify.keep_up_to(0);
+                }
                 // The new journal fills each history again, and the texts that waited come back
                 // after it drops the entries.
                 self.fill_reset(last_seq);
@@ -174,6 +179,7 @@ impl State {
     fn fill_again(&mut self, first: u64, last: u64) {
         self.links.clear();
         self.sight.forget_streams();
+        self.notify.keep_up_to(last);
         self.session.replay();
         // The lines of the client itself do not come from the journal, so they stay.
         let emptied = self
@@ -214,6 +220,10 @@ impl State {
                 })
                 .collect(),
         );
+        let sight = &self.sight;
+        self.notify.look(None, |world, streams, number| {
+            sight.has_read(world, streams, number)
+        });
         // A line that another client showed can be the one that held a position of this client back.
         self.look(None);
     }
@@ -243,6 +253,7 @@ impl State {
         if let Some(load) = self.load.take() {
             self.say_ended("the journal loaded again", load.ended);
             self.look(None);
+            self.notify_due();
             self.outbox.mark(StatePart::Worlds);
         }
     }
@@ -328,6 +339,7 @@ impl State {
         if new_set && keys.is_empty() && self.focused() == Some(id) {
             self.outbox.mark(StatePart::Streams);
         }
+        self.wait_to_notify(id, event, &streams);
         self.see(index, event, &streams, &keys, lost);
         let owner = Owner::World(id);
         if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
@@ -370,6 +382,18 @@ impl State {
                 );
             }
         }
+    }
+
+    /// Lets `event` of the world `id` in `streams` wait for its notification, if it has a way. An
+    /// event that waits already, which a replay gives again, takes its new streams.
+    fn wait_to_notify(&mut self, id: WorldId, event: &Event, streams: &Streams) {
+        let streams = streams.names();
+        if self.notify.move_line(id, event.seq, streams) || event.ways.is_empty() {
+            return;
+        }
+        let seen = self.sight.has_read(id, streams, event.seq);
+        let line = (event.seq, streams, event.text.as_str());
+        self.notify.add(id, line, ways_of(event), self.now, seen);
     }
 
     /// Takes `event` of the world at `index`, which goes to the panes `keys`, for the read positions
@@ -589,6 +613,7 @@ impl State {
             .collect();
         for world in gone {
             self.sight.forget(world);
+            self.notify.forget(world);
             self.fill_unlisted(world);
         }
         self.follow_shown();
@@ -645,6 +670,7 @@ impl State {
         }
         self.notices.move_world(from, to);
         self.sight.move_world(from, to);
+        self.notify.move_world(from, to);
         self.paced.move_world(from, to);
         self.fills.move_world(from, to);
         self.typed.move_world(from, to);

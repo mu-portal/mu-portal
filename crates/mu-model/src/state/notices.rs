@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use crate::WorldId;
 use crate::edge::{AlertId, Level, Owner, PaneKey};
 use crate::key::moved_key;
+use crate::state::lines::CAPACITY;
 
 /// How long an info notice shows in the statusline, in milliseconds.
 const STATUS_NOTICE_MS: i64 = 5_000;
@@ -82,8 +83,19 @@ pub(crate) struct Kept {
     level: Level,
     text: String,
     owner: Owner,
+    /// Which outputs take the line.
+    outputs: Outputs,
     /// The panes that hold the line.
     panes: HashSet<PaneKey>,
+}
+
+/// Which outputs take the line of a notice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Outputs {
+    /// Each output that shows the stream `notices`.
+    Showing,
+    /// Each output that shows the stream `notices` by its name, for the line of a notification.
+    Naming,
 }
 
 impl Kept {
@@ -100,6 +112,11 @@ impl Kept {
     /// The world that the notice belongs to, or `Client` for none.
     pub(crate) const fn owner(&self) -> &Owner {
         &self.owner
+    }
+
+    /// Which outputs take the line of the notice.
+    pub(crate) const fn outputs(&self) -> Outputs {
+        self.outputs
     }
 
     /// Whether the pane of `key` holds the line of the notice.
@@ -169,6 +186,32 @@ impl Notices {
             level,
             text: text.to_owned(),
             owner,
+            outputs: Outputs::Showing,
+            panes,
+        });
+    }
+
+    /// Keeps the info line `text` of a notification of `world`, which `panes` hold, for
+    /// [`Self::replay`]. A game can give any number of them, so only the newest [`CAPACITY`] of a
+    /// world stay. A pane holds no more lines.
+    pub(crate) fn keep_notification(
+        &mut self,
+        world: WorldId,
+        text: &str,
+        panes: HashSet<PaneKey>,
+    ) {
+        let owner = Owner::World(world);
+        let is_old = |kept: &Kept| kept.outputs == Outputs::Naming && kept.owner == owner;
+        if self.kept.iter().filter(|kept| is_old(kept)).count() >= CAPACITY
+            && let Some(oldest) = self.kept.iter().position(is_old)
+        {
+            self.kept.remove(oldest);
+        }
+        self.kept.push(Kept {
+            level: Level::Info,
+            text: text.to_owned(),
+            owner,
+            outputs: Outputs::Naming,
             panes,
         });
     }

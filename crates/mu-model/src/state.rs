@@ -18,8 +18,8 @@ use mu_proto::{GetClientConfigResponse, LineStyles};
 use crate::drive::Taken;
 use crate::edge::{
     AlertInfo, CLIENT_OWNER, Configuration, EditKind, EntryInfo, LayoutId, LayoutInfo, Level,
-    LineKind, NoticeInfo, Owner, Page, PaneId, PaneInfo, PaneKey, ReturnedFor, Snapshot, StatePart,
-    TabKey, TabPart, WorldInfo,
+    LineKind, NoticeInfo, Notification, Owner, Page, PaneId, PaneInfo, PaneKey, ReturnedFor,
+    Snapshot, StatePart, TabKey, TabPart, WorldInfo,
 };
 use crate::input::{Effect, Input};
 use crate::key::{key_of, world_block};
@@ -34,6 +34,7 @@ pub(crate) mod layout_writes;
 pub(crate) mod line_styles;
 pub(crate) mod lines;
 pub(crate) mod notices;
+pub(crate) mod notify;
 pub(crate) mod paced;
 pub(crate) mod pictures;
 pub(crate) mod renames;
@@ -51,12 +52,13 @@ use fill::{Fills, TypedQueue};
 use layout_set::LayoutSet;
 use layout_writes::LayoutWrites;
 use lines::{NewLine, Panes};
-use notices::{Notices, Shown};
+use notices::{Notices, Outputs, Shown};
+use notify::NotifyQueue;
 use paced::PacedSends;
 use pictures::Pictures;
 use search::Searches;
 use session::{Inserted, Session, World};
-use sight::{Sight, is_visible};
+use sight::{Kind, Sight, is_visible};
 use tabs::Tabs;
 
 /// The text `1 line` or `<count> lines`.
@@ -92,6 +94,10 @@ pub(crate) struct State {
     pub(crate) writes: LayoutWrites,
     /// The notices of the client.
     pub(crate) notices: Notices,
+    /// The lines that wait to notify the person.
+    pub(crate) notify: NotifyQueue,
+    /// The notifications that the client did not take yet, oldest first.
+    pub(crate) notifications: Vec<Notification>,
     /// The calls for pictures and their answers.
     pub(crate) pictures: Pictures,
     /// The drafts of the editors.
@@ -168,6 +174,7 @@ impl State {
             configuration: Configuration::default(),
             returned: Vec::new(),
             pictures: 0,
+            notifications: 0,
             drafts_found: 0,
             drafts_waiting: 0,
             unsaved_drafts: HashSet::new(),
@@ -186,6 +193,8 @@ impl State {
             layouts,
             writes: LayoutWrites::default(),
             notices: Notices::default(),
+            notify: NotifyQueue::default(),
+            notifications: Vec::new(),
             pictures: Pictures::default(),
             drafts: Drafts::default(),
             searches: Searches::default(),
@@ -270,14 +279,16 @@ impl State {
         }
     }
 
-    /// Moves the clock to `now`. If the time of a notice ended, the change goes out also while a
-    /// journal loads.
+    /// Moves the clock to `now`, and shows the notifications that are due. If the time of a notice
+    /// ended, the change goes out also while a journal loads.
     fn move_clock(&mut self, now: i64) {
         // A clock that goes back can bring a notice back.
         let due = now < self.now || self.next_end().is_some_and(|end| end <= now);
         self.now = now;
         self.sight.follow_clock(now);
+        self.notify.follow_clock(now);
         if due {
+            self.notify_due();
             self.outbox.mark(StatePart::Notices);
             if self.load.is_some() {
                 self.flush(Outbox::flush);
@@ -297,6 +308,7 @@ impl State {
             StatePart::Configuration,
             StatePart::Returned,
             StatePart::Pictures,
+            StatePart::Notifications,
             StatePart::Drafts,
             StatePart::Search,
             StatePart::Around,
@@ -379,9 +391,52 @@ impl State {
         }
     }
 
-    /// The time of the next end of a notice.
+    /// The time of the next end of a notice, or of the next notification. While a journal loads, no
+    /// notification comes, so its time does not count.
     pub(crate) fn next_end(&self) -> Option<i64> {
-        self.notices.next_end(self.now)
+        let due = self.notify.next_due().filter(|_| self.load.is_none());
+        self.notices.next_end(self.now).into_iter().chain(due).min()
+    }
+
+    /// Shows the notification of each world that is due. While a journal loads, the lines wait.
+    pub(crate) fn notify_due(&mut self) {
+        if self.load.is_some() {
+            return;
+        }
+        for due in self.notify.take_due(self.now, self.configuration.notify) {
+            let notification = Notification {
+                world: due.world,
+                name: self
+                    .session
+                    .name_of(due.world)
+                    .unwrap_or_default()
+                    .to_owned(),
+                text: due.text,
+                more: count(due.more),
+                ways: due.ways,
+            };
+            if notification.ways.notice {
+                self.show_notification(&notification);
+            }
+            self.notifications.push(notification);
+            self.outbox.mark(StatePart::Notifications);
+        }
+    }
+
+    /// Shows the way `notice` of `notification`: the name of the world and the text in the
+    /// statusline, with each current world, and the text in each output that names the stream
+    /// `notices`.
+    fn show_notification(&mut self, notification: &Notification) {
+        let body = notification.body();
+        let text = format!("{}: {body}", notification.name);
+        self.notices
+            .place(&Owner::Client, Level::Info, &text, self.now);
+        self.outbox.mark(StatePart::Notices);
+        let owner = Owner::World(notification.world);
+        let keys = route_notice(&self.layouts, &self.session, &owner, Outputs::Naming);
+        let panes = self.add_line_to(keys, &owner, Level::Info, &body);
+        self.notices
+            .keep_notification(notification.world, &body, panes);
     }
 
     /// The present state, with the number of the last change.
@@ -499,6 +554,7 @@ impl State {
                 })
                 .collect(),
             pictures: count(self.pictures.waiting()),
+            notifications: count(self.notifications.len()),
             drafts_found: count(self.drafts.found()),
             drafts_waiting: count(self.drafts.waiting()),
             unsaved_drafts: self.drafts.unsaved_ids(),
@@ -551,6 +607,7 @@ impl State {
     fn look_at_panes(&mut self, only: Option<WorldId>) {
         let Self {
             sight,
+            notify,
             panes,
             layouts,
             session,
@@ -564,10 +621,12 @@ impl State {
         if keys.is_empty() {
             return;
         }
-        sight.look(only, |world, kind, streams| {
+        let shows = |world, kind, streams: &[StreamName]| {
             let (routed, _) = route(layouts, session, Some(world), streams);
             is_visible(&keys, &routed, world, kind, streams)
-        });
+        };
+        sight.look(only, shows);
+        notify.look(only, |world, streams, _| shows(world, Kind::Line, streams));
     }
 
     /// The editors of the layout of `world`, in the order of the plan.
@@ -785,7 +844,7 @@ impl State {
         } = self;
         notices.replay(|kept| {
             let owner = kept.owner();
-            let (keys, _) = route(layouts, session, owner.world(), &notices_stream());
+            let keys = route_notice(layouts, session, owner, kept.outputs());
             let kind = LineKind::Notice(kept.level());
             let label = label_of(session, owner);
             for key in keys.iter().filter(|key| !kept.is_in(key)) {
@@ -953,7 +1012,18 @@ impl State {
     /// Adds the line `text` of `level` to the stream `notices` of `owner`, and gives the keys of
     /// the panes that took it.
     fn add_line(&mut self, owner: &Owner, level: Level, text: &str) -> HashSet<PaneKey> {
-        let (keys, _) = self.route(owner.world(), &notices_stream());
+        let keys = route_notice(&self.layouts, &self.session, owner, Outputs::Showing);
+        self.add_line_to(keys, owner, level, text)
+    }
+
+    /// Adds the line `text` of `level` of `owner` to the panes `keys`, and gives their keys.
+    fn add_line_to(
+        &mut self,
+        keys: Vec<PaneKey>,
+        owner: &Owner,
+        level: Level,
+        text: &str,
+    ) -> HashSet<PaneKey> {
         for key in &keys {
             let pane = self.pane_at(key);
             self.push_at(
@@ -984,6 +1054,7 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         StatePart::Configuration => a.configuration != b.configuration,
         StatePart::Returned => a.returned != b.returned,
         StatePart::Pictures => a.pictures != b.pictures,
+        StatePart::Notifications => a.notifications != b.notifications,
         StatePart::Drafts => {
             (a.drafts_found, a.drafts_waiting) != (b.drafts_found, b.drafts_waiting)
                 || a.unsaved_drafts != b.unsaved_drafts
@@ -1070,9 +1141,26 @@ fn persons_part(persons: &[String]) -> Option<(TabPart, Vec<String>)> {
     Some((TabPart::Persons(keys), names))
 }
 
-/// The stream `notices` alone.
-fn notices_stream() -> Vec<StreamName> {
-    vec![StreamName::notices()]
+/// The keys of the panes of `outputs` that take the line of a notice of `owner`, in the order of
+/// the plan.
+fn route_notice(
+    layouts: &LayoutSet,
+    session: &Session,
+    owner: &Owner,
+    outputs: Outputs,
+) -> Vec<PaneKey> {
+    let world = owner.world();
+    let name = world.and_then(|id| session.name_of(id));
+    let layout = layouts.of(name);
+    let notices = [StreamName::notices()];
+    layout
+        .showing(name, &notices)
+        .filter(|block| match outputs {
+            Outputs::Showing => true,
+            Outputs::Naming => layout.table(block).names(block, &notices[0]),
+        })
+        .map(|block| key_of(layout, world, block))
+        .collect()
 }
 
 /// The keys of the panes that show a line of the streams `names` of `world`, in the order of

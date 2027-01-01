@@ -11,7 +11,7 @@ use mu_model::{
     Bounds, Change, Changed, Command, Core, EditId, EditKind, Effect, Input, LayoutError, Level,
     Line, NewLines, PaneId, SearchKinds, SendMode, Setup, Snapshot, StatePart, StyledText, Toward,
 };
-use mu_proto::{EventKind, GetClientConfigResponse, Source};
+use mu_proto::{Event, EventKind, GetClientConfigResponse, Source, Way};
 use proptest::prelude::*;
 use support::store::{Store, content, version};
 use support::{
@@ -329,6 +329,7 @@ impl Follower {
             StatePart::Configuration => mine.configuration.clone_from(&now.configuration),
             StatePart::Returned => mine.returned.clone_from(&now.returned),
             StatePart::Pictures => mine.pictures = now.pictures,
+            StatePart::Notifications => mine.notifications = now.notifications,
             StatePart::Drafts => {
                 mine.drafts_found = now.drafts_found;
                 mine.drafts_waiting = now.drafts_waiting;
@@ -407,6 +408,9 @@ enum Searching {
 enum Act {
     Searching(Searching),
     Line(&'static str, &'static str),
+    /// A line of a world that notifies in each way.
+    Notify(&'static str),
+    TakeNotifications,
     Prompt(&'static str),
     /// The event of a connect or a disconnect of a world.
     Connection(&'static str, EventKind),
@@ -589,6 +593,8 @@ fn act() -> impl Strategy<Value = Act> {
     ]);
     prop_oneof![
         8 => (world.clone(), stream).prop_map(|(world, stream)| Act::Line(world, stream)),
+        2 => world.clone().prop_map(Act::Notify),
+        1 => Just(Act::TakeNotifications),
         2 => world.clone().prop_map(Act::Prompt),
         1 => (world.clone(), connection).prop_map(|(world, kind)| Act::Connection(world, kind)),
         4 => searching().prop_map(Act::Searching),
@@ -766,6 +772,22 @@ impl Run {
                 self.lines += 1;
                 rig.line_in(world, &format!("line {}", self.lines), &[stream]);
             }
+            Act::Notify(world) => rig.next_event(Event {
+                ways: vec![
+                    Way::WAY_NOTICE.into(),
+                    Way::WAY_BELL.into(),
+                    Way::WAY_DESKTOP.into(),
+                ],
+                ..event_of(
+                    world,
+                    EventKind::EVENT_KIND_LINE,
+                    Source::SOURCE_GAME,
+                    "news",
+                )
+            }),
+            Act::TakeNotifications => {
+                let _ = rig.core.take_notifications();
+            }
             Act::Prompt(world) => rig.prompt(world, "HP>"),
             Act::Connection(world, kind) => {
                 rig.next_event(event_of(world, kind, Source::SOURCE_SYSTEM, "a connection"));
@@ -915,6 +937,12 @@ fn lines_come_with_their_text(empty: bool, acts: Vec<Act>) -> Result<(), TestCas
     // Whether the load that runs ended an edit. A Reset keeps that from the load that it replaces.
     let mut ended_edit = false;
     for act in acts {
+        // The event that ends a load can also show a notification, whose line has its text. Here
+        // no line notifies, so each line of such an event comes with no text.
+        let act = match act {
+            Act::Notify(world) => Act::Line(world, "main"),
+            act => act,
+        };
         let before = core.snapshot();
         let of_journal = before.load.is_some()
             && matches!(act, Act::Line(..) | Act::Prompt(_) | Act::Connection(..));

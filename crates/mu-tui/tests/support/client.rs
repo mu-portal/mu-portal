@@ -34,6 +34,10 @@ thread_local! {
 
 /// A message of the client, or an input of its core.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "nearly every message of a test is an event, so a box adds an allocation to each one"
+)]
 pub enum Msg {
     Terminal(TermEvent),
     Run {

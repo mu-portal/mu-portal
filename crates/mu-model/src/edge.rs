@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
-use mu_config::{EditorCounts, KeyContext, Label, Segment, TimeDividers};
+use mu_config::{EditorCounts, KeyContext, Label, Segment, TimeDividers, Ways};
 use mu_drafts::{Draft, DraftId, ListedDraft};
 
 use crate::WorldId;
@@ -313,6 +313,9 @@ pub struct Snapshot {
     pub returned: Vec<ReturnedFor>,
     /// The count of the answers that [`Core::take_pictures`](crate::Core::take_pictures) gives.
     pub pictures: u32,
+    /// The count of the notifications that
+    /// [`Core::take_notifications`](crate::Core::take_notifications) gives.
+    pub notifications: u32,
     /// The count of the answers that [`Core::take_drafts`](crate::Core::take_drafts) gives.
     pub drafts_found: u32,
     /// The count of the writes of the drafts that did not end. A failed write ended too.
@@ -693,6 +696,8 @@ pub struct Configuration {
     pub right: Vec<Segment>,
     /// Which parts of a [`Divider`] a client shows. A line carries its boundary either way.
     pub dividers: TimeDividers,
+    /// The ways in which the client notifies about a line.
+    pub notify: Ways,
     /// The readout that each editor shows about its text.
     pub counts: EditorCounts,
 }
@@ -711,6 +716,7 @@ impl Default for Configuration {
             left: Segment::LEFT_DEFAULT.to_vec(),
             right: Segment::RIGHT_DEFAULT.to_vec(),
             dividers: TimeDividers::default(),
+            notify: Ways::ALL,
             counts: EditorCounts::default(),
         }
     }
@@ -783,6 +789,8 @@ pub enum StatePart {
     Returned,
     /// The answers for pictures that wait for the client.
     Pictures,
+    /// The notifications that wait for the client.
+    Notifications,
     /// The drafts: the answers that wait for the client, and the saves that did not end.
     Drafts,
     /// The search of the journal: it opened or closed, it got lines, its read started or ended, or
@@ -1051,6 +1059,34 @@ pub enum DraftRefusal {
     Changed,
     /// The file did not work, for this reason.
     Failed(String),
+}
+
+/// A notification about a line of the game that a line rule with `notify` matched.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notification {
+    /// The id of the world.
+    pub world: WorldId,
+    /// The name that the world has when the notification shows.
+    pub name: String,
+    /// The text of the newest line, with no control character and no hidden character. It has 200
+    /// characters at most.
+    pub text: String,
+    /// The count of the other lines that the notification stands for.
+    pub more: u32,
+    /// The ways to show it. The core itself shows the way `notice`.
+    pub ways: Ways,
+}
+
+impl Notification {
+    /// The text, and the count of the other lines if there are any.
+    #[must_use]
+    pub fn body(&self) -> String {
+        if self.more == 0 {
+            self.text.clone()
+        } else {
+            format!("{} (+{} more)", self.text, self.more)
+        }
+    }
 }
 
 /// The answer to a request for a picture.
