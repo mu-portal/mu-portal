@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2027-01-01T17:48:48+00:00
-head: 6ea8747baed8a925ef3a5dc3a3eb6fb298fed2a4
-round: 4
+reviewed_at: 2027-01-01T18:37:59+00:00
+head: b5fe78fad3c4e9a7f77d6b90e58d330f86979ac5
+round: 5
 next_id: 40
 lenses:
   spec-lint: not-applicable
@@ -19,19 +19,15 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-28 | verify | blocker | in-change | the requirement 'A tab lasts until the layout on the screen changes' is PARTIAL: The code breaks the sentence `Another change of the layout SHALL keep the tabs.` Input: the current world `alpha/aria` has a layout with no `comms`, `beta/bryn` has a layout of its own with the grouped output `comms`, and a line of `beta/bryn` made its tab `chan-public`. The user goes to `beta/bryn`. The layout on the screen gains `comms`, and loses or changes no output, but the tab `chan-public` is gone. The four scenarios hold and have tests. See ver-1. | review > requirement — "A tab lasts until the layout on the screen changes" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-29 | verify | blocker | in-change | the requirement 'A draft of a conversation goes only to that conversation' is PARTIAL: The row, the refusal and the warning hold, and both scenarios have a test. The code breaks `IF the user pulls such a draft into an editor whose target is not the same, THEN the client SHALL change no editor` and the THEN `that editor holds `secret`` on one input: the target is the same, but the world got another id while the client ran (a Reset to another journal). The list shows the free draft for Bob in that world, and Enter on the tab Bob is refused with the warning that the draft belongs to Bob. The store compares the old world id of the row with the new one. See ver-1. | review > requirement — "A draft of a conversation goes only to that conversation" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-33 | verify | blocker | in-change | A layout change that brings an output to the screen drops the tabs that its pane already has. Example: `alpha/aria` is the current world and its layout has no `comms`. The layout of `beta/bryn` has `comms` with `group = "stream"`. The game of `beta/bryn` sends `[Public] Bob: hi`, which makes the tab `chan-public` in the pane of `beta/bryn`. The switch to `beta/bryn` gives a new layout id, `unchanged` finds no `comms` in the old layout, and `keep_layout` drops the tab. The layout on the screen lost no output and changed no field of one. The tabs that the journal made at the start of the client go the same way at the first visit of such a world, and an editor bound to an output of pages there falls back to the tab `all`. | crates/mu-model/src/state/tabs.rs:122 — "old.holds(BlockKind::Output, was)" | In `keep_layout`, drop the tabs of a pane only if the old layout held its output and the new layout does not hold it with the same table. Keep them if the old layout did not hold the output. Add a test to crates/mu-model/tests/seen.rs: with `alpha/aria` current on a layout with no `comms`, give `beta/bryn` a layout of its own with `comms` and a group, send a line of `chan-public` in `beta/bryn`, focus `beta/bryn`, and assert the tabs `[all]` and `chan-public`. |  |  | wrong-behaviour |
-| R-34 | verify | blocker | in-change | The refusal requirement says that pane-tab-send sends nothing when no pane on the screen has a block in front with group = "player", with no exception for a bound editor. The code sends in that case: with `reply` bound to `pages`, `pages` behind `talk` (no group) and the tab `Bob` of `pages` in front, `/pane-tab-send hi` in `reply` sends `page Bob=hi`. The code follows the other requirement, 'writes a page for the tab', and choice C14, so the delta contradicts itself. The guide of layouts repeats the wrong refusal, and no test runs pane-tab-send with a hidden output. | crates/mu-model/src/tab_commands.rs:62 — "persons.then(\|\| output.clone()).into_iter().collect()" | Keep the code. In the requirement, limit both conditions of the panes to an editor that is not bound: `if the editor with the input focus is not bound and no pane, or two panes, on the screen have a block in front with group = "player"`. Make the same change at line 291 of guides/layouts.md. Add a step to `a_hidden_output_keeps_the_target` in crates/mu-model/tests/seen.rs that sends `/pane-tab-send hi` from `reply` and asserts `page Bob=hi`. |  |  | unmet-requirement |
-| R-35 | verify | blocker | in-change | The store refuses a pull into the same conversation after the world got another id. `check_target` compares the raw `world_id` of the row with the new id of the world. The client maps the old id to the new one in the list and in the pull, but no step rewrites a free row of the file. Example: the client runs, a Reset to another journal gives alpha/aria a new id, and the file holds the free draft `secret` of `notes` for Bob under the old id. The list shows it in alpha/aria, and the check of the client passes on the tab Bob. The store then answers OtherTarget, so the editor stays empty and the warning says that the draft belongs to Bob. Each later try gives the same. | crates/mu-drafts/src/lib.rs:600 — "Some(theirs) if of != world.to_string() \|\| Some(&theirs) != target => {" | Let the pull carry each id that the moves of the session map to the world of the editor, and let `check_target` accept a row with one of them. Add a test that pulls a draft with the target Bob from a real DraftStore after the world moved to another id. Also test there that a pull with the same target works: each pull test of the store passes no target, and the test double `Rows` does not check the target. |  | scope? beyond-scope 0.70 | wrong-behaviour |
-| R-36 | verify | blocker | in-change | A page that comes back after a rename of its bound editor goes to the old name of the editor. Each waiting line keeps the block name from the press (`Place.block`), and a rename swaps panes, tabs and notices but no waiting or returned line. Example: `reply` sends `yes` to Bob while a quote to that world still runs, `/block-rename reply answer` runs, and then the send is refused or lost. The client puts `yes` under the key of `reply`, which no pane shows, and `answer` on the tab `Bob` stays empty. This breaks `the lines of the typed text that did not go SHALL go back to the unsent text of its conversation`. A returned line of an unbound editor does not have this fault, because the client takes its editor from the layout of now. | crates/mu-model/src/state/renames.rs:273 — "self.panes.swap(owner, old, new);" | In `State::swap_block`, also exchange the two names in the `Place` of each origin in `Session::origins`, of each line in `Session::returned`, and of each kept line of the paced sends. Add a test in crates/mu-model/tests/bound.rs that sends `yes` from `reply`, renames `reply` to `answer`, refuses the send, and asserts that the returned place names `answer`. |  |  | unmet-requirement |
-| R-38 | verify | blocker | in-change | the requirement 'The entry pane-tab-send refuses with a reason' is PARTIAL: All six scenarios hold and have a test. The code breaks one part of the sentence: `if no pane on the screen has a block in front with group = "player"`, THEN the core SHALL send nothing. Input: `reply` is bound to `pages`, the output `talk` with no group is in front of `pages` in the same stack, the tab `Bob` of `pages` is in front, and the user runs `/pane-tab-send hi` in `reply`. The core sends `page Bob=hi`. The code follows the requirement 'The entry pane-tab-send writes a page for the tab' and choice C14, so the sentence of the spec, and line 291 of the guide of layouts, are what need the fix. See ver-1. | review > requirement — "The entry pane-tab-send refuses with a reason" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-39 | verify | blocker | in-change | the requirement 'A returned page goes back to its conversation' is PARTIAL: The code breaks the sentence `the lines of the typed text that did not go SHALL go back to the unsent text of its conversation`. Input: `reply` sends `yes` to Bob, the editor is renamed to `answer` before the answer of the server, and the send is refused. The text goes to the key of `reply`, which no pane shows, and `answer` on the tab `Bob` stays empty. The three scenarios hold, and each has a test. See ver-1. | review > requirement — "A returned page goes back to its conversation" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-37 | verify | should-fix | in-change | A rename of a bound editor can leave the unsent text for a conversation of another world behind. The text of a conversation has the world of the tab as its owner, but a rename swaps only the owners whose layout has that name. Example: `alpha/aria` has a layout of its own with `worlds = ["*"]` on `pages`, `beta/bryn` uses another layout, `reply` holds `half` for the tab `bryn:Bob`, and the user runs `/block-rename reply answer`. The swap names only the owner `alpha/aria`, so `half` stays under `reply`, and `answer` on `bryn:Bob` is empty. The living requirement of client-layout says that a renamed editor keeps its text for each world. | crates/mu-tui/src/model/editors.rs:113 — ".extract_if(\|key, _\| key.owner == name.owner && key.block == name.block)" | On a swap of an editor of the current world, also move the bound states (those with a tab key) of the other worlds whose tabs the output of that editor holds. Add a test with a shared output and two worlds with different layouts. |  |  | wrong-behaviour |
 
 ## Repeats
 
-None.
+| id | lens | severity | claim | evidence |
+|---|---|---|---|---|
+| R-28 | verify | blocker | the requirement 'A tab lasts until the layout on the screen changes' is PARTIAL: All four scenarios hold and have a test. The code breaks the sentence `Another change of the layout SHALL keep the tabs.` Input: the current world is alpha/aria, whose layout has no output `comms`. The layout of beta/bryn has `comms` with `group = "stream"`, and its game sends `[Public] Bob: hi`, which makes the tab `chan-public` in the pane of beta/bryn. The user switches to beta/bryn. The layout on the screen gains `comms`: it loses no output and changes no field of one. But `unchanged` is false when the old layout does not hold the output, so `keep_layout` drops `chan-public` and its lines. Tabs that the journal made at the start go the same way on the first visit. Fix: in `keep_layout`, keep the tabs of a pane whose output the old layout does not hold and the new one holds, and add a test that switches the world. If the drop is wanted, change the sentence of the requirement and the guide of layouts to say so, or list the case under Not covered of design.md. This is the accepted row R-33. | review > requirement — "A tab lasts until the layout on the screen changes" |
+| R-38 | verify | blocker | the requirement 'The entry pane-tab-send refuses with a reason' is PARTIAL: All six scenarios hold and have a test. The code still breaks one part of the sentence: `if no pane on the screen has a block in front with group = "player"`, THEN the core SHALL send nothing. Input: `reply` is bound to `pages`, the output `talk` with no group is in front of `pages` in the same stack, the tab `Bob` of `pages` is in front, and the user runs `/pane-tab-send hi` in `reply`. `reply_panes` gives the hidden `pages`, so the core sends `page Bob=hi`. The code follows the requirement 'The entry pane-tab-send writes a page for the tab' and the choice C14 of explore.md, so the spec is what needs the fix. Fix: in specs/client-model/spec.md, limit that condition to an editor with no binding, for example `if the editor with the input focus is not bound and no pane on the screen, or more than one, has a block in front with group = "player"`, and add the case of a bound editor whose output is not placed. Correct line 291 of docs/src/content/docs/guides/layouts.md in the same way, and run `/pane-tab-send hi` in the test a_hidden_output_keeps_the_target. | review > requirement — "The entry pane-tab-send refuses with a reason" |
+| R-29 | verify | blocker | the requirement 'A draft of a conversation goes only to that conversation' is PARTIAL: The row shows the target, both scenarios have a test that fails without the behavior, and the gap of R-29 is closed: the store now compares the target in the file. One input still breaks the scenario `Pull a page into its conversation`, whose THEN is `that editor holds` `secret`. It is the case of the accepted row R-35: alpha/aria gets another id while the client runs, and the file holds the free draft `secret` for Bob under the old id. The list and the pull use the new id (draft_answered and pull_draft of crates/mu-model/src/state/drafts.rs call session.moved), so the check of the client passes on the tab Bob. check_target then compares the old world_id of the row with the new id and refuses, so the editor stays empty and the warning says that the draft belongs to Bob. Fix: let the pull carry the world id that the file holds, or the older ids of the world, and compare with that. Add a test with a free bound draft under the old id. If the case stays as it is, `Not covered` of design.md has to list it, because an input that it lists lowers no grade. | review > requirement — "A draft of a conversation goes only to that conversation" |
+| R-39 | verify | blocker | the requirement 'A returned page goes back to its conversation' is PARTIAL: The three scenarios hold, and each has a test. The code breaks the sentence `the lines of the typed text that did not go SHALL go back to the unsent text of its conversation`. Input: `reply` sends `yes` to Bob, `/block-rename reply answer` runs before the answer of the server, and the send is refused. Each waiting line keeps the block name from the press, and `swap_block` renames panes, tabs and notices but no waiting or returned line. The client swaps its editors first, and then puts `yes` under the key of `reply`, which no pane shows. `answer` on the tab `Bob` stays empty. | review > requirement — "A returned page goes back to its conversation" |
 
 ## Accepted
 
@@ -55,10 +51,11 @@ None.
 | 2 | plan | check | 44f9d7f6577879bc075235070c8c61817c575159 | c39cbe8f408440c8122af82520b025a4810782b76749ac6bebf4fffe43cf80c9 | d08348906551 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | c629018072bd556109400f0a73afa2a4b92c7352 | 4c00f0f3f163faf8f1974f93f667ec00e9caaebbf9002ac403d3691f23c3aa55 | e9e9d0912eea | changes-requested | 15 | 0 | 0 | 17 |  |
 | 4 | implementation | pass | 6ea8747baed8a925ef3a5dc3a3eb6fb298fed2a4 | 0e29e90690a2f4b8de5a2d73ccdc3b3b2d8b49e25cbab692682b0a2a638ba5b7 | fed43bb0fbcd | changes-requested | 7 | 0 | 2 | 13 |  |
+| 5 | implementation | retry | b5fe78fad3c4e9a7f77d6b90e58d330f86979ac5 | 0e29e90690a2f4b8de5a2d73ccdc3b3b2d8b49e25cbab692682b0a2a638ba5b7 | fed43bb0fbcd | approve | 0 | 4 | 0 | 0 |  |
 
 ## Judge
 
-judge: 10 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -69,18 +66,18 @@ judge: 10 questions, 0.000 USD
 | A layout can set the target of an editor | MET | crates/mu-config/src/layout/table.rs:99 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layout/table.rs:344 — "format!("editors.{block}: this block is no `editor`"),"; crates/mu-config/src/layout/table.rs:316 — "LayoutError::whole(&file.to, format!("editors.{editor}.to: {reason}"))"; crates/mu-config/tests/layout.rs:2842 — "assert!(text.contains("editors.main"), "{text}");"; crates/mu-cli/tests/layout.rs:2271 — "shown.contains("[editors.editor]\\nto = \\"pages\\"\\n")," |  | 4 |
 | A layout can hold several editors | MET | crates/mu-model/src/commands.rs:405 — "None => self.send_text(world, text, mode),"; crates/mu-tui/src/model/editors.rs:76 — "pub(crate) fn at(&mut self, key: PaneKey, caps: &Arc<Caps>) -> &mut EditorState {"; crates/mu-tui/tests/app.rs:3719 — "[("alpha/aria", "two")]"; crates/mu-tui/tests/app.rs:3733 — "assert_eq!(app.input(), "two");" |  | 4 |
 | A rule lies between each two panes | MET | crates/mu-config/src/layout/solve.rs:369 — "area.height -= line;"; crates/mu-config/src/layout/solve.rs:473 — "block.kind == BlockKind::Editor && layout.editors().contains_key(&block.name)"; crates/mu-tui/tests/editor_targets.rs:245 — "row(&buffer, 23).contains("─ to Bob ─"),"; crates/mu-tui/tests/editor_targets.rs:250 — "assert_eq!(last_row, 23);" |  | 4 |
-| A tab lasts until the layout on the screen changes | PARTIAL | crates/mu-model/src/state/tabs.rs:122 — "old.holds(BlockKind::Output, was)"; crates/mu-model/tests/seen.rs:934 — "assert_eq!(tab_names(&rig, "comms"), ["all", "[chan-public]"]);" | The code breaks the sentence `Another change of the layout SHALL keep the tabs.` Input: the current world `alpha/aria` has a layout with no `comms`, `beta/bryn` has a layout of its own with the grouped output `comms`, and a line of `beta/bryn` made its tab `chan-public`. The user goes to `beta/bryn`. The layout on the screen gains `comms`, and loses or changes no output, but the tab `chan-public` is gone. The four scenarios hold and have tests. See ver-1. | 4 |
+| A tab lasts until the layout on the screen changes | PARTIAL | crates/mu-model/src/state/tabs.rs:124 — "if !old.holds(BlockKind::Output, was) \|\| !new.holds(BlockKind::Output, now) {"; crates/mu-model/src/state/tabs.rs:273 — "let lost = self.panes.extract_if(\|key, _\| {"; crates/mu-model/src/state.rs:459 — "let (dropped, alls) = self.tabs.keep_layout(id, self.layouts.of(world), renames);"; crates/mu-model/tests/seen.rs:896 — "assert_eq!(tab_names(&rig, "comms"), ["[all]"]);"; crates/mu-model/tests/seen.rs:940 — "assert_eq!(tab_names(&rig, "comms"), ["all", "[chan-public]"]);" | All four scenarios hold and have a test. The code breaks the sentence `Another change of the layout SHALL keep the tabs.` Input: the current world is alpha/aria, whose layout has no output `comms`. The layout of beta/bryn has `comms` with `group = "stream"`, and its game sends `[Public] Bob: hi`, which makes the tab `chan-public` in the pane of beta/bryn. The user switches to beta/bryn. The layout on the screen gains `comms`: it loses no output and changes no field of one. But `unchanged` is false when the old layout does not hold the output, so `keep_layout` drops `chan-public` and its lines. Tabs that the journal made at the start go the same way on the first visit. Fix: in `keep_layout`, keep the tabs of a pane whose output the old layout does not hold and the new one holds, and add a test that switches the world. If the drop is wanted, change the sentence of the requirement and the guide of layouts to say so, or list the case under Not covered of design.md. This is the accepted row R-33. | 5 |
 | The entry pane-tab-send writes a page for the tab | MET | crates/mu-model/src/tab_commands.rs:51 — "let Some(output) = self.bound_output(seen) else {"; crates/mu-model/src/tab_commands.rs:200 — "let line = self.page_line(world, persons, text, "/pane-tab-send")?;"; crates/mu-config/src/reply_form.rs:81 — "joined.join(", "),"; crates/mu-model/tests/bound.rs:307 — "assert_eq!(enter(&rig, "/pane-tab-send hi"), ["page Bob=hi"]);"; crates/mu-cli/tests/client.rs:6467 — "("alpha/aria", "page Bob=see you")"; crates/mu-cli/tests/client.rs:6608 — "assert_eq!(event.text, "page \\"Jo Ann\\" Bob=:waves");"; crates/mu-model/tests/seen.rs:1461 — "assert_eq!(sends(&rig), [(BRYN.to_owned(), "page Bob=hi".to_owned())]);" |  | 4 |
-| The entry pane-tab-send refuses with a reason | PARTIAL | crates/mu-model/src/tab_commands.rs:62 — "persons.then(\|\| output.clone()).into_iter().collect()"; crates/mu-model/src/tab_commands.rs:183 — "return Err(persons_panes(&panes));"; crates/mu-model/src/commands.rs:417 — "&& let Err(reason) = self.reply_check(seen, text)"; crates/mu-model/tests/seen.rs:1527 — "assert_eq!(sent, Sent::Refused, "{word}");"; crates/mu-model/tests/seen.rs:1420 — ""no world is named beta/bryn, so /pane-tab-send sent nothing"" | All six scenarios hold and have a test. The code breaks one part of the sentence: `if no pane on the screen has a block in front with group = "player"`, THEN the core SHALL send nothing. Input: `reply` is bound to `pages`, the output `talk` with no group is in front of `pages` in the same stack, the tab `Bob` of `pages` is in front, and the user runs `/pane-tab-send hi` in `reply`. The core sends `page Bob=hi`. The code follows the requirement 'The entry pane-tab-send writes a page for the tab' and choice C14, so the sentence of the spec, and line 291 of the guide of layouts, are what need the fix. See ver-1. | 4 |
+| The entry pane-tab-send refuses with a reason | PARTIAL | specs/client-model/spec.md > Requirement: The entry pane-tab-send refuses with a reason — "if no pane on the screen has a block in front with `group = "player"`"; crates/mu-model/src/tab_commands.rs:49 — "/// also behind another block, or else each pane of persons on the screen."; crates/mu-model/src/tab_commands.rs:62 — "persons.then(\|\| output.clone()).into_iter().collect()"; crates/mu-model/src/commands.rs:422 — "&& let Err(reason) = self.reply_check(seen, text)"; crates/mu-model/tests/seen.rs:1533 — "assert_eq!(sent, Sent::Refused, "{word}");"; crates/mu-model/tests/seen.rs:1421 — "assert_eq!(rig.send_seen(&seen, "/pane-tab-send hi"), Sent::Refused);" | All six scenarios hold and have a test. The code still breaks one part of the sentence: `if no pane on the screen has a block in front with group = "player"`, THEN the core SHALL send nothing. Input: `reply` is bound to `pages`, the output `talk` with no group is in front of `pages` in the same stack, the tab `Bob` of `pages` is in front, and the user runs `/pane-tab-send hi` in `reply`. `reply_panes` gives the hidden `pages`, so the core sends `page Bob=hi`. The code follows the requirement 'The entry pane-tab-send writes a page for the tab' and the choice C14 of explore.md, so the spec is what needs the fix. Fix: in specs/client-model/spec.md, limit that condition to an editor with no binding, for example `if the editor with the input focus is not bound and no pane on the screen, or more than one, has a block in front with group = "player"`, and add the case of a bound editor whose output is not placed. Correct line 291 of docs/src/content/docs/guides/layouts.md in the same way, and run `/pane-tab-send hi` in the test a_hidden_output_keeps_the_target. | 5 |
 | The label of a bound editor has a style | MET | crates/mu-config/src/theme.rs:221 — "Self::EditorTarget => "editor-target","; crates/mu-config/src/theme.rs:222 — "Self::EditorTargetOpen => "editor-target-open","; crates/mu-tui/src/view.rs:92 — "info.patch(model.added(Part::EditorTargetOpen))"; crates/mu-tui/src/view.rs:100 — "(text, model.added(Part::EditorTarget))"; crates/mu-tui/tests/editor_targets.rs:366 — "assert!(before.iter().all(\|cell\| cell.style() == line.style()));"; crates/mu-tui/tests/editor_targets.rs:372 — "label.iter().all(\|cell\| cell.fg == Color::Indexed(75)),"; crates/mu-tui/tests/editor_targets.rs:418 — "assert!(label.iter().all(\|cell\| cell.fg == Color::Green));"; crates/mu-config/tests/theme.rs:148 — "Part::EditorTarget," |  | 4 |
 | The draft mark has a style | MET | crates/mu-config/src/theme.rs:223 — "Self::TabDraft => "tab-draft","; crates/mu-tui/src/view.rs:1500 — "let mark = style.patch(model.added(Part::TabDraft));"; crates/mu-tui/tests/editor_targets.rs:538 — "assert_eq!(marked[3].fg, Color::Magenta);"; crates/mu-tui/tests/editor_targets.rs:539 — "assert!(marked[..3].iter().all(\|cell\| cell.fg != Color::Magenta));"; crates/mu-config/tests/theme.rs:150 — "Part::TabDraft," |  | 4 |
-| A draft of a conversation goes only to that conversation | PARTIAL | crates/mu-tui/src/drafts.rs:499 — "&& (of != world \|\| own.as_ref() != Some(&theirs))"; crates/mu-tui/src/draft_list.rs:232 — "target.map_or_default(\|target\| one_line(&target_words(words, target)))"; crates/mu-drafts/src/lib.rs:600 — "Some(theirs) if of != world.to_string() \|\| Some(&theirs) != target => {"; crates/mu-tui/tests/editor_targets.rs:464 — "assert!(alert.contains("Bob"), "{alert}");"; crates/mu-tui/tests/editor_targets.rs:477 — "assert_eq!(app.input(), "secret");"; crates/mu-drafts/tests/store.rs:809 — "assert!(matches!(&refusal, TakeError::OtherTarget(target) if *target == bob));" | The row, the refusal and the warning hold, and both scenarios have a test. The code breaks `IF the user pulls such a draft into an editor whose target is not the same, THEN the client SHALL change no editor` and the THEN `that editor holds `secret`` on one input: the target is the same, but the world got another id while the client ran (a Reset to another journal). The list shows the free draft for Bob in that world, and Enter on the tab Bob is refused with the warning that the draft belongs to Bob. The store compares the old world id of the row with the new one. See ver-1. | 4 |
+| A draft of a conversation goes only to that conversation | PARTIAL | crates/mu-tui/src/drafts.rs:501 — "self.say(Level::Warning, &other_target(theirs), false);"; crates/mu-tui/src/draft_list.rs:232 — "target.map_or_default(\|target\| one_line(&target_words(words, target)))"; crates/mu-drafts/src/lib.rs:610 — "Some(theirs) if of != world.to_string() \|\| Some(&theirs) != target => {"; crates/mu-model/src/state/drafts.rs:263 — "world: self.session.moved(draft.world),"; crates/mu-tui/tests/editor_targets.rs:493 — "assert!(alert.contains("Bob"), "{alert}");"; crates/mu-tui/tests/editor_targets.rs:506 — "assert_eq!(app.input(), "secret");"; crates/mu-drafts/tests/store.rs:809 — "assert!(matches!(&refusal, TakeError::OtherTarget(target) if *target == bob));" | The row shows the target, both scenarios have a test that fails without the behavior, and the gap of R-29 is closed: the store now compares the target in the file. One input still breaks the scenario `Pull a page into its conversation`, whose THEN is `that editor holds` `secret`. It is the case of the accepted row R-35: alpha/aria gets another id while the client runs, and the file holds the free draft `secret` for Bob under the old id. The list and the pull use the new id (draft_answered and pull_draft of crates/mu-model/src/state/drafts.rs call session.moved), so the check of the client passes on the tab Bob. check_target then compares the old world_id of the row with the new id and refuses, so the editor stays empty and the warning says that the draft belongs to Bob. Fix: let the pull carry the world id that the file holds, or the older ids of the world, and compare with that. Add a test with a free bound draft under the old id. If the case stays as it is, `Not covered` of design.md has to list it, because an input that it lists lowers no grade. | 5 |
 | An editor gets its draft back | MET | crates/mu-tui/src/drafts.rs:384 — "ask: core.ask_draft(world, key.block.clone(), state.draft.target_of(key)),"; crates/mu-tui/src/drafts.rs:170 — "self.set_text(&draft.text);"; crates/mu-tui/src/drafts.rs:678 — "let id = core.save_draft(id, world, key.block.clone(), target, text.clone());"; crates/mu-drafts/src/lib.rs:551 — "if target.as_ref() == wanted && locks.holder(holder.as_deref())? == DraftHolder::Nobody {"; crates/mu-tui/tests/editor_targets.rs:442 — "assert_eq!(app.input(), "yes, one mom");"; crates/mu-drafts/tests/store.rs:217 — "assert_eq!(take(Some(&persons("bo AL"))).as_deref(), Some("two"));"; crates/mu-tui/tests/drafts.rs:127 — "assert_eq!(texts, ["one", "two"]);"; crates/mu-cli/tests/drafts.rs:108 — "editor_shows(&client, &["one", "twox"]).await;" |  | 4 |
 | A bound editor takes the tab in front as its target | MET | crates/mu-model/src/target.rs:319 — "fn target_of(&self, output: &BlockName) -> Target {"; crates/mu-model/tests/seen.rs:1590 — "assert_eq!(sends(&rig), [(ARIA.to_owned(), "page Bob=yes".to_owned())]);"; crates/mu-tui/tests/editor_targets.rs:650 — "assert!(line.contains(" no target "), "{line}");" |  | 4 |
 | A bound editor sends a page to its target | MET | crates/mu-model/src/target.rs:274 — "(self.page_line(world, &names, text, "the editor")?, text)"; crates/mu-model/tests/bound.rs:112 — "["page Bob=yes, one moment"]"; crates/mu-cli/tests/client.rs:6585 — "assert_eq!(next_input(&mut session).await, "page \\"Jo Ann\\" Bob=:waves");"; crates/mu-tui/tests/editor_targets.rs:661 — "assert!(support::sends_of(&effects).is_empty(), "{effects:?}");" |  | 4 |
 | A page command goes as typed | MET | crates/mu-model/src/target.rs:75 — "if let Some(names) = page_command(text) {"; crates/mu-model/tests/bound.rs:153 — "assert_eq!(enter(&on("Joe"), "p bob=hi"), ["p bob=hi"]);"; crates/mu-model/tests/bound.rs:160 — "["page Bob=page 3 is good\\nx=1"]" |  | 4 |
 | The send keys keep their line breaks | MET | crates/mu-model/src/target.rs:107 — "SendMode::EachLine => lines(text).map(page).collect(),"; crates/mu-cli/tests/client.rs:6594 — "assert_eq!(next_input(&mut session).await, "page Bob=one%r%rtwo");"; crates/mu-model/tests/bound.rs:202 — "["p bob=one", "page bob=two"]" |  | 4 |
-| A returned page goes back to its conversation | PARTIAL | crates/mu-model/src/target.rs:297 — "block: editor.clone(),"; crates/mu-model/src/texts.rs:153 — "let text = format!("{lead}{}{}", origin.names, origin.page);"; crates/mu-model/tests/bound.rs:357 — "assert_eq!(returned(&rig), ["Jo=two"]);"; crates/mu-tui/tests/editor_targets.rs:321 — "assert_eq!(app.input(), "yes");" | The code breaks the sentence `the lines of the typed text that did not go SHALL go back to the unsent text of its conversation`. Input: `reply` sends `yes` to Bob, the editor is renamed to `answer` before the answer of the server, and the send is refused. The text goes to the key of `reply`, which no pane shows, and `answer` on the tab `Bob` stays empty. The three scenarios hold, and each has a test. See ver-1. | 4 |
+| A returned page goes back to its conversation | PARTIAL | crates/mu-model/src/target.rs:299 — "block: editor.clone(),"; crates/mu-model/src/state/renames.rs:272 — "fn swap_block(&mut self, owner: &Owner, old: &BlockName, new: &BlockName) {"; crates/mu-tui/src/model.rs:142 — "..PaneKey::new(owner, place.block.clone())"; crates/mu-model/src/texts.rs:150 — "(true, page) if page_command(page).is_some() => "/pane-tab-send ","; crates/mu-tui/tests/editor_targets.rs:321 — "assert_eq!(app.input(), "yes");"; crates/mu-model/tests/bound.rs:367 — "assert_eq!(returned(&rig), ["Jo=two"]);"; crates/mu-model/tests/bound.rs:387 — "assert_eq!(back, ["/pane-tab-send p al=hi"]);" | The three scenarios hold, and each has a test. The code breaks the sentence `the lines of the typed text that did not go SHALL go back to the unsent text of its conversation`. Input: `reply` sends `yes` to Bob, `/block-rename reply answer` runs before the answer of the server, and the send is refused. Each waiting line keeps the block name from the press, and `swap_block` renames panes, tabs and notices but no waiting or returned line. The client swaps its editors first, and then puts `yes` under the key of `reply`, which no pane shows. `answer` on the tab `Bob` stays empty. | 5 |
 | A bound send needs the shown tab | MET | crates/mu-model/src/target.rs:249 — "if !shown \|\| !self.layouts.has_id(self.focused_name(), seen.layout) {"; crates/mu-model/tests/bound.rs:218 — "["the tab on the screen changed first, so this command sent nothing"]" |  | 4 |
 | The tab all starts a new page | MET | crates/mu-model/src/target.rs:42 — "(!names.is_empty() && !pose && !rest.trim().is_empty()).then_some((names, rest))"; crates/mu-model/tests/bound.rs:230 — "assert_eq!(front, Some(mu_model::Target::All));"; crates/mu-model/tests/bound.rs:257 — "refuses(&bound(), ":smiles =)", "name=text");" |  | 4 |
 | A bound editor with no target sends nothing | MET | crates/mu-model/src/target.rs:73 — "return Err(NO_TARGET.to_owned());"; crates/mu-model/tests/bound.rs:275 — "refuses(&rig, "secret", "no target");" |  | 4 |
@@ -122,25 +119,13 @@ judge: 10 questions, 0.000 USD
 | No rule on the outer edge | [{"file":"crates/mu-cli/tests/client.rs","test":"no_rule_on_the_outer_edge"}] | covered | pass | 4 |
 | A readout covers a join | [{"file":"crates/mu-tui/tests/editor_counts.rs","test":"a_readout_covers_a_join"}] | covered | pass | 4 |
 | A bound editor at the bottom edge | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"a_bound_editor_at_the_bottom_edge"}] | covered | pass | 4 |
-| A new layout drops the tabs | [{"file":"crates/mu-model/tests/seen.rs","test":"a_new_layout_drops_the_tabs"}] | covered | pass | 4 |
-| A new client makes the tabs from the journal | [{"file":"crates/mu-cli/tests/client.rs","test":"a_new_client_makes_the_tabs_from_the_journal"}] | covered | pass | 4 |
-| A resize keeps the tabs | [{"file":"crates/mu-model/tests/seen.rs","test":"a_resize_keeps_the_tabs"}] | covered | pass | 4 |
-| A binding keeps the tabs | [{"file":"crates/mu-model/tests/seen.rs","test":"a_binding_keeps_the_tabs"},{"file":"crates/mu-tui/tests/editor_targets.rs","test":"the_binding_goes"},{"file":"crates/mu-tui/tests/editor_targets.rs","test":"the_line_of_a_bound_editor"}] | covered | pass | 4 |
 | A reply to one person | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_to_one_person"},{"file":"crates/mu-model/tests/seen.rs","test":"a_reply_acts_only_on_the_shown_tab"}] | covered | pass | 4 |
 | A reply to two persons | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_to_two_persons"},{"file":"crates/mu-model/tests/seen.rs","test":"a_reply_to_two_persons"}] | covered | pass | 4 |
 | A reply goes to the world of the tab | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_goes_to_the_world_of_the_tab"},{"file":"crates/mu-model/tests/seen.rs","test":"a_reply_goes_to_the_world_of_the_tab"}] | covered | pass | 4 |
 | A bound editor picks the pane | [{"file":"crates/mu-model/tests/bound.rs","test":"a_bound_editor_picks_the_pane"}] | covered | pass | 4 |
-| The tab all | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_in_the_tab_all"},{"file":"crates/mu-model/tests/seen.rs","test":"each_refusal_of_a_reply_keeps_the_text"}] | covered | pass | 4 |
-| No pane of persons | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_with_no_pane_of_persons"},{"file":"crates/mu-model/tests/seen.rs","test":"each_refusal_of_a_reply_keeps_the_text"}] | covered | pass | 4 |
-| Two panes of persons | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_with_two_panes_of_persons"},{"file":"crates/mu-model/tests/seen.rs","test":"each_refusal_of_a_reply_keeps_the_text"}] | covered | pass | 4 |
-| A world with no page form | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_on_a_world_with_no_page_form"},{"file":"crates/mu-model/tests/seen.rs","test":"each_refusal_of_a_reply_keeps_the_text"}] | covered | pass | 4 |
-| No text | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_with_no_text"},{"file":"crates/mu-model/tests/seen.rs","test":"each_refusal_of_a_reply_keeps_the_text"}] | covered | pass | 4 |
-| The world of the tab left the list | [{"file":"crates/mu-model/tests/seen.rs","test":"the_world_of_the_tab_left_the_list"}] | covered | pass | 4 |
 | The label of no target stands out | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"the_label_of_no_target_stands_out"}] | covered | pass | 4 |
 | A color for a conversation | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"a_color_for_a_conversation"}] | covered | pass | 4 |
 | A color for the mark | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"a_color_for_the_mark"}] | covered | pass | 4 |
-| Pull a page into an ordinary editor | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"pull_a_page_into_an_ordinary_editor"}] | covered | pass | 4 |
-| Pull a page into its conversation | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"pull_a_page_into_its_conversation"}] | covered | pass | 4 |
 | A quit and a restart | [{"file":"crates/mu-cli/tests/drafts.rs","test":"a_draft_of_two_lines_survives_a_quit"}] | covered | pass | 4 |
 | A kill | [{"file":"crates/mu-cli/tests/drafts.rs","test":"a_draft_survives_a_kill"}] | covered | pass | 4 |
 | Two editors | [{"file":"crates/mu-tui/tests/drafts.rs","test":"each_editor_gets_its_draft_one_time"}] | covered | pass | 4 |
@@ -168,9 +153,6 @@ judge: 10 questions, 0.000 USD
 | A blank line between two pages | [{"file":"crates/mu-model/tests/bound.rs","test":"a_blank_line_between_two_pages"}] | covered | pass | 4 |
 | A page for each line of a new page | [{"file":"crates/mu-model/tests/bound.rs","test":"a_page_for_each_line_of_a_new_page"}] | covered | pass | 4 |
 | A page command of two lines | [{"file":"crates/mu-model/tests/bound.rs","test":"a_page_command_of_two_lines"}] | covered | pass | 4 |
-| A refused page | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"a_refused_page"}] | covered | pass | 4 |
-| A new page lost halfway | [{"file":"crates/mu-model/tests/bound.rs","test":"a_new_page_lost_halfway"}] | covered | pass | 4 |
-| A refused page command | [{"file":"crates/mu-model/tests/bound.rs","test":"a_refused_page_command"}] | covered | pass | 4 |
 | Another tab came to the front | [{"file":"crates/mu-model/tests/bound.rs","test":"a_bound_send_needs_the_shown_tab"}] | covered | pass | 4 |
 | A new page | [{"file":"crates/mu-model/tests/bound.rs","test":"a_new_page"}] | covered | pass | 4 |
 | A new page to two persons | [{"file":"crates/mu-model/tests/bound.rs","test":"a_new_page_to_two_persons"},{"file":"crates/mu-cli/tests/client.rs","test":"a_bound_reply_to_two_persons"}] | covered | pass | 4 |
@@ -210,6 +192,21 @@ judge: 10 questions, 0.000 USD
 | An escaped slash in the history | [{"file":"crates/mu-tui/tests/app.rs","test":"an_escaped_slash_in_the_history"}] | covered | pass | 4 |
 | Down with no walk | [{"file":"crates/mu-tui/tests/app.rs","test":"down_with_no_walk"}] | covered | pass | 4 |
 | A command for a conversation of another world | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"a_command_for_a_conversation_of_another_world"}] | covered | pass | 4 |
+| A new layout drops the tabs | [{"file":"crates/mu-model/tests/seen.rs","test":"a_new_layout_drops_the_tabs"}] | covered | pass | 5 |
+| A new client makes the tabs from the journal | [{"file":"crates/mu-cli/tests/client.rs","test":"a_new_client_makes_the_tabs_from_the_journal"}] | covered | pass | 5 |
+| A resize keeps the tabs | [{"file":"crates/mu-model/tests/seen.rs","test":"a_resize_keeps_the_tabs"}] | covered | pass | 5 |
+| A binding keeps the tabs | [{"file":"crates/mu-model/tests/seen.rs","test":"a_binding_keeps_the_tabs"},{"file":"crates/mu-tui/tests/editor_targets.rs","test":"the_binding_goes"},{"file":"crates/mu-tui/tests/editor_targets.rs","test":"the_line_of_a_bound_editor"}] | covered | pass | 5 |
+| The tab all | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_in_the_tab_all"},{"file":"crates/mu-model/tests/seen.rs","test":"each_refusal_of_a_reply_keeps_the_text"}] | covered | pass | 5 |
+| No pane of persons | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_with_no_pane_of_persons"},{"file":"crates/mu-model/tests/seen.rs","test":"each_refusal_of_a_reply_keeps_the_text"}] | covered | pass | 5 |
+| Two panes of persons | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_with_two_panes_of_persons"},{"file":"crates/mu-model/tests/seen.rs","test":"each_refusal_of_a_reply_keeps_the_text"}] | covered | pass | 5 |
+| A world with no page form | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_on_a_world_with_no_page_form"},{"file":"crates/mu-model/tests/seen.rs","test":"each_refusal_of_a_reply_keeps_the_text"}] | covered | pass | 5 |
+| No text | [{"file":"crates/mu-cli/tests/client.rs","test":"a_reply_with_no_text"},{"file":"crates/mu-model/tests/seen.rs","test":"each_refusal_of_a_reply_keeps_the_text"}] | covered | pass | 5 |
+| The world of the tab left the list | [{"file":"crates/mu-model/tests/seen.rs","test":"the_world_of_the_tab_left_the_list"}] | covered | pass | 5 |
+| Pull a page into an ordinary editor | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"pull_a_page_into_an_ordinary_editor"}] | covered | pass | 5 |
+| Pull a page into its conversation | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"pull_a_page_into_its_conversation"}] | covered | pass | 5 |
+| A refused page | [{"file":"crates/mu-tui/tests/editor_targets.rs","test":"a_refused_page"}] | covered | pass | 5 |
+| A new page lost halfway | [{"file":"crates/mu-model/tests/bound.rs","test":"a_new_page_lost_halfway"}] | covered | pass | 5 |
+| A refused page command | [{"file":"crates/mu-model/tests/bound.rs","test":"a_refused_page_command"}] | covered | pass | 5 |
 
 ### Not run
 
@@ -217,143 +214,143 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-config` (round 4)
-- exit 0: `cargo nextest run -p mu-config -p mu-cli` (round 4)
-- exit 0: `cargo nextest run -p mu-config -p mu-tui` (round 4)
-- exit 0: `cargo nextest run -p mu-convert -p mu-cli` (round 4)
-- exit 0: `cargo nextest run -p mu-core -p mu-server -p mu-model -p mu-cli` (round 4)
-- exit 0: `cargo nextest run -p mu-drafts` (round 4)
-- exit 0: `cargo nextest run -p mu-model -p mu-cli` (round 4)
-- exit 0: `cargo nextest run -p mu-model -p mu-tui` (round 4)
-- exit 0: `cargo nextest run -p mu-tui` (round 4)
-- exit 0: `cargo nextest run -p mu-tui -p mu-cli` (round 4)
-- exit 0: `mise run check` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_bound_reply_to_two_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_client_makes_the_tabs_from_the_journal)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_goes_to_the_world_of_the_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_in_the_tab_all)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_on_a_world_with_no_page_form)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_one_person)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_two_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_pane_of_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_two_panes_of_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_semipose_on_evennia)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_rule_on_the_outer_edge)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_page_with_breaks)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_joins_of_a_rule)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_label_with_no_tab_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=other_words_and_a_mark)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_follows_a_renamed_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_of_two_lines_survives_a_quit)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_survives_a_kill)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_second_editor_with_no_id)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_table_of_the_editor)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_unknown_field_of_a_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=five_editors)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=plan_show_holds_a_binding)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test typed --locked -E 'test(=a_record_keeps_its_destination)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_table_of_an_editor)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_table_of_an_output)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=another_field)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=rename_a_bound_editor)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=rename_the_output_of_a_binding)'` (round 4)
-- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_draft_goes_only_to_its_target)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_blank_line_between_two_pages)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_blank_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_bound_editor_picks_the_pane)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_bound_send_needs_the_shown_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_client_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_new_page)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_new_page_lost_halfway)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_new_page_to_two_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_new_page_with_a_pose)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_page_command_of_two_lines)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_page_command_on_all)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_page_for_another_person)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_page_for_each_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_page_for_each_line_of_a_new_page)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_pose)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_pose_with_no_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_reply_leaves_two_records)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_reply_to_one_person)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_semipose)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=an_equals_sign_after_the_first_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=an_equals_sign_on_the_second_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=enter_with_no_target)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=no_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=no_page_form)'` (round 4)
 - exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=two_returned_pages_stay_apart)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=two_slashes)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=an_output_with_no_group_of_pages)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=bind_an_editor)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_moves_the_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_renames_an_editor)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=a_repeated_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=more_than_1000_texts)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=the_history_after_a_restart)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=the_same_text_to_two_persons_after_a_restart)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_binding_keeps_the_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_hidden_output_keeps_the_target)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_new_layout_drops_the_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_acts_only_on_the_shown_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_goes_to_the_world_of_the_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_to_two_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_resize_keeps_the_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=each_refusal_of_a_reply_keeps_the_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=no_output_of_the_binding)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_target_follows_a_click)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_world_of_the_tab_left_the_list)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_pose_is_one_entry)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_send_enters_the_history)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_escaped_slash_in_the_history)'` (round 4)
 - exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_unknown_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=down_with_no_walk)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=each_world_has_its_own_history)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_sends_the_editor_with_the_input_focus)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_empty_entry)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_repeat)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_text_for_each_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=two_editors_keep_two_texts)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_layout_that_brings_an_editor)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=each_editor_gets_its_draft_one_time)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=each_world_has_its_draft)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_readout_covers_a_join)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_bound_editor_at_the_bottom_edge)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_color_for_a_conversation)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_color_for_the_mark)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_command_with_no_target)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_draft_of_a_conversation_after_a_restart)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_long_group_of_names)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_refused_page)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_step_to_another_tab_and_back)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_waiting_reply)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_walk_stays_with_its_conversation)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=pull_a_page_into_an_ordinary_editor)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=pull_a_page_into_its_conversation)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_binding_goes)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_label_of_no_target_stands_out)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_line_of_a_bound_editor)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_line_of_the_tab_all)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_mark_after_a_restart)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_mark_goes_with_the_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_same_text_to_two_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=two_outputs_of_pages)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=up_in_an_editor_with_no_binding)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=up_in_the_conversation)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_refused_page_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_command_for_a_conversation_of_another_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_command_from_a_bound_editor_is_not_paged)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=no_target_with_no_page_form)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_words_of_the_table_editor_target)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config` (round 5)
+- exit 0: `cargo nextest run -p mu-config -p mu-cli` (round 5)
+- exit 0: `cargo nextest run -p mu-config -p mu-tui` (round 5)
+- exit 0: `cargo nextest run -p mu-convert -p mu-cli` (round 5)
+- exit 0: `cargo nextest run -p mu-core -p mu-server -p mu-model -p mu-cli` (round 5)
+- exit 0: `cargo nextest run -p mu-drafts` (round 5)
+- exit 0: `cargo nextest run -p mu-model -p mu-cli` (round 5)
+- exit 0: `cargo nextest run -p mu-model -p mu-tui` (round 5)
+- exit 0: `cargo nextest run -p mu-tui` (round 5)
+- exit 0: `cargo nextest run -p mu-tui -p mu-cli` (round 5)
+- exit 0: `mise run check` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_bound_reply_to_two_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_client_makes_the_tabs_from_the_journal)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_goes_to_the_world_of_the_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_in_the_tab_all)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_on_a_world_with_no_page_form)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_one_person)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_two_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_pane_of_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_two_panes_of_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_semipose_on_evennia)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_rule_on_the_outer_edge)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_page_with_breaks)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_joins_of_a_rule)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_label_with_no_tab_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=other_words_and_a_mark)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_follows_a_renamed_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_of_two_lines_survives_a_quit)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_survives_a_kill)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_second_editor_with_no_id)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_table_of_the_editor)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_unknown_field_of_a_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=five_editors)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=plan_show_holds_a_binding)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test typed --locked -E 'test(=a_record_keeps_its_destination)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_table_of_an_editor)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_table_of_an_output)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=another_field)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=rename_a_bound_editor)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=rename_the_output_of_a_binding)'` (round 5)
+- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_draft_goes_only_to_its_target)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_blank_line_between_two_pages)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_blank_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_bound_editor_picks_the_pane)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_bound_send_needs_the_shown_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_client_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_new_page)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_new_page_lost_halfway)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_new_page_to_two_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_new_page_with_a_pose)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_page_command_of_two_lines)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_page_command_on_all)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_page_for_another_person)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_page_for_each_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_page_for_each_line_of_a_new_page)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_pose)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_pose_with_no_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_refused_page_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_reply_leaves_two_records)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_reply_to_one_person)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=a_semipose)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=an_equals_sign_after_the_first_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=an_equals_sign_on_the_second_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=enter_with_no_target)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=no_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=no_page_form)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test bound --locked -E 'test(=two_slashes)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=an_output_with_no_group_of_pages)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=bind_an_editor)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_moves_the_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_renames_an_editor)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=a_repeated_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=more_than_1000_texts)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=the_history_after_a_restart)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=the_same_text_to_two_persons_after_a_restart)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_binding_keeps_the_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_hidden_output_keeps_the_target)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_new_layout_drops_the_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_acts_only_on_the_shown_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_goes_to_the_world_of_the_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_to_two_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_resize_keeps_the_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=each_refusal_of_a_reply_keeps_the_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=no_output_of_the_binding)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_target_follows_a_click)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_world_of_the_tab_left_the_list)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_pose_is_one_entry)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_send_enters_the_history)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_escaped_slash_in_the_history)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=down_with_no_walk)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=each_world_has_its_own_history)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_sends_the_editor_with_the_input_focus)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_empty_entry)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_repeat)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_text_for_each_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=two_editors_keep_two_texts)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_layout_that_brings_an_editor)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=each_editor_gets_its_draft_one_time)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=each_world_has_its_draft)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_counts --locked -E 'test(=a_readout_covers_a_join)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_bound_editor_at_the_bottom_edge)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_color_for_a_conversation)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_color_for_the_mark)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_command_for_a_conversation_of_another_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_command_from_a_bound_editor_is_not_paged)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_command_with_no_target)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_draft_of_a_conversation_after_a_restart)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_long_group_of_names)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_refused_page)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_step_to_another_tab_and_back)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_waiting_reply)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=a_walk_stays_with_its_conversation)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=no_target_with_no_page_form)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=pull_a_page_into_an_ordinary_editor)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=pull_a_page_into_its_conversation)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_binding_goes)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_label_of_no_target_stands_out)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_line_of_a_bound_editor)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_line_of_the_tab_all)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_mark_after_a_restart)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_mark_goes_with_the_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_same_text_to_two_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=the_words_of_the_table_editor_target)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=two_outputs_of_pages)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=up_in_an_editor_with_no_binding)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test editor_targets --locked -E 'test(=up_in_the_conversation)'` (round 5)
 
 ## Dropped
 
@@ -361,35 +358,17 @@ None.
 
 ## Lens notes
 
+- verify: The defect behind the grade is the closed row R-33 (accepted). It is still in the code at head, at the same place and with the same severity, so there is no new evidence and no finding raises it again. The grade still counts it, because design.md does not list the input under Not covered.
+- verify: The defect of R-28, a rename and a resize that one cancel takes back, is gone: `relayout` gives the renames to `keep_layout`, and the test a_rename_and_a_resize_taken_back_keep_the_tabs asserts it.
 - verify: The read checks of tasks 2.4, 8.1 and 8.2 hold at head.
-- verify: Row R-27 of prior.json is fixed: the_words_of_the_table_editor_target gives a client the table and asserts the drawn label and mark.
-- verify: No test gives [editor-target] an unknown field. The attribute deny_unknown_fields of EditorTargetTable refuses it, and no scenario asks for it.
-- verify: unlisted-edge: an empty `new-page` or `no-target` passes the check, and the client then draws no label for that target.
-- verify: The defects of R-19 and R-20 are gone: `name_before` carries the renames through a rename with a resize, with the test `a_rename_and_a_resize_taken_back_keep_the_tabs`, and `a_new_layout_gives_new_tab_ids` now reads the pane after the way back.
-- verify: ver-1 is another input of the requirement than the one of R-28: the output comes to the screen, and no rename is part of it.
-- verify: unlisted-edge: the editor `reply` is bound to `pages`, which no line of the plan places, and another output `friends` with group = "player" is on the screen. `/pane-tab-send hi` in `reply` sends nothing, which is safe, but the warning says that no pane on the screen has group = "player", which is not true. A warning that names the missing output of the binding would be correct (crates/mu-model/src/tab_commands.rs:62, crates/mu-model/src/texts.rs:81).
-- verify: D3 says that pane-tab-send and the tab steps ask the module of the target for the pane of a bound editor. The code asks `bound_output` in crates/mu-model/src/tab_commands.rs, and `reply_panes` repeats the check of `target_of` that the output is placed and has group = "player". Both checks give the same result today.
-- verify: No test sets a field of `editor-target-open`. The code at crates/mu-tui/src/view.rs:92 adds the fields, and no scenario names them, so the grade does not change.
-- verify: The label of the tab `all` adds the fields of `notice-info` to the line under it, so a `bg` of `[theme.rule]` or the bold of `rule-active` under the mouse stays in the label. The notice segment of the statusline and `editor-count-over` read the style of a notice in the same way, so this is not graded as a break of the sentence.
-- verify: The stale list of R-21 is fixed: DraftStore::pull compares the target of the row, and a_pull_refuses_a_draft_of_another_target proves it. No test of mu-model reads the warning of that path.
-- verify: The rename with an open list of R-22 is fixed: DraftList::swap compares the owner and the block, and pull_after_a_rename_with_the_list_open covers it.
-- verify: In a pane of several worlds the label of an editor has the character of the world before the name, and the row of the list shows only the names. D7 says that the list shows those names, so this is no finding.
-- verify: unlisted-edge: a client that starts after a world got another id lists the older drafts of a conversation under an unknown world, and it refuses each pull of them, so the person can only read or delete them.
-- verify: The client test of a conversation draft uses the stand-in file Rows, and the store test uses the real file. No test that I read gives a draft with a target through the thread of crates/mu-model/src/drafts.rs, which passes the target on by a read of the code.
-- verify: The tests of the scenarios Two editors and Two worlds start from free drafts in the file and do not run the quit first. The quit itself is covered by the tests of the built binary.
-- verify: unlisted-edge: Alt+Enter on the tab `Bob` with the lines `hi`, `p al=x` and `two`, where only `hi` goes, gives back `/pane-tab-send p al=x`, a line break and `two`. A text with a line break is no command, so the next send pages Bob the words `/pane-tab-send p al=x`. The returned text is the one that the requirement asks for.
-- verify: unlisted-edge: a page command that is not the first returned line, such as `one` and then `p al=x`, goes back without `/pane-tab-send`. The requirement `A page command goes as typed` reads only the first line of a text, so the code sends that line as a page to Bob again.
-- verify: unlisted-edge: a refused `/pane-tab-send hi` from a bound editor goes back as `hi`. The next Enter sends the same page.
-- verify: ver-2 breaks a living requirement of client-layout, not a requirement of this batch. It lowers no grade here.
-- verify: No test draws a label that is cut with an ellipsis. No scenario asks for one.
-- verify: `each_bound_send_is_a_page` uses `page_command` as its check for a typed line. The tests `a_reply_to_one_person` and `an_equals_sign_on_the_second_line` fail if that function takes too much, so the test is no tautology finding.
-- verify: unlisted-edge: a client command that needs no layout, such as /search-open, goes into the history of the target that the core has at the send, not of the one that the client showed, if a configuration changed the tab between the two.
-- verify: No test opens the history search in a bound editor. No scenario asks for it, and the code reads the history of the same tab key as Up does (crates/mu-tui/src/update.rs:778).
-- verify: No single test runs the client binary from a bound send to the typed event in the journal. The core test ends at the effect RecordTyped, and the server test starts at the call of the client crate. The step between them is the one call in crates/mu-model/src/calls.rs:272, which passes `to` on.
-- verify: The helper `saves` of crates/mu-model/tests/commands.rs checks only that a SaveLayout effect exists, not its plan. The plan is the layout on the screen, and other tests cover each step from there to the file, so this is no gap.
-- verify: unlisted-edge: an output can have the block name `none`, and /editor-set <editor> to none then removes the binding, as the requirement says, so the command cannot bind an editor to that output.
-- verify: The defect of R-18 and R-32 is gone: the requirement now names the world of a bound editor's target, the code does the same, and a scenario with its own test covers it.
-- verify: A command from a bound editor with no target goes into no history. The sentence about commands does not repeat that case. The requirement 'Each conversation has its own history' states it, and D5 too, so it lowers no grade.
+- verify: The PARTIAL grade rests on the same defect as R-34 and R-38. Both rows are closed as accepted, and there is no new evidence, so this envelope raises no finding for them. At this head the sentence of the spec, the code and line 291 of docs/src/content/docs/guides/layouts.md still disagree.
+- verify: unlisted-edge: `reply` is bound to an output that the plan does not place, and another pane with group = "player" is on the screen. `/pane-tab-send hi` in `reply` sends nothing, but the warning says that no pane on the screen has group = "player", which is not the true reason (crates/mu-model/src/tab_commands.rs:183).
+- verify: The PARTIAL grade rests only on the defect of R-35, which prior.json lists as accepted. The code at crates/mu-drafts/src/lib.rs:610 still has it, and there is no new evidence, so no finding raises the row again.
+- verify: The defect of R-29 is gone at head: DraftStore::pull calls check_target inside its exclusive transaction, and a_pull_refuses_a_draft_of_another_target proves it.
+- verify: The test file Rows of crates/mu-tui/tests/support/rows.rs does not refuse a pull for another target, as the store now does, so no test that uses it can show the case of R-35.
+- verify: The code behind the PARTIAL grade is the defect of R-36, which is closed as accepted. At this head it is still there, with no new evidence, so no finding raises it again.
+- verify: No test of the workspace renames a bound editor while a page of it waits for the server.
+- verify: The input is not in `## Not covered` of design.md. If the operator accepts the behaviour, a line there makes this grade MET. If not, the fix is in `swap_block`.
 
 ## Ledger
 
@@ -422,8 +401,8 @@ None.
 | R-25 | 3 | 4 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/bound.rs",135] | resolved | resolved in round 4 from fixed ab2bb339c62380d03532cd72ffd9cdd0c00b147a | 3 |  |  | The test of the scenario A client command in a bound editor runs /pane-tab-prev and checks only that no text goes and no warning comes. It does not check that the command did anything. No test checks that /search-open opens the search view from a bound editor; a_command_with_no_target runs it and does not look at the view. |
 | R-26 | 3 | 4 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/editor_targets.rs",316] | resolved | resolved in round 4 from fixed ab2bb339c62380d03532cd72ffd9cdd0c00b147a | 3 |  |  | The last check of a_refused_page cannot fail. The returned `yes` is in `reply` with the cursor at its start, so the typed command becomes `/editor-set reply to noneyes`. The layout refuses that output, the binding stays, and the submit empties the editor. So the check never reads the editor with no binding, which it is there to prove empty. |
 | R-27 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The table editor-target sets the label and the mark"] | resolved | resolved in round 4 from fixed ab2bb339c62380d03532cd72ffd9cdd0c00b147a | 3 |  |  | the requirement 'The table editor-target sets the label and the mark' is PARTIAL: The code holds, but the scenario `Other words and a mark` has no test that fails without its THEN. Its test `other_words_and_a_mark` only reads the settings back with `mu config show`. No test of mu-model or mu-tui gives a client a configuration with `editor_target`. So `State::editor_target_of` can return the defaults, or `target_label` and `tab_cells` can use a fixed `to <tab>` and `~`, and each test still passes. Fix: add a test in crates/mu-tui/tests/editor_targets.rs that applies a `GetClientConfigResponse` with the `editor_target` label `> {tab}` and the draft mark `✎`, types text on the tab `Bob`, clicks `Joe`, and asserts `> Joe` on the line below the editor and `Bob✎` in the title row. |
-| R-28 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A tab lasts until the layout on the screen changes"] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. | 3 | operator override |  | the requirement 'A tab lasts until the layout on the screen changes' is PARTIAL: The code breaks the sentence `Another change of the layout SHALL keep the tabs.` Input: in arrange mode the user renames `comms` to `talk`, resizes it and cancels. The output `comms` is back with the same `group`, `show`, `omit` and `worlds`, but its tabs beside `all` are gone, because the one step holds a rename and a size. The four scenarios themselves hold. See ver-1. |
-| R-29 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A draft of a conversation goes only to that conversation"] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. | 3 | operator override |  | the requirement 'A draft of a conversation goes only to that conversation' is PARTIAL: Both scenarios hold and have tests that fail without the behavior, and the row shows the target. The sentence `IF the user pulls such a draft into an editor whose target is not the same, THEN the client SHALL change no editor and give a warning that names the target` breaks on one input: a draft that was unbound when client A loaded its list, and that client B then pulled into the conversation with Bob and left free. Enter in client A puts it into the main editor with no warning, because only the loaded list is compared and DraftStore::pull does not compare the target of the row (ver-1). |
+| R-28 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A tab lasts until the layout on the screen changes"] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. | 3 | operator override |  | the requirement 'A tab lasts until the layout on the screen changes' is PARTIAL: The code breaks the sentence `Another change of the layout SHALL keep the tabs.` Input: in arrange mode the user renames `comms` to `talk`, resizes it and cancels. The output `comms` is back with the same `group`, `show`, `omit` and `worlds`, but its tabs beside `all` are gone, because the one step holds a rename and a size. The four scenarios themselves hold. See ver-1. |
+| R-29 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A draft of a conversation goes only to that conversation"] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. | 3 | operator override |  | the requirement 'A draft of a conversation goes only to that conversation' is PARTIAL: Both scenarios hold and have tests that fail without the behavior, and the row shows the target. The sentence `IF the user pulls such a draft into an editor whose target is not the same, THEN the client SHALL change no editor and give a warning that names the target` breaks on one input: a draft that was unbound when client A loaded its list, and that client B then pulled into the conversation with Bob and left free. Enter in client A puts it into the main editor with no warning, because only the loaded list is compared and DraftStore::pull does not compare the target of the row (ver-1). |
 | R-30 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A bound editor takes the tab in front as its target"] | resolved | resolved in round 4 from fixed 1b73e99dcdece9137169124cd50f4e782c36bee7 | 3 |  |  | the requirement 'A bound editor takes the tab in front as its target' is PARTIAL: The code holds. Two scenarios have no test of their THEN. For A hidden output keeps the target, no test sends from `reply` while another block hides `pages` (ver-1). For No output of the binding, no test draws the line below an editor with no target (ver-2). |
 | R-31 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A bound editor sends a page to its target"] | resolved | resolved in round 4 from fixed ab2bb339c62380d03532cd72ffd9cdd0c00b147a | 3 |  |  | the requirement 'A bound editor sends a page to its target' is PARTIAL: The code holds, and seven of the eight scenarios have a test. For A client command in a bound editor, no test checks that the search view opens (ver-3). |
 | R-32 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Each world keeps an input history"] | resolved | resolved in round 4 from fixed 7fbca2ec21c31b28e185419b23dd0b99ba6631a9 | 3 |  |  | the requirement 'Each world keeps an input history' is PARTIAL: The code breaks the sentence 'A command of the client SHALL go to the current world.' Input: the current world is alpha/aria, `reply` is bound to an output with `group = "player"` and `worlds = ["*"]`, the tab `bryn:Bob` is in front, and the user runs `/search-open dragon` in `reply`. The command goes into the history of beta/bryn, not of alpha/aria. The code follows D2, D5 and the requirement 'Each conversation has its own history', so the sentence of the spec is what needs the fix. All seven scenarios hold and have a test. |
@@ -432,112 +411,118 @@ None.
 | R-35 | 4 | 4 | blocker | in-change | wrong-behaviour | ["path","crates/mu-drafts/src/lib.rs",600] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. |  | operator override | scope? beyond-scope 0.70 | The store refuses a pull into the same conversation after the world got another id. `check_target` compares the raw `world_id` of the row with the new id of the world. The client maps the old id to the new one in the list and in the pull, but no step rewrites a free row of the file. Example: the client runs, a Reset to another journal gives alpha/aria a new id, and the file holds the free draft `secret` of `notes` for Bob under the old id. The list shows it in alpha/aria, and the check of the client passes on the tab Bob. The store then answers OtherTarget, so the editor stays empty and the warning says that the draft belongs to Bob. Each later try gives the same. |
 | R-36 | 4 | 4 | blocker | in-change | unmet-requirement | ["path","crates/mu-model/src/state/renames.rs",273] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. |  | operator override |  | A page that comes back after a rename of its bound editor goes to the old name of the editor. Each waiting line keeps the block name from the press (`Place.block`), and a rename swaps panes, tabs and notices but no waiting or returned line. Example: `reply` sends `yes` to Bob while a quote to that world still runs, `/block-rename reply answer` runs, and then the send is refused or lost. The client puts `yes` under the key of `reply`, which no pane shows, and `answer` on the tab `Bob` stays empty. This breaks `the lines of the typed text that did not go SHALL go back to the unsent text of its conversation`. A returned line of an unbound editor does not have this fault, because the client takes its editor from the layout of now. |
 | R-37 | 4 | 4 | should-fix | in-change | wrong-behaviour | ["path","crates/mu-tui/src/model/editors.rs",113] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. |  |  |  | A rename of a bound editor can leave the unsent text for a conversation of another world behind. The text of a conversation has the world of the tab as its owner, but a rename swaps only the owners whose layout has that name. Example: `alpha/aria` has a layout of its own with `worlds = ["*"]` on `pages`, `beta/bryn` uses another layout, `reply` holds `half` for the tab `bryn:Bob`, and the user runs `/block-rename reply answer`. The swap names only the owner `alpha/aria`, so `half` stays under `reply`, and `answer` on `bryn:Bob` is empty. The living requirement of client-layout says that a renamed editor keeps its text for each world. |
-| R-38 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The entry pane-tab-send refuses with a reason"] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. |  | operator override |  | the requirement 'The entry pane-tab-send refuses with a reason' is PARTIAL: All six scenarios hold and have a test. The code breaks one part of the sentence: `if no pane on the screen has a block in front with group = "player"`, THEN the core SHALL send nothing. Input: `reply` is bound to `pages`, the output `talk` with no group is in front of `pages` in the same stack, the tab `Bob` of `pages` is in front, and the user runs `/pane-tab-send hi` in `reply`. The core sends `page Bob=hi`. The code follows the requirement 'The entry pane-tab-send writes a page for the tab' and choice C14, so the sentence of the spec, and line 291 of the guide of layouts, are what need the fix. See ver-1. |
-| R-39 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A returned page goes back to its conversation"] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. |  | operator override |  | the requirement 'A returned page goes back to its conversation' is PARTIAL: The code breaks the sentence `the lines of the typed text that did not go SHALL go back to the unsent text of its conversation`. Input: `reply` sends `yes` to Bob, the editor is renamed to `answer` before the answer of the server, and the send is refused. The text goes to the key of `reply`, which no pane shows, and `answer` on the tab `Bob` stays empty. The three scenarios hold, and each has a test. See ver-1. |
+| R-38 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The entry pane-tab-send refuses with a reason"] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. |  | operator override |  | the requirement 'The entry pane-tab-send refuses with a reason' is PARTIAL: All six scenarios hold and have a test. The code breaks one part of the sentence: `if no pane on the screen has a block in front with group = "player"`, THEN the core SHALL send nothing. Input: `reply` is bound to `pages`, the output `talk` with no group is in front of `pages` in the same stack, the tab `Bob` of `pages` is in front, and the user runs `/pane-tab-send hi` in `reply`. The core sends `page Bob=hi`. The code follows the requirement 'The entry pane-tab-send writes a page for the tab' and choice C14, so the sentence of the spec, and line 291 of the guide of layouts, are what need the fix. See ver-1. |
+| R-39 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A returned page goes back to its conversation"] | accepted | ticket: https://github.com/mu-portal/mu-portal/issues/1236; reason: The operator accepts the five narrow findings of round 4 as they are and moves them to one follow-up issue, with no code change and no further review round. |  | operator override |  | the requirement 'A returned page goes back to its conversation' is PARTIAL: The code breaks the sentence `the lines of the typed text that did not go SHALL go back to the unsent text of its conversation`. Input: `reply` sends `yes` to Bob, the editor is renamed to `answer` before the answer of the server, and the send is refused. The text goes to the key of `reply`, which no pane shows, and `answer` on the tab `Bob` stays empty. The three scenarios hold, and each has a test. See ver-1. |
 
 ## Reviewed files
 
 | path | content | patch |
 |---|---|---|
 | .changes/unreleased/Added-20270101-105010.420.yaml | f43e1caea6cb56336e1f699881027af863a2e9c8 | sha256:69c5eb81e79a32f6f59ba3b1e863ef30aa157c0e0c59b0c6b2ecff8e11b77399 |
-| Cargo.lock | 570b93be0b589ab741a96335c22f1b3abd04f036 | sha256:1b3df87db30bd7398bb9692a5236a341d491d8039be22bff359c512a20faff5f |
-| crates/mu-cli/src/config_verb.rs | 6a0bd09fcc53e82b719bad99c027de5c525101d2 | sha256:3a7b1eb31f38a36beb7b268b7c89aa446d7357041aa75191939dcef9658faf25 |
-| crates/mu-cli/src/layout_verb.rs | 30c3809458cf3fa205ee12739d40a73059e931cf | sha256:45d4c85137f1a805e8b6bd55c5f8163e4325e31d671ba9d5adcc1e5580c4f02b |
-| crates/mu-cli/tests/client.rs | 506adf1ad2d1813a57ba7a90da369d47108d1334 | sha256:f17e67bd57901d3c1d8cc371b40397e58af11f6bc44f5a9cfbbf19307d775b56 |
-| crates/mu-cli/tests/config_store.rs | 1bedb9210af3ccf0e1bc246ad8e3ed4c4ebbad32 | sha256:b8481c4c8fa7fb336834f63e025a11c0f0029f9483904c6b5efb26d319324f93 |
-| crates/mu-cli/tests/layout.rs | cf4dd1504c19fb74147afff20dcf5d3fc571f370 | sha256:ed0f309f3e5551207fb36c7bb8f34af3af8d94dbfb1af187b27008c441482de6 |
+| Cargo.lock | e126d196d8b0694f390e295655633abbdc51e5e5 | sha256:1b3df87db30bd7398bb9692a5236a341d491d8039be22bff359c512a20faff5f |
+| crates/mu-cli/src/config_verb.rs | 3be3420bd3510544a4848dcfd7d8557e211b8dd8 | sha256:3a7b1eb31f38a36beb7b268b7c89aa446d7357041aa75191939dcef9658faf25 |
+| crates/mu-cli/src/layout_verb.rs | 5e8c5e4260e5c2c460aa138c57fca86ef6cf918b | sha256:45d4c85137f1a805e8b6bd55c5f8163e4325e31d671ba9d5adcc1e5580c4f02b |
+| crates/mu-cli/tests/client.rs | da6f937441ae54a50f952d0c426a03e8db296981 | sha256:f17e67bd57901d3c1d8cc371b40397e58af11f6bc44f5a9cfbbf19307d775b56 |
+| crates/mu-cli/tests/config_store.rs | 0a24024d89e3b2637d3bfc92bf6b81f529e188c1 | sha256:b8481c4c8fa7fb336834f63e025a11c0f0029f9483904c6b5efb26d319324f93 |
+| crates/mu-cli/tests/layout.rs | 761f7cbb453f10557998bb237f9d3aa7e93ea350 | sha256:ed0f309f3e5551207fb36c7bb8f34af3af8d94dbfb1af187b27008c441482de6 |
 | crates/mu-cli/tests/search.rs | 51ad0edc4017f3829125cc885d8b13e796566d7f | sha256:d1aa98c8b320db1bc4618f4b6b10d45adebe5dff5f5153bc985c54c7a52c3353 |
-| crates/mu-cli/tests/support/mod.rs | ed20ed37d00d60f32326db7274224933f7f52b59 | sha256:5a25a795abc6c37bbe5a3f34aa954ec62a2b0ce54056f4a281f2c8e56e4c1f1d |
+| crates/mu-cli/tests/support/mod.rs | 0d0a7b52afa1851151fe9798a315bd59f423d729 | sha256:5a25a795abc6c37bbe5a3f34aa954ec62a2b0ce54056f4a281f2c8e56e4c1f1d |
 | crates/mu-cli/tests/typed.rs | b37706b04b75faf99aacdc6ae3d3a94035e11a7e | sha256:0555fd9db7a447fe9ef8cc3b373e955882dfa772f60d568a16166e15255c2d5d |
 | crates/mu-cli/tests/workspace_boundary.rs | 67aafb65d17249943e5dff47f3a6a96ed0d1b5d8 | sha256:b457265ee044b2c4e5c4a91a654687a0bf347d201210caecee45ce7bf2e5f7f5 |
 | crates/mu-cli/tests/worlds.rs | d1a7cf2c4f94d6cc200ede654294f16b38879548 | sha256:a7dff99f970efb6e8b63d0d4b70934e7774cf363b82aae53434a1f4cf78bd85d |
-| crates/mu-client/src/client.rs | 6357575b4ba3433614a90fd95432cfeacfc29a23 | sha256:0908199a49f87d0de53a6302248225a07b2ef0fc9d35045101791b6cdbbb967e |
+| crates/mu-client/src/client.rs | ce5621421f5a6b5f3127f68c72ca66c383f74387 | sha256:3c2324653cf54f843ef764528e95f8a54b3bc90956f223d1a90c64a264ead8cb |
+| crates/mu-client/src/fake.rs | d6840a74255c29f9f4d14f68e0878daa4e9d9fee | sha256:aadf1314505d29f14412fb8c08debbba8d238a3ca1bee0bfdb6edd6e189faf17 |
 | crates/mu-client/src/sends.rs | f88f1c0b643dec213fe0a7d5a2c26d138c6779d2 | sha256:b5b448af46046de8efda454cc5e723da0f8832eb3f39d0b2bab6912b92440d56 |
 | crates/mu-config/src/entries.rs | 4e53751415eb85e55f845d4a9219226d284d7d7f | sha256:89935269a6f6adf8c13d718dead3dad75ab166922f149c54d80ebf09733f8d0d |
 | crates/mu-config/src/label.rs | 936945768f29e4a4b7fbad4772ebe179b7c51b3f | sha256:089fc90b347404be83c1e932a8e53bbc06b9b4f58fae00c4980ad8369d8ca679 |
 | crates/mu-config/src/layer.rs | 59b50314f00a37bf3ee7ccec83a1311e1fc0e788 | sha256:19494701bca62b3f5c22f935f8b56e406733b8fe1adbd584271f97dd68541ea0 |
 | crates/mu-config/src/layout/builtin.rs | c22f99e98c108afa875ff63b680a311c208f47e8 | sha256:a51dc72fd9a989bc843b5ec6345074f3318e0471d9125ae17be9c2ed229f3f22 |
-| crates/mu-config/src/layout/change.rs | a35d2b2964073d32b99d7d158aa44c9754cb0b33 | sha256:f35f2cc45e1da8b9440035e41ae63261bc49e9ce2b38b6b6a7b2917f8fdd7e96 |
+| crates/mu-config/src/layout/change.rs | b72c06a4b48fafb064adb6cf9ea3e8b866f122d1 | sha256:82f81913cd95f108bb0aa80312af5a4a69b0ba460310075681a21c842f757de4 |
 | crates/mu-config/src/layout/mod.rs | b9bab255bfb7274706410fd3444d276a4f463695 | sha256:7df7a6a73ccc1eccb4bd3dad518b233ce0baebeaa4f6a80ff870ee4e2d5013ac |
-| crates/mu-config/src/layout/solve.rs | 564315e6caecce49e3d16dea92ae46ba3b2d1bfe | sha256:f1052488f63665290774d95c71fb70d7be32a1a04d01be438e95ea61f0f2e12f |
-| crates/mu-config/src/layout/table.rs | 008ad46fd97d0d5f437102848aa47abe8f9da5b0 | sha256:81746a04be216f1b672f2746eaced82e75d1868fdb6634df5754fbc962edfe01 |
-| crates/mu-config/src/lib.rs | 35c82f80952f7cb39c5dba0e050a1fb0935511fa | sha256:0dab522872e88c939c0475cdd3ae05258dd67f0c82b40af336f4d1e3d3f813d5 |
+| crates/mu-config/src/layout/solve.rs | 7f5abb0fab1836600bb4e64a35f1e0f6bc36877a | sha256:7f327875c2727fd93ce21562d54908edcca36156ecfec34c8a667eb1e1d37585 |
+| crates/mu-config/src/layout/table.rs | 6068b4e8c880241086a424a4ad90d9f63c88530d | sha256:1f95c2c47c9da8fa13abd2e662d1523bf78206aadce66fa2c09c3e1e7b32b354 |
+| crates/mu-config/src/lib.rs | 0f86eb3caa5b9226946a772d4492b297811bf23b | sha256:0dab522872e88c939c0475cdd3ae05258dd67f0c82b40af336f4d1e3d3f813d5 |
 | crates/mu-config/src/theme.rs | a88c8f8d0487cc4edb04ab53a4903351f859e70f | sha256:edccd205812f229f3f80aa58ae23d859b0161e09fd3ceb107bab2d86f087927e |
 | crates/mu-config/tests/layer.rs | 03fff7bb82fcfa4d74c35d1fc2d29e8d6f9b4827 | sha256:290028216a14030df7eecfe53e78791e277a7673ea71a716d240fe1db6bb000d |
-| crates/mu-config/tests/layout.rs | 710d4edb8b17bd36b928b5e9a2afb65859afa292 | sha256:e53226cc7391e9d3fc6b118f59ea29bb3746c071c0d96e8a0c62ce4840afd1bb |
+| crates/mu-config/tests/layout.rs | 16bf19e7cf519787a50bde705a0385863842f44d | sha256:e53226cc7391e9d3fc6b118f59ea29bb3746c071c0d96e8a0c62ce4840afd1bb |
 | crates/mu-config/tests/rename.rs | b6075ecc6dcf6d4836fa1a4cb9d7999fcf70628f | sha256:de64d7b0c0f0d324a4f6f17d70d5105aab69aca4d6d0077b7792849af4f56608 |
-| crates/mu-config/tests/theme.rs | 04240e82b7bbf2e816899eed5fb12cfba1ea7992 | sha256:998640f7766f25bb1696e86cd00b3f5902f3dac83d97b932120af12712a03b29 |
+| crates/mu-config/tests/theme.rs | 6615e287832cc47d1ae8954ce16105c1cc6cd859 | sha256:0b0c772b4dfa9ad64b20d282eca9fb0b0bcf9a5b000fea069c0eaa7a92424487 |
 | crates/mu-convert/src/lib.rs | c91b46c855456aec40fe7065d9cea77b1e162331 | sha256:3d7e3fd56ab134947bcb9c5530ff3d8e637319351b3c9e4071d1b16c527d2a58 |
 | crates/mu-core/src/command.rs | 248059c5a02fb51a7ffeb969544e96207f6119e2 | sha256:b5f2b1fe854c85d59da4277b25289c2721cbd73e5f1ce9626189937f16eee54f |
 | crates/mu-core/src/metadata.rs | b563b8299dcbb551f571517a4247ff4861b38a7a | sha256:567b4a49c1816a260f6abcc26df2beadf8a7335038064fd0657f32097493796d |
 | crates/mu-core/src/portal.rs | 5e3e8d9a78f32c7474a7e1a607825abfa7d6e298 | sha256:33bd64e2af4e58198bac46917debf8bda2b9ec47c9491f7a8215d5f4434ab1a6 |
 | crates/mu-core/src/session.rs | d4d5d098d5498fa40f2286c02f17af8fa4644f6c | sha256:2240baefc1de8334459e57fbb175def4b9eb62e4959f63ac1a1b1bc8358b688f |
 | crates/mu-drafts/Cargo.toml | 852e67b8526edc1c85a5da735553f57f074375d8 | sha256:6d74013cec5dc26c752ecb35f297f6b08593ff782ad78764a8ab4f38e81216b9 |
-| crates/mu-drafts/src/lib.rs | ed6208aa4bd080e09831d54e9b58d4ab9f8be471 | sha256:0a2ce0b2dc0149fcbdd8316acdad8522db2c1eb99783fc33cb92023d7ba6b231 |
+| crates/mu-drafts/src/lib.rs | c0b619c78d90d81073228d975a90e598bde6a6c7 | sha256:4419faf5bb575d78b1264df830855f6c93726e12163106c3697731d90af78ad9 |
 | crates/mu-drafts/tests/store.rs | 4d254e4bd84a1e12c04c438798eed4d4985a4cea | sha256:94ab010cdf36743b7fe035e4c9d7da9495351c49f892b50eb4de0a0bdb582a57 |
-| crates/mu-model/src/calls.rs | 803e4d4aed26cb7e5f5ec5b7c9edcc6df1212026 | sha256:6ef64f75e24ab6b4dce3a36b2f03f3d80b75d49a74876a0ba09f4ecd7834246f |
-| crates/mu-model/src/commands.rs | 4ad5502bb74009bb4cd217054d50a7feeb4d2b72 | sha256:2c9bb463511b90f582cc070587131c8e1193a1aa0c5f34b5220cbe182817b239 |
+| crates/mu-model/src/calls.rs | ea5ae872b8a6075cd8efdf5488b02b7993b42353 | sha256:6ef64f75e24ab6b4dce3a36b2f03f3d80b75d49a74876a0ba09f4ecd7834246f |
+| crates/mu-model/src/commands.rs | ea6bbdbc38f93dd457a7b87d3175acf316e12b6a | sha256:4f3193b46bfc43a85e728dc569e4bac3fccef06e8431ff8878b57055cdd195f3 |
 | crates/mu-model/src/configure.rs | ffeebe2900e9d069776f83a37494a83d09fe5fa7 | sha256:f69e628e963a8374a83e8b0d995ddcd8d41aeb51bf56cde6be2b562706ad879a |
-| crates/mu-model/src/core.rs | e82329b4a6ba089008988f5aefbd180940382e8f | sha256:ae688ea894606a915fe986c0526efc7c0645ee1e792c38485ba03e4940eeb427 |
+| crates/mu-model/src/core.rs | 54d44c5a7e88097de8cf3025f732585cd00c3b66 | sha256:7e45a8864ac14a2dbdbca1beb26108733d57c13575c71554d9ae01995a4e1500 |
 | crates/mu-model/src/drafts.rs | 4eb660d04fce315e54c7b42c47225c3a1369b255 | sha256:d9e1ef8ff115f41857941c8bd50c45b3964ac34eacf100ff82a749e9653dbe1b |
-| crates/mu-model/src/edge.rs | c1e89075d47962814505d53af57a8fdf1044a82b | sha256:bf9c2d1f0b5b133d327a14f449c9d5b3a1e54c8dcb9d3a6e21d377deb7df033b |
-| crates/mu-model/src/history.rs | 02c20522493c01cdc2643ce764285f62e3ce9336 | sha256:957f419ec47c575341ca0124f6fa50f95938cf6ea56dd62b7ad7dfce789fe4d3 |
-| crates/mu-model/src/input.rs | 111aa2d2607af1e45673d3c7caaa2bec8e2ed918 | sha256:cc389d30056586a55dfb68964d60fe2c9d3c9fd7b6aff3cabe581b4ca6f535dd |
-| crates/mu-model/src/key.rs | 9c0c926161fc0ecb40f839f87e9f90e848204e2f | sha256:ca18e83a4ab8e61dbdc20af70c5d9bb7bf6421181b9b96fb9317902c813a88a0 |
-| crates/mu-model/src/layouts.rs | b852ae5feec7d4930497eb7bfffbbef833c95cee | sha256:ceda8281af201c1b19239755692385b71f8c146cfb82e575263b482ceb25f0a8 |
-| crates/mu-model/src/lib.rs | 0e58275700e384253cc7053eb44ee1eebcc9a90f | sha256:f094344fb69c6894377d5d04905c7ce433120a5611be662882b0547b8e6d5b52 |
-| crates/mu-model/src/server.rs | 4fb969bb85d9443b0172859d51df670e60169139 | sha256:6ba8afbc078e6b70ee30fa1aad33358b0b068d74aa040f01edf6b231efad1e9d |
-| crates/mu-model/src/state.rs | ecbf457600a34d54a92c59d636be8ae98453e561 | sha256:dbd6cfc6590191727fc401cb366eeb73e1cf0c3c8fe269ab306e91a137b8ccb9 |
-| crates/mu-model/src/state/drafts.rs | a0aa71001875fc38536271cdd14fc64d0703b2ee | sha256:1d005210a4b0301419c8694a062addc6d99c2d0b153e2f8866c97400885a8233 |
-| crates/mu-model/src/state/fill.rs | 52623134f42a62d0d444c9c51b80cab9a698abbc | sha256:55c8e0e001540184e0c51a19a473c1950939844f92efbb8b71b4d4cb2c430c5e |
+| crates/mu-model/src/drive.rs | d592bf5f2a3df188c3744e7709e38ffee2c1f163 | sha256:53d4d5dd46e86ebbd5245162a21fbfc65d556ee7323b1b2b627c921067dcc599 |
+| crates/mu-model/src/edge.rs | c8692f8048e033c4941cd863bce04c53d33641e1 | sha256:16bf5f6653fa1c33c4918ce558d98e3dbedeb4c272e2813be99ae72858e3cc65 |
+| crates/mu-model/src/history.rs | b813dec120e20ccdbb313946a1a99f9da37e8798 | sha256:5396ce7f9aa22a0ef9e4b65aadf0584a4c45fa1ffd45d19d970f688966a78a6f |
+| crates/mu-model/src/input.rs | c0d0c177f230069a5079b9702bcf4d2bb7c15879 | sha256:cc389d30056586a55dfb68964d60fe2c9d3c9fd7b6aff3cabe581b4ca6f535dd |
+| crates/mu-model/src/key.rs | ffd15bed4eece9cbba52ad9dc54cb45458eb558f | sha256:ced6f3b94b92ba80f57430e7b31eb48cf512fd5ddd20615e1b11e0e87685257c |
+| crates/mu-model/src/layouts.rs | bce88049d32a452c2c8073f3b960a5d7eab88850 | sha256:6fc34c46a665aec792ccc70d35d22f68b02b16f9d9d9431928d6273110855904 |
+| crates/mu-model/src/lib.rs | 1e43ee3b8dbfd45f2ba5b3e1be52e5d930402bdc | sha256:f094344fb69c6894377d5d04905c7ce433120a5611be662882b0547b8e6d5b52 |
+| crates/mu-model/src/server.rs | f949259c134a64f85833ff3813041e7e82f8dfe4 | sha256:6ba8afbc078e6b70ee30fa1aad33358b0b068d74aa040f01edf6b231efad1e9d |
+| crates/mu-model/src/state.rs | d300472df9b80bb4120a0c7990e888b9497158b7 | sha256:b964e2dbc97db64a2541c438d63debcaeffc29eb549832c7d3b5b7b3fd925cc6 |
+| crates/mu-model/src/state/drafts.rs | b141a4ccbd3c38a27e7b5e50e24aac3db73c4b1a | sha256:157ea923b89b02c1448e97b6f03634012b0d999941699df5db747f72aed856d3 |
+| crates/mu-model/src/state/fill.rs | 7cd7ff048448845f16d7dbc2f7245a9a7bbfa0aa | sha256:19d674dbb00ae7a6815ce96fac059293d2cdc3868b73ec831eeb31b14e854cb8 |
 | crates/mu-model/src/state/paced.rs | 0c98c3dab84bbe5c90defb5123d2a59a4736c4ad | sha256:321e075187e1a87f70b10a3dfbd3958736206727d833df9b5f2eec336feed4a8 |
 | crates/mu-model/src/state/renames.rs | 92833d4da6a62d40a85b5e2fbf7ac499fe394cc8 | sha256:e112349fbe0113a73f6c9f9dda82d4979bddb39ba1d38b48e0df7be2792a23fb |
-| crates/mu-model/src/state/session.rs | b2b15c5437af80c9e739f41144542eedebdedbbc | sha256:4a283af8f37814305137db0e11aaf8a8a63d79ececc85b28967d448e19032917 |
-| crates/mu-model/src/state/tabs.rs | e300c0f9c952545c8da98969dc92a1b48f829004 | sha256:e1df1692f6e38edc3aa91dac03d91166ab1a57a1ccdca928fe05977c70639066 |
+| crates/mu-model/src/state/search.rs | 8f83ceae3cd33f4226aae93317423ca894d99d24 | sha256:73a3bd35f13363f6522e6bb7ca6d5e1f3ff7f425d776d1616e27eb931d3b8147 |
+| crates/mu-model/src/state/session.rs | 9aabdbfca041680a788e2b07032d8c2214f689a9 | sha256:6759f791d9669f3792d2acd9205bf6c0c35ec92aa1db887ba9a8e1f929a8c318 |
+| crates/mu-model/src/state/tabs.rs | a4d993866f906da2fc80ba41aefafc03b5caca24 | sha256:c882cb6e579bbfd833d8df53f9adfa6536e84bfcdb7d5022784a480ba58e8bde |
 | crates/mu-model/src/tab_commands.rs | aab6cf4c1841eba36ca8e054c28901d4e5932187 | sha256:2478e207fbcc24ebb9a206e91af607767f8da7c6b495ab3a1d2a5ed7d8403df8 |
-| crates/mu-model/src/target.rs | 529021317141ff118f9d5fcd134b6bc7821d96af | sha256:915ed44dddbbbf4a54573379323b6c45a8a9a1ab469eb9c3b23e940565b561ea |
-| crates/mu-model/src/texts.rs | bba250dd3666266a0a044094c8eed584439497dc | sha256:3068fcf6c3d3313922bf3467525ed1f3709c471d249da1c9cedfd2fd93922b32 |
-| crates/mu-model/tests/bound.rs | 067cfd6ac784074658bc5a435d448a1b6e1eba21 | sha256:9cea344a67929fa498a07e50ea8386ae32415f260ee2d1f99126cf5c6b313782 |
+| crates/mu-model/src/target.rs | 4d74667cfc8f96a9e5288410d50457ccf3be4248 | sha256:99b61b203df496178feef0689de9510f4a56a693f42f15b37b7df36e6bf54d57 |
+| crates/mu-model/src/texts.rs | 3b20220635cc50a659042e8f99eabc3aa7f4f999 | sha256:e5493c3f9d95d59b7726ea354ca69b5dfe3ca8cf4b16f81b6359e85fae1abd37 |
+| crates/mu-model/tests/bound.rs | fcdadaca23c6f0906015dcd01c9101b262c8d76c | sha256:5122e79566fb55e45d3d064341474bf81c382c3a4242b04919919a6ac54c7b00 |
 | crates/mu-model/tests/commands.rs | a54c05aba9425312ee426e4b3414522cb7795d0a | sha256:712e3e480e37e14f73f1fc48a6a62e771780596270fee4873c1564954ddda316 |
-| crates/mu-model/tests/drafts.rs | 5dd95229043c7f54fb3500fd9cb03eddc7a4ecd7 | sha256:2d3a0d88d86f985d1bee28c5006b3fa4f887ebac696cf8bdaab336df764470e9 |
+| crates/mu-model/tests/drafts.rs | a93da833889c432a194913fb8fc7f734d6407187 | sha256:d7debdf7ad700dc1a2789ce470c3c2a62fc592816f23571b7bd4070ae25dce28 |
 | crates/mu-model/tests/fill.rs | 336dd7cfe288c38014df18c2238b137db630391f | sha256:b96ddf6b90cb486746f695cdfa4f5d111cb3168d37162766178059314114fe12 |
 | crates/mu-model/tests/history.rs | a5af63ad4271e2454857e87666a89437f734565c | sha256:f379731eb0e308001a30981153a3d37282dd8817f6ccf105075a4b35fac69b24 |
 | crates/mu-model/tests/paced.rs | f1886d82031eac7dbc12351864de1a80594679a2 | sha256:2098d247b663cfefdefb1283b83fe1b20d53efe21ce08902a614c14644f1845b |
-| crates/mu-model/tests/rename.rs | 0318495563abdd3b3e3a433e514bf52444b28cd1 | sha256:5ff0da7fc9928f3644c526af0a788c88945c15b640d18d4fc83d8ff308cfc1ad |
-| crates/mu-model/tests/seen.rs | c8c605106e2d2dc822d4555a4551b8fe72619f0f | sha256:7db7e0a5c80bc587264ec27cdb28b0abbc7cec85d2653b1db4e6b398f7e5399d |
-| crates/mu-model/tests/support/mod.rs | acb09cfcbbcf6175725cee678c44f2077168a7a3 | sha256:54ccc7a4b83f4a1c5af3ed145ba1b1732968cc3b3684a926a336c2c723714724 |
+| crates/mu-model/tests/rename.rs | cf90ed11bd5c1d9382fd16a0a728683bb3435dc3 | sha256:5cea9cec7c41ae41ad5f61ba16694b8bb1ec4e271a4aa8a067d76ec9a69718dc |
+| crates/mu-model/tests/seen.rs | 27b7157f0e787e77343d73818a8c60f50af10bfd | sha256:f9f0eaba138dcd74fb76be36993ce9dec79fd109d1dc6b99c1f83ade8907b25c |
+| crates/mu-model/tests/support/mod.rs | d7ae846284f41f871c77c9d76f32ec4b6da05461 | sha256:54ccc7a4b83f4a1c5af3ed145ba1b1732968cc3b3684a926a336c2c723714724 |
 | crates/mu-model/tests/texts.rs | 27265170c3ca1929c400ab84aaafb6dd80614c14 | sha256:4805da3538f59f95f92993fcdcdbc3ca81785077e8d3fbf6ada03fd3a8b913f0 |
 | crates/mu-model/tests/world_ids.rs | bdc930e3e1e4986551413eb006880594cc24d102 | sha256:fdd76547c5ebf09073885fea7180e938a524c1ff1d521b355acfba0af2e5ef6b |
-| crates/mu-proto/proto/mu/v1/portal.proto | 83525d136f6ca9d9bc80889a3e0ad3f911e30c47 | sha256:3c9c2886ca55a13c931359486ac4d778246b8ff5c7aa326a306f18aebef5af07 |
+| crates/mu-proto/proto/mu/v1/portal.proto | 77bd54785b800174cb9a3c61ce44c455cf48a274 | sha256:2c1fe60772d6fffa5882c698723437aa97b98b4df6c10f82d3cec74239869973 |
 | crates/mu-server/src/convert.rs | c088892c6bad02bf47598bd79d977147075eb204 | sha256:70c2f33523f160a5d374473e1be33cf158a9fd6b4e53f96229fb27dbc5520f10 |
-| crates/mu-server/src/service.rs | 7b459c2fc07db413996a4449b89a86adca6860e1 | sha256:4186c15d475014130766be8b839d5f8181b747a9a4352f98cd36ec409f87d463 |
-| crates/mu-server/src/store.rs | 570901b0c3e62d080010c67cf94cdea56c77c3ec | sha256:19afd7a89fff888bb5b57a13a1149769e2fdade1bc05d586c1aeac8f450afcb7 |
+| crates/mu-server/src/service.rs | 23750cde23aedc0c0472462f8a76a1a17dfb3a5f | sha256:4186c15d475014130766be8b839d5f8181b747a9a4352f98cd36ec409f87d463 |
+| crates/mu-server/src/store.rs | a1b6e19dc9344f789377e7e2c3d187ac8986bcc3 | sha256:3c3cd77466c9564de42ef5b511b639b2a815b8151ddc44ca3acc8c3949616d8d |
 | crates/mu-tui/src/arrange.rs | 3d9bb6a27cbdecf97c9c0528f8070af40987ba3b | sha256:5953e9d6ad2afc0e2cb7a2b87f671daca8d085ea5c62bb1bc1f41972a10cefc3 |
 | crates/mu-tui/src/draft_list.rs | 8f043dbd0ed7f931c810b0589a0a996a3b9e74a3 | sha256:3265f7744a4270bbd0513438202c1ea5dfdf02ce485dec402a0f344ac0ba99bd |
-| crates/mu-tui/src/drafts.rs | 3c0a6007bb4d0da6fa0109afc63686e58229bde4 | sha256:3d9b7028ac8cd425824b6c9592f6b56fad2372975d2ef8ff534d11dd06237d05 |
+| crates/mu-tui/src/drafts.rs | 83e7c2028cfdf2dffc1770d660dbaf6485f6d248 | sha256:21e78973de05b79667041c89fba5cd590b788541df18c83772713f3358d57ebb |
 | crates/mu-tui/src/geometry.rs | cebe0af3cc00156e7342b60cee77c2bef3f30c71 | sha256:a08e19ea6b8ea6fcafcf6f2d64c05d1668fbddeaa244012e864b575937df04a1 |
-| crates/mu-tui/src/model.rs | c92d09110e574aef334050fbaac219b52e97a029 | sha256:7298c780871ff453b60756ecae7a402a8c08d193b2ea1243e1494bd9fbf54de6 |
+| crates/mu-tui/src/model.rs | 5998059c78bb5c8e9773fad402f0172efb475577 | sha256:635bab99a0ba789114406fabbca677d75ea6a76c29485c183c85e362c5157bba |
 | crates/mu-tui/src/model/editors.rs | a142c0a918a007489b507f3bc3a58a0ca273c8bd | sha256:a134c4d5ee3d170868a26ca422d24c6fd60ff0eb0a2d733707be83924f691f09 |
 | crates/mu-tui/src/registry.rs | 84bf36c483262d3126327887ed14847a0ac5fa16 | sha256:76e8b3bec8d050113823599116dc1074948c1726810e68275dfb3aa7d3d08850 |
-| crates/mu-tui/src/update.rs | af2008fd409c56e63ef158a097287f875f304fbe | sha256:23ff53bea7a720f03ff2c3ad68d7bb09ac87e9335dcdb5fef3e732e626d92094 |
+| crates/mu-tui/src/update.rs | db0cd4b550b633f262da19efc8c5bfca00d55d39 | sha256:341b6138f36756154d05df27f3f587fa572148e2e9a5fd0f22503df2c9c0a7a9 |
 | crates/mu-tui/src/view.rs | 3d39619595d7fedc0688e115dba59c3888b93766 | sha256:de6b5ac428ff8d7d32027ef6647d7b5cf7a9f3c50225f3a2ee61899a492c9495 |
-| crates/mu-tui/tests/editor_targets.rs | 8099cc5d2ac74b35881547d453cd7c3e9cf07fc4 | sha256:c6747b3173663c04f389676f68474f7c1850e61a5540542c16ca471416b9ef9a |
+| crates/mu-tui/tests/editor_targets.rs | a76f8ca5c66b48aa0fdbe2b1f996fd8df5c8cb26 | sha256:63e4da1ff4fe1c61d24b5ef88a5acac6df37a00f9db3b99ff5c82fa2419f49ba |
 | crates/mu-tui/tests/history_search.rs | 47c5f681aaacdfc40cbc550232728308e4dd69bd | sha256:50a29e5e2e9e5aa10df4dd09f24de60d37c013dc28fc0c16e9dc10dcff45aad0 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | 349abab3b0a4d43848e0346ef05727f88102a795 | sha256:5bfefd8c11b1b141134cbf52d078eda89b7a37d01e041bda205502e7890fa2d9 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | 9ec9babfee26c18e46e76022b2ccdf17ee0bc92a | sha256:a0a4c0433ee81dd0ba2de52cd65e909795d58529dabb0a2c98ff9784a9ba7c8f |
-| crates/mu-tui/tests/support/client.rs | 0b34aab8f23786759a0e9018040cfefdb96496bb | sha256:5bdeb5af5c4daade489fa2fe12dcdbe17466227b87a70ab78a9d319e9bf0217d |
+| crates/mu-tui/tests/support/client.rs | bfc0fb9152a1693c0c329eade4fc766e4286812c | sha256:5bdeb5af5c4daade489fa2fe12dcdbe17466227b87a70ab78a9d319e9bf0217d |
 | crates/mu-tui/tests/support/mod.rs | e252ee3d5dd6ec13f3e795596b0611016245ecdb | sha256:6cc86687764dea5d28ca5bcd53458aa8007930e0546add8fe7ab9c96522db5f1 |
 | crates/mu-tui/tests/support/rows.rs | 0ec4cacebeaa733519e4364cea1f8b2333898485 | sha256:56b586f79306d8f1f6ea781b04438cdbc09b4a93a928c560095678cefadb8bf9 |
-| crates/mu-tui/tests/update.rs | 21bc1558a2170518d624fd221ec0f46a91616f55 | sha256:7fd16247b597db21e8faed6ca6bde094c63ea82c6a704277c535d03b9a32d2b0 |
-| docs/src/content/docs/architecture/server-and-clients.mdx | 81026ad630d3149c1c70fe0a4212eb20b6421296 | sha256:b4dcf145455f02b7005790dc9a2f161418bb48eb2740553a5cd4bfeb18ec826d |
-| docs/src/content/docs/architecture/terminal-client.mdx | 037e78c79d2d84ac0122e332568e189e37fd4a60 | sha256:0e69ce103e7f3c3c9cece6c5669b5a9c1190ffa6842834c92400eb8ffb9aa739 |
-| docs/src/content/docs/decisions/command-names.md | 2ca3de574e341a20986441f7341f5fccd4221a19 | sha256:85577fe4009ea72d785a47cec31045a6a5efe6e7c351d107fab9f4410f354777 |
+| crates/mu-tui/tests/update.rs | 91ae73e350f4a4f51e9127be1c505fcd598148a7 | sha256:e66dc243e80c4f957e8cee41bfae83d865ad87148db80a413ef68a1b20bc7a11 |
+| docs/src/content/docs/architecture/server-and-clients.mdx | 392d77acee5ba38641abfb078850377e88fae108 | sha256:b4dcf145455f02b7005790dc9a2f161418bb48eb2740553a5cd4bfeb18ec826d |
+| docs/src/content/docs/architecture/terminal-client.mdx | 4d881776d2ce6e22c48277ee44414d2aa62a1228 | sha256:0db0ebb54d83644860bb2abc301a49a7ee6ea0b21e04dc28d450482b0fb5ff13 |
+| docs/src/content/docs/contributing/stored-data.md | 022e0db2cdc878579860c17ed41c076ce573cd9e | sha256:3367f4e71bdc7be4e66571464548cb1d5bccf65bc213acc5e708c0eb81f2375d |
+| docs/src/content/docs/decisions/client-chrome.md | 4c193fa11485bc18aa451aeeeb9ee8df3dba8a52 | sha256:a4d1eed4563cfb40ce9440f925156424748989a69d003a0d577f03a13f8ec2e7 |
+| docs/src/content/docs/decisions/client-layers.md | 8eeac65a49660c3d4a5474f9daddab9d0aeb063e | sha256:ea74efa2187a79013655e47ee1191adb2cfc3d1b5e0f3347d810e0d779226953 |
+| docs/src/content/docs/decisions/command-names.md | 1e59456b5cba4308ef2a930dcb0b72c0a3dcd020 | sha256:85577fe4009ea72d785a47cec31045a6a5efe6e7c351d107fab9f4410f354777 |
 | docs/src/content/docs/decisions/journal-storage.md | 4902672ab92d3cc890ac1ee4ed141b9ab18e754a | sha256:2a3dc2b0256586bd1086f0c1b1ee7f432af8a24985bcd14b7604902bcfde6b67 |
-| docs/src/content/docs/decisions/surfaces.md | 72ceabfbec62770da433709992b698de6a67b819 | sha256:0aba8b197024918986b3161caae9223fb891291aa63c5dc7ae05f0c44a7f192d |
-| docs/src/content/docs/glossary.md | 0f42f832a53aae6db8d041cd3b68798f93615af7 | sha256:074db66c3615a461c864fe9771c47982b94d155e7b86621e86c02123d151a7d4 |
-| docs/src/content/docs/guides/client.md | b0c652dffd5cd7201f08f4f735305b9fe38f7125 | sha256:8e911308eeb7d0c63e5562891c6c49be730b8973abeab5d7cbac6b8eba80d050 |
-| docs/src/content/docs/guides/commands.md | 27f424efd383be2ade098756f84add7a1599add3 | sha256:08d3c29d6fd7cb708e32760e686dfadab1ce9c6d63e2ce3006f8cf1bc1ff3602 |
-| docs/src/content/docs/guides/layouts.md | 596e5eaf11bd74312ec1fc7289770e5ccbf1333c | sha256:2d52513e96654c50b8f04113c717fca29a7512f79824cec6fb58bf4b46b1d4c8 |
+| docs/src/content/docs/decisions/surfaces.md | 2173168f57c2611e9c6bc9b52fa72b20b02f1c9f | sha256:23708409671500a2473b3bf89fdf3d1cd2e01bd7f231d3d6c20264c6e8ba1bfe |
+| docs/src/content/docs/glossary.md | 7e9954792bd021f243806502b235113509976ac0 | sha256:1f2ea3d26e13795ef3867f97180a1a8175a36acd44e0bd1a85ae5039e1c79c6b |
+| docs/src/content/docs/guides/client.md | 9643a575598cdbaff99a57609c3ae7ee3c21c971 | sha256:8e911308eeb7d0c63e5562891c6c49be730b8973abeab5d7cbac6b8eba80d050 |
+| docs/src/content/docs/guides/commands.md | 59fe16dd029cc9f6d873c28fcc13c23fe1f63968 | sha256:08d3c29d6fd7cb708e32760e686dfadab1ce9c6d63e2ce3006f8cf1bc1ff3602 |
+| docs/src/content/docs/guides/layouts.md | 5d85465feea99256f148dd24bd8a279792f4c90e | sha256:6dc30888b2c9580abe0b274e0b34a8c672445fd34bdb62ebf6cd3fc11b9fc5fe |
 | openspec/changes/bound-editor/.openspec.yaml | 5c8534c22180c2ea1d6e9f4f49262462ebc0a4f8 |  |
 | openspec/changes/bound-editor/clarify.md | 2da53c7c5e8387b2044f6c6c567b8bbbb7a2c4bc |  |
 | openspec/changes/bound-editor/design.md | 2f7f8bfe3c5e42ef6a187cb90dc270e897a199f0 |  |
