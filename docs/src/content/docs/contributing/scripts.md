@@ -75,7 +75,7 @@ The fixtures in `scripts/conftest.py` read the files:
 | `task_script("release:sign")` | The script of a task |
 | `stand_ins()` | A new directory with a `bin/` that is first on `PATH`, for the programs that a script calls |
 
-If the test starts no program, add it to `test_config.py`, or to `test_release_config.py` for a release. The hook runs these two files before a commit of a workflow. The test of a script of a task goes into another file, such as `test_release_sign.py`.
+If the test starts no program, add it to `test_config.py`, or to `test_release_config.py` for a release. The task `test:config` runs these two files. The test of a script of a task goes into another file, such as `test_release_sign.py`.
 
 ### Stand-ins for programs
 
