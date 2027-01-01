@@ -111,6 +111,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "rustls-webpki",
             "secrecy",
             "serde",
+            "serde_json",
             "serde_path_to_error",
             "sha2",
             "sha3",

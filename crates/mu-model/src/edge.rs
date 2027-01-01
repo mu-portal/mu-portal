@@ -302,8 +302,9 @@ pub struct Snapshot {
     pub alert: Option<AlertInfo>,
     /// The load of the journal that runs.
     pub load: Option<LoadInfo>,
-    /// The count of the loads that started. A load can start and end between two snapshots, and
-    /// only this count then shows it.
+    /// The count of the loads that ended the edits of the client. A load can start and end between
+    /// two snapshots, and only this count then shows it. A load after a change of the streams of the
+    /// same journal ends no edit, so it does not count.
     pub loads: u64,
     /// The configuration of the client.
     pub configuration: Configuration,

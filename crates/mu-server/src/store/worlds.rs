@@ -14,7 +14,9 @@ use mu_core::world::{
 };
 use mu_core::{Charset, Portal, ResolvedWorld, Secret, Ulid, WorldIds, WorldName, WorldState};
 
-use super::{Notice, Retry, Store, WorldChange, WorldEdit, WorldNotices, WriteError, waiting};
+use super::{
+    Notice, Retry, Store, WorldChange, WorldEdit, WorldNotices, WriteError, settled, waiting,
+};
 use crate::host::WorldRecipe;
 use crate::secrets::{self, ItemInfo, NewPassword, PasswordStore};
 use crate::write;
@@ -224,6 +226,8 @@ impl Store {
         let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
+            // One change of many worlds resets each client one time.
+            let _versions = portal.journal().stream_versions().hold();
             let root = store.world_root(&request.name)?;
             let world = request.name.clone();
             let password = request.password.take();
@@ -262,9 +266,10 @@ impl Store {
                     });
                 }
             };
-            let (change, failures) = store
+            let (change, mut failures) = store
                 .apply_added(&mut applied, &portal, &recipe, &world, WorldNotices::Keep)
                 .await;
+            failures.extend(settled(&portal).await);
             // The applied world is listed, and no other write of the store runs now.
             let id = change.and_then(|_| portal.ids().held(&world));
             Ok(WorldAdded {
@@ -308,6 +313,8 @@ impl Store {
         let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
+            // One change of many worlds resets each client one time.
+            let _versions = portal.journal().stream_versions().hold();
             if let Some(id) = id {
                 still_named(&portal, &name, id)?;
             }
@@ -390,6 +397,7 @@ impl Store {
                     ),
                 ));
             }
+            failures.extend(settled(&portal).await);
             if let Some(reference) = secret {
                 failures.extend(delete_made_item(passwords.as_ref(), &reference, &name).await);
             }

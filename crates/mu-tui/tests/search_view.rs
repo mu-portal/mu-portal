@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 
 use jiff::tz::TimeZone;
-use mu_client::ClientEvent;
+use mu_client::{ClientEvent, ResetCause, StreamsVersion};
 use mu_config::KeyContext;
 use mu_config::ansi::plain;
 use mu_config::matching::Query;
@@ -1363,12 +1363,32 @@ fn a_new_journal() {
     let journal = Journal::default().game(ARIA, "a dragon");
     let mut app = opened(&journal);
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "another".to_owned().into(),
         first_seq: 1,
         last_seq: 0,
     };
     update(&mut app, Msg::Client(reset));
     assert_eq!(title(&app), None);
+}
+
+#[test]
+fn a_change_of_the_streams() {
+    let journal = Journal::default().game(ARIA, "a dragon");
+    let mut app = opened(&journal);
+    let before = title(&app).map(str::to_owned);
+    assert!(before.is_some());
+    let changed = ClientEvent::Reset {
+        cause: ResetCause::Streams,
+        streams_version: StreamsVersion::default(),
+        journal_id: "i".to_owned().into(),
+        first_seq: 1,
+        last_seq: 1,
+    };
+    update(&mut app, Msg::Client(changed));
+    update(&mut app, Msg::Client(support::numbered(ARIA, 1)));
+    assert_eq!(title(&app), before.as_deref());
 }
 
 #[test]

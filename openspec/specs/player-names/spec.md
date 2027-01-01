@@ -184,7 +184,7 @@ WHEN a world with a stored login and a `names.who` with `auto` connects, the ser
 - **THEN** the game receives no `command`
 
 ### Requirement: The reply of a hidden command goes to an internal stream
-WHILE a command that mu sent waits for its reply, the server SHALL give each line from the first line to the last line of the reply the one stream `__player_names`, and SHALL run no line rule and no line hook on it. Lines before the first line SHALL keep their streams. The lines SHALL stay in the journal. A `WHO` that the user types SHALL keep its streams.
+WHILE a command that mu sent waits for its reply, the server SHALL give each line from the first line to the last line of the reply the one stream `__player_names`, and SHALL run no line rule on it. Lines before the first line SHALL keep their streams. The lines SHALL stay in the journal, each with the metadata `mu.reply` = `player_names`, and that metadata SHALL give them their stream. A `WHO` that the user types SHALL keep its streams.
 
 #### Scenario: A hidden reply between other lines
 - **GIVEN** a game that answers the hidden command with a line `before`, a reply and a line `after`
@@ -201,6 +201,16 @@ WHILE a command that mu sent waits for its reply, the server SHALL give each lin
 - **GIVEN** a world whose hidden reply ended
 - **WHEN** the user sends `command` and the game answers with a reply
 - **THEN** each line of that reply has the stream `main`
+
+#### Scenario: The metadata of a reply
+- **GIVEN** a server with `--journal-file <dir>/j.db`, and a game that answers the hidden command with a line `before` and a reply
+- **WHEN** the server stops, and a test reads the events from `<dir>/j.db`
+- **THEN** each line of the reply has the metadata `mu.reply` = `player_names`, and `before` has none
+
+#### Scenario: A reply of a world that left the configuration
+- **GIVEN** a server with a journal file that holds a hidden reply of the configured world `alpha/aria`
+- **WHEN** the user runs `mu world remove alpha/aria`, and a client reads the stream from sequence 1
+- **THEN** each line of the reply has the one stream `__player_names`
 
 ### Requirement: A reply has limits
 A reply SHALL end at its last line, at its 500th line (the first line is line 1), or at a line that comes more than 10 seconds after its first line. A command whose first line does not come in 10 seconds SHALL wait no more, also with no line from the game. After the end, a line SHALL show as normal. A disconnect SHALL end the wait.

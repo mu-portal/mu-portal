@@ -155,7 +155,7 @@ service ServerService {
   // id, the numbers, the origins and the hashes of the backup. The server leaves out each
   // prompt of a game with no visible text. If the backup holds one, the restored journal has a
   // new journal id, numbers with no gap and new hashes, and it still keeps the origins. A
-  // backup of the version 1 always gets new hashes.
+  // backup of the version 1 or 2 always gets new hashes.
   //
   // A journal that holds events refuses the call with `failed_precondition`. While another
   // restore runs, the call fails with `aborted`. A server that does not wait for a restore
@@ -218,7 +218,15 @@ message SubscribeResponse {
   oneof message {
     Hello hello = 1;
     Event event = 2;
+    StreamsChanged streams_changed = 3;
   }
+}
+
+// The line rules changed, so lines of the journal can have other streams. It is the last message of
+// the stream. The client drops its events and subscribes again from the first one.
+message StreamsChanged {
+  // The new version, as `Hello.streams_version` gives it.
+  string streams_version = 1;
 }
 
 // The first message of each stream.
@@ -232,6 +240,10 @@ message Hello {
   // The id of the journal, a ULID. A journal file keeps its id across a restart of the server,
   // but a new version of the server that removes events from the file gives it a new id.
   string journal_id = 4;
+  // The version of the streams of the events. With another version, an event that the client read
+  // before can have other streams, so the client drops its events and subscribes from the first one.
+  // A server that has no versions gives an empty text.
+  string streams_version = 5;
 }
 
 message Event {
@@ -1455,7 +1467,7 @@ message JournalHeader {
   bytes last_hash = 6;
   // The version of `mu` that made the backup. A restore does not read it.
   string mu_version = 7;
-  // The version of the backup, which names the encoding of its hashes: 1 or 2. The value 0
+  // The version of the backup, which names the encoding of its hashes: 1, 2 or 3. The value 0
   // means the version 1, which a client from before the version 2 sends.
   uint32 version = 8;
 }
@@ -1480,11 +1492,15 @@ message StoredEvent {
   // Nanoseconds since the Unix epoch, negative before it.
   int64 time_ns = 9;
   uint32 depth = 10;
+  // The streams of an event of a backup of the version 1 or 2, whose hash covers them. An event of
+  // the version 3 has none.
   repeated string streams = 11;
   bytes hash = 12;
   // The 16 bytes of the id of the world, which the hash covers. An event of a backup of
   // the version 1 has none.
   bytes world_id = 13;
+  // The metadata of an event of the version 3, which the hash covers.
+  map<string, string> metadata = 14;
 }
 
 message RestoreJournalRequest {

@@ -2,7 +2,6 @@
 
 use connectrpc::ErrorCode;
 use connectrpc::client::SharedHttp2Connection;
-use mu_config::stream::Streams;
 use mu_core::{ImagesMode, NewEvent};
 use mu_fake_server::{Script, ScriptedGame, Step};
 use mu_proto as proto;
@@ -131,7 +130,7 @@ async fn a_url_of_a_sent_line_is_not_found() {
         ..line(&url)
     });
     let hidden = api.record(&NewEvent {
-        streams: Streams::player_names(),
+        metadata: mu_core::Metadata::player_names(),
         ..line(&url)
     });
     let codes = [api.call(sent, &url).await, api.call(hidden, &url).await];

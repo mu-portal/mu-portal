@@ -10,7 +10,7 @@ sidebar:
 An internal stream is a stream that only mu writes, for its own work. Four rules hold for each internal stream.
 
 1. Its name starts with `__`, the character `_` two times. An example is `__player_names`, for the list of players that mu asks a game for.
-2. A line rule or a script hook cannot send a line to it. A name with the prefix there is an error.
+2. A line rule cannot send a line to it. A name with the prefix there is an error.
 3. It is quiet. If no output shows it, the client gives no notice.
 4. A pattern with a wildcard does not match it. An output shows it only by its full name, as in the line `output as names right of main` with the table `[outputs.names]` `show = ["__player_names"]`.
 
@@ -18,7 +18,7 @@ The lines of an internal stream stay in the journal, as all other lines do.
 
 The streams `sent` and `notices` are older than this decision. Only the client writes them. They keep their names, because a layout can show each one in an output of the same name, such as `output as notices`.
 
-No internal stream exists yet. The change that adds the first one also adds these rules to the code and to the guides.
+The one internal stream today is `__player_names`. The [metadata](/decisions/journal-storage/) of a line says that the line answers the command of mu for the list of players, and mu then puts the line there. No line rule runs on it.
 
 ## Reason
 
@@ -31,5 +31,5 @@ An output with `show = ["*"]` asks for the text of the game. The work of mu is n
 ## Consequences
 
 - A new internal stream needs no list of reserved names. The prefix is enough.
-- A layout must accept the prefix in a name of `show`, `omit` and `quiet`. A rule and a hook must still refuse it.
+- A layout must accept the prefix in a name of `show`, `omit` and `quiet`. A rule must still refuse it.
 - If a pattern of mu is wrong, the player can open an output for the internal stream and read the lines there.

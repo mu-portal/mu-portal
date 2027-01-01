@@ -52,6 +52,7 @@ fn fill(journal: &Path, world: &str, n: usize) {
             text,
             depth: 0,
             streams: mu_config::stream::Streams::main(),
+            metadata: mu_core::Metadata::default(),
         })
         .expect("the journal takes the event");
     }

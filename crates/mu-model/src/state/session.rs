@@ -36,10 +36,10 @@ pub(crate) struct World {
     /// True while the last list of the worlds did not hold this world. The tabs, the moves of
     /// the focus and the world arguments skip it, and its panes, editors and history stay.
     gone: bool,
-    /// True from a Reset until an event or a list names the id of this world or moves the world
-    /// to another id, or the next list ends. A list that can be older than the Reset ends
-    /// it only by a move. Only while it is set, another id with the name of this world moves the
-    /// world to that id.
+    /// True from a Reset to another journal until an event or a list names the id of this world or
+    /// moves the world to another id, or the next list ends. A list that can be older than the Reset
+    /// ends it only by a move. Only while it is set, another id with the name of this world moves
+    /// the world to that id.
     open: bool,
     /// The texts that the player sent to this world, and the walk of Up and Down through them.
     history: History,
@@ -283,9 +283,10 @@ enum Listing {
 pub(crate) enum ListAge {
     /// The server made the list after each change that the client knows of.
     Current,
-    /// The list can be older than a change of the server, but not older than a Reset.
+    /// The list can be older than a change of the server, but not older than a Reset to another
+    /// journal.
     BeforeChange,
-    /// The list can be older than a Reset.
+    /// The list can be older than a Reset to another journal.
     BeforeReset,
     /// The list came while the client had lost the server, so it can hold the ids of a journal
     /// whose Reset did not come yet.
@@ -678,9 +679,9 @@ impl Session {
         self.ask()
     }
 
-    /// Asks for a list of the worlds after a Reset, as [`Self::ask_again`] does. A list that is
-    /// with the server can hold the ids of the journal before the Reset, and [`Self::listed`]
-    /// says so.
+    /// Asks for a list of the worlds after a Reset to another journal, as [`Self::ask_again`] does.
+    /// A list that is with the server can hold the ids of the journal before the Reset, and
+    /// [`Self::listed`] says so.
     pub(crate) fn ask_after_reset(&mut self) -> bool {
         self.owes_list = false;
         if self.listing != Listing::Idle {
@@ -737,12 +738,20 @@ impl Session {
     /// its name another id. `true` if the panes can hold lines of a journal, so the caller clears
     /// them.
     pub(crate) fn reset(&mut self) -> bool {
-        self.lost = None;
+        self.replay();
         for world in &mut self.worlds {
-            world.reset();
             world.open = true;
         }
         std::mem::replace(&mut self.journal, JournalLines::Possible) == JournalLines::Possible
+    }
+
+    /// Clears the state of each world for a replay of the journal that the client read before. The
+    /// journal is the same one, so each world keeps its id.
+    pub(crate) fn replay(&mut self) {
+        self.lost = None;
+        for world in &mut self.worlds {
+            world.reset();
+        }
     }
 
     /// Notes that an event came, so the stream runs and a pane can hold a line of a journal.

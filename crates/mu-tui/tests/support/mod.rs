@@ -8,7 +8,10 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use mu_client::{ClientError, ClientEvent, NamedWorld, Refusal, Send, SendAnswer, WorldId};
+use mu_client::{
+    ClientError, ClientEvent, NamedWorld, Refusal, ResetCause, Send, SendAnswer, StreamsVersion,
+    WorldId,
+};
 use mu_config::KeyContext;
 use mu_config::layout::LayoutFile;
 use mu_config::layout::{BlockKind, BlockName};
@@ -377,6 +380,8 @@ pub fn numbered(world: &str, seq: u64) -> ClientEvent {
 /// A Reset to a journal with the events `first` to `last`.
 pub fn reset_to(first: u64, last: u64) -> ClientEvent {
     ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: first,
         last_seq: last,

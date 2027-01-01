@@ -18,7 +18,9 @@ pub use client::{BackupStream, EventStream, HashStream, PairingStream, PortalCli
 pub use config::{ConfigFollow, Failure, LayoutVersion, StoreHash};
 pub use device_id::DeviceId;
 pub use error::{ClientError, Code, Refusal, SaveError};
-pub use events::{ClientEvent, InstanceId, JournalId, LostCause, Position, backoff};
+pub use events::{
+    ClientEvent, InstanceId, JournalId, LostCause, Position, ResetCause, StreamsVersion, backoff,
+};
 pub use limit::{CALL_LIMIT, within};
 pub use mu_proto::written_ulid;
 pub use presence::{PresenceState, ReadPositions};
