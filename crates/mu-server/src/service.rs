@@ -3054,7 +3054,7 @@ mod tests {
         let api = api_over(portal, Some(dir.path()));
         let host = api.devices().host_or_new().unwrap();
         let wish = Wish {
-            name: SurfaceName::default(),
+            name: SurfaceName::DEFAULT.to_owned(),
             id: None,
             client: Ulid::generate(),
         };
@@ -3144,7 +3144,7 @@ mod tests {
         async fn report(&self, journal: &dyn Journal) {
             let id = journal.world_id(&aria()).unwrap().to_string();
             let wish = Wish {
-                name: SurfaceName::default(),
+                name: SurfaceName::DEFAULT.to_owned(),
                 id: None,
                 client: Ulid::generate(),
             };

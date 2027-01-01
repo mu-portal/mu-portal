@@ -715,7 +715,7 @@ mod tests {
     /// The wish of a new client for the surface `name`.
     fn wish(name: &str) -> Wish {
         Wish {
-            name: SurfaceName::new(name).unwrap(),
+            name: name.to_owned(),
             id: None,
             client: Ulid::generate(),
         }
@@ -727,6 +727,7 @@ mod tests {
             Opening::Open(open) => open,
             Opening::InUse(name) => panic!("the surface {name} is in use"),
             Opening::NoDevice => panic!("the device is not paired"),
+            Opening::BadName(error) => panic!("{error}"),
         }
     }
 

@@ -6,7 +6,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mu_config::{DeviceName, SurfaceName};
+use mu_config::{DeviceName, NameError, SurfaceName};
 use mu_core::Ulid;
 use mu_identity::private_file::PrivateFileError;
 use tokio::sync::watch;
@@ -80,8 +80,8 @@ pub struct Existing {
 /// What a client asks for when it opens a surface.
 #[derive(Clone, Debug)]
 pub(crate) struct Wish {
-    /// The name, which counts if the device has no surface with `id`.
-    pub(crate) name: SurfaceName,
+    /// The text of the name, which counts if the device has no surface with `id`.
+    pub(crate) name: String,
     /// The surface that the client ran before.
     pub(crate) id: Option<SurfaceId>,
     /// The id of the running client. It takes a surface over from an older call of its own.
@@ -140,6 +140,8 @@ pub(crate) enum Opening {
     InUse(SurfaceName),
     /// The device is not paired now.
     NoDevice,
+    /// The name counts, and it is no name of a surface.
+    BadName(NameError),
 }
 
 /// What a remove of a surface did.
@@ -194,19 +196,23 @@ impl Registry {
                 return Ok(Opening::NoDevice);
             }
             let by_id = wish.id.map(|id| file.surface(id)).transpose()?.flatten();
-            let known = match by_id.filter(|surface| surface.device == device) {
-                Some(surface) => Some(surface),
-                None => file.surface_named(device, &wish.name)?,
+            let by_id = by_id.filter(|surface| surface.device == device);
+            let (surface, is_new) = if let Some(surface) = by_id {
+                (surface, false)
+            } else {
+                let name = match SurfaceName::new(&wish.name) {
+                    Ok(name) => name,
+                    Err(error) => return Ok(Opening::BadName(error)),
+                };
+                if let Some(surface) = file.surface_named(device, &name)? {
+                    (surface, false)
+                } else {
+                    let id = SurfaceId::generate();
+                    let surface = Surface { id, device, name };
+                    file.add_surface(&surface)?;
+                    (surface, true)
+                }
             };
-            let is_new = known.is_none();
-            let surface = known.unwrap_or_else(|| Surface {
-                id: SurfaceId::generate(),
-                device,
-                name: wish.name.clone(),
-            });
-            if is_new {
-                file.add_surface(&surface)?;
-            }
             if let Some(running) = inner.running.get(&surface.id) {
                 if running.client != wish.client {
                     return Ok(Opening::InUse(surface.name));

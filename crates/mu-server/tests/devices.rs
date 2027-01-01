@@ -1251,6 +1251,28 @@ async fn an_open_with_a_bad_name_or_id_makes_no_surface() {
 }
 
 #[tokio::test]
+async fn an_open_with_a_known_id_needs_no_name() {
+    let server = Setup::new().start();
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let chat = OpenSurface::open(&surfaces, "chat").await.opened.id;
+    let other = mu_core::Ulid::generate().to_string();
+    let open = async |id: &str| {
+        let request = proto::OpenSurfaceRequest {
+            id: id.to_owned(),
+            ..a_surface("")
+        };
+        first_of(&surfaces, &request).await.map(|(_, first)| first)
+    };
+    let Ok(Some(SurfaceMessage::Opened(opened))) = open(&chat).await else {
+        panic!("the surface of the id is not open");
+    };
+    assert_eq!((opened.id, opened.name.as_str()), (chat, "chat"));
+    // No surface has the id, so the name counts.
+    let refused = open(&other).await.err().map(|(code, _)| code);
+    assert_eq!(refused, Some(ErrorCode::InvalidArgument));
+}
+
+#[tokio::test]
 async fn a_new_name_reaches_the_client_of_the_surface() {
     let server = Setup::new().start();
     let surfaces = server.host(proto::SurfaceServiceClient::new);

@@ -7,7 +7,7 @@ use connectrpc::{
     ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream,
 };
 use futures::{StreamExt as _, stream};
-use mu_config::SurfaceName;
+use mu_config::{NameError, SurfaceName};
 use mu_core::Ulid;
 use mu_proto as proto;
 use proto::__buffa::oneof::open_surface_response::Message;
@@ -65,6 +65,7 @@ impl proto::SurfaceService for PortalApi {
                 Opening::NoDevice => {
                     return Err(ConnectError::permission_denied("the device is not paired"));
                 }
+                Opening::BadName(error) => return Err(bad_name(&error)),
             };
             let messages = messages.map(|message| {
                 Ok(proto::OpenSurfaceResponse {
@@ -243,19 +244,28 @@ fn opened(open: OpenSurface, last: Option<Ulid>) -> impl futures::Stream<Item = 
     stream::iter([first]).chain(names)
 }
 
+/// The wish of a request. With no id, the name counts for sure, so a bad one is an error before the
+/// server makes the entry of the host.
 fn wish_of(name: &str, id: &str, client: &str) -> Result<Wish, ConnectError> {
     let id = (!id.is_empty()).then(|| surface_id(id)).transpose()?;
+    if id.is_none() {
+        surface_name(name)?;
+    }
     let client = proto::written_ulid(client)
         .ok_or_else(|| ConnectError::invalid_argument(format!("{client:?} is no id")))?;
     Ok(Wish {
-        name: surface_name(name)?,
+        name: name.to_owned(),
         id,
         client,
     })
 }
 
 fn surface_name(name: &str) -> Result<SurfaceName, ConnectError> {
-    SurfaceName::new(name).map_err(|error| ConnectError::invalid_argument(error.to_string()))
+    SurfaceName::new(name).map_err(|error| bad_name(&error))
+}
+
+fn bad_name(error: &NameError) -> ConnectError {
+    ConnectError::invalid_argument(error.to_string())
 }
 
 /// The id `id` of a request.
