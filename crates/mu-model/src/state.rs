@@ -1023,7 +1023,7 @@ fn pane_at(panes: &mut Panes, outbox: &mut Outbox, key: &PaneKey) -> PaneId {
 
 /// The text before the name of a tab of a shared pane: the character part of `name` and `:`.
 /// `name` is the name of the world of the tab.
-fn tab_lead(name: Option<&str>) -> String {
+pub(crate) fn tab_lead(name: Option<&str>) -> String {
     let name = name.unwrap_or_default();
     let character = name
         .split_once('/')

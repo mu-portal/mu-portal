@@ -148,6 +148,9 @@ struct Solver<'a> {
     titles: bool,
     /// The count of rows between two parts of a split of rows.
     row_gap: u16,
+    /// The bound editors on the bottom edge of the screen. Each gets one more row, for a rule
+    /// below it.
+    lined: Vec<BlockName>,
     layout: &'a Layout,
     solved: Solved,
 }
@@ -175,7 +178,13 @@ impl Solver<'_> {
                 Dir::Columns => PANE_COLUMNS_MIN,
                 Dir::Rows => PANE_ROWS_MIN,
             },
-            Node::Pane(_) => 1,
+            Node::Pane(blocks) => {
+                1 + if dir == Dir::Rows {
+                    self.line_of(blocks)
+                } else {
+                    0
+                }
+            }
             Node::Split { dir: own, parts } => {
                 if *own == dir {
                     let each = parts.iter().map(|part| self.least_part(part, dir));
@@ -224,7 +233,8 @@ impl Solver<'_> {
                             .unwrap_or(EDITOR_MAX_DEFAULT)
                             .min(total / 2)
                             .max(1);
-                        Some((self.rows_of)(&block.name, width).clamp(1, limit))
+                        let rows = (self.rows_of)(&block.name, width).clamp(1, limit);
+                        Some(rows.saturating_add(self.line_of(blocks)))
                     }
                 }
             }
@@ -333,6 +343,14 @@ impl Solver<'_> {
         sizes
     }
 
+    /// The rows of the rule below the pane of `blocks`, for a bound editor on the bottom edge.
+    fn line_of(&self, blocks: &[Block]) -> u16 {
+        let lined = blocks
+            .first()
+            .is_some_and(|block| self.lined.contains(&block.name));
+        if lined { self.row_gap } else { 0 }
+    }
+
     fn node(&mut self, node: &Node, area: Area) {
         match node {
             Node::Pane(blocks) => {
@@ -345,6 +363,16 @@ impl Solver<'_> {
                         && self.layout.table(&block.name).group.is_some()
                 });
                 let title = is_text(node) && (blocks.len() > 1 || self.titles || grouped);
+                let mut area = area;
+                let line = self.line_of(blocks);
+                if line > 0 && area.height > line {
+                    area.height -= line;
+                    self.solved.dividers.push(Area {
+                        y: area.y + area.height,
+                        height: line,
+                        ..area
+                    });
+                }
                 self.solved.panes.push(Placed {
                     area,
                     blocks: blocks.clone(),
@@ -437,6 +465,27 @@ impl Solver<'_> {
     }
 }
 
+/// Adds to `lined` each editor with a binding on the bottom edge of `node`.
+fn bottom_editors(layout: &Layout, node: &Node, lined: &mut Vec<BlockName>) {
+    match node {
+        Node::Pane(blocks) => {
+            let bound = blocks.iter().filter(|block| {
+                block.kind == BlockKind::Editor && layout.editors().contains_key(&block.name)
+            });
+            lined.extend(bound.map(|block| block.name.clone()));
+        }
+        Node::Split { dir, parts } => {
+            let above = match dir {
+                Dir::Rows => parts.len().saturating_sub(1),
+                Dir::Columns => 0,
+            };
+            for part in parts.iter().skip(above) {
+                bottom_editors(layout, &part.node, lined);
+            }
+        }
+    }
+}
+
 fn solve_with(
     layout: &Layout,
     area: Area,
@@ -444,10 +493,13 @@ fn solve_with(
     row_gap: u16,
     titles: bool,
 ) -> Solved {
+    let mut lined = Vec::new();
+    bottom_editors(layout, layout.tree(), &mut lined);
     let mut solver = Solver {
         rows_of,
         titles,
         row_gap,
+        lined,
         layout,
         solved: Solved::default(),
     };

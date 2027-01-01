@@ -1551,6 +1551,7 @@ fn with(person: &str) -> Option<Target> {
     Some(Target::Conversation(Conversation {
         world: id(ARIA),
         persons: vec![person.to_owned()],
+        tab: person.to_owned(),
     }))
 }
 

@@ -471,6 +471,12 @@ yes, one moment
 ─ to Bob ─────────────────────── 15 chars · 3 words · 1 line · <1% of 1 MiB ─
 ```
 
+The label sits one cell from the left end of the line below the editor. A bound editor at the bottom edge of the screen gets one more row, with a line for the label. The label takes its columns before the [counts](#the-counts-of-an-editor) do. Arrange mode shows no label.
+
+For a tab of several persons that does not fit, the label names the first person and counts the others, such as `to Bartholomew+2`. A label that still does not fit ends with `…`.
+
+The parts `editor-target` and `editor-target-open` of [the theme](#the-theme) set the style of the label. `editor-target` is for a person or a group, and `editor-target-open` is for the tab `all` and for no target.
+
 The table `[editor-target]` sets the words:
 
 ```toml
@@ -801,6 +807,8 @@ underline = true
 | `time-divider` | Each cell of a [time divider](#time-dividers), except the sign in the status column |
 | `editor-count` | The [counts of an editor](#the-counts-of-an-editor). Its fields add to the style of the line |
 | `editor-count-over` | The counts of a text over 1 MiB. Its fields add to the style of `notice-warning` |
+| `editor-target` | The [label of a bound editor](#the-label-of-a-bound-editor) with a person or a group in front. Its fields add to the style of the line |
+| `editor-target-open` | The label with the tab `all` or no target. Its fields add to the style of `notice-info` |
 | `statusline` | Each cell of the statusline. A notice in it adds its fields to it |
 | `hint` | The hint when the server has no world |
 | `notice-info` | A notice of the level info |
@@ -878,6 +886,8 @@ The built-in theme sets a background color on three kinds of row only: the world
 | `time-divider` | `fg = "#7f848e"` |
 | `editor-count` | No field, so the counts look like the line |
 | `editor-count-over` | No field, so the counts look like a warning |
+| `editor-target` | No field, so the label looks like the line |
+| `editor-target-open` | No field, so the label looks like an info notice |
 | `statusline` | `fg = "#9da5b4"`, `bg = "#342c42"` |
 | `hint` | `fg = "#7f848e"`, `italic = true` |
 | `notice-info` | `fg = "#61afef"`, `leader = "💬"` |

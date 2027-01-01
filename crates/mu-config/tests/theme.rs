@@ -139,13 +139,18 @@ fn style(fg: Option<Color>, bold: bool, italic: bool) -> Style {
     }
 }
 
-/// The built-in styles of the parts of arrange mode, and of the two parts of the counts of an
-/// editor, which set no field.
+/// The built-in styles of the parts of arrange mode, and of the parts of the counts and of the
+/// label of an editor, which set no field.
 fn other_values() -> impl Iterator<Item = (Part, Style)> {
-    [Part::EditorCount, Part::EditorCountOver]
-        .map(|part| (part, Style::default()))
-        .into_iter()
-        .chain(arrange_values())
+    [
+        Part::EditorCount,
+        Part::EditorCountOver,
+        Part::EditorTarget,
+        Part::EditorTargetOpen,
+    ]
+    .map(|part| (part, Style::default()))
+    .into_iter()
+    .chain(arrange_values())
 }
 
 #[test]

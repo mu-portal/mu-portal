@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use mu_config::layout::{BlockKind, BlockName, Group};
 
 use crate::WorldId;
-use crate::state::State;
+use crate::state::{State, tab_lead};
 
 /// Where the text of a bound editor goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,9 +26,22 @@ pub struct Conversation {
     pub world: WorldId,
     /// The names, as the tab spells them.
     pub persons: Vec<String>,
+    /// The name of the tab, as the title row shows it: the names joined with `+`, after the
+    /// character of its world in a shared pane.
+    pub tab: String,
 }
 
 impl Conversation {
+    /// The name of a tab of several persons with the count of the others, such as `Jo+2`.
+    #[must_use]
+    pub fn short_tab(&self) -> String {
+        let names = self.persons.join("+");
+        let lead = self.tab.strip_suffix(&names).unwrap_or_default();
+        let first = self.persons.first().map_or("", String::as_str);
+        let others = self.persons.len().saturating_sub(1);
+        format!("{lead}{first}+{others}")
+    }
+
     /// The names in lower case and in sorted order.
     fn folded(&self) -> Vec<String> {
         let mut names: Vec<String> = self
@@ -74,15 +87,25 @@ impl State {
             .tabs
             .get(&self.screen_key(output))
             .filter(|tabs| tabs.front_key().is_some())
-            .map(super::state::tabs::PaneTabs::front_persons);
+            .map(|tabs| {
+                let (persons, world) = tabs.front_persons();
+                let lead = |world| tab_lead(self.session.name_of(world));
+                let front = tabs.infos(lead).into_iter().find(|info| info.front);
+                (
+                    persons,
+                    world,
+                    front.map_or_else(String::new, |info| info.name),
+                )
+            });
         match front {
             // A shared pane can hold the tab of a stream, which names no person.
-            Some((persons, world)) if !persons.is_empty() => world
+            Some((persons, world, tab)) if !persons.is_empty() => world
                 .or_else(|| self.focused())
                 .map_or(Target::Missing, |world| {
                     Target::Conversation(Conversation {
                         world,
                         persons: persons.to_vec(),
+                        tab,
                     })
                 }),
             _ => Target::All,

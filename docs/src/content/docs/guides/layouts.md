@@ -82,7 +82,7 @@ quiet = ["sent"]
 └──────────────────────────────────────┘
 ```
 
-On the screen, a thin rule lies between each two panes, and the rules meet with joins such as `┬` and `┴`. No rule lies on the outer edge of the screen. In a terminal of 80 columns and 24 rows, `default` puts the tabs on row 1 and the output on rows 3 to 20. The editor is on row 22, and the statusline is on row 24. Rows 2, 21 and 23 are rules. In a terminal that is too short for each rule, a pane keeps its rows and the rule above it does not show.
+On the screen, a thin rule lies between each two panes, and the rules meet with joins such as `┬` and `┴`. No rule lies on the outer edge of the screen, except below a [bound editor](#an-editor-for-the-pages) at the bottom edge. In a terminal of 80 columns and 24 rows, `default` puts the tabs on row 1 and the output on rows 3 to 20. The editor is on row 22, and the statusline is on row 24. Rows 2, 21 and 23 are rules. In a terminal that is too short for each rule, a pane keeps its rows and the rule above it does not show.
 
 `mu layout list` prints every layout that the server has.
 
