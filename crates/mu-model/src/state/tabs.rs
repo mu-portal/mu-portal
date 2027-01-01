@@ -117,11 +117,18 @@ fn name_before<'a>(now: &'a BlockName, renames: &'a [Rename]) -> &'a BlockName {
     })
 }
 
-/// Whether `old` holds the output `was` and `new` holds the output `now`, with the same table.
+/// Whether `old` holds the output `was` and `new` holds the output `now`, with the same table. A
+/// rename can write the streams of the old name as `show`, so a renamed output with the same
+/// streams has the same table.
 fn unchanged(old: &Layout, new: &Layout, was: &BlockName, now: &BlockName) -> bool {
-    old.holds(BlockKind::Output, was)
-        && new.holds(BlockKind::Output, now)
-        && old.table(was) == new.table(now)
+    if !old.holds(BlockKind::Output, was) || !new.holds(BlockKind::Output, now) {
+        return false;
+    }
+    let (mut before, after) = (old.table(was), new.table(now));
+    if was != now && before.shown_patterns(was) == after.shown_patterns(now) {
+        before.show.clone_from(&after.show);
+    }
+    before == after
 }
 
 /// The tabs of each pane of an output with a group, by the key of the output pane, and the layout

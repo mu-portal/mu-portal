@@ -175,6 +175,37 @@ fn a_tab_stays_over_a_rename_and_its_undo() {
 }
 
 #[test]
+fn a_tab_stays_over_a_rename_of_an_output_with_no_show() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as pages right of main",
+    ];
+    let mut plan = support::grouped(&lines, &[("pages", &[], &[], "player")]);
+    let table = plan.outputs.get_mut("pages").expect("the table of pages");
+    table.show.clear();
+    let rig = Rig::with_plan(plan);
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+    let tabs = |name: &str| {
+        let snapshot = rig.snapshot();
+        let pane = snapshot.pane_of(&block(name)).expect("a pane");
+        let info = snapshot.panes.iter().find(|info| info.id == pane);
+        info.map_or_else(Vec::new, |info| info.tabs.clone())
+    };
+    let before = tabs("pages");
+    assert_eq!(before.len(), 2);
+
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let old = rig.layout();
+    let renames = vec![(block("pages"), block("talk"))];
+    rig.core
+        .show_edit(edit, renamed(&old, "pages", "talk"), renames);
+    assert_eq!(tabs("talk"), before);
+    rig.core.end_edit(edit, false);
+    assert_eq!(tabs("pages"), before);
+}
+
+#[test]
 fn a_rename_and_a_resize_taken_back_keep_the_tabs() {
     let rig = Rig::with_groups(
         &[
