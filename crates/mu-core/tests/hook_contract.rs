@@ -13,10 +13,6 @@ fn contract(hook: &impl Hook) {
         "\u{1f600} \u{10348}".to_owned(),
     ];
     for text in &lines {
-        hook.on_connect();
-        let from_game = hook.on_game_line(text);
-        hook.on_connect();
-        assert_eq!(hook.on_game_line(text), from_game);
         for origin in [Origin::Player, Origin::Script, Origin::System] {
             let line = PlayerLine { text, origin };
             hook.on_connect();
@@ -36,19 +32,10 @@ struct Defaults;
 
 impl Hook for Defaults {}
 
-/// Gags each empty line from the game, and refuses each long line from the player and each long
-/// anti-idle line.
+/// Refuses each long line from the player and each long anti-idle line.
 struct Picky;
 
 impl Hook for Picky {
-    fn on_game_line(&self, line: &str) -> HookAction {
-        if line.is_empty() {
-            HookAction::Gag
-        } else {
-            HookAction::Pass
-        }
-    }
-
     fn on_player_line(&self, line: PlayerLine<'_>, notes: &mut Vec<Note>) -> HookAction {
         notes.clear();
         if line.text.len() > 100 {

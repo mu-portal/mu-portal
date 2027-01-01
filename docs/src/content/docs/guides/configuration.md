@@ -381,6 +381,21 @@ On a [link](/guides/client/#links), a color of a rule wins over the color of the
 
 The server holds the rules, and each client finds the text that they style. After `mu config reload`, each client shows the new styles, also on the lines that it already shows. An older line gets the style too when you scroll back to it.
 
+### Older lines
+
+The line rules in use decide the streams of each line, also of a line that the journal already holds. So you can write a rule after a scene, and the older lines go into the stream of the rule too. If you remove a rule, its lines go back to `main`, unless another rule sends them elsewhere.
+
+The server judges the older lines again after a change of a rule or of `match_kib`, and also at its start if the files changed while it did not run. The world reads nothing from the game in that time, and `mu config reload` ends after it. A change that cannot move a line, such as a new `style`, does not start this work.
+
+After such a change, this happens in an open client:
+
+- The client reads the lines again at once, and each pane goes to its newest line. An open search view, the text in your editor and an edit of the layout stay.
+- A line that you read stays read in its new streams. A line that you did not read stays unread, with one exception: if you already read a newer line of the stream that it moves to, it counts as read.
+
+The lines of a world that you remove go to `main`. If you add the world again under the same name, its rules apply to these lines again.
+
+A rule can fail on an older line, for example because a match passes the backtrack limit. The server then writes one warning for the rule to its log, and records no script error in the journal. If one match on an older line takes more than 250 ms, the rule does not run on the rest of the older lines. Those lines stay as the other rules leave them until the next change of the rules, also after a restart of the server. The rule runs again on the next new line.
+
 ### Long lines and slow rules
 
 A pattern and an `until` see only the first `match_kib` KiB of the text of a line without its color codes. A KiB is 1,024 bytes, and a character such as `é` takes 2 bytes. mu cuts the text at a character boundary, so no character is cut in two. On a longer line, `$` matches at the cut, not at the end of the line, and a word after the cut does not match. The line itself is not cut: the stream and the screen hold all of it. If a rule must see more of a line, set `match_kib` up to 32.
@@ -1166,7 +1181,7 @@ The open session takes each new value at once, except `host`, `port`, `tls` and 
 
 Some new values act on an open connection as follows:
 
-- A change of a line rule ends each capture, and turns each rule on again.
+- A change of a line rule moves the [older lines](#older-lines) too, and turns each rule on again. An open capture goes on if the new rules start it too.
 - A change of the table `names.who` turns each pattern of the list on again.
 - A change of a `style` shows in each client at once, also on the lines that a pane already holds.
 - A new `keepalive` or `anti_idle` time counts from the reload.

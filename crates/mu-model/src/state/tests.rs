@@ -1,7 +1,7 @@
 //! The rules that the sub-models hold together, with random orders of the inputs.
 
 use jiff::tz::TimeZone;
-use mu_client::{ClientEvent, LostCause};
+use mu_client::{ClientEvent, LostCause, ResetCause, StreamsVersion};
 use mu_proto::{Event, EventKind, Source, World as ProtoWorld};
 use proptest::prelude::*;
 
@@ -43,6 +43,8 @@ fn event_of(n: u8, kind: EventKind) -> Input {
 /// A Reset to a journal with no event.
 fn reset() -> Input {
     Input::Event(ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,

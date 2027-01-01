@@ -1111,6 +1111,24 @@ async fn waiting(changes: Changes, portal: &Portal, world: &WorldName) -> Change
     }
 }
 
+/// Ends a change of the worlds in `portal`: each line of the journal then has the streams of the
+/// line rules in use. Gives one notice for each world for which the journal failed.
+async fn settled(portal: &Portal) -> Vec<Notice> {
+    portal
+        .settle_streams()
+        .await
+        .into_iter()
+        .map(|(world, cause)| {
+            Notice::new(
+                &world.to_string(),
+                &format!(
+                    "the pass over the older lines failed, so they keep the streams that they have: {cause}; run mu config reload again"
+                ),
+            )
+        })
+        .collect()
+}
+
 /// The scripts that the store serves for one world.
 struct Served {
     /// The world whose scripts they are.
@@ -1640,6 +1658,8 @@ impl Store {
         let store = Arc::clone(self);
         let task = tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
+            // One change of many worlds resets each client one time.
+            let _versions = portal.journal().stream_versions().hold();
             let (mut reloaded, snapshot) = store.reload_locked(WorldNotices::Read).await;
             let Some(snapshot) = snapshot else {
                 return reloaded;
@@ -1691,6 +1711,7 @@ impl Store {
                 (store.report)(notice);
             }
             reloaded.notices.extend(script_notices);
+            reloaded.failures.extend(settled(&portal).await);
             // The sort keeps the two changes of one world in the order that they have.
             reloaded.worlds.sort_by(|a, b| a.0.cmp(&b.0));
             reloaded

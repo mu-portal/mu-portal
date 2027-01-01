@@ -117,6 +117,7 @@ fn new_event(text: &str) -> NewEvent {
         source: Source::Game,
         text: text.to_owned(),
         depth: 0,
+        metadata: mu_core::Metadata::default(),
         streams: mu_config::stream::Streams::main(),
     }
 }
@@ -148,7 +149,7 @@ async fn server_handlers_go_on_after_a_restore() {
     });
     let portal = Portal::start(Arc::clone(&target), Vec::new(), vec![handler]);
     {
-        let mut restore = target.restore(&head, Chain::V2).unwrap();
+        let mut restore = target.restore(&head, Chain::V3).unwrap();
         for row in &stored {
             restore.event(row).unwrap();
         }

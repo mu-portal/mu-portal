@@ -39,6 +39,7 @@ pub(crate) fn line(text: &str) -> NewEvent {
         source: Source::Game,
         text: text.to_owned(),
         depth: 0,
+        metadata: mu_core::Metadata::default(),
         streams: Streams::main(),
     }
 }

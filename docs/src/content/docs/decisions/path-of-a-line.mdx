@@ -1,0 +1,90 @@
+---
+title: The path of a line
+description: The four jobs of the server on a line - input, record, view and reaction - and which feature belongs to which job.
+sidebar:
+  order: 45
+---
+
+import LikeC4View from '../../../components/LikeC4View.astro';
+
+## Decision
+
+The server does four jobs on the lines of a game. Each feature that changes a line, or that acts on one, belongs to one of these jobs.
+
+| Job | When it runs | What it can do | Does it run again for an older line? |
+|---|---|---|---|
+| Input | Before the game gets a line that you send | Change, drop or refuse the line | No, because nobody can take back a sent line |
+| Record | When a line arrives | Write the line to the journal as the game sent it | No, the journal never changes |
+| View | After the record, and after each change of the rules | Say how a line shows and where | Yes, for each line of the journal |
+| Reaction | One time, after the view of a new line | Notify you, send a command, start a timer | No |
+
+Green parts in the picture are planned.
+
+<LikeC4View viewId="targetLinePath" />
+
+The [target architecture](/architecture/target/#the-path-of-a-line) shows the steps for a new line and for a change of a rule.
+
+### Input
+
+The [scripts](/decisions/lua-scripting/) of a world run on each line that you send, before the game gets it. The journal holds the line that the game got.
+
+### Record
+
+No rule and no script changes the text of a line from the game in the journal, or keeps the line out of it. Only mu itself does two things before the record:
+
+- It writes `****` in the place of the password.
+- It drops a prompt with no visible text.
+
+The journal also holds what mu cannot find out again later. An example is that a line is the reply to a command that mu sent on its own. This goes into the metadata of the event. The [journal page](/decisions/journal-storage/) describes the metadata.
+
+### View
+
+The view of a line rests on two things only: the journal and the rules in use. It reads no clock and no stored variable, and it sends nothing. So the same journal and the same rules always give the same view.
+
+A view can still follow a mode, because the lines that you sent are in the journal too.
+
+### Reaction
+
+A reaction gets the line with its view. So a reaction can act on each line of the stream `pages`, and it does not have to find the pages again.
+
+A reaction runs one time at most. If the server stops between the record and the reaction, the reaction does not run later.
+
+### Which job a feature belongs to
+
+| Feature | Job | State |
+|---|---|---|
+| A script that changes, drops or refuses a line that you send | Input | Built |
+| The stream of a line | View | Built |
+| The search for IC lines | View | Built |
+| The color of a line or of a name | View, in the client | Built |
+| Hiding a line, or showing it with another text | View | Planned |
+| A notice, a bell or a notification of the desktop | Reaction | Planned |
+| A command that a line starts | Reaction | Planned |
+| A timer or a variable that a line sets | Reaction | Planned |
+
+One rule can use more than one job. A rule can put a line into a stream, color it and notify you. The server and the client do each part in its own job.
+
+### What runs after an event
+
+| Event | View | Reaction |
+|---|---|---|
+| A new line arrives | Runs for the line | Runs one time |
+| You change a rule | Runs again for each line | Does not run |
+| The server starts again | The same as before, if the rules are the same | Does not run |
+| A client attaches again | The same as before | Does not run |
+| You restore a backup | Runs for each line | Does not run |
+
+## Reason
+
+A rule is often wrong at first, and the player corrects it later. If a rule or a script changes a line before the record, the correction comes too late for the older lines. If it drops the line, the text is lost for good. So the journal holds the line of the game, and everything that a player can correct comes after it.
+
+A view and a reaction need opposite rules. A view must run again, so that a correction reaches the older lines. A reaction must not run again, because it would send an old command to the game or notify you of a page from last year. Systems that keep a log of events make the same division. Their [views run again on a replay, and their reactions do not](https://spatie.be/docs/laravel-event-sourcing/v5/advanced-usage/replaying-events).
+
+A reaction that is lost at a stop of the server does less harm than one that runs two times. A game acts on each command that it gets.
+
+## Consequences
+
+- A line that a rule hides stays in the journal. Hiding is not a way to keep a text out of the log.
+- A script that takes part in the view must run over the older lines after each change of the script. The change that adds such scripts sets their limits.
+- The client matches the rules for the colors, and the server matches them for the streams. Both follow the rules in use.
+- A feature that needs the clock, a variable or a sent command is a reaction, also if it only changes what you see.

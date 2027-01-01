@@ -19,7 +19,7 @@ A client needs one value before a server answers. This value is the bootstrap va
 
 The server URL is `unix://` and an absolute path. Its query holds only connection options. The one option is `connect_wait`, the longest wait in seconds for an answer of the server. An empty variable counts as unset. The guide [The client configuration](/guides/client/) gives the rules of the value.
 
-The client sends no name of its device. The server knows a paired device from its key, and each client on the Unix socket runs on the host. So the server picks the settings of the device, and a client cannot ask for the settings of another device by a wrong name.
+The client sends no name of its device. The server knows a paired device from its key, and each client on the Unix socket runs on the host. So the server picks the settings of the device, and `mu client` cannot get the settings of another device by a wrong name. Only `mu config show --device <name>` asks for the configuration of another device, to show it.
 
 ### The layer order
 

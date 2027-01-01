@@ -848,7 +848,7 @@ mod tests {
 
     #[test]
     fn line_framer_game_sends_no_mark() {
-        assert_eq!(LineFramer::game().mark(), []);
+        assert_eq!(LineFramer::game().mark(), [] as [u8; 0]);
     }
 
     proptest! {

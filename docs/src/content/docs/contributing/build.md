@@ -19,7 +19,7 @@ Run this command in the root of the repository:
 mise install
 ```
 
-To run the checks before each commit and each push, install the git hooks once:
+To run the fast checks before each commit, install the git hooks once:
 
 ```sh
 hk install --mise
@@ -27,17 +27,36 @@ hk install --mise
 
 | Hook | Checks |
 |---|---|
-| Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The release workflow against its settings, if the workflow or a file of its settings changed. The part [Change the release workflow](/contributing/changelog/#change-the-release-workflow) names these files. The tests of the tracking audit, if a file of that skill changed. The tests of the scripts, if a file that they read changed, such as `mise.toml`, the workflow of CI or a file under `scripts/` or `packaging/`. The tests of the configuration, if a workflow, `hk.pkl` or `Cargo.lock` changed. A scan of the staged content for secrets, with `gitleaks` |
+| Before a commit | The Rust formatting, if a Rust file changed. The syntax of the TOML and YAML files, if such a file changed. Merge marks. A scan of the staged content for secrets, with `gitleaks` |
 | The commit message | The Conventional Commits format |
-| Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit adds or edits a text file under `docs/` or `architecture/`, or the file of the default keys |
 
-The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill, and `test:scripts` runs the tests in `scripts/`. The task `test:config` runs only the tests there that compare the files of the configuration. The task `lint:files` checks the TOML and YAML files and looks for merge marks. CI runs the checks of the hook before a commit as tasks of `mise`, and not through `hk`. So a new check in `hk.pkl` also needs a step in the job `hooks` of `ci.yml`. The page [Scripts and their tests](/contributing/scripts/) says how to write a script and its test.
+No hook runs before a push. A hook holds only a check that takes a few seconds. CI runs each check for each pull request and for each push to `main`, except the secret scan.
 
 If the secret scan finds a secret in the staged content, the commit stops. Remove the secret from the file and stage the file again. The file `.gitleaks.toml` lists the paths that the scan does not report: the test fixtures, whose keys are made for the tests, and the lockfiles. A key for a test goes under `tests/fixtures/` of its crate.
 
 ## Commit messages
 
 A commit message follows the [Conventional Commits](https://www.conventionalcommits.org) format, for example `fix: handle the empty verb`. The `commit-msg` hook refuses another message. CI checks the title of each pull request in the same way, because the title becomes the commit message on `main`.
+
+## Run the tests of what changed
+
+Before you open a pull request, run the tasks for the files that you changed. CI runs the other tasks, so you do not have to.
+
+| You changed | Run |
+|---|---|
+| Rust code of a crate under `crates/` | `cargo nextest run -p <crate> --locked` |
+| A file under `scripts/` or `packaging/`, `mise.toml`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml`, `.github/rulesets/main.json` or `.github/workflows/ci.yml` | `mise run test:scripts` |
+| Another workflow, `hk.pkl` or `Cargo.lock` | `mise run test:config` |
+| A workflow or `.github/zizmor.yml` | `mise run lint:actions` |
+| The release workflow, `dist-workspace.toml` or `crates/mu-cli/dist.toml` | `mise run lint:release` |
+| A file under `.changes/`, `.changie.yaml`, `CHANGELOG.md` or `Cargo.toml` | `mise run lint:changes` |
+| A file under `openspec/` | `mise run lint:specs` |
+| A file under `.agents/skills/tracking-audit/` | `mise run test:audit` |
+| A file under `docs/` or `architecture/`, or `crates/mu-config/src/default-keys.toml` | `mise run docs:check` |
+
+The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill, and `test:scripts` runs the tests in `scripts/`. The task `test:config` runs only the tests there that compare the files of the configuration. The task `lint:files` checks the TOML and YAML files and looks for merge marks. The page [Scripts and their tests](/contributing/scripts/) says how to write a script and its test.
+
+CI runs its checks as tasks of `mise`, and not through the git hooks. So a new check needs a step in `ci.yml`, also if a hook runs it.
 
 ## Check the Rust workspace
 
@@ -186,7 +205,7 @@ Before you change the code for a bug, write a test that fails for the cause that
 1. Run the test and make sure that it fails for that cause.
 2. Make the fix.
 3. Run the test again and make sure that it passes.
-4. Run `mise run check`.
+4. [Run the tests of what changed](#run-the-tests-of-what-changed).
 
 A test that fails only now and then has a fault of timing: two things occur in an order that the test did not expect. Do not run such a test many times to find the fault or to prove the fix. Many runs only show how frequently the fault occurs, and each run uses the processor and the memory of the machine.
 
@@ -211,7 +230,7 @@ For a pull request, CI also checks the title, and asks for a change note where t
 
 ### Changes that skip the Rust check
 
-The Rust check takes minutes, and a change of a page, a script or a workflow of a release cannot break it. So CI skips the job `rust` for a change of only files in these skipped paths, and the hook before a push skips `mise run check`:
+The Rust check takes minutes, and a change of a page, a script or a workflow of a release cannot break it. So CI skips the job `rust` for a change of only files in these skipped paths:
 
 - `openspec/`
 - `architecture/`
@@ -229,7 +248,7 @@ The Rust check takes minutes, and a change of a page, a script or a workflow of 
 - `pytest.toml`
 - each file whose name ends in `.md`
 
-The list has no exceptions. A change of any other file runs the check, also a change of `ci.yml` or of a new workflow with another name. The check also runs if the decision is not certain, for example if Git cannot compare the commits of a push.
+The list has no exceptions. A change of any other file runs the job, also a change of `ci.yml` or of a new workflow with another name. The job also runs if the decision is not certain, for example if Git cannot compare the commits of a push.
 
 A push to `main` uses the same list. Each commit on `main` keeps its own run, so a later push does not cancel the check of an earlier commit. In a pull request, a new commit cancels the older run, and so does a new base branch.
 
@@ -239,7 +258,7 @@ In CI, the job `affected` makes the decision. For a pull request, CI checks out 
 
 The job `rust` checks out the repository without the skipped files. A Rust test that opens one of them passes on your machine, and it fails in CI because the file is missing. If the test is about a text, remove it, because a review covers the text. If it is about a script, a workflow, a task or a setting, write it in Python, as the page [Scripts and their tests](/contributing/scripts/) says. A Rust test that only lists a directory with skipped files can pass in CI, so a review must find it.
 
-Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` and the job `rust` in `.github/workflows/ci.yml`. A test makes sure that they are the same.
+Two places hold the list, both in `.github/workflows/ci.yml`: the job `affected` and the job `rust`. A test makes sure that they are the same.
 
 ### The runners of the Rust job
 

@@ -416,7 +416,7 @@ After a refusal, the client SHALL NOT change the editor or the history of anothe
 - **AND** after Up the editor holds `b2`
 
 ### Requirement: The client takes back the texts that wait when the stream ends
-If the event stream ends, or the server resets, the client SHALL take back each text that waits behind the text with the server. For each world, the first of them SHALL go alone in the editor of that world, with the cursor at its start, and the others and the text that this editor held SHALL go into the input history of that world. The client SHALL show an error line that holds their count and the count of each world. The text with the server SHALL stay, and its reply SHALL act on it alone.
+If the client loses the event stream, or a Reset comes, it SHALL take back each text that waits behind the text with the server. For each world, the first of them SHALL go alone in the editor of that world, with the cursor at its start, and the others and the text that this editor held SHALL go into the input history of that world. The client SHALL show an error line that holds their count and the count of each world. The text with the server SHALL stay, and its reply SHALL act on it alone.
 
 #### Scenario: The stream ends while lines wait
 - **GIVEN** the user pressed Alt+Enter on the lines `one`, `two` and `three`, and the server did not answer `one` yet
@@ -439,6 +439,11 @@ If the event stream ends, or the server resets, the client SHALL take back each 
 - **WHEN** the server resets
 - **THEN** the editor holds `two` alone
 - **AND** after Up the editor holds `three`
+
+#### Scenario: The streams change while a line waits
+- **GIVEN** the user sent `one` and `two` to `alpha/aria`, the editor is empty, and the server did not answer `one` yet
+- **WHEN** the event stream starts again with the same journal and another version of the streams, and the server then accepts `one`
+- **THEN** the client sends `two`, and the editor stays empty
 
 ### Requirement: The held text during a walk of the history is the draft
 When the client puts the text that an editor held into the input history, after a refusal or after the stream ends, it SHALL use the draft that a walk of the history saved, not the entry on screen.
@@ -892,7 +897,7 @@ The client SHALL show an `input` event of the source `system` in the stream `sen
 - **AND** the screen shows no notice of a stream with no output
 
 ### Requirement: The client draws the replay of the journal once
-WHEN a Reset comes with a last sequence number of 1 or more, the client SHALL start a catch-up. The start of the client begins with a Reset. WHILE the catch-up runs, the client SHALL draw no line of the replay. The catch-up SHALL end at the event with that number. The client SHALL then draw its layout with each pane at its bottom.
+WHEN a Reset or another version of the streams comes with a last sequence number of 1 or more, the client SHALL start a catch-up. The start of the client begins with a Reset. WHILE the catch-up runs, the client SHALL draw no line of the replay. The catch-up SHALL end at the event with that number. The client SHALL then draw its layout with each pane at its bottom.
 
 #### Scenario: The replay at the start
 - **GIVEN** a server with the fake world `alpha/aria`, whose journal holds the lines `You say, "line-001"` to `You say, "line-200"`
@@ -974,7 +979,7 @@ WHEN a catch-up runs for 100 milliseconds, the client SHALL draw a framed box in
 - **THEN** row 1 shows `need 40x8, have 39x24`, and the screen shows no box
 
 ### Requirement: A catch-up ends an edit on the screen
-WHEN a catch-up starts, the client SHALL close an open modal. It SHALL end arrange mode and a drag of a border with no save. At the live point, a notice SHALL say that the journal loaded again, so arrange mode or the drag ended. The catch-up SHALL change no editor text and no input history. The texts that wait SHALL still go back to the editor, as after each Reset.
+WHEN a Reset starts a catch-up, the client SHALL close an open modal. It SHALL end arrange mode and a drag of a border with no save. At the live point, a notice SHALL say that the journal loaded again, so arrange mode or the drag ended. The texts that wait SHALL go back to the editor. WHEN another version of the streams starts a catch-up, the client SHALL keep all of these as they are. A catch-up SHALL change no other text of an editor and no other entry of the input history.
 
 #### Scenario: A Reset in arrange mode
 - **GIVEN** the client is in arrange mode, and the user changed the layout
@@ -997,6 +1002,17 @@ WHEN a catch-up starts, the client SHALL close an open modal. It SHALL end arran
 - **GIVEN** the list of commands is open
 - **WHEN** a Reset with the last sequence number 3 and the events 1 to 3 come
 - **THEN** the screen shows the layout with no modal
+
+#### Scenario: The streams change in arrange mode
+- **GIVEN** the client is in arrange mode, and the user changed the layout
+- **WHEN** the event stream starts again with the same journal, another version of the streams and the last sequence number 3, and the events 1 to 3 come
+- **THEN** the client is still in arrange mode, and the screen shows the layout that the user changed
+- **AND** no notice contains `ended with no save`
+
+#### Scenario: The streams change with the list of commands open
+- **GIVEN** the list of commands is open
+- **WHEN** the event stream starts again with the same journal, another version of the streams and the last sequence number 3, and the events 1 to 3 come
+- **THEN** the screen shows the list of commands
 
 ### Requirement: A catch-up goes on after a lost stream
 IF the event stream ends during a catch-up, THEN the catch-up SHALL go on, and the box SHALL show `disconnected` until the resume. The question of a quit that waits for its answer SHALL show in place of it. After the resume, the catch-up SHALL end at the last sequence number that the new stream gives.
@@ -1424,7 +1440,7 @@ WHILE a world is not the current world and has news that the user did not see, t
 - **THEN** the top row shows `beta/bryn` with no `*`
 
 #### Scenario: A second screen
-- **GIVEN** two clients with the device names `desk` and `laptop`, both with the current world `alpha/aria`, and both show `beta/bryn*`
+- **GIVEN** two clients on the devices `desk` and `laptop`, both with the current world `alpha/aria`, and both show `beta/bryn*`
 - **WHEN** the user presses Alt+Right in `laptop`, and its pane shows the lines of `beta/bryn`
 - **THEN** the top row of `desk` shows `beta/bryn` with no `*`
 
@@ -1815,7 +1831,7 @@ WHEN the core moves a shown world to another id, the client SHALL keep the tab o
 - **THEN** the screen shows the tab of `alpha/aria` as the current world, and `draft` in the editor
 
 ### Requirement: A catch-up takes only a quit and its answer
-WHILE a catch-up runs, only a key or a key sequence of `client-quit`, and then a key of the confirm context, SHALL act. Each other key SHALL only end a key sequence that waits. Each paste and each mouse event SHALL run nothing. This SHALL hold also before the first list of the worlds ends. A key that would type a character and that runs no entry SHALL count as dropped text, also while a quit waits for its answer.
+WHILE a catch-up runs, only a key or a key sequence of `client-quit`, and then a key of the confirm context, SHALL act. Each other key SHALL only end a key sequence that waits. Each paste and each mouse event SHALL run nothing, but a release of the left button SHALL end a drag that still runs. This SHALL hold also before the first list of the worlds ends. A key that would type a character and that runs no entry SHALL count as dropped text, also while a quit waits for its answer.
 
 #### Scenario: Quit during a catch-up
 - **GIVEN** `mu client` runs with the built-in keys, and its stream stopped in the middle of the replay
@@ -1848,6 +1864,11 @@ WHILE a catch-up runs, only a key or a key sequence of `client-quit`, and then a
 - **GIVEN** a Reset came with the last sequence number 3
 - **WHEN** the event 3 comes, and the user then types `hi`
 - **THEN** the editor holds `hi`
+
+#### Scenario: The release of a border when the streams change
+- **GIVEN** the user holds the left button on a border and moved it
+- **WHEN** the event stream starts again with the same journal and another version of the streams, the user releases the button before the last event of the journal comes, and the catch-up ends
+- **THEN** the screen shows the layout with the moved border, and the client saved that layout
 
 ### Requirement: No input of a catch-up acts after it
 WHILE a catch-up runs, the client SHALL read each key, each paste and each mouse report from the terminal when it arrives. No input of the catch-up SHALL act after the live point, with two exceptions. Dropped text sets the notice and the held send of the two requirements on dropped text. A quit that waits for its answer stays open. WHEN a catch-up starts or ends, the client SHALL end a key sequence that waits.

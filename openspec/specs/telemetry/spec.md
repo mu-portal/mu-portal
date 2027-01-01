@@ -519,22 +519,27 @@ WHEN the server moves a journal file to a new format, it SHALL make one span nam
 #### Scenario: The span of a migration
 - **GIVEN** `<dir>/j.db` is a journal file of the format 1, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
-- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 1 and `mu.journal.format.to` equal to 4
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 1 and `mu.journal.format.to` equal to 5
 
 #### Scenario: The span of a move from the format 2
 - **GIVEN** `<dir>/j.db` is a journal file of the format 2, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
-- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 2 and `mu.journal.format.to` equal to 4
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 2 and `mu.journal.format.to` equal to 5
 
 #### Scenario: No span for a current file
-- **GIVEN** `<dir>/j.db` is a journal file of the format 4, and a fake collector listens
+- **GIVEN** `<dir>/j.db` is a journal file of the format 5, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
 - **THEN** the collector got no span named `journal.migration`
 
 #### Scenario: The span of a move from the format 3
 - **GIVEN** `<dir>/j.db` is a journal file of the format 3, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
-- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 3 and `mu.journal.format.to` equal to 4
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 3 and `mu.journal.format.to` equal to 5
+
+#### Scenario: The span of a move from the format 4
+- **GIVEN** `<dir>/j.db` is a journal file of the format 4, and a fake collector listens
+- **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 4 and `mu.journal.format.to` equal to 5
 
 ### Requirement: A span and a metric for each fetch of a picture
 WHEN the server fetches a picture, it SHALL make one span `image.fetch` with `mu.world.name` and `mu.image.result`, and it SHALL add 1 to the sum `mu.image.fetches` with the same two attributes. The result SHALL be one of `ok`, `blocked`, `redirects`, `status`, `too-large`, `too-slow`, `not-a-picture`, `too-many-pixels` and `failed`. A result other than `ok` SHALL set the status `ERROR` on the span.
@@ -633,7 +638,7 @@ WHEN the server refuses a call because the scope of its caller is too low, the s
 - **THEN** the log holds no warning
 
 ### Requirement: No key and no link in the telemetry
-No span, attribute, event, metric, resource or log line SHALL hold a private key, an iroh key, the link of a pairing, its token, its code, or the network address of a device. The server SHALL name a device only by its name. The log SHALL hold no line of the iroh library and of its network crates.
+No span, attribute, event, metric, resource or log line SHALL hold a private key, an iroh key, the link of a pairing, its token, its code, or the network address of a device. The server SHALL name a device by its name, and by its id only in the path of its settings file. The log SHALL hold no line of the iroh library and of its network crates.
 
 #### Scenario: A pairing with an export
 - **GIVEN** a server that exports to a fake collector
@@ -686,15 +691,15 @@ The span of `ReportPresence` SHALL end when the server took the first report, an
 
 #### Scenario: A bad first report
 - **GIVEN** a server that exports to a fake collector
-- **WHEN** a client on the Unix socket sends a first report with the device name `My Laptop`, and the server gets SIGTERM
+- **WHEN** a client on the Unix socket sends a first report with no value for its current world, and the server gets SIGTERM
 - **THEN** the span of `ReportPresence` has the status `error` and `rpc.connect_rpc.error_code` equal to `invalid_argument`
 
 ### Requirement: The telemetry holds no presence
-No span, metric or log line of the presence SHALL hold a read position, a current world, a time of the last use, or the device name of a client on the host. For a paired device, `mu.device` of the span is the only trace.
+No span, metric or log line of the presence SHALL hold a read position, a current world, a time of the last use, or the name of the host. For a paired device, `mu.device` of the span is the only trace.
 
 #### Scenario: A report in the export
 - **GIVEN** a server that exports to a fake collector, with its log at the level `debug`, and a journal with 4711 events
-- **WHEN** a client on the Unix socket with the device name `quiet-otter` reports the position 4711 and a current world, another client reads it from `WatchPresence`, and the server stops
+- **WHEN** a client on the host, which is a device with the name `quiet-otter`, reports the position 4711 and a current world, another client reads it from `WatchPresence`, and the server stops
 - **THEN** no name, no value and no log line of the export holds `quiet-otter`, or `4711` as a whole number
 - **AND** the span of `ReportPresence` has no `mu.world.name` and no `mu.world.id`
 

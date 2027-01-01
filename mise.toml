@@ -11,18 +11,22 @@ cargo-deny = "0.22.3"
 # dist-workspace.toml pins the same release, and `mise run lint:release` compares them.
 cargo-dist = "0.34.0"
 cargo-zigbuild = "0.25.1"
-"cargo:cargo-insta" = "1.49.0"
-"cargo:cargo-nextest" = "0.9.154"
 changie = "1.27.0"
 cosign = "3.1.7"
+entire = "latest"
 # The two tools for the licenses and the crates of a release come as programs, and not as crates,
 # because a build of them takes minutes.
 "github:CycloneDX/cyclonedx-rust-cargo" = { version = "0.5.10", version_prefix = "cargo-cyclonedx-" }
 "github:EmbarkStudios/cargo-about" = "0.9.3"
+# cargo-insta.
+"github:mitsuhiko/insta" = "1.49.0"
+# cargo-nextest. The tags of its releases start with the name of the program. An install fails if
+# GitHub has no attestation for the file.
+"github:nextest-rs/nextest" = { version = "0.9.154", version_prefix = "cargo-nextest-", attestations_since = "0.9.154" }
 gitleaks = "8.30.1"
 hk = "2.19.0"
 node = "26.15.1"
-"npm:@fission-ai/openspec" = "2.4.2"
+"npm:@fission-ai/openspec" = "2.5.0"
 pnpm = "12.31.0"
 protoc = "37.1"
 # uv installs it, with the Python of this table. The tests read the workflows with PyYAML.

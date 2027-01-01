@@ -111,7 +111,9 @@ impl TypedQueue {
     }
 }
 
-/// The fills of the histories, and the `typed` events of each world.
+/// The fills of the histories, and the `typed` events of each world. In this file, a Reset is one to
+/// another journal. A Reset for other streams of the same journal forgets nothing here. It only
+/// starts each failed fill again, as a resume does.
 #[derive(Debug, Default)]
 pub(crate) struct Fills {
     /// The count of the Resets of the stream.
@@ -532,7 +534,8 @@ impl State {
         }
     }
 
-    /// Starts the fill of each world whose fill failed, after the stream resumed.
+    /// Starts the fill of each world whose fill failed, after the stream resumed or gave the events
+    /// again with other streams.
     pub(crate) fn fill_resume(&mut self) {
         self.fills.resume(self.session.worlds().map(World::id));
         self.ask_fill();

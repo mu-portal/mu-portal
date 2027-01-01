@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
           # For a pull request, the base of the filter needs the two parents of its test merge.
           fetch-depth: 2
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           version: v2026.12.21
           install_args: uv
@@ -70,8 +70,8 @@ jobs:
           predicate-quantifier: some-with-excludes
           # The output `rust_files` holds the changed files outside the skipped paths.
           list-files: json
-          # `rust` is each file outside the skipped paths. The checkout of the job rust and hk.pkl
-          # hold the same paths.
+          # `rust` is each file outside the skipped paths. The checkout of the job rust holds the
+          # same paths.
           filters: |
             rust:
               - '**'
@@ -194,7 +194,7 @@ jobs:
             rust
             mise
       # With a volume, this job reads and writes no cache of GitHub.
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           version: v2026.12.21
           cache: ${{ steps.cache.outputs.kind != 'namespace' }}
@@ -225,7 +225,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           version: v2026.12.21
       - run: mise run docs:check
@@ -237,11 +237,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           version: v2026.12.21
-      # The checks of the hook before a commit. Each one is a step here, so that no edit of hk.pkl
-      # can take a check out of CI. The task `check` of the job `rust` holds `fmt`.
+      # The checks that the jobs `rust` and `docs` do not hold. CI runs tasks and not the git hooks.
+      # The task `lint:files` reads its three steps from hk.pkl.
       - run: mise run lint:files
       - run: mise run lint:actions
       - run: mise run lint:changes
@@ -263,7 +263,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           version: v2026.12.21
       - run: mise run lint:pr-title

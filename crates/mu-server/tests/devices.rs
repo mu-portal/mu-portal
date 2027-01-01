@@ -293,6 +293,7 @@ impl Server {
             source: Source::Game,
             text: text.to_owned(),
             depth: 0,
+            metadata: mu_core::Metadata::default(),
             streams: mu_config::stream::Streams::main(),
         };
         self.setup.journal.append(&line).unwrap();
@@ -1290,6 +1291,35 @@ async fn a_pairing_after_a_revoke_gives_a_new_id() {
     let list = server.list().await;
     let laptop = list.iter().find(|device| device.name == "laptop").unwrap();
     assert_ne!(laptop.id, before);
+}
+
+#[tokio::test]
+async fn a_call_with_no_id_of_a_device() {
+    let server = Setup::new().start();
+    let host = server.host(proto::DeviceServiceClient::new);
+    let refusals = [
+        host.rename_device(proto::RenameDeviceRequest::default())
+            .await
+            .map(drop),
+        host.get_device_settings(proto::GetDeviceSettingsRequest::default())
+            .await
+            .map(drop),
+        host.save_device_settings(proto::SaveDeviceSettingsRequest::default())
+            .await
+            .map(drop),
+        host.revoke_device(proto::RevokeDeviceRequest::default())
+            .await
+            .map(drop),
+    ];
+    for refusal in refusals {
+        let error = refusal.unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidArgument);
+        let message = error.message.unwrap_or_default();
+        assert!(
+            message.contains("id: required") && message.contains("different builds"),
+            "{message}"
+        );
+    }
 }
 
 #[tokio::test]

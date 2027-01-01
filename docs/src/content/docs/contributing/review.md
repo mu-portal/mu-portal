@@ -9,7 +9,7 @@ A pull request goes through the checks and the reviews of the project first. Cod
 
 ## The order of the steps
 
-1. Finish the work, and run `mise run check`.
+1. Finish the work, and [run the tests of what changed](/contributing/build/#run-the-tests-of-what-changed).
 2. For an OpenSpec change, run the implementation review.
 3. Run the suite review on the branch, and handle its findings.
 4. Open the pull request, and wait until the check `ci-ok` passes.
@@ -144,7 +144,7 @@ Two texts tell CodeRabbit what to report, and what not to report, in some files.
 | Text | Files | What it reports |
 |---|---|---|
 | `no-test-of-text.md` | `crates/**/*.rs` | A Rust test that opens a file in a skipped path, checks what a text says, or proves a tool |
-| `no-rust-for-text.md` | `.github/workflows/**` and `hk.pkl` | A change that starts a Rust build for a change of only skipped paths, or that lets a change of code skip the check. The [skipped paths](/contributing/build/#changes-that-skip-the-rust-check) hold not only texts, but also the scripts and the workflows of a release |
+| `no-rust-for-text.md` | `.github/workflows/**` | A change that starts a Rust build for a change of only skipped paths, or that lets a change of code skip the check. The [skipped paths](/contributing/build/#changes-that-skip-the-rust-check) hold not only texts, but also the scripts and the workflows of a release |
 
 The texts are in the folder `.coderabbit/instructions/`. The YAML view of the web settings and the CodeRabbit MCP server do not take path instructions. Each file starts with its `id`, its `name` and its `paths`. If one file has a wrong or unknown field, CodeRabbit stops the review and reports the error in a check of the pull request.
 

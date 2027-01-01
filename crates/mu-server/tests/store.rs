@@ -1869,6 +1869,7 @@ fn event_of(world: &str) -> mu_core::NewEvent {
         source: mu_core::Source::Game,
         text: "earlier".to_owned(),
         depth: 0,
+        metadata: mu_core::Metadata::default(),
         streams: mu_config::stream::Streams::main(),
     }
 }
@@ -2082,6 +2083,25 @@ impl mu_core::Journal for NoRename {
         limit: usize,
     ) -> Result<mu_core::Opened, mu_core::JournalError> {
         self.journal.open(from, limit)
+    }
+
+    fn set_streams(
+        &self,
+        world: &mu_core::WorldName,
+        change: &mu_core::StreamsChange,
+    ) -> Result<(), mu_core::JournalError> {
+        self.journal.set_streams(world, change)
+    }
+
+    fn stream_rules(
+        &self,
+        world: &mu_core::WorldName,
+    ) -> Result<Option<mu_core::Fingerprint>, mu_core::JournalError> {
+        self.journal.stream_rules(world)
+    }
+
+    fn stream_versions(&self) -> &mu_core::StreamVersions {
+        self.journal.stream_versions()
     }
 
     fn last(&self) -> mu_core::Seq {

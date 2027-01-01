@@ -111,68 +111,25 @@ The query option `connect_wait` SHALL be the longest time, in seconds, that a cl
 - **WHEN** the user runs `mu config show --server "unix://<dir>/s.sock?connect_wait=0.2" --device laptop`
 - **THEN** the exit status is 1, and stderr contains `<dir>/s.sock` and `0.2`
 
-### Requirement: The device name
-`mu client` and `mu config` SHALL take the device name from the flag `--device`, then from `MU_DEVICE`. An empty `MU_DEVICE` SHALL count as unset. With neither, the device name SHALL be the host name of the machine in lowercase. A device name SHALL have 1 to 64 characters from `a` to `z`, `0` to `9`, `-`, `_` and `.`. Another name SHALL stop the command with exit status 1, and stderr SHALL name it.
-
-#### Scenario: The device variable
-- **GIVEN** `clients/devices/laptop.toml` holds `echo = "hide"`, a server serves that directory on `<dir>/s.sock`, and `MU_DEVICE` is `laptop`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
-- **THEN** stdout holds `echo = "hide"` with the source `clients/devices/laptop.toml`
-
-#### Scenario: The device flag wins
-- **GIVEN** `clients/devices/laptop.toml` holds `echo = "hide"`, a server serves that directory on `<dir>/s.sock`, and `MU_DEVICE` is `desk`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** stdout holds `echo = "hide"` with the source `clients/devices/laptop.toml`
-
-#### Scenario: An empty device variable
-- **GIVEN** `<host>` is the host name of the test machine in lowercase, `clients/devices/<host>.toml` holds `echo = "hide"`, a server serves that directory on `<dir>/s.sock`, and `MU_DEVICE` is the empty string
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
-- **THEN** stdout holds `echo = "hide"` with the source `clients/devices/<host>.toml`
-
-#### Scenario: The host name
-- **GIVEN** `<host>` is the host name of the test machine in lowercase
-- **AND** `clients/devices/<host>.toml` holds `echo = "hide"`, and a server serves that directory on `<dir>/s.sock`
-- **AND** neither `MU_DEVICE` nor `--device` is given
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
-- **THEN** stdout holds `echo = "hide"` with the source `clients/devices/<host>.toml`
-
-#### Scenario: A bad name
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device "my laptop"`
-- **THEN** the exit status is 1, and stderr contains `my laptop`
-
-#### Scenario: A name of 64 characters
-- **GIVEN** a server serves `<dir>` on `<dir>/s.sock`, and `<name>` is 64 times the letter `a`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device <name>`
-- **THEN** the exit status is 0
-
-#### Scenario: A name of 65 characters
-- **GIVEN** `<name>` is 65 times the letter `a`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device <name>`
-- **THEN** the exit status is 1, and stderr contains `<name>`
-
-#### Scenario: An empty device flag
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device ""`
-- **THEN** the exit status is 1, and stderr contains `device`
-
 ### Requirement: The client names itself to the server
-`mu client` SHALL ask the server for the configuration of the kind `tui`, the OS of the machine, and its device name. The OS SHALL be `macos` on macOS and `linux` on Linux.
+`mu client` SHALL ask the server for the configuration of the kind `tui` and the OS of the machine. The request SHALL hold no name of a device. The OS SHALL be `macos` on macOS and `linux` on Linux.
 
 #### Scenario: The kind layer applies
 - **GIVEN** `clients/kinds/tui.toml` holds `echo = "hide"`, and a server serves that directory with the fake world `alpha/aria`
 - **AND** the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`
-- **WHEN** the user starts `mu client --device laptop`, types `hello` and presses Enter
+- **WHEN** the user starts `mu client` on the device `laptop`, types `hello` and presses Enter
 - **THEN** the pane of `sent` shows no row that starts with `> `
 
 #### Scenario: The device layer applies
-- **GIVEN** `clients/devices/laptop.toml` holds `echo = "hide"`, and a server serves that directory with the fake world `alpha/aria`
+- **GIVEN** `clients/devices/<id of laptop>.toml` holds `echo = "hide"`, and a server serves that directory with the fake world `alpha/aria`
 - **AND** the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`
-- **WHEN** the user starts `mu client --device laptop`, types `hello` and presses Enter
+- **WHEN** the user starts `mu client` on the device `laptop`, types `hello` and presses Enter
 - **THEN** the pane of `sent` shows no row that starts with `> `
 
 #### Scenario: The OS layer applies
 - **GIVEN** `clients/os/<os>.toml` for the OS of the test holds `echo = "hide"`, and a server serves that directory with the fake world `alpha/aria`
 - **AND** the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`
-- **WHEN** the user starts `mu client --device laptop`, types `hello` and presses Enter
+- **WHEN** the user starts `mu client` on the device `laptop`, types `hello` and presses Enter
 - **THEN** the pane of `sent` shows no row that starts with `> `
 
 ### Requirement: A URL names a joined server
@@ -215,7 +172,7 @@ WHERE the pairing file holds one server, and neither `--server` nor `MU_SERVER` 
 - **THEN** stdout shows the configuration of the server on `<dir>/s.sock`
 
 ### Requirement: A joined server needs no socket
-WHEN a verb uses a joined server, it SHALL check no socket directory, create no socket directory and start no server. The verbs `mu client`, `mu world`, `mu layout`, `mu config`, `mu secret` and `mu journal` SHALL work on a joined server, each within the scope of the device.
+WHEN a verb uses a joined server, it SHALL check no socket directory, create no socket directory and start no server. The verbs `mu client`, `mu world`, `mu layout`, `mu config`, `mu secret`, `mu journal` and `mu device` SHALL work on a joined server, each within the scope of the device.
 
 #### Scenario: A client on a joined server
 - **GIVEN** the device joined a server with the fake world `alpha/aria`, and `XDG_RUNTIME_DIR` is an empty directory

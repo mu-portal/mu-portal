@@ -272,6 +272,25 @@ impl LineStore {
         chunk.records.get(offset % CHUNK_LINES)?.game
     }
 
+    /// Drops every line that is not a notice of the client. Each notice gets a new number.
+    fn clear_events(&mut self) {
+        let kinds = self.chunks.iter().flat_map(|chunk| &chunk.records);
+        let notices: Vec<Line> = (self.base..)
+            .zip(kinds)
+            .filter(|(_, record)| matches!(record.kind, LineKind::Notice(_)))
+            .filter_map(|(number, _)| self.line(number))
+            .collect();
+        self.clear();
+        for notice in notices {
+            let text = StyledText {
+                text: notice.text,
+                runs: notice.runs,
+                left_out: notice.left_out,
+            };
+            self.push(notice.owner.as_deref(), notice.kind, &text, None, None);
+        }
+    }
+
     /// The line `number`, if the store keeps it.
     fn line(&self, number: u64) -> Option<Line> {
         if number < self.first || number >= self.end {
@@ -546,14 +565,27 @@ impl Panes {
     /// Clears each pane whose key `wanted` takes: its lines and its unfinished line go, and the
     /// numbers of its lines go on. Gives the ids of the panes that were not empty.
     pub(crate) fn clear_where(&mut self, wanted: impl Fn(&PaneKey) -> bool) -> Vec<PaneId> {
+        self.empty_where(wanted, LineStore::clear)
+    }
+
+    /// Like [`Self::clear_where`], but each notice of the client stays, with a new number.
+    pub(crate) fn clear_events_where(&mut self, wanted: impl Fn(&PaneKey) -> bool) -> Vec<PaneId> {
+        self.empty_where(wanted, LineStore::clear_events)
+    }
+
+    fn empty_where(
+        &mut self,
+        wanted: impl Fn(&PaneKey) -> bool,
+        empty: impl Fn(&mut LineStore),
+    ) -> Vec<PaneId> {
         let mut cleared = Vec::new();
         for (index, pane) in self.panes.iter_mut().enumerate() {
             let Some(pane) = pane else {
                 continue;
             };
-            let empty = pane.lines.bounds().newest.is_none() && pane.unfinished.is_none();
-            if !empty && wanted(&pane.key) {
-                pane.lines.clear();
+            let is_empty = pane.lines.bounds().newest.is_none() && pane.unfinished.is_none();
+            if !is_empty && wanted(&pane.key) {
+                empty(&mut pane.lines);
                 pane.boundaries = Boundaries::default();
                 pane.unfinished = None;
                 cleared.push(PaneId::at(index));

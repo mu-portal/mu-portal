@@ -371,6 +371,25 @@ mod tests {
             self.journal.open(from, limit)
         }
 
+        fn set_streams(
+            &self,
+            world: &WorldName,
+            change: &crate::journal::StreamsChange,
+        ) -> Result<(), JournalError> {
+            self.journal.set_streams(world, change)
+        }
+
+        fn stream_rules(
+            &self,
+            world: &WorldName,
+        ) -> Result<Option<crate::journal::Fingerprint>, JournalError> {
+            self.journal.stream_rules(world)
+        }
+
+        fn stream_versions(&self) -> &crate::journal::StreamVersions {
+            self.journal.stream_versions()
+        }
+
         fn last(&self) -> Seq {
             self.journal.last()
         }

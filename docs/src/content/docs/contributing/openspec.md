@@ -63,7 +63,7 @@ The workflows of the Project set most of the status. You set the rest by hand.
 | A pull request links to the issue | In review |
 | The issue closes | Done |
 | The issue opens again | Next |
-| You choose the next item. For a change, it is the next change of the plan | Next, by hand |
+| You choose the next item. For a change, it is the next change in the order of the plans | Next, by hand |
 | The work starts | In progress, by hand |
 
 To set a field from the shell, use `gh project item-edit` with the id of the item, the field and the option. `gh project field-list` prints the ids of the fields and their options.
@@ -81,7 +81,7 @@ An issue can also have a theme label, such as `theme:surfaces`, which joins the 
 
 The milestone of an issue is the phase that it serves. An issue with no milestone is not planned for a phase yet. A change that closes gets the milestone of its phase.
 
-Each phase has one plan issue with the label `kind:plan`. The sub-issues of the plan are the changes of the phase, in order. If a change needs another change first, the issue of the first change blocks the issue of the second, as a GitHub issue dependency. The next change is the first open sub-issue that no open issue blocks. The plan issue holds no status, because the Project holds it. So an archive does not edit the plan.
+Each phase has a plan issue with the label `kind:plan` and the milestone of the phase. The sub-issues of the plan are the changes of the phase, in order. GitHub allows 100 sub-issues for one issue. If the plan is full, open a further plan issue with the same label and milestone. Say in its body which issue it continues, and name the new issue in the body of that one. Do not move a sub-issue out of the full plan. The order of the changes is then the sub-issues of each plan, the plan with the lower issue number first. If a change needs another change first, the issue of the first change blocks the issue of the second, as a GitHub issue dependency. The next change is the first open sub-issue in that order that no open issue blocks. A plan issue holds no status, because the Project holds it. So an archive does not edit a plan.
 
 ### Priority
 
@@ -103,7 +103,7 @@ When an issue needs another issue first, the first issue blocks the second, as a
 
 1. Take the items at Next.
 2. Drop each item that an open issue blocks.
-3. Take the item with the highest priority. Between two changes of the same priority, take the first one in the order of the plan.
+3. Take the item with the highest priority. Between two changes of the same priority, take the first one in the order of the plans.
 
 ### Follow-up issues
 
@@ -111,17 +111,17 @@ A review can defer rows to follow-up issues. Each follow-up issue gets the label
 
 ### The end of a phase
 
-When every change of the plan is closed, the owner triages the open issues before the phase closes:
+When every change in each plan of the phase closes, the owner triages the open issues before the phase closes:
 
 1. Run the audit.
 2. Read each open issue of the milestone of the phase, and each Parked issue with no milestone.
 3. Keep in the phase only the issues that the acceptance outcome needs. Set each one to Next and give it a priority.
 4. Group the other follow-up issues into themed parent issues with sub-issues, so that no deferred row is lost. A parent gets the milestone of the phase that will do its work, or no milestone. Its sub-issues get the same milestone.
-5. Write the close-out order in a part "Close-out" of the plan issue.
+5. Write the close-out order in a part "Close-out" of the last plan issue of the phase.
 6. Open one acceptance issue with the label `test`, for the acceptance outcome of the phase. The issues that the outcome needs first block it.
 7. Read the ideas, and give each one a milestone or leave it Parked.
 
-After the acceptance issue closes, the phase is done. Close the plan issue and the milestone, and open the plan issue of the next phase.
+After the acceptance issue closes, the phase is done. Close each plan issue of the phase and the milestone, and open the plan issue of the next phase.
 
 ### The audit
 

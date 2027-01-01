@@ -10,8 +10,9 @@ use futures::future::BoxFuture;
 use futures::{Stream, StreamExt as _};
 use mu_client::{
     ApiStream, ApiTransport, ClientEvent, JournalId, LostCause, NotAccepted, OpenError,
-    PortalClient, Position, UnixTransport,
+    PortalClient, Position, ResetCause, UnixTransport,
 };
+use mu_fake_server::{Listening, Script, ScriptedGame};
 use rustix::process::Signal;
 use tokio::sync::watch;
 
@@ -22,7 +23,7 @@ use support::process::{
 
 mod support;
 
-use support::SendText as _;
+use support::{ConfigDir, SendText as _, reload, rule, succeeded};
 
 type Events = Pin<Box<dyn Stream<Item = ClientEvent> + Send>>;
 
@@ -79,6 +80,22 @@ fn seqs(items: &[ClientEvent]) -> Vec<u64> {
             _ => None,
         })
         .collect()
+}
+
+/// The position of the event `last` after the reset `item`.
+fn at(item: &ClientEvent, last: u64) -> Position {
+    match item {
+        ClientEvent::Reset {
+            journal_id,
+            streams_version,
+            ..
+        } => Position {
+            journal: journal_id.clone(),
+            streams_version: streams_version.clone(),
+            last,
+        },
+        other => panic!("not a reset: {other:?}"),
+    }
 }
 
 fn journal_of(item: &ClientEvent) -> JournalId {
@@ -235,8 +252,8 @@ async fn resume_after_restart_with_a_journal_file() {
     assert_eq!(after, 1);
 }
 
-/// A server whose journal holds the events 1 to 5, and the id of its journal.
-async fn five_events() -> (ServerProcess, JournalId) {
+/// A server whose journal holds the events 1 to 5, and the position of the event 3.
+async fn five_events() -> (ServerProcess, Position) {
     let (mut session, _relay) = relayed(builder()).await;
     let first = session
         .next_item("the first hello", |item| {
@@ -246,7 +263,8 @@ async fn five_events() -> (ServerProcess, JournalId) {
     send(&session.server, "before").await;
     line(&mut session, "You say, \"before\"").await;
     assert_eq!(seqs(session.items()), [1, 2, 3, 4, 5]);
-    (session.server, journal_of(&first))
+    let position = at(&first, 3);
+    (session.server, position)
 }
 
 /// The first item of a new stream of `server` from `from`, and the number of its first event.
@@ -270,17 +288,18 @@ fn resets_to(item: &ClientEvent, journal: &JournalId) -> bool {
 
 #[tokio::test]
 async fn a_stream_from_a_position_resumes() {
-    let (server, journal) = five_events().await;
-    let (first, seq) = opened_from(&server, Some(Position { journal, last: 3 })).await;
+    let (server, position) = five_events().await;
+    let (first, seq) = opened_from(&server, Some(position)).await;
     assert_eq!((first, seq), (ClientEvent::Resumed { last_seq: 5 }, 4));
 }
 
 #[tokio::test]
 async fn a_position_of_another_journal_starts_again() {
-    let (server, journal) = five_events().await;
+    let (server, position) = five_events().await;
+    let journal = position.journal.clone();
     let older = Position {
         journal: "01BX5ZZKBKACTAV9WEVGEMMVRZ".to_owned().into(),
-        last: 3,
+        ..position
     };
     let (first, seq) = opened_from(&server, Some(older)).await;
     assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");
@@ -288,10 +307,11 @@ async fn a_position_of_another_journal_starts_again() {
 
 #[tokio::test]
 async fn a_position_past_the_end_starts_again() {
-    let (server, journal) = five_events().await;
+    let (server, position) = five_events().await;
+    let journal = position.journal.clone();
     let past = Position {
-        journal: journal.clone(),
         last: 9,
+        ..position
     };
     let (first, seq) = opened_from(&server, Some(past)).await;
     assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");
@@ -299,10 +319,11 @@ async fn a_position_past_the_end_starts_again() {
 
 #[tokio::test]
 async fn a_position_at_the_largest_number_starts_again() {
-    let (server, journal) = five_events().await;
+    let (server, position) = five_events().await;
+    let journal = position.journal.clone();
     let largest = Position {
-        journal: journal.clone(),
         last: u64::MAX,
+        ..position
     };
     let (first, seq) = opened_from(&server, Some(largest)).await;
     assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");
@@ -310,9 +331,119 @@ async fn a_position_at_the_largest_number_starts_again() {
 
 #[tokio::test]
 async fn a_stream_with_no_position_starts_from_the_first_event() {
-    let (server, journal) = five_events().await;
+    let (server, position) = five_events().await;
+    let journal = position.journal;
     let (first, seq) = opened_from(&server, None).await;
     assert_eq!((resets_to(&first, &journal), seq), (true, 1), "{first:?}");
+}
+
+const BEEP: &str = "Bob beeps you.";
+
+/// A session on a world whose game said [`BEEP`], with its stream through a relay.
+struct Beeped {
+    session: Session,
+    relay: Relay,
+    config: ConfigDir,
+    /// The first reset of the stream.
+    first: ClientEvent,
+    _listening: Listening,
+}
+
+impl Beeped {
+    async fn start() -> Self {
+        let game = ScriptedGame::new(Script::new().send(format!("{BEEP}\r\n")));
+        let listening = game.listen().await.unwrap();
+        // A reload changes only a configured world.
+        let config = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n");
+        let server = ServerBuilder::new()
+            .arg("--journal-kind")
+            .arg("memory")
+            .arg("--config")
+            .arg(config.path());
+        let (mut session, relay) = relayed(server).await;
+        let first = session.next_item("the first hello", is_reset).await;
+        line(&mut session, BEEP).await;
+        Self {
+            session,
+            relay,
+            config,
+            first,
+            _listening: listening,
+        }
+    }
+
+    /// Adds a rule that sends [`BEEP`] to the stream `pages`, and reloads.
+    async fn change_the_rules(&self) {
+        let beep = rule("beep", "pattern = 'beeps you'\nstream = \"pages\"");
+        std::fs::write(self.config.path().join("global.toml"), beep).unwrap();
+        succeeded(&reload(self.session.server.socket()).await);
+    }
+
+    /// Waits for a reset that names the change of the streams, and reads up to [`BEEP`]. The events
+    /// have the numbers of the first read, and the line is in `pages`.
+    async fn reads_again(&mut self) {
+        let before = seqs(self.session.items());
+        let again = self.session.next_item("the second reset", is_reset).await;
+        let journal = journal_of(&self.first);
+        assert!(changes_streams(&again, &journal), "{again:?}");
+        line(&mut self.session, BEEP).await;
+        let items = self.session.items();
+        let after = &items[items.iter().rposition(is_reset).unwrap()..];
+        let Some(ClientEvent::Event(beep)) = after.last() else {
+            panic!("no event: {after:?}");
+        };
+        assert_eq!(
+            (seqs(after), &beep.streams),
+            (before, &vec!["pages".to_owned()])
+        );
+    }
+}
+
+fn is_reset(item: &ClientEvent) -> bool {
+    matches!(item, ClientEvent::Reset { .. })
+}
+
+/// Whether `item` says that the streams of the journal `journal` changed.
+fn changes_streams(item: &ClientEvent, journal: &JournalId) -> bool {
+    resets_to(item, journal)
+        && matches!(
+            item,
+            ClientEvent::Reset {
+                cause: ResetCause::Streams,
+                ..
+            }
+        )
+}
+
+#[tokio::test]
+async fn a_position_with_another_version_of_the_streams() {
+    let beeped = Beeped::start().await;
+    beeped.change_the_rules().await;
+    let (first, seq) = opened_from(&beeped.session.server, Some(at(&beeped.first, 1))).await;
+    let changes = changes_streams(&first, &journal_of(&beeped.first));
+    assert_eq!((changes, seq), (true, 1), "{first:?}");
+}
+
+#[tokio::test]
+async fn the_rules_changed_while_the_client_was_away() {
+    let mut beeped = Beeped::start().await;
+    beeped.relay.hold();
+    assert!(beeped.relay.cut() >= 1, "no connection to cut");
+    let is_lost = |item: &ClientEvent| matches!(item, ClientEvent::Lost(_));
+    beeped.session.next_item("the loss", is_lost).await;
+    beeped.change_the_rules().await;
+    beeped.relay.release();
+    beeped.reads_again().await;
+}
+
+#[tokio::test]
+async fn a_rule_changes_while_a_client_reads() {
+    let mut beeped = Beeped::start().await;
+    beeped.change_the_rules().await;
+    beeped.reads_again().await;
+    let losses = beeped.session.items().iter();
+    let losses = losses.filter(|item| matches!(item, ClientEvent::Lost(_)));
+    assert_eq!(losses.count(), 0);
 }
 
 #[tokio::test]

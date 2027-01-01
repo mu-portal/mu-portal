@@ -13,9 +13,9 @@ def change(n: int, milestone: dict | None = PHASE) -> dict:
     return {"number": n, "labels": [{"name": "kind:change"}], "milestone": milestone}
 
 
-def plan(*subs: tuple[int, bool, bool]) -> dict:
+def plan(*subs: tuple[int, bool, bool], number: int = 61) -> dict:
     return {
-        "number": 61,
+        "number": number,
         "milestone": "Phase 1",
         "subs": [{"number": n, "open": o, "blocked": b} for n, o, b in subs],
     }
@@ -84,6 +84,10 @@ class PlanGaps(unittest.TestCase):
         bug = {"number": 2, "labels": [{"name": "bug"}], "milestone": PHASE}
         self.assertEqual(plan_gaps([bug], {}, [plan()]), [])
 
+    def test_a_plan_without_a_milestone_takes_no_change(self) -> None:
+        loose = {**plan(), "milestone": None}
+        self.assertEqual(plan_gaps([change(3, None)], {}, [loose]), [])
+
     def test_next_is_the_first_open_unblocked_sub_issue(self) -> None:
         subs = plan(
             (1, False, False), (2, True, True), (3, True, False), (4, True, False)
@@ -100,6 +104,34 @@ class PlanGaps(unittest.TestCase):
             plan_gaps([change(2)], {2: "Next"}, [plan((2, True, True))]),
             ["next-out-of-order #2 (the first open, unblocked: none)"],
         )
+
+
+class TwoPlansOfOneMilestone(unittest.TestCase):
+    def test_a_change_in_either_plan_is_no_gap(self) -> None:
+        plans = [plan((1, True, False)), plan((2, True, False), number=70)]
+        self.assertEqual(plan_gaps([change(1), change(2)], {}, plans), [])
+
+    def test_a_change_outside_both_names_each_plan(self) -> None:
+        plans = [plan(number=70), plan()]
+        self.assertEqual(
+            plan_gaps([change(3)], {}, plans),
+            ["change-not-in-plan #3 is no sub-issue of #61 or #70"],
+        )
+
+    def test_the_lower_plan_number_comes_first(self) -> None:
+        plans = [plan((2, True, False), number=70), plan((1, True, False))]
+        self.assertEqual(plan_gaps([change(1)], {1: "Next"}, plans), [])
+        self.assertEqual(
+            plan_gaps([change(2)], {2: "Next"}, plans),
+            ["next-out-of-order #2 (the first open, unblocked: #1)"],
+        )
+
+    def test_next_can_be_in_a_later_plan(self) -> None:
+        plans = [
+            plan((1, False, False), (2, True, True)),
+            plan((3, True, False), number=70),
+        ]
+        self.assertEqual(plan_gaps([change(3)], {3: "Next"}, plans), [])
 
 
 if __name__ == "__main__":
