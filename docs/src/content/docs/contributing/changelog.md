@@ -52,14 +52,14 @@ A note is for a user of `mu`. This work needs none:
 
 | When | Task | What it refuses |
 |---|---|---|
-| Before a commit that changes a file of Changie or `Cargo.toml`, and in CI | `lint:changes` | A bad note, a `CHANGELOG.md` that differs from the version files, and a wrong version in `Cargo.toml` |
+| In CI | `lint:changes` | A bad note, a `CHANGELOG.md` that differs from the version files, and a wrong version in `Cargo.toml` |
 | In CI, for a pull request | `lint:change-note` | A pull request that needs a note and has none |
 
 A note is bad if it has no body or an unknown kind. A file holds one note. A file in `.changes/unreleased/` that does not end in `.yaml` is bad too, because Changie does not read it.
 
 No check reads the settings of Changie in `.changie.yaml`. If a pull request changes them, its review makes sure that `changie merge` still writes the version in `Cargo.toml`, and that no kind raises the major number before the first major release.
 
-The hook before a push has no check for a note, because the title of a pull request is not known at a push.
+No hook checks for a note, because the title of a pull request is not known at a commit.
 
 The task `lint:change-note` reads the title of the pull request:
 
@@ -117,10 +117,11 @@ A test version comes from a branch that never merges. So `main` keeps its versio
 3. Collect the notes and keep them as unreleased notes: `changie batch v<version>-rc.1 --keep`
 4. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
 5. Write the version in `Cargo.lock`: `cargo update --workspace`
-6. Commit the files, and push the branch.
-7. Tag the commit and push the tag: `git tag -a v<version>-rc.1 -m "v<version>-rc.1"`, then `git push origin v<version>-rc.1`
+6. Run `mise run check`, `mise run lint:changes` and `mise run test:config`. CI does not run on this branch, and the gate of a release asks no check of a test version.
+7. Commit the files, and push the branch.
+8. Tag the commit and push the tag: `git tag -a v<version>-rc.1 -m "v<version>-rc.1"`, then `git push origin v<version>-rc.1`
 
-The pushed tag starts the release. After it is out, the version also goes to the branch `test` of the Homebrew tap, which no user gets. The hook before a push runs `mise run check` on the branch. CI does not run there, unless you open a pull request for it. Do not merge that pull request.
+The pushed tag starts the release. After it is out, the version also goes to the branch `test` of the Homebrew tap, which no user gets. CI does not run on your branch of the test version, unless you open a pull request for it. Do not merge that pull request.
 
 If a test version is wrong, correct the cause on `main` first. Then make the next test version, such as `-rc.2`, on a new branch. To use the same tag again, first make sure that no run of the workflow `release.yml` for this tag still runs. Cancel one that does, because it can publish its archives under the new tag. Then delete the release and its tag:
 
@@ -216,6 +217,6 @@ mise run release:generate
 
 That workflow calls `.github/workflows/release-build.yml`, which builds, signs and proves the files. It also calls `.github/workflows/release-tap.yml`, which updates the tap. The project wrote these two, so you edit them by hand. Each command in them is a task of `mise.toml`, and the other steps are actions of GitHub. The directory `packaging/` holds the settings of the license texts, of the SBOM and of the package.
 
-The task `lint:release` compares the generated workflow with the settings. The hook before a commit runs it, and so does CI.
+The task `lint:release` compares the generated workflow with the settings. CI runs it for each pull request and for each push to `main`.
 
 Renovate updates `dist` and the actions of the workflow in the settings, but it cannot write the workflow. So its pull request with the name "release tooling" fails in CI. Run the command above on its branch, then commit and push the result. After that push the pull request no longer merges by itself: turn its auto-merge off, and the owner merges it.
