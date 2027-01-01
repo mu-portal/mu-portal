@@ -180,6 +180,14 @@ fn click_at(app: &mut Client, column: u16, row: u16) {
     }
 }
 
+/// The rows of a screen of 80 columns.
+fn screen(app: &mut Client) -> String {
+    let buffer = draw(app, 80);
+    (0..buffer.area.height)
+        .map(|y| row(&buffer, y) + "\n")
+        .collect()
+}
+
 /// The line below `reply`, which holds its label.
 fn label_line(buffer: &Buffer, label: &str) -> String {
     row(buffer, place_of(buffer, label).1)
@@ -219,6 +227,41 @@ fn the_line_of_the_tab_all() {
         line.contains(" no target · name=text starts a page "),
         "{line}"
     );
+}
+
+#[test]
+fn the_look_of_a_conversation() {
+    let mut app = bound(&WIDE, &["Bob"], &[]);
+    click(&mut app, 80, "Bob");
+    insta::assert_snapshot!(screen(&mut app));
+}
+
+#[test]
+fn the_look_of_the_tab_all() {
+    let mut app = bound(&WIDE, &["Bob"], &[]);
+    insta::assert_snapshot!(screen(&mut app));
+}
+
+#[test]
+fn the_look_of_an_editor_with_no_target() {
+    let lines = [
+        &WIDE[..1],
+        &WIDE[2..],
+        &["[editors.reply]", r#"to = "pages""#],
+    ]
+    .concat();
+    let mut app = paged(&lines, &["Bob"], &[]);
+    insta::assert_snapshot!(screen(&mut app));
+}
+
+#[test]
+fn the_look_of_a_tab_with_unsent_text() {
+    let mut app = bound(&WIDE, &["Bob"], &[]);
+    page(&mut app, &["Joe"]);
+    click(&mut app, 80, "Bob");
+    type_text(&mut app, "yes");
+    click(&mut app, 80, "Joe");
+    insta::assert_snapshot!(screen(&mut app));
 }
 
 #[test]
@@ -611,6 +654,25 @@ fn up_in_the_conversation() {
     send(&mut app, "sure");
     click(&mut app, 80, "Bob");
     assert_eq!(up(&mut app), "yes");
+}
+
+#[test]
+fn a_rename_with_the_history_search_open() {
+    let mut app = two_persons(&BOTH);
+    click(&mut app, 80, "Bob");
+    focus(&mut app, "editor");
+    for text in ["look", "north", "west"] {
+        send(&mut app, text);
+    }
+    focus(&mut app, "reply");
+    send(&mut app, "yes");
+    send(&mut app, "sure");
+    press(&mut app, KeyCode::Char('r'), Modifiers::CONTROL);
+    let entry = EntryId::named("block-rename").expect("an entry");
+    let arg = Some("reply answer".to_owned());
+    update(&mut app, Msg::Run { entry, arg });
+    press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert_eq!(app.input(), "sure");
 }
 
 #[test]

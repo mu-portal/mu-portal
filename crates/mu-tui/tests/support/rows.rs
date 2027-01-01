@@ -115,7 +115,13 @@ impl Rows {
                 now_ms,
             } => {
                 let changed = self.retry();
-                let result = self.found(id).map(|at| {
+                let result = self.found(id).and_then(|at| {
+                    let row = &self.all[at];
+                    if let Some(theirs) = &row.target
+                        && (row.world != world || Some(theirs) != target.as_ref())
+                    {
+                        return Err(DraftRefusal::OtherTarget(theirs.clone()));
+                    }
                     let mut row = self.all.remove(at);
                     row.world = world;
                     row.editor = editor;
@@ -129,7 +135,7 @@ impl Rows {
                             row.holder = DraftHolder::Nobody;
                         }
                     }
-                    Draft { id, text }
+                    Ok(Draft { id, text })
                 });
                 let writes = self.written(changed || result.is_ok());
                 DraftAnswer::Pulled {
