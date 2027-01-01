@@ -225,7 +225,7 @@ The configuration is stale WHILE the newest store hash differs from the hash of 
 - **THEN** `mu-client` reports the failure, and it asks for no wait and no fetch
 
 ### Requirement: The event stream starts from a position
-A position is the journal and the number of the last event that a client read. WHERE a client gives a position, the event stream SHALL give the events after that number. IF the server has another journal, THEN the stream SHALL start again from the first event, and it SHALL say so. A journal that holds fewer events than that number SHALL do the same. With no position, the stream SHALL start from the first event.
+A position is the journal, the version of the streams and the number of the last event that a client read. WHERE a client gives a position, the event stream SHALL give the events after that number. IF the server has another journal, THEN the stream SHALL start again from the first event, and it SHALL say so. A journal that holds fewer events than that number, and another version of the streams, SHALL do the same. With no position, the stream SHALL start from the first event.
 
 #### Scenario: A position in the journal of the server
 - **GIVEN** a server whose journal holds the events 1 to 5, and a client that kept the position of event 3 of that journal
@@ -252,6 +252,12 @@ A position is the journal and the number of the last event that a client read. W
 #### Scenario: No position
 - **WHEN** a client opens the event stream with no position
 - **THEN** the stream says that it starts again, and its first event has the number 1
+
+#### Scenario: A position with another version of the streams
+- **GIVEN** a server whose journal holds the events 1 to 5, and a client that kept the position of event 3 of that journal
+- **AND** the user then added the rule `beep` with `pattern = 'beeps you'` and `stream = "pages"`, and ran `mu config reload`
+- **WHEN** the client opens the event stream from that position
+- **THEN** the stream says that it starts again, it names the same journal, and its first event has the number 1
 
 ### Requirement: A lost stream names its cause
 WHEN the event stream ends, `mu-client` SHALL report the loss one time, with its cause. The cause SHALL be an end by the server with no error, or the error of the stream. `mu-client` SHALL then open the stream again by itself, unless the server does not accept the client. An open that fails, or that the server refuses, SHALL give no second report.
@@ -491,3 +497,12 @@ The crate `mu-client` SHALL depend on no crate of a network transport, such as a
 #### Scenario: The client library links no transport library
 - **WHEN** the link check reads the resolved graph of the workspace
 - **THEN** `mu-client` links none of `rustls`, `tokio-rustls`, `hyper-rustls`, `native-tls` and `iroh`
+
+### Requirement: A change of the streams is no loss
+WHEN the server ends the event stream with a message that names a new version of the streams, `mu-client` SHALL report no loss. It SHALL open the stream again at once, from the first event, and the stream SHALL say that it starts again.
+
+#### Scenario: A rule changes while a client reads
+- **GIVEN** a client that read the events 1 to 5 of a server and waits for the next one
+- **WHEN** the user adds the rule `beep` with `pattern = 'beeps you'` and `stream = "pages"`, and runs `mu config reload`
+- **THEN** the stream reports no loss, the sum `mu.client.stream.losses` stays 0, and the stream says that it starts again
+- **AND** the next event that the client reads has the number 1
