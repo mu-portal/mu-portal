@@ -6123,7 +6123,7 @@ fn forward_and_back_with_the_default_keys() {
     assert_eq!(model.input(), "");
 }
 
-/// The layout with the output `pages` of the group `player`, at `width` of the screen.
+/// The layout with the output `pages` of `group` on the line `place`.
 fn pages_at(model: &mut Client, place: &str, group: &str) {
     let group = format!(r#"group = "{group}""#);
     with_layouts(

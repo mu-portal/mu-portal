@@ -281,12 +281,14 @@ impl PortalClient {
     }
 
     /// Records `text`, which the player typed and sent or ran as a client command, in the input
-    /// history of `world`, and gives the number of its event. The game never gets it.
+    /// history of `world`, and gives the number of its event. The game never gets it. `to` holds
+    /// the persons that a bound editor had the text for: an empty list is the tab `all`, and `None`
+    /// is an editor with no binding.
     ///
     /// # Errors
     ///
     /// A [`ClientError`] if the call fails, such as `not_found` for a world that the server does
-    /// not have, or `invalid_argument` for a text that the server refuses.
+    /// not have, or `invalid_argument` for a text or for names that the server refuses.
     pub async fn record_typed(
         &self,
         world: &NamedWorld,

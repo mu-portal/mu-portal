@@ -1544,9 +1544,9 @@ fn history_of_input(model: &Model) -> Option<(WorldId, Option<TabKey>)> {
 }
 
 /// Enter in the history search: closes it, and puts the entry at `place` of the history of the
-/// editor with the input focus in that editor, with the cursor at its end. A walk of the history starts at that
-/// entry, with the text of the editor as its draft. An open walk keeps its draft. With no
-/// `place`, nothing changes.
+/// editor with the input focus in that editor, with the cursor at its end. A walk of the history
+/// starts at that entry, with the text of the editor as its draft. An open walk keeps its draft.
+/// With no `place`, nothing changes.
 fn search_run(model: &mut Model, place: Option<usize>) -> Vec<Effect> {
     let (Some(place), Some((world, tab))) = (place, history_of_input(model)) else {
         return Vec::new();
@@ -1814,8 +1814,9 @@ fn open_view(model: &mut Model, layout: Layout) {
     fit_modal(model);
 }
 
-/// Gives the text of the pose editor to the core, which runs it as a command or sends it to the
-/// current world: as one line, or for `lines` as one line for each line of the text. The editor
+/// Gives the text of the editor with the input focus to the core, which runs it as a command or
+/// sends it to the current world or to the target of a bound editor: as one line, or for `lines` as
+/// one line for each line of the text. The editor
 /// keeps a text that the core refuses. After a load that dropped text, the first send of the editor
 /// that had the focus does not go, and a warning names `press`, the key that sent it, if there is
 /// one. The second value tells whether the text ran an entry of the group Scroll.

@@ -403,7 +403,8 @@ message RecordTypedRequest {
   // The id of the world: a ULID as text.
   string world_id = 3 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
   // The persons that a bound editor had the text for. No message is an editor with no binding.
-  // Names of more than 4096 bytes together are `invalid_argument`.
+  // The names as a JSON array and the 11 bytes of their key have at most 4096 bytes together.
+  // Longer names are `invalid_argument`.
   TypedTo to = 4;
 }
 

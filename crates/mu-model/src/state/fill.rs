@@ -458,7 +458,7 @@ impl Fills {
 }
 
 impl State {
-    /// Records `text`, which the player typed for `world`. Its call goes after the answers for the
+    /// Records `typed`, which the player typed for `world`. Its call goes after the answers for the
     /// texts of that world before it.
     pub(crate) fn record_typed(&mut self, world: &NamedWorld, typed: Typed) {
         self.fills.call(world.id());

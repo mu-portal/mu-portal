@@ -1,5 +1,5 @@
-//! The tables of the outputs and the quiet streams of a layout: their checks, their changes and
-//! their text.
+//! The tables of the outputs and the editors and the quiet streams of a layout: their checks,
+//! their changes and their text.
 
 use std::collections::BTreeMap;
 
@@ -9,7 +9,7 @@ use super::{BlockKind, BlockName, LayoutError, Step};
 use crate::stream::{MAIN, NOTICES, Patterns, StreamName};
 use crate::world_name::WorldPatterns;
 
-/// The most tables of a layout.
+/// The most tables of the outputs of a layout, and also the most tables of its editors.
 pub const TABLES_MAX: usize = 32;
 
 /// What the table `[outputs.<block>]` of a layout sets for the output `<block>`.

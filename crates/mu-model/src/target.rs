@@ -29,7 +29,8 @@ pub(crate) fn page_command(text: &str) -> Option<&str> {
 }
 
 /// The names and the text of a new page that `text` starts: `<names>=<text>`, with a comma between
-/// two names and with the `=` on the first line.
+/// two names and with the `=` on the first line. A name that starts with `:` or `;` gives none,
+/// because such a text is a pose that holds a `=`.
 fn new_page(text: &str) -> Option<(Vec<&str>, &str)> {
     let (names, _) = text.split('\n').next()?.split_once('=')?;
     let rest = &text[names.len() + 1..];
@@ -111,7 +112,8 @@ fn bound_lines<'a>(
 /// Where the text of a bound editor goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// No line of the layout places the output of the binding with `group = "player"`.
+    /// No line of the layout places the output of the binding with `group = "player"`, or the tab
+    /// in front has no world.
     Missing,
     /// The tab `all` is in front of the output, or the output has no tab yet.
     All,

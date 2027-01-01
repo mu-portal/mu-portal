@@ -235,7 +235,7 @@ impl EditorState {
     }
 }
 
-/// The target of the text of a bound editor with `target`.
+/// The form of `target` that the file of the drafts keeps.
 fn draft_target(target: &Target) -> DraftTarget {
     match target {
         Target::Missing => DraftTarget::Missing,
@@ -252,7 +252,7 @@ fn tab_target(tab: &TabKey) -> DraftTarget {
     }
 }
 
-/// What the row of the draft list and a warning say for `target`, in the words of the label.
+/// What the row of the draft list says for `target`, in the words of the label.
 pub(crate) fn target_words(words: &EditorTarget, target: &DraftTarget) -> String {
     match target {
         DraftTarget::Missing => words.no_target.clone(),

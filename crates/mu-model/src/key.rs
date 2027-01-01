@@ -163,8 +163,9 @@ pub(crate) fn world_block(
 }
 
 impl Snapshot {
-    /// What a client that shows this snapshot gives with a command. It names no block in
-    /// [`Seen::scroll`], because the snapshot does not know the scroll keys of the client.
+    /// What a client that shows this snapshot gives with a command. It has none in
+    /// [`Seen::scroll`] and [`Seen::editor`], because the snapshot does not know the scroll keys
+    /// and the input focus of the client.
     #[must_use]
     pub fn seen(&self) -> Seen {
         Seen {

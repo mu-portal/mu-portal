@@ -302,8 +302,8 @@ impl Layout {
     }
 
     /// Gives the block `old` the name `new`: on its line, in each anchor, for its table and in
-    /// each `to` of an editor. The order of the lines stays. An output keeps what it shows: unless mu gave `old`, a table
-    /// with no `show` gets the streams that `old` gave.
+    /// each `to` of an editor. The order of the lines stays. An output keeps what it shows: unless
+    /// mu gave `old`, a table with no `show` gets the streams that `old` gave.
     ///
     /// # Errors
     ///

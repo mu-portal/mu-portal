@@ -6,7 +6,7 @@ use mu_client::ClientEvent;
 use mu_config::{Choice, Kind};
 use mu_model::{
     AlertId, Changed, Command, ControlError, Conversation, Effect, Front, Input, Level, NextLayout,
-    NoticeInfo, Seen, Sent, Setup, ShownTab, StatePart, TabFront, TabInfo, Target,
+    NoticeInfo, Seen, Sent, Setup, ShownTab, StatePart, TabFront, TabId, TabInfo, Target,
 };
 use mu_proto::{GetClientConfigResponse, NamedLayout};
 use support::{
@@ -900,7 +900,8 @@ fn a_new_layout_drops_the_tabs() {
 fn a_new_layout_gives_new_tab_ids() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
-    assert_eq!(tabs(&rig, "comms").len(), 2);
+    let before: Vec<TabId> = tabs(&rig, "comms").iter().map(|tab| tab.id).collect();
+    assert_eq!(before.len(), 2);
     // Other `worlds` give the pane another owner, so only the way back shows that its tabs went.
     another_comms_layout(&rig, |comms| comms.worlds = vec!["*".to_owned()]);
     rig.snapshot();
@@ -912,6 +913,10 @@ fn a_new_layout_gives_new_tab_ids() {
     };
     apply(&rig, back);
     assert_eq!(tab_names(&rig, "comms"), ["[all]"]);
+    rig.line_in(ARIA, "[Public] Bob: yo", &["chan-public"]);
+    let after = tabs(&rig, "comms");
+    assert_eq!(after.len(), 2);
+    assert!(after.iter().all(|tab| !before.contains(&tab.id)));
 }
 
 #[test]
@@ -1547,7 +1552,6 @@ fn bound() -> Rig {
     rig
 }
 
-/// The target of the editor `reply`.
 fn reply_target(rig: &Rig) -> Option<Target> {
     rig.snapshot().targets.remove(&block("reply"))
 }

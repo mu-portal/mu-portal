@@ -557,13 +557,14 @@ impl State {
         history.older(tab, || draft).map(str::to_owned)
     }
 
-    /// The entry after the one of the walk of `world`, or its draft after the newest entry.
+    /// The entry after the one of the walk of the part `tab` of `world`, or its draft after the
+    /// newest entry.
     pub(crate) fn newer(&mut self, world: WorldId, tab: Option<&TabKey>) -> Option<String> {
         self.history_mut(world)?.newer(tab)
     }
 
-    /// The entry at `place` of the history of `world`, where the walk then is. An open walk keeps
-    /// its draft, and a new one keeps `draft`.
+    /// The entry at `place` of the part `tab` of the history of `world`, where the walk then is. An
+    /// open walk keeps its draft, and a new one keeps `draft`.
     pub(crate) fn walk_to(
         &mut self,
         world: WorldId,
@@ -576,8 +577,8 @@ impl State {
         history.walk_to(tab, place, || draft).map(str::to_owned)
     }
 
-    /// Ends the walk of `world` through its history. The text that the walk kept goes into the
-    /// history, unless it is one of `known`.
+    /// Ends the walk through the part `tab` of the history of `world`. The text that the walk kept
+    /// goes into the history, unless it is one of `known`.
     pub(crate) fn end_walk(&mut self, world: WorldId, tab: Option<&TabKey>, known: &[String]) {
         if let Some(history) = self.history_mut(world)
             && let Some(draft) = history.end_walk(tab)

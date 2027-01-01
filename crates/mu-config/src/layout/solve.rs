@@ -120,7 +120,7 @@ pub struct Solved {
     /// Each pane with room on the screen.
     pub panes: Vec<Placed>,
     /// The cells between two parts that both have room: one column between two columns, and
-    /// one row between two rows.
+    /// one row between two rows. Also the row below a bound editor on the bottom edge.
     pub dividers: Vec<Area>,
     /// The borders that a drag can move.
     pub borders: Vec<Border>,
@@ -146,7 +146,8 @@ struct Solver<'a> {
     rows_of: &'a dyn Fn(&BlockName, u16) -> u16,
     /// Whether the layout holds more than one `output`, so each pane of outputs has a title.
     titles: bool,
-    /// The count of rows between two parts of a split of rows.
+    /// The count of rows between two parts of a split of rows, and of the rule below a bound editor
+    /// on the bottom edge.
     row_gap: u16,
     /// The bound editors on the bottom edge of the screen. Each gets one more row, for a rule
     /// below it.

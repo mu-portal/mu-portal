@@ -102,10 +102,11 @@ impl Core {
         lines
     }
 
-    /// Runs the typed `text` as a command, or sends it to the current world of `seen`, which is
-    /// what the client showed. The current world of the core can be another one already, and the
-    /// text never goes to that one. A command acts on `seen`, as [`Self::run`] says. If the core
-    /// did not refuse the text, the client clears its editor.
+    /// Runs the typed `text` as a command, or sends it: to the target of a bound editor, and else
+    /// to the current world of `seen`, which is what the client showed. The current world of the
+    /// core can be another one already, and the text never goes to that one. A command acts on
+    /// `seen`, as [`Self::run`] says. If the core did not refuse the text, the client clears its
+    /// editor.
     #[must_use]
     pub fn send(&self, seen: Seen, text: String, mode: SendMode) -> Sent {
         self.act(|state| state.send(&seen, &text, mode))
@@ -207,7 +208,8 @@ impl Core {
         self.shared.state().matches(&text, cursor)
     }
 
-    /// The input history of `world`, the oldest entry first.
+    /// The input history of `world`, the oldest entry first: the part of the bound editors with the
+    /// tab key `tab`, or with none the part of the editors with no binding.
     #[must_use]
     #[expect(
         clippy::needless_pass_by_value,
@@ -218,8 +220,8 @@ impl Core {
         state.history(state.session.moved(world), tab.as_ref())
     }
 
-    /// The next older text of the history of `world`. The first step keeps `draft`, the text of the
-    /// editor of that world.
+    /// The next older text of the part `tab` of the history of `world`. The first step keeps
+    /// `draft`, the text of the editor of that world.
     #[must_use]
     #[expect(
         clippy::needless_pass_by_value,
@@ -231,8 +233,8 @@ impl Core {
         state.older(world, tab.as_ref(), draft)
     }
 
-    /// The next newer text of the history of `world`. After the newest one, it is the draft of the
-    /// first step.
+    /// The next newer text of the part `tab` of the history of `world`. After the newest one, it is
+    /// the draft of the first step.
     #[must_use]
     #[expect(
         clippy::needless_pass_by_value,
@@ -244,8 +246,9 @@ impl Core {
         state.newer(world, tab.as_ref())
     }
 
-    /// The text at `place` of the history of `world`, from 0 for the oldest. The next step of
-    /// [`Self::older`] or [`Self::newer`] starts there. If no walk is open, `draft` is the draft.
+    /// The text at `place` of the part `tab` of the history of `world`, from 0 for the oldest. The
+    /// next step of [`Self::older`] or [`Self::newer`] starts there. If no walk is open, `draft` is
+    /// the draft.
     #[must_use]
     #[expect(
         clippy::needless_pass_by_value,
@@ -288,7 +291,8 @@ impl Core {
     /// Takes the texts that came back for the worlds of `held`, each one time. The client puts
     /// each result into the editor of its world, which the result names by the id that `held`
     /// gave, or into the editor of the place of a bound editor. The other texts of a world and the
-    /// text that the editor held go into its history.
+    /// text that the editor held go into its history. The texts that came back together wait until
+    /// `held` names the place of each of them.
     #[must_use]
     pub fn take_returned(&self, held: Vec<Held>) -> Vec<Returned> {
         self.act(|state| state.take_returned(held))
@@ -394,7 +398,8 @@ impl Core {
 
     /// Asks to give the draft `id` to the editor `editor` of `world`. The draft `leave`, which
     /// this editor held, gets free and stays in the file. If a save of one of the two still fails,
-    /// or another client holds the draft, nothing changes.
+    /// another client holds the draft, or the draft has another target than `target`, nothing
+    /// changes. A draft with no target goes to each editor.
     #[must_use]
     pub fn pull_draft(
         &self,

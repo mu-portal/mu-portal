@@ -29,7 +29,8 @@ impl History {
 
     /// Adds `text` as the newest entry by the rule of [`Self::push`], but keeps each open walk on
     /// its entry. If the limit drops the entry of a walk, the walk moves to the new oldest entry
-    /// of its part, and keeps its draft. True if the history kept `text`.
+    /// of its part, and keeps its draft. If that part has no other entry, the walk stays open and
+    /// [`Self::walk_place`] gives none. True if the history kept `text`.
     pub fn arrive(&mut self, tab: Option<&TabKey>, text: &str) -> bool {
         let newest = self.part(tab).next_back();
         if text.is_empty() || newest.is_some_and(|entry| entry.text == text) {
