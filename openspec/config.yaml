@@ -143,7 +143,7 @@ operations:
         progress, and give the issue the milestone of its phase. Do not start a
         change that an open issue blocks
       - The issue of the change has the label `kind:change` and is a sub-issue
-        of the plan issue of its phase, as the page contributing/openspec states
+        of a plan issue of its phase, as the page contributing/openspec states
       - If a user can see the change, add a change note with `changie new`, as
         the page contributing/changelog states
       - "Write `Closes #<issue>` in the body of the pull request of the change"
