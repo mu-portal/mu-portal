@@ -25,6 +25,12 @@ A position never passes a line that another output of the same client shows and 
 
 A visit to a world clears its mark on that client alone. If no pane showed the unseen line, the other devices keep the mark.
 
+### A line that moves to another stream
+
+A change of the line rules can move an older line to another stream, as [The path of a line](/decisions/path-of-a-line/) tells. A line that was read before the change must not become news. So the server raises the position of each new stream to the number of the highest line that moved there and was read. It does this for the person and for each device, before a client can see the new streams. It never lowers a position.
+
+A line was read if one of its old streams had a position that was not lower than the number of the line. A line that was not read raises nothing.
+
 ### The connection names the device, and the report names the surface
 
 A client opens the call `ReportPresence` and keeps it open. The device is attached while such a call is open, so the server needs no time limit and no regular sign of life. If the network of a paired device fails, the device shows as attached for about 15 seconds more, until its connection ends.
@@ -82,6 +88,7 @@ The file stands beside the journal, and not inside it. The journal has a chain o
 - Rex on macOS reports no focus when the person changes to another session of Rex. The client then counts new lines as seen until the idle time ends.
 - A tab of persons counts no line as seen, because it shows only a part of its stream. The tab `all` does.
 - A line that the layout hides counts as seen when the person sees a later line of the same stream.
+- If an unread line moves to a stream with a newer line that was read, it counts as read. One position for each stream cannot say otherwise.
 - A crash of the server can lose the last second. The clients report their positions again when they reconnect.
 
 ## What a person tried by hand

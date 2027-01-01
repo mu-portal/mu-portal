@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use mu_client::{JournalId, PresenceState, ReadPositions, WorldId};
 use mu_config::SeenRules;
-use mu_config::stream::StreamName;
+use mu_config::stream::{StreamName, read_up_to};
 
 use crate::edge::{Owner, PaneId, PaneKey, TabPart};
 
@@ -165,11 +165,10 @@ struct Person {
 impl Person {
     /// The highest position in one of `streams` of `world`, or 0 for none.
     fn read(&self, world: WorldId, streams: &[StreamName]) -> u64 {
-        let position = |stream: &StreamName| {
+        read_up_to(streams, |stream| {
             let key = (world, stream.as_str().to_owned());
             self.positions.get(&key).copied()
-        };
-        streams.iter().filter_map(position).max().unwrap_or(0)
+        })
     }
 }
 
@@ -349,6 +348,15 @@ impl Sight {
             self.person.positions.retain(|_, read| *read <= last);
         }
         self.cover();
+    }
+
+    /// Forgets the events of each world, because their streams changed, and a replay gives them
+    /// again. The numbers still name the same events, so the visits, the marks that stay and the
+    /// positions stay.
+    pub(crate) fn forget_streams(&mut self) {
+        for world in self.worlds.values_mut() {
+            world.entries.clear();
+        }
     }
 
     /// Takes positions of the person in `journal`: each one with `whole`, else the ones that

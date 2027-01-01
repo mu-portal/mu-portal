@@ -190,6 +190,13 @@ impl fmt::Display for Streams {
     }
 }
 
+/// The number up to which the person read an event with the streams `names`: the highest
+/// position of one of them, or 0 for none. `position` gives the position of a stream.
+#[must_use]
+pub fn read_up_to(names: &[StreamName], position: impl Fn(&StreamName) -> Option<u64>) -> u64 {
+    names.iter().filter_map(position).max().unwrap_or(0)
+}
+
 /// The most patterns of one list.
 pub const PATTERNS_MAX: usize = 32;
 

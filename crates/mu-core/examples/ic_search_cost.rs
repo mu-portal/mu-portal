@@ -1,5 +1,5 @@
 //! Prints the cost of five calls of a search for the IC lines, each on a journal file of 1 million
-//! events of one world.
+//! events of one world, and the cost of a change of the line rules on such a file.
 //!
 //! 1. 32 exclude patterns that match no line, on lines of 80 characters.
 //! 2. The pattern `^(a|aa)+\1b`, which passes the backtrack limit on each line, on lines of 40
@@ -14,9 +14,14 @@
 //! 5. A search for a word in that scene, which only the answers to the command hold, so the call
 //!    drops each line that the index gives. A second thread appends as in the second call.
 //!
+//! The change of the rules is a pass over the lines of 80 characters, with 3 and with 63 rules of
+//! which only the last one matches. It gives each line another stream, so each line gets a row. The
+//! program prints the time of the judgement, the time of the write and the size of the file.
+//!
 //! Each call reads from the newest line with a step of 20,000 rows, as a call of `SearchLines`
-//! does. The program keeps its three journal files in the directory, so a second run makes none.
-//! The appended lines stay in the files, so the fourth call needs a new file `scene.db`.
+//! does. The program keeps its four journal files in the directory, so a second run makes none.
+//! The appended lines stay in the files, so the fourth call needs a new file `scene.db`. The rows
+//! stay too, so the size before the first change needs a new file `rules.db`.
 //!
 //! `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory> [<runs>]`
 //!
@@ -31,11 +36,11 @@ use std::{env, fmt, fs, thread};
 use mu_config::matching::Query;
 use mu_config::stream::Streams;
 use mu_core::journal::search_dropping;
-use mu_core::rules::{EXCLUDE_BUDGET, IcSettings, drop_test};
-use mu_core::world::{Ic, IcFields, QuoteFields};
+use mu_core::rules::{EXCLUDE_BUDGET, IcSettings, RuleState, Rules, drop_test};
+use mu_core::world::{Entry, Ic, IcFields, LayerOrigin, QuoteFields};
 use mu_core::{
-    EventKind, FileJournal, Journal, JournalError, LineKinds, NewEvent, Quote, SearchPage,
-    SearchRequest, SearchStart, Source, WorldName,
+    EventKind, FileJournal, Journal, JournalError, LineKinds, MatchKib, NewEvent, Quote,
+    SearchPage, SearchRequest, SearchStart, Seq, Source, StreamsChange, WorldName,
 };
 
 /// The events of each journal file.
@@ -63,6 +68,7 @@ fn line(text: String) -> NewEvent {
         source: Source::Game,
         text,
         depth: 0,
+        metadata: mu_core::Metadata::default(),
         streams: Streams::main(),
     }
 }
@@ -169,6 +175,67 @@ fn excluding(patterns: &[String]) -> Result<IcSettings, Box<dyn Error>> {
         quote: Quote::new(&fields).map_err(|error| error.to_string())?,
         ..IcSettings::default()
     })
+}
+
+/// `count` rules on the stream of a line, of which only the last one matches the lines of [`words`].
+fn rules(count: usize) -> Result<Rules, Box<dyn Error>> {
+    let entry = |number: usize| -> Result<Entry, Box<dyn Error>> {
+        let pattern = if number + 1 == count {
+            "^".to_owned()
+        } else {
+            format!("^<Channel {number}> ")
+        };
+        Ok(Entry {
+            name: format!("rule-{number}"),
+            table: format!("pattern = '{pattern}'\nstream = 'of-{count}'").parse()?,
+            origin: LayerOrigin::Default,
+        })
+    };
+    let entries = (0..count).map(entry).collect::<Result<_, _>>()?;
+    Ok(Rules::new(entries)?)
+}
+
+/// The bytes of the file of the journal and of its log.
+fn size(path: &Path) -> Result<u64, Box<dyn Error>> {
+    let log = fs::metadata(path.with_extension("db-wal")).map_or(0, |log| log.len());
+    Ok(fs::metadata(path)?.len() + log)
+}
+
+/// Gives each line of `journal` the streams of `count` rules, as a change of the rules does, and
+/// prints the times.
+fn change_rules(journal: &FileJournal, count: usize) -> Result<(), Box<dyn Error>> {
+    let world: WorldName = WORLD.parse()?;
+    let rules = rules(count)?;
+    let match_kib = MatchKib::default();
+    let mut state = RuleState::default();
+    let mut lines = Vec::new();
+    let mut from = Seq(1);
+    let start = Instant::now();
+    loop {
+        let events = journal.read_world(&world, from, 1000)?;
+        let Some(last) = events.last() else { break };
+        from = last.seq.next();
+        for event in &events {
+            if let Some(route) = state.take(&rules, event.into(), match_kib)
+                && route.streams != event.streams
+            {
+                lines.push((event.seq, route.streams));
+            }
+        }
+    }
+    let judged = start.elapsed();
+    let change = StreamsChange {
+        lines,
+        rules: Some(rules.fingerprint(match_kib)),
+    };
+    let start = Instant::now();
+    journal.set_streams(&world, &change)?;
+    println!(
+        "a change to {count} rules: {judged:?} to judge the lines, {:?} to write the streams of {} lines",
+        start.elapsed(),
+        change.lines.len()
+    );
+    Ok(())
 }
 
 /// The page of a call, the count of the lines that the drop test saw, the time of the call, and the
@@ -314,6 +381,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         1,
     )?;
     drop(of_words);
+
+    let of_rules = journal(dir, "rules.db", |number| line(words(number)))?;
+    let path = dir.join("rules.db");
+    println!("the file before the first change: {} bytes", size(&path)?);
+    // In a new file, the first change writes a row for each line. Each other change replaces them.
+    for count in [3, 63, 3, 63, 3, 63] {
+        change_rules(&of_rules, count)?;
+    }
+    drop(of_rules);
+    println!("the file with a row for each line: {} bytes", size(&path)?);
 
     let letters = "a".repeat(40);
     let of_letters = journal(dir, "letters.db", |_| line(letters.clone()))?;

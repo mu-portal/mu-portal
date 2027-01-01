@@ -107,6 +107,7 @@ pub fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
                 source: Source::Game,
                 text: n.to_string(),
                 depth: 0,
+                metadata: mu_core::Metadata::default(),
                 streams: mu_config::stream::Streams::main(),
             })
             .unwrap();
@@ -119,7 +120,7 @@ pub fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
         anchor_hash: head.anchor_hash.to_vec(),
         last_seq: head.last_seq.0,
         last_hash: head.last_hash.to_vec(),
-        version: 2,
+        version: 3,
         ..Default::default()
     };
     let mut requests = vec![proto::RestoreJournalRequest {
@@ -139,7 +140,6 @@ pub fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
             text: row.event.text.clone(),
             time_ns: mu_core::journal::file::time_ns(row.event.time),
             depth: u32::from(row.event.depth),
-            streams: row.event.streams.to_wire(),
             hash: row.hash.to_vec(),
             world_id: row.world_id.unwrap().to_bytes().to_vec(),
             ..Default::default()
@@ -455,6 +455,25 @@ impl mu_core::Journal for NoId {
 
     fn open(&self, from: Seq, limit: usize) -> Result<mu_core::Opened, mu_core::JournalError> {
         self.journal.open(from, limit)
+    }
+
+    fn set_streams(
+        &self,
+        world: &mu_core::WorldName,
+        change: &mu_core::StreamsChange,
+    ) -> Result<(), mu_core::JournalError> {
+        self.journal.set_streams(world, change)
+    }
+
+    fn stream_rules(
+        &self,
+        world: &mu_core::WorldName,
+    ) -> Result<Option<mu_core::Fingerprint>, mu_core::JournalError> {
+        self.journal.stream_rules(world)
+    }
+
+    fn stream_versions(&self) -> &mu_core::StreamVersions {
+        self.journal.stream_versions()
     }
 
     fn last(&self) -> Seq {

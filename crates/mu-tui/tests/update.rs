@@ -1,6 +1,6 @@
 //! `update` for keys, mouse presses, client events, the probe result and late terminal replies.
 
-use mu_client::{ClientEvent, LayoutVersion};
+use mu_client::{ClientEvent, LayoutVersion, ResetCause, StreamsVersion};
 use mu_proto::{Event, EventKind, Source};
 use std::num::NonZeroU16;
 use std::time::Duration;
@@ -286,6 +286,8 @@ fn probe(model: &mut Client, outcome: &Outcome) {
 
 fn reset() -> Msg {
     Msg::Client(ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -973,6 +975,8 @@ fn a_reset_clears_the_times() {
     update(
         &mut model,
         Msg::Client(ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,

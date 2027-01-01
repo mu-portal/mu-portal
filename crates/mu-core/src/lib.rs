@@ -11,7 +11,9 @@ mod hold;
 mod ic;
 pub mod import;
 pub mod journal;
+mod judge;
 pub mod lua;
+pub mod metadata;
 pub mod player_names;
 pub mod portal;
 mod registry;
@@ -39,11 +41,14 @@ pub use framer::{
 };
 pub use hold::{NoTurn, RestoreTurn};
 pub use journal::{
-    BadJournal, Chain, FileJournal, Head, Journal, JournalError, LineKinds, MemoryJournal, Opened,
-    Page, Restore, RestoreError, Restored, SearchPage, SearchRequest, SearchStart, StoredEvent,
-    StreamError, Subscription,
+    BadJournal, Chain, FileJournal, Fingerprint, Head, Journal, JournalError, LineKinds,
+    MemoryJournal, Opened, Page, Restore, RestoreError, Restored, SearchPage, SearchRequest,
+    SearchStart, StoredEvent, StreamError, StreamVersions, StreamsChange, Subscription,
+    VersionsHold,
 };
+pub use judge::{MovedLine, StreamObserver};
 pub use lua::LuaHost;
+pub use metadata::{Metadata, MetadataError};
 pub use player_names::{Found, NameFinder, NameSettings};
 pub use portal::{Portal, Retired, WorldSetup};
 pub use script::{

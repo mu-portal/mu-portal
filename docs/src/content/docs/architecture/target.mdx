@@ -44,6 +44,18 @@ The image cache exists today. When a client asks for a picture that a line names
 
 The view shows four of the `mu` verbs. Each `mu` verb calls the API in the same way, except `mu join`. That verb only pairs, before the device can call the API.
 
+## The path of a line
+
+The server records a line from a game before a rule sees it. The view then works out the streams of the line from the rules in use. A reaction acts on a new line one time at most, and it is not built. The decision [The path of a line](/decisions/path-of-a-line/) gives the four jobs and the reason.
+
+Read from this view what happens to one new page.
+
+<LikeC4View viewId="targetNewLine" />
+
+Read from this view what happens to the older lines after you correct a rule. No reaction runs.
+
+<LikeC4View viewId="targetRuleChange" />
+
 ## The client core
 
 The client core is the shared Rust code under every client. Read the layers from this view: the wire, the transport, the connection, the screen rules and the binding. The binding, the transport for direct TLS and the tailnet transport are not built. The terminal client uses the screen rules, and the Apple apps call the binding from Swift. The MCP server and the `mu` verbs use the connection layer, and they do not use the screen rules.

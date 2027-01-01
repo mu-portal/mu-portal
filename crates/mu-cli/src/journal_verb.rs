@@ -201,7 +201,7 @@ async fn write_backup(
                     event.seq
                 ));
             }
-            writeln!(out, "{}", backup_format::event_line(event)?)
+            writeln!(out, "{}", backup_format::event_line(event, header.version)?)
                 .map_err(|error| failed(&error))?;
             last = event.seq;
             count += 1;
@@ -472,6 +472,44 @@ mod tests {
         let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
         let lines = std::fs::read_to_string(&file).unwrap().lines().count();
         assert_eq!((count, mode, lines), (3, 0o600, 4));
+    }
+
+    #[tokio::test]
+    async fn a_backup_from_an_older_server_has_the_lines_of_its_version() {
+        for version in [1, 2] {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("b.jsonl");
+            let mut first = header(1);
+            if let Some(BackupPart::Header(header)) = &mut first.part {
+                header.version = version;
+            }
+            let world_id = if version == 1 { vec![] } else { vec![7; 16] };
+            let event = proto::StoredEvent {
+                seq: 1,
+                hash: vec![0; 64],
+                world_id,
+                streams: vec!["pages".to_owned(), "main".to_owned()],
+                ..Default::default()
+            };
+            let part = proto::BackupJournalResponse {
+                part: Some(BackupPart::Events(Box::new(proto::StoredEvents {
+                    events: vec![event.clone()],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            };
+            let messages = futures::stream::iter([Ok(first), Ok(part)]);
+            write_backup(&file, None, messages).await.unwrap();
+            let text = std::fs::read_to_string(&file).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            let header = backup_format::read_header(1, lines[0]).unwrap();
+            assert_eq!(header.version, version);
+            assert_eq!(
+                backup_format::read_event(2, lines[1], version),
+                Ok(event),
+                "{text}"
+            );
+        }
     }
 
     #[tokio::test]

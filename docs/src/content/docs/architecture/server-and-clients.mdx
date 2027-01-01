@@ -11,7 +11,7 @@ Each client sends commands to the API and reads one event stream from it. The AP
 
 The journal of the server is one SQLite file, `FileJournal` in `crates/mu-core/src/journal/file.rs`. It keeps every event across a restart, with a SHA3-512 hash chain over the events. The [journal storage decision](/decisions/journal-storage/) describes the file. On request, the journal lives in memory instead and keeps a bounded number of recent events. The constant `MEMORY_LIMIT` in `crates/mu-core/src/journal.rs` holds the number.
 
-The first message of each stream names the journal id and the oldest number that the journal still holds. A client that sees a new journal id drops its events and reads from the first number. So a client can tell a new journal from a restart of the same one, and can tell that old events are gone.
+The first message of each stream names the journal id, the version of the streams and the oldest number that the journal still holds. The server makes a new version when it judges the older lines again after a change of the line rules, and it ends each open stream with a message that names the new version. A client that sees a new journal id or a new version drops its events and reads from the first number. So a client can tell a new journal from a restart of the same one, and can tell that old events are gone.
 
 <LikeC4View viewId="serverAndClients" />
 

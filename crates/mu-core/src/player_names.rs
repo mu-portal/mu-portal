@@ -376,6 +376,7 @@ mod tests {
             text: String::new(),
             time: SystemTime::UNIX_EPOCH,
             depth: 0,
+            metadata: crate::metadata::Metadata::default(),
             streams: Streams::main(),
         };
         let settings = NameSettings {

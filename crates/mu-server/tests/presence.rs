@@ -46,6 +46,7 @@ fn record(journal: &dyn Journal, count: usize) {
             source: Source::Game,
             text: "a line".to_owned(),
             depth: 0,
+            metadata: mu_core::Metadata::default(),
             streams: Streams::main(),
         };
         journal.append(&line).unwrap();
@@ -871,6 +872,7 @@ async fn a_removed_world_that_the_journal_holds() {
             source: Source::Game,
             text: "a line".to_owned(),
             depth: 0,
+            metadata: mu_core::Metadata::default(),
             streams: Streams::main(),
         };
         journal.append(&line).unwrap();
@@ -1970,7 +1972,8 @@ async fn the_metrics_of_the_presence() {
 async fn a_report_leaves_no_trace_in_the_log() {
     let log = Log::default();
     let guard = log.capture_from(tracing::Level::DEBUG);
-    let (home, journal) = (Home::new(), memory(4711));
+    // The log names the count of the lines, so it is another number than the position.
+    let (home, journal) = (Home::new(), memory(4800));
     let host = home.host(journal.clone());
     let host = host.devices(devices_of(Some(home.devices()), "quiet-otter"));
     let server = Server::start(home.0.path(), host);

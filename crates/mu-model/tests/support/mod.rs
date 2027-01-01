@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use mu_client::fake::{Asked, FakeServer, Talk};
 use mu_client::{
-    ClientError, ClientEvent, Code, LostCause, NamedWorld, PortalClient, Refusal, Send, SendAnswer,
-    WorldId,
+    ClientError, ClientEvent, Code, LostCause, NamedWorld, PortalClient, Refusal, ResetCause, Send,
+    SendAnswer, StreamsVersion, WorldId,
 };
 use mu_config::layout::{BlockKind, BlockName, Change as LayoutChange, Layout, LayoutFile};
 use mu_config::{Choice, Kind};
@@ -346,8 +346,19 @@ impl Rig {
 
     /// A Reset to the journal `journal` with `events` events.
     pub fn reset_to(&self, journal: &str, events: u64) {
+        self.start_again(ResetCause::Journal, journal, events);
+    }
+
+    /// The streams of the journal of [`Self::reset`] changed, and it holds `events` events.
+    pub fn streams_changed(&self, events: u64) {
+        self.start_again(ResetCause::Streams, JOURNAL, events);
+    }
+
+    fn start_again(&self, cause: ResetCause, journal: &str, events: u64) {
         self.seq.set(0);
         self.feed(ClientEvent::Reset {
+            cause,
+            streams_version: StreamsVersion::default(),
             journal_id: journal.to_owned().into(),
             first_seq: events.min(1),
             last_seq: events,

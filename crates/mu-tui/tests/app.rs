@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use mu_client::{ClientError, ClientEvent, Refusal, Send, SendAnswer};
+use mu_client::{ClientError, ClientEvent, Refusal, ResetCause, Send, SendAnswer, StreamsVersion};
 use mu_model::history::HISTORY_LIMIT;
 use mu_proto::{Event, EventKind, Source, World};
 use mu_tui::{Level, MIN_COLUMNS, MIN_ROWS, view};
@@ -330,6 +330,8 @@ fn notice_shows_once_after_a_reset_that_follows_the_first_world_event() {
     on_event(
         &mut app,
         ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
@@ -843,6 +845,8 @@ fn reset_clears_each_pane() {
     on_event(
         &mut app,
         ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
@@ -977,6 +981,138 @@ fn mouse_wheel_scrolls_three_rows() {
     assert_eq!((rows[0].as_str(), rows[17].as_str()), ("20", "37"));
 }
 
+/// The streams of the lines 1 to `last` changed: the Reset, and then the lines again.
+fn streams_changed_to(last: u64) -> Vec<ClientEvent> {
+    let changed = ClientEvent::Reset {
+        cause: ResetCause::Streams,
+        streams_version: StreamsVersion::default(),
+        journal_id: "i".to_owned().into(),
+        first_seq: 1,
+        last_seq: last,
+    };
+    std::iter::once(changed).chain(events(1..=last)).collect()
+}
+
+/// The streams of the lines 1 to 40 changed, and the journal gives them again.
+fn read_40_again(app: &mut Client) {
+    stream(app, streams_changed_to(40));
+}
+
+#[test]
+fn a_change_of_the_streams_while_scrolled_back() {
+    let mut app = numbered(40);
+    let newest = pane_rows(&mut app);
+    type_text(&mut app, "say hi");
+    press(&mut app, key(KeyCode::PageUp));
+    assert_ne!(pane_rows(&mut app), newest);
+    read_40_again(&mut app);
+    let rows = pane_rows(&mut app);
+    assert_eq!(
+        (rows[0].as_str(), rows[17].as_str(), app.input()),
+        ("line 23", "line 40", "say hi".to_owned())
+    );
+}
+
+#[test]
+fn a_change_of_the_streams_in_arrange_mode() {
+    let mut app = laptop_with(sidebar_lines());
+    press(&mut app, alt(KeyCode::Char('l')));
+    press(&mut app, key(KeyCode::Char('c')));
+    press(&mut app, key(KeyCode::Char('>')));
+    let changed = app.layout().lines();
+    assert_ne!(changed, support::sidebar_place());
+    stream(&mut app, streams_changed_to(3));
+    draw(&mut app);
+    assert!(app.arranges());
+    assert_eq!(app.layout().lines(), changed);
+    let notices = app.notices();
+    assert!(
+        !notices
+            .iter()
+            .any(|notice| notice.contains("ended with no save")),
+        "{notices:?}"
+    );
+}
+
+#[test]
+fn a_change_of_the_streams_with_the_list_of_commands_open() {
+    let mut app = two_worlds();
+    run_command(&mut app, "/commands-toggle");
+    let before = screen(&mut app);
+    assert!(app.modal().is_some());
+    stream(&mut app, streams_changed_to(3));
+    assert!(app.modal().is_some());
+    // The box of the list covers these rows.
+    assert_eq!(screen(&mut app)[10..14], before[10..14]);
+}
+
+#[test]
+fn a_release_of_a_border_during_a_change_of_the_streams() {
+    let mut app = laptop_with(sidebar_lines());
+    let before = app.layout().lines();
+    let border = u16::try_from(divider_column(&mut app).unwrap() - 1).unwrap();
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), border, 8);
+    mouse(&mut app, MouseEventKind::Drag(left), border - 9, 8);
+    let dragged = app.layout().lines();
+    assert_ne!(dragged, before);
+    let mut events = streams_changed_to(2);
+    update(&mut app, Msg::Client(events.remove(0)));
+    let effects = mouse(&mut app, MouseEventKind::Up(left), border - 9, 8);
+    assert_eq!(saved(&effects, "mine"), dragged);
+    stream(&mut app, events);
+    assert_eq!(app.layout().lines(), dragged);
+}
+
+#[test]
+fn a_release_of_a_border_while_a_quit_asks_during_a_change_of_the_streams() {
+    let mut app = laptop_with(sidebar_lines());
+    let border = u16::try_from(divider_column(&mut app).unwrap() - 1).unwrap();
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), border, 8);
+    mouse(&mut app, MouseEventKind::Drag(left), border - 9, 8);
+    let dragged = app.layout().lines();
+    update(&mut app, Msg::Client(streams_changed_to(2).remove(0)));
+    press(&mut app, ctrl('c'));
+    let effects = mouse(&mut app, MouseEventKind::Up(left), border - 9, 8);
+    assert_eq!(saved(&effects, "mine"), dragged);
+}
+
+/// Presses the left button on the name `notices` of a title row, and releases it while the lines
+/// come again with other streams. Gives the title row and the last row before and after.
+fn click_during_a_change_of_the_streams(app: &mut Client) -> [(String, String); 2] {
+    let left = MouseButton::Left;
+    let rows = |app: &mut Client| {
+        let mut rows = screen(app);
+        (rows.remove(0), rows.pop().unwrap())
+    };
+    let before = rows(app);
+    let column = u16::try_from(before.0.find("notices").unwrap()).unwrap();
+    let mut events = streams_changed_to(2);
+    mouse(app, MouseEventKind::Down(left), column, 0);
+    update(app, Msg::Client(events.remove(0)));
+    mouse(app, MouseEventKind::Up(left), column, 0);
+    stream(app, events);
+    [before, rows(app)]
+}
+
+const STACK: &[&str] = &["output", "editor below main", "output as notices with main"];
+
+#[test]
+fn a_click_on_a_title_during_a_change_of_the_streams() {
+    let mut app = laptop_with(STACK);
+    let [before, after] = click_during_a_change_of_the_streams(&mut app);
+    assert_eq!(after.0, before.0);
+}
+
+#[test]
+fn a_click_in_arrange_mode_during_a_change_of_the_streams() {
+    let mut app = laptop_with(STACK);
+    press(&mut app, alt(KeyCode::Char('l')));
+    let [before, after] = click_during_a_change_of_the_streams(&mut app);
+    assert_eq!(after, before);
+}
+
 #[test]
 fn back_to_a_scrolled_world() {
     let mut app = two_worlds();
@@ -1101,7 +1237,7 @@ proptest! {
                 Step::Up => { press(&mut app, alt(KeyCode::Up)); }
                 Step::Enter => { press(&mut app, key(KeyCode::Enter)); }
                 Step::Line(n) => on_event(&mut app, game(WORLD_NAMES[n], "line")),
-                Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned().into(), first_seq: 0, last_seq: 0 }),
+                Step::Reset => on_event(&mut app, ClientEvent::Reset { cause: ResetCause::Journal, streams_version: StreamsVersion::default(), journal_id: "i".to_owned().into(), first_seq: 0, last_seq: 0 }),
                 Step::Lost => on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended)),
             }
             let names = app.world_names();
@@ -1415,6 +1551,8 @@ fn the_sends_stay_apart() {
 fn hint_does_not_come_back_after_a_reset() {
     let mut app = listed();
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -1537,6 +1675,8 @@ fn the_server_resets_while_lines_wait() {
     on_event(
         &mut app,
         ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
@@ -1699,6 +1839,8 @@ fn one_list_at_a_time() {
 fn reset_asks_for_the_list() {
     let mut app = listed();
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -1762,6 +1904,8 @@ fn notice_of_the_returned_lines_does_not_come_back_after_a_reset() {
     support::dismiss(&mut app);
     assert!(has_line(&mut app, support::ERROR, "lines that waited"));
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -1777,6 +1921,8 @@ fn reset_during_a_list_asks_again_after_its_reply() {
     // The new world asked for a list, and its reply did not come yet.
     let mut app = unlisted_world();
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -3165,6 +3311,8 @@ fn the_first_list_fails() {
 fn a_reset_during_the_first_list() {
     let mut app = starting();
     let reset = ClientEvent::Reset {
+        cause: ResetCause::Journal,
+        streams_version: StreamsVersion::default(),
         journal_id: "i".to_owned().into(),
         first_seq: 0,
         last_seq: 0,
@@ -4911,6 +5059,8 @@ fn the_first_reset_keeps_a_warning_of_no_world() {
     on_event(
         &mut app,
         ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "i".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
@@ -7908,6 +8058,8 @@ fn a_reset_forgets_the_names() {
     on_event(
         &mut app,
         ClientEvent::Reset {
+            cause: ResetCause::Journal,
+            streams_version: StreamsVersion::default(),
             journal_id: "other".to_owned().into(),
             first_seq: 0,
             last_seq: 0,
@@ -9187,6 +9339,49 @@ fn a_hidden_line_gives_no_missing_output_notice() {
             .any(|row| row.contains("Ann") || row.contains("no output of the layout")),
         "{screen:?}"
     );
+}
+
+/// The layout of the scenarios of a hidden reply, with the list `show` of the second output.
+fn with_second_output(app: &mut Client, name: &str, show: &str) {
+    with_layout(
+        app,
+        &[
+            "output",
+            "editor below main",
+            &format!("output as {name} right of main"),
+            &format!("[outputs.{name}]"),
+            &format!("show = [\"{show}\"]"),
+        ],
+    );
+}
+
+#[test]
+fn the_exact_name_shows_a_reply() {
+    let mut app = app(&["alpha/aria"]);
+    with_second_output(&mut app, "names", "__player_names");
+    on_event(
+        &mut app,
+        game_event("alpha/aria", "Ann   01:23   0s", &["__player_names"]),
+    );
+    let names = pane_lines(&mut app, "names");
+    assert!(
+        names.iter().any(|row| row.contains("Ann   01:23   0s")),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn a_hidden_line_matches_no_wildcard() {
+    let mut app = app(&["alpha/aria"]);
+    with_second_output(&mut app, "all", "*");
+    on_event(
+        &mut app,
+        game_event("alpha/aria", "Ann   01:23   0s", &["__player_names"]),
+    );
+    on_event(&mut app, game("alpha/aria", "A bell rings."));
+    let all = pane_texts(&mut app, "all");
+    assert_eq!(all.last().map(String::as_str), Some("A bell rings."));
+    assert!(!holds(&all, "Ann"), "{all:?}");
 }
 
 #[test]
