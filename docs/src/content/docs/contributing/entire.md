@@ -15,7 +15,7 @@ The repository is on GitHub, and Entire holds a mirror of it. So GitHub still me
 - A trail is the work item of Entire for one piece of work. It holds an intent, the branches of the work, the sessions that worked on them, and the findings of the review agents.
 - A finding is one problem that a review agent reports for a trail. It has a severity: Low, Medium or High.
 
-The command `entire` prints the help for each command of this page. The page names the commands, and not their flags.
+The command `entire` prints the help for each command of this page. The page names the commands, and a flag only where a step needs one.
 
 ## Read the running sessions
 
@@ -176,7 +176,7 @@ The owner arms the auto-merge of GitHub after this report, or merges by hand. An
 
 Write nothing private into an intent, a title or a reason for a finding. That means no name of a person, no secret and no detail of an account. Entire takes the visibility of a repository from GitHub, and `entire repo visibility get` shows it. So a trail of this repository is as public as its pull request. A person with no login can read its title, its intent, its findings and the reason for each dismissal.
 
-A trail also shows the sessions of its commits, with their prompts and the output of their tools. A person with no login cannot read a session, because the checkpoint repository is private. The project did not test what a person with a login and no role in the organization can read.
+A trail also shows the sessions of its commits, with their prompts and the output of their tools. A person with no login cannot read a session, because the checkpoint repository is private.
 
 ## What the owner sets
 
