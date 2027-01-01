@@ -273,3 +273,47 @@ fn enter_with_no_target() {
     rig.take();
     refuses(&rig, "secret", "no target");
 }
+
+#[test]
+fn a_bound_editor_picks_the_pane() {
+    let mut plan = support::grouped(
+        &[
+            "output",
+            "editor below main",
+            "output as pages right of main",
+            "editor as reply below pages",
+            "output as friends below reply",
+        ],
+        &[
+            ("pages", &["pages"], &[], "player"),
+            ("friends", &["pages"], &[], "player"),
+        ],
+    );
+    let table = mu_proto::EditorTable {
+        to: "pages".to_owned(),
+        ..Default::default()
+    };
+    plan.editors.insert("reply".to_owned(), table);
+    let rig = Rig::with_plan(plan);
+    let world = mu_proto::World {
+        reply_form: "page {names}={text}".to_owned(),
+        ..listed(ARIA)
+    };
+    rig.port.feed(Input::Listed(Ok(vec![world])));
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+    show(&rig, "Bob");
+    rig.take();
+    assert_eq!(enter(&rig, "/pane-tab-send hi"), ["page Bob=hi"]);
+}
+
+#[test]
+fn the_binding_goes_before_a_send() {
+    let rig = on("Bob");
+    let mut seen = rig.seen();
+    seen.editor = Some(block("reply"));
+    rig.run(Command::EditorSet("reply to none".to_owned()));
+    rig.take();
+    let sent = rig.core.send(seen, "a secret".to_owned(), SendMode::Whole);
+    assert_eq!(send_of(&rig.take().0), None);
+    assert_eq!(sent, Sent::Refused);
+}

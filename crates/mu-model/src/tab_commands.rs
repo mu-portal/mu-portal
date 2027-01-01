@@ -39,9 +39,32 @@ impl State {
             .collect()
     }
 
+    /// The output that the layout binds the editor of `seen` to.
+    fn bound_output(&self, seen: &Seen) -> Option<&BlockName> {
+        let editor = seen.editor.as_ref()?;
+        self.layout().editors().get(editor)
+    }
+
+    /// The outputs whose tab in front `/pane-tab-send` can take: the output of a bound editor,
+    /// also behind another block, or else each pane of persons on the screen.
+    fn reply_panes(&self, seen: &Seen) -> Vec<BlockName> {
+        let Some(output) = self.bound_output(seen) else {
+            return self
+                .grouped_blocks()
+                .into_iter()
+                .filter(|(_, group)| *group == Group::Player)
+                .map(|(block, _)| block)
+                .collect();
+        };
+        let layout = self.layout();
+        let placed = layout.steps().iter().any(|step| step.name == *output);
+        let persons = placed && layout.table(output).group == Some(Group::Player);
+        persons.then(|| output.clone()).into_iter().collect()
+    }
+
     /// The block whose tabs the step `entry` takes. With `name`, it is the block of that name. With
-    /// none, it is the block of [`Seen::scroll`]. If that is none or has no tabs, it is the first
-    /// block with tabs, in the order of the lines of the plan.
+    /// none, it is the output of a bound editor, or else the block of [`Seen::scroll`]. If none of
+    /// them has tabs, it is the first block with tabs, in the order of the lines of the plan.
     ///
     /// # Errors
     ///
@@ -56,8 +79,10 @@ impl State {
         let grouped = self.grouped_blocks();
         let has_tabs = |name: &BlockName| grouped.iter().any(|(block, _)| block == name);
         let Some(text) = name else {
+            let bound = self.bound_output(seen).filter(|block| has_tabs(block));
             let scrolled = seen.scroll.as_ref().filter(|block| has_tabs(block));
-            return scrolled
+            return bound
+                .or(scrolled)
                 .or_else(|| grouped.first().map(|(block, _)| block))
                 .cloned()
                 .ok_or_else(|| no_tabs(entry));
@@ -104,12 +129,7 @@ impl State {
                 .into_iter()
                 .collect(),
             Command::TabFront(front) => vec![front.block.clone()],
-            Command::TabSend(_) => self
-                .grouped_blocks()
-                .into_iter()
-                .filter(|(_, group)| *group == Group::Player)
-                .map(|(block, _)| block)
-                .collect(),
+            Command::TabSend(_) => self.reply_panes(seen),
             _ => Vec::new(),
         };
         let named = seen.tabs.iter().map(|shown| &shown.block);
@@ -146,24 +166,19 @@ impl State {
         }
     }
 
-    /// The world and the line of a reply with `text` to the persons of the tab in front of the one
-    /// pane of persons on the screen.
+    /// The world and the line of a reply with `text` to the persons of the tab in front of the
+    /// pane that [`Self::reply_panes`] gives for `seen`.
     ///
     /// # Errors
     ///
     /// The text of a warning for an empty text, for no pane of persons or for two of them, for the
     /// tab `all` or a tab with no person in front, for no world, for a world that is not in the
     /// list, and for a world with no page form or with one that breaks a rule.
-    pub(crate) fn reply_check(&self, text: &str) -> Result<(WorldId, String), String> {
+    pub(crate) fn reply_check(&self, seen: &Seen, text: &str) -> Result<(WorldId, String), String> {
         if text.trim().is_empty() {
             return Err(reply_without_text());
         }
-        let panes: Vec<BlockName> = self
-            .grouped_blocks()
-            .into_iter()
-            .filter(|(_, group)| *group == Group::Player)
-            .map(|(block, _)| block)
-            .collect();
+        let panes = self.reply_panes(seen);
         let [block] = panes.as_slice() else {
             return Err(persons_panes(&panes));
         };
@@ -215,9 +230,9 @@ impl State {
 
     /// Sends a reply with `text` to the persons of the tab in front, as a typed line of the world
     /// of the tab. A reply that cannot go gives a warning.
-    pub(crate) fn tab_send(&mut self, text: &str) {
+    pub(crate) fn tab_send(&mut self, seen: &Seen, text: &str) {
         let sent = self
-            .reply_check(text)
+            .reply_check(seen, text)
             .and_then(|(world, line)| self.send_text(Some(world), &line, SendMode::Whole));
         if let Err(reason) = sent {
             self.hint(Level::Warning, &reason);

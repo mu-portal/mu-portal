@@ -187,6 +187,7 @@ impl Snapshot {
                 .collect(),
             scroll: None,
             editor: None,
+            bound: self.targets.keys().cloned().collect(),
         }
     }
 

@@ -474,6 +474,9 @@ pub struct Seen {
     /// The editor with the input focus, whose text a send takes, or none for a client with one
     /// editor. An editor that the layout binds sends to its target.
     pub editor: Option<BlockName>,
+    /// The editors that showed as bound. A send from one of them never goes as an ordinary line,
+    /// also after its binding went.
+    pub bound: Vec<BlockName>,
 }
 
 /// The tab in front of a pane with a group, as a client showed it.

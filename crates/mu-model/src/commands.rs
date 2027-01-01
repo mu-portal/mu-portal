@@ -8,6 +8,7 @@ use crate::edge::{
 };
 use crate::input::{Effect, NextLayout};
 use crate::state::State;
+use crate::target::Target;
 use crate::texts::TAB_CHANGED;
 use crate::texts::{NAME_WITH_SPACE, no_world, unknown_world};
 use crate::{NamedWorld, WorldId};
@@ -385,9 +386,12 @@ impl State {
     pub(crate) fn send(&mut self, seen: &Seen, text: &str, mode: SendMode) -> Sent {
         let seen = &self.after_moves(seen);
         let world = seen.focus;
+        // The editor is bound if it is bound now, or if the client showed it so. An editor whose
+        // binding went then fails the check of the shown layout.
         let bound = seen.editor.as_ref().and_then(|editor| {
-            let target = self.targets().remove(editor)?;
-            Some((editor, target))
+            let target = self.targets().remove(editor);
+            let shown = seen.bound.contains(editor);
+            (shown || target.is_some()).then(|| (editor, target.unwrap_or(Target::Missing)))
         });
         let sent = match command::parse(text, text.len()) {
             None => match &bound {
@@ -404,7 +408,7 @@ impl State {
                 }
                 // A reply that cannot go stays in its editor, and the history does not take it.
                 if let Checked::Run(Command::TabSend(text)) = &checked
-                    && let Err(reason) = self.reply_check(text)
+                    && let Err(reason) = self.reply_check(seen, text)
                 {
                     self.hint(Level::Warning, &reason);
                     return Sent::Refused;
@@ -635,7 +639,7 @@ impl State {
                 self.tab_step(seen, name.as_deref(), "pane-tab-prev", false);
             }
             Command::TabFront(TabFront { block, tab }) => self.tab_front(&block, tab),
-            Command::TabSend(text) => self.tab_send(&text),
+            Command::TabSend(text) => self.tab_send(seen, &text),
         }
     }
 

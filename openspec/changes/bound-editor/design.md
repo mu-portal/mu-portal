@@ -54,7 +54,9 @@ commas. With `editor-send-lines`, each line after the first is written with the 
 A bound send makes the check of the shown layout and tab that `pane-tab-send` makes, and on a mismatch
 sends nothing.
 `pane-tab-send` and the pane tab steps ask the same module for the pane of a bound editor. The client
-core gets the editor with each send, as it gets the scrolled block in `Seen` today. A `pane-tab-send`
+core gets the editor with each send, as it gets the scrolled block in `Seen` today. `Seen` also
+holds the editors that showed as bound, so a send from one of them never goes as an ordinary line
+after its binding went. A `pane-tab-send`
 from a bound editor records the typed command in the history of the target, and records no page line.
 
 ### D4: A pane keeps its tabs while its contents stay

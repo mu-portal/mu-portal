@@ -9,9 +9,9 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::style::Color;
-use support::{Client, Msg, type_text, update};
+use support::{Client, Msg, press, type_text, update};
 use termina::Event as TermEvent;
-use termina::event::{Modifiers, MouseButton, MouseEvent, MouseEventKind};
+use termina::event::{KeyCode, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
 /// The layout with the editor `reply` over the full width.
 const WIDE: [&str; 4] = [
@@ -39,12 +39,18 @@ fn bound(place: &[&str], persons: &[&str], theme: &[(&str, &str)]) -> Client {
         r#"to = "pages""#,
     ];
     let lines: Vec<&str> = place.iter().chain(&tables).copied().collect();
+    paged(&lines, persons, theme)
+}
+
+/// A client of `alpha/aria` with the layout of `lines`, a tab of `persons` in each output of
+/// pages, and the fields of `theme` over the built-in theme.
+fn paged(lines: &[&str], persons: &[&str], theme: &[(&str, &str)]) -> Client {
     let mut reply = GetClientConfigResponse {
         revision: "bound".to_owned(),
         echo: "dim".to_owned(),
         theme: support::builtin_theme(),
         layout_name: "mine".to_owned(),
-        layout: support::plan(&lines).into(),
+        layout: support::plan(lines).into(),
         ..Default::default()
     };
     for (field, value) in theme {
@@ -88,6 +94,11 @@ fn place_of(buffer: &Buffer, text: &str) -> (u16, u16) {
 /// Clicks the first `text` on a screen of `width` columns.
 fn click(app: &mut Client, width: u16, text: &str) {
     let (column, row) = place_of(&draw(app, width), text);
+    click_at(app, column, row);
+}
+
+/// Clicks the cell at `column` and `row`, from 0.
+fn click_at(app: &mut Client, column: u16, row: u16) {
     for kind in [
         MouseEventKind::Down(MouseButton::Left),
         MouseEventKind::Up(MouseButton::Left),
@@ -170,6 +181,46 @@ fn a_bound_editor_at_the_bottom_edge() {
     );
     let (_, _, _, last_row) = support::rect_of(&app, "reply");
     assert_eq!(last_row, 23);
+}
+
+#[test]
+fn two_outputs_of_pages() {
+    let lines = [
+        "output",
+        "output as pages right of main",
+        "editor as reply below pages",
+        "output as friends below reply",
+        "editor as answer below friends",
+        "[outputs.pages]",
+        r#"show = ["pages"]"#,
+        r#"group = "player""#,
+        "[outputs.friends]",
+        r#"show = ["pages"]"#,
+        r#"group = "player""#,
+        "[editors.reply]",
+        r#"to = "pages""#,
+        "[editors.answer]",
+        r#"to = "friends""#,
+    ];
+    let mut app = paged(&lines, &["Bob"], &[]);
+    // The first `Bob` on the screen is the tab of `pages`.
+    click(&mut app, 80, "Bob");
+    let (first, _, top, _) = support::rect_of(&app, "answer");
+    click_at(&mut app, first - 1, top - 1);
+    press(&mut app, KeyCode::Char('.'), Modifiers::ALT);
+    let buffer = draw(&mut app, 80);
+    let (_, _, _, reply_line) = support::rect_of(&app, "reply");
+    let (_, _, _, answer_line) = support::rect_of(&app, "answer");
+    assert!(
+        row(&buffer, reply_line).contains(" to Bob "),
+        "{}",
+        row(&buffer, reply_line)
+    );
+    assert!(
+        row(&buffer, answer_line).contains(" to Bob "),
+        "{}",
+        row(&buffer, answer_line)
+    );
 }
 
 #[test]
