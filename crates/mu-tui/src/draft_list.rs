@@ -124,13 +124,23 @@ impl DraftList {
         &self.target
     }
 
-    /// Follows the editor `from` to the key `to`, and the editor `to` to the key `from`.
+    /// Follows the editor `from` to the key `to`, and the editor `to` to the key `from`. The key
+    /// of the list keeps its tab, as the states of a bound editor do.
     pub(crate) fn swap(&mut self, from: &PaneKey, to: &PaneKey) {
-        if self.target == *from {
-            self.target = to.clone();
-        } else if self.target == *to {
-            self.target = from.clone();
-        }
+        let is =
+            |name: &PaneKey| self.target.owner == name.owner && self.target.block == name.block;
+        let name = if is(from) {
+            to
+        } else if is(to) {
+            from
+        } else {
+            return;
+        };
+        let tab = self.target.tab.take();
+        self.target = PaneKey {
+            tab,
+            ..name.clone()
+        };
     }
 
     /// Follows the world `from` to its new id `to`.

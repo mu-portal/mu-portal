@@ -4,7 +4,7 @@ mod support;
 
 use mu_client::ClientEvent;
 use mu_model::{DraftHolder, DraftTarget};
-use mu_proto::{GetClientConfigResponse, World};
+use mu_proto::{EditorTarget, GetClientConfigResponse, World};
 use mu_tui::{EntryId, view};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -54,6 +54,12 @@ fn paged(lines: &[&str], persons: &[&str], theme: &[(&str, &str)]) -> Client {
 
 /// Gives `app` the layout of `lines` and the fields of `theme` over the built-in theme.
 fn set_up(app: &mut Client, lines: &[&str], theme: &[(&str, &str)]) {
+    app.apply_config(config(lines, theme));
+}
+
+/// The configuration of the layout `mine` of `lines`, with the fields of `theme` over the
+/// built-in theme.
+fn config(lines: &[&str], theme: &[(&str, &str)]) -> GetClientConfigResponse {
     let mut reply = GetClientConfigResponse {
         revision: "bound".to_owned(),
         echo: "dim".to_owned(),
@@ -65,7 +71,7 @@ fn set_up(app: &mut Client, lines: &[&str], theme: &[(&str, &str)]) {
     for (field, value) in theme {
         reply.theme.insert((*field).to_owned(), (*value).to_owned());
     }
-    app.apply_config(reply);
+    reply
 }
 
 /// The layout with the unbound editor `editor` above `reply`.
@@ -313,8 +319,20 @@ fn a_refused_page() {
         Msg::Reply(support::refused(&send, "not connected")),
     );
     assert_eq!(app.input(), "yes");
+    // The returned text has the cursor at its start, so the command goes into an empty editor.
+    press(&mut app, KeyCode::Char('e'), Modifiers::CONTROL);
+    for _ in 0.."yes".len() {
+        press(&mut app, KeyCode::Backspace, Modifiers::NONE);
+    }
     support::run_command(&mut app, "/editor-set reply to none");
     assert_eq!(app.input(), "");
+    let buffer = draw(&mut app, 80);
+    let (_, _, _, line) = support::rect_of(&app, "reply");
+    assert!(
+        !row(&buffer, line).contains(" to "),
+        "{}",
+        row(&buffer, line)
+    );
 }
 
 #[test]
@@ -355,6 +373,41 @@ fn the_label_of_no_target_stands_out() {
         "{:?}",
         label[0]
     );
+}
+
+#[test]
+fn the_words_of_the_table_editor_target() {
+    let mut app = bound(&WIDE, &["Bob"], &[]);
+    page(&mut app, &["Joe"]);
+    let tables = [
+        "[outputs.pages]",
+        r#"show = ["pages"]"#,
+        r#"group = "player""#,
+        "[editors.reply]",
+        r#"to = "pages""#,
+    ];
+    let lines: Vec<&str> = WIDE.iter().chain(&tables).copied().collect();
+    let mut words = config(&lines, &[]);
+    // A client takes a configuration with a new revision.
+    words.revision = "words".to_owned();
+    words.editor_target = EditorTarget {
+        label: "> {tab}".to_owned(),
+        new_page: "new".to_owned(),
+        no_target: "none".to_owned(),
+        draft_mark: "✎".to_owned(),
+        ..Default::default()
+    }
+    .into();
+    app.apply_config(words);
+    click(&mut app, 80, "Bob");
+    type_text(&mut app, "yes");
+    click(&mut app, 80, "Joe");
+    let buffer = draw(&mut app, 80);
+    let (_, _, _, line) = support::rect_of(&app, "reply");
+    let line = row(&buffer, line);
+    assert!(line.contains(" > Joe "), "{line}");
+    let tabs = tab_row(&mut app);
+    assert!(tabs.contains("Bob✎"), "{tabs}");
 }
 
 #[test]
@@ -419,6 +472,22 @@ fn pull_a_page_into_its_conversation() {
     click(&mut app, 80, "Bob");
     rows.run(&mut app);
     draft_list(&mut app, &mut rows);
+    press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    rows.run(&mut app);
+    assert_eq!(app.input(), "secret");
+}
+
+#[test]
+fn pull_after_a_rename_with_the_list_open() {
+    let mut rows = waiting("notes", "Bob", "secret");
+    let mut app = drafting(&mut rows, &WIDE, &["Bob"], &[]);
+    click(&mut app, 80, "Bob");
+    rows.run(&mut app);
+    draft_list(&mut app, &mut rows);
+    let entry = EntryId::named("block-rename").expect("an entry");
+    let arg = Some("reply answer".to_owned());
+    update(&mut app, Msg::Run { entry, arg });
+    rows.run(&mut app);
     press(&mut app, KeyCode::Enter, Modifiers::NONE);
     rows.run(&mut app);
     assert_eq!(app.input(), "secret");
@@ -558,6 +627,41 @@ fn a_command_with_no_target() {
     press(&mut app, KeyCode::Escape, Modifiers::NONE);
     focus(&mut app, "editor");
     assert_eq!(up(&mut app), "");
+}
+
+/// The layout with `reply` between the unbound editor `editor` and the bottom edge.
+const STACKED: [&str; 8] = [
+    "output",
+    "editor below main",
+    "editor as reply below editor",
+    "[outputs.pages]",
+    r#"show = ["pages"]"#,
+    r#"group = "player""#,
+    "[editors.reply]",
+    r#"to = "pages""#,
+];
+
+#[test]
+fn no_target_with_no_page_form() {
+    let mut app = paged(&STACKED, &["Bob"], &[]);
+    let buffer = draw(&mut app, 80);
+    let (_, _, _, line) = support::rect_of(&app, "reply");
+    let line = row(&buffer, line);
+    assert!(line.contains(" no target "), "{line}");
+    assert!(!line.contains("name=text"), "{line}");
+}
+
+#[test]
+fn a_command_from_a_bound_editor_is_not_paged() {
+    let mut app = two_persons(&BOTH);
+    focus(&mut app, "reply");
+    click(&mut app, 80, "Bob");
+    type_text(&mut app, "/search-open dragon");
+    let effects = press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert!(support::sends_of(&effects).is_empty(), "{effects:?}");
+    let buffer = draw(&mut app, 80);
+    let (column, _) = place_of(&buffer, "> dragon");
+    assert!(column < 80);
 }
 
 #[test]
