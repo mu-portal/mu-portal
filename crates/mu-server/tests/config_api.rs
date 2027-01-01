@@ -59,9 +59,9 @@ fn watch_of(
     ))
 }
 
-/// The settings of the device `laptop`.
-fn laptop() -> SettingsId {
-    SettingsId::Device(DeviceId::parse(LAPTOP).unwrap())
+/// The id of the device `laptop`.
+fn laptop() -> DeviceId {
+    DeviceId::parse(LAPTOP).unwrap()
 }
 
 fn refused(kind: &str, os: &str) -> (ErrorCode, String) {
@@ -70,6 +70,7 @@ fn refused(kind: &str, os: &str) -> (ErrorCode, String) {
         &open(dir.path()).client(),
         kind,
         os,
+        None,
         None,
         None,
         "desk".to_owned(),
@@ -87,6 +88,7 @@ fn a_reply_carries_the_hash_of_its_layers() {
         &part,
         "tui",
         "linux",
+        None,
         Some(laptop()),
         None,
         "laptop".to_owned(),
@@ -115,7 +117,8 @@ fn a_reply_names_the_surface_and_its_bad_settings() {
         &open(dir.path()).client(),
         "tui",
         "linux",
-        Some(SettingsId::Surface(key)),
+        Some(key.1),
+        None,
         Some(&names),
         "laptop".to_owned(),
     )
@@ -125,6 +128,37 @@ fn a_reply_names_the_surface_and_its_bad_settings() {
     assert!(
         matches!(notices[..], [text] if text.contains("laptop#chat") && text.contains("echo")),
         "{notices:?}"
+    );
+}
+
+#[test]
+fn a_surface_that_is_gone_gives_the_settings_of_the_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = (
+        DeviceId::parse(LAPTOP).unwrap(),
+        SurfaceId::parse("01JG3ZK0A1B2C3D4E5F6G7H8JC").unwrap(),
+    );
+    // A remove takes the surface from the device file first, and deletes its settings later.
+    let file = settings_path(SettingsId::Surface(key));
+    write(dir.path(), &file, "echo = \"hide\"\n");
+    write(
+        dir.path(),
+        &settings_path(SettingsId::Device(laptop())),
+        "echo = \"show\"\n",
+    );
+    let reply = client_config(
+        &open(dir.path()).client(),
+        "tui",
+        "linux",
+        Some(key.1),
+        Some(laptop()),
+        Some(&Existing::default()),
+        "laptop".to_owned(),
+    )
+    .unwrap();
+    assert_eq!(
+        (reply.surface_name.as_str(), reply.echo.as_str()),
+        ("", "show")
     );
 }
 
@@ -207,6 +241,7 @@ async fn a_fetch_on_a_new_hash_gets_the_new_revision() {
         &store.client(),
         "tui",
         "linux",
+        None,
         Some(laptop()),
         None,
         "laptop".to_owned(),
@@ -227,6 +262,7 @@ async fn a_fetch_on_a_new_hash_gets_the_new_revision() {
         &store.client(),
         "tui",
         "linux",
+        None,
         Some(laptop()),
         None,
         "laptop".to_owned(),
