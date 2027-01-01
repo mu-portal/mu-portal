@@ -3417,6 +3417,31 @@ async fn a_refused_field_writes_nothing() {
 }
 
 #[tokio::test]
+async fn a_field_change_checks_the_settings_as_they_are_now() {
+    let dir = world_dir();
+    write(dir.path(), LAPTOP_FILE, "echo = \"hide\"\n");
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let id = device_settings(LAPTOP).unwrap();
+    // A person changes the file by hand, and no reload runs.
+    let bad = "echo = \"loud\"\n";
+    write(dir.path(), LAPTOP_FILE, bad);
+    for value in [Some("show"), None] {
+        let refused = set(&store, &device, id, "echo", value).await;
+        assert!(
+            matches!(&refused, Err(WriteError::Refused(text)) if text.contains(LAPTOP_FILE)),
+            "{refused:?}"
+        );
+    }
+    let text = || fs::read_to_string(dir.path().join(LAPTOP_FILE)).unwrap();
+    assert_eq!(text(), bad);
+    store.reload().await;
+    write(dir.path(), LAPTOP_FILE, "echo = \"show\"\n");
+    set(&store, &device, id, "echo", Some("dim")).await.unwrap();
+    assert_eq!(text(), "echo = \"dim\"\n");
+}
+
+#[tokio::test]
 async fn a_field_of_settings_that_are_no_text_is_refused() {
     let dir = world_dir();
     write(dir.path(), LAPTOP_FILE, "");

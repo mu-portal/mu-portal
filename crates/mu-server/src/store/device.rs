@@ -450,7 +450,7 @@ impl Store {
             {
                 return Err(no_layout(part, name));
             }
-            let edited = with_field(root, part, &of, &field, value.as_ref())?;
+            let edited = with_field(root, &of, &field, value.as_ref())?;
             let kept_by =
                 of.surfaces_that(root, |text| write::has_field(text, &field).unwrap_or(false))?;
             if let Some(text) = &edited.new {

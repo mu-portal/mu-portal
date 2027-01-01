@@ -815,15 +815,6 @@ impl ClientPart {
         }
     }
 
-    /// Whether the entry at `path` is a bad layer, with its notice.
-    #[must_use]
-    pub fn bad_at(&self, path: &str) -> Option<Notice> {
-        match self.states.get(path) {
-            Some(State::Bad(notice)) => Some(notice.clone()),
-            _ => None,
-        }
-    }
-
     /// The layout of the screen and the layout of each world entry. A name of no good layout
     /// gives a notice, and the next choice applies.
     fn chosen(
@@ -2125,15 +2116,18 @@ struct FieldChange {
 /// first write, so a refused request writes nothing.
 fn with_field(
     root: &Path,
-    part: &ClientPart,
     of: &SettingsOf,
     field: &Field,
     new: Option<&toml::Value>,
 ) -> Result<FieldChange, WriteError> {
     let path = of.known()?.map(settings_path);
-    if let Some(notice) = path.as_deref().and_then(|path| part.bad_at(path)) {
-        return Err(WriteError::Refused(of_settings(notice, of.name()?).text));
-    }
+    let refuse_bad = |text: &str| match &path {
+        Some(path) => match state(path, &SnapEntry::File(text.as_bytes().to_vec())) {
+            State::Bad(notice) => Err(WriteError::Refused(of_settings(notice, of.name()?).text)),
+            _ => Ok(()),
+        },
+        None => Ok(()),
+    };
     let old = match &path {
         Some(path) => {
             let bytes = write::read_whole(&root.join(path), path).map_err(WriteError::Failed)?;
@@ -2142,14 +2136,13 @@ fn with_field(
         }
         None => String::new(),
     };
+    // The file can be different from the one of the last reload.
+    refuse_bad(&old)?;
     let new = write::edit_field(&old, field, new).map_err(|error| {
         WriteError::Refused(format!("{}: {error}", shown_settings(path.as_deref())))
     })?;
-    let text = new.as_ref().unwrap_or(&old);
-    if let Some(path) = &path
-        && let State::Bad(notice) = state(path, &SnapEntry::File(text.clone().into_bytes()))
-    {
-        return Err(WriteError::Refused(notice.text));
+    if let Some(new) = &new {
+        refuse_bad(new)?;
     }
     Ok(FieldChange { old, new })
 }
@@ -2164,13 +2157,12 @@ fn shown_settings(path: Option<&str>) -> &str {
 /// entry.
 fn with_choice(
     root: &Path,
-    part: &ClientPart,
     of: &SettingsOf,
     choice: &Choice,
     name: Option<&str>,
 ) -> Result<String, WriteError> {
     let value = name.map(toml::Value::from);
-    let edited = with_field(root, part, of, &field_of(choice), value.as_ref())?;
+    let edited = with_field(root, of, &field_of(choice), value.as_ref())?;
     if let (None, None, Choice::Entry(key)) = (&edited.new, name, choice) {
         let id = of.known()?;
         let hint = match id {
@@ -2345,11 +2337,11 @@ impl Store {
             ));
         }
         let steps = Arc::clone(&self.layout_steps);
-        self.write(move |root, part| {
+        self.write(move |root, _| {
             // Each check runs before the first write.
             let chosen = of
                 .as_ref()
-                .map(|of| with_choice(root, part, of, &choice, Some(name.as_str())))
+                .map(|of| with_choice(root, of, &choice, Some(name.as_str())))
                 .transpose()?;
             check_base(root, &name, base.as_ref())?;
             ensure_dirs(root, of.as_ref())?;
@@ -2406,7 +2398,7 @@ impl Store {
             {
                 return Err(no_layout(part, name));
             }
-            let text = with_choice(root, part, &of, &choice, name.as_deref())?;
+            let text = with_choice(root, &of, &choice, name.as_deref())?;
             let keeps = |text: &str| holds_choice(text, &choice).unwrap_or(false);
             let kept_by = of.surfaces_that(root, keeps)?;
             ensure_dirs(root, Some(&of))?;
@@ -2484,7 +2476,7 @@ impl Store {
                 let target = save_target(&choice, &name, &of.base_name()?)
                     .map_err(|error| refused(&error))?;
                 let new = target.name().as_str();
-                let text = with_choice(root, part, &of, &choice, Some(new))?;
+                let text = with_choice(root, &of, &choice, Some(new))?;
                 let keeps = |text: &str| holds_choice(text, &choice).unwrap_or(false);
                 let kept_by = of.surfaces_that(root, keeps)?;
                 (target, Some((text, kept_by)))

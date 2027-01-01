@@ -607,35 +607,107 @@ fn with_entry(text: &str, field: &Field, new: &toml::Value) -> Result<String, St
 /// to the entry behind it, or to the end of the table.
 fn without_inline(text: &str, field: &Field) -> Result<String, String> {
     let mut file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
+    let (tables, _) = field.place();
     let mut item = file.as_item_mut();
-    for name in field.place().0 {
+    let mut rest = tables.as_slice();
+    // The braces are of the first inline table. Each table in it can be a dotted key.
+    while !item.is_inline_table() {
+        let Some((name, inner)) = rest.split_first() else {
+            return Err(format!("{field} is not in an inline table"));
+        };
         item = item.get_mut(name).ok_or_else(|| not_a_table(name))?;
+        rest = inner;
     }
-    let entries = item
+    let mut braces = item
         .as_inline_table_mut()
         .ok_or_else(|| format!("{field} is not in an inline table"))?;
-    let keys: Vec<String> = entries.iter().map(|(key, _)| key.to_owned()).collect();
-    let Some(at) = keys.iter().position(|key| field.has_key(key)) else {
+    while let Some((name, inner)) = rest.split_first() {
+        let is_dotted = braces
+            .get(name)
+            .and_then(Value::as_inline_table)
+            .ok_or_else(|| not_a_table(name))?
+            .is_dotted();
+        if is_dotted {
+            break;
+        }
+        braces = inner_table(braces, &[*name]).ok_or_else(|| not_a_table(name))?;
+        rest = inner;
+    }
+    let mut entries = Vec::new();
+    add_entries(braces, &mut Vec::new(), &mut entries);
+    let is_it = |path: &[String]| {
+        path.split_last()
+            .is_some_and(|(key, tables)| tables == rest && field.has_key(key))
+    };
+    let Some(at) = entries.iter().position(|path| is_it(path)) else {
         return Ok(text.to_owned());
     };
     let prefix = |decor: &Decor| {
         let prefix = decor.prefix().and_then(RawString::as_str);
         prefix.unwrap_or_default().to_owned()
     };
-    let above = entries
-        .remove_entry(&keys[at])
+    let above = entries[at]
+        .last()
+        .and_then(|key| inner_table(braces, rest)?.remove_entry(key))
         .map(|(key, _)| prefix(key.leaf_decor()))
         .filter(|above| above.contains('#'));
+    // A dotted table with no entry has no text, but it counts as an entry of its table.
+    for depth in (0..rest.len()).rev() {
+        if let Some(outer) = inner_table(braces, &rest[..depth])
+            && outer
+                .get(rest[depth])
+                .and_then(Value::as_inline_table)
+                .is_some_and(InlineTable::is_empty)
+        {
+            outer.remove(rest[depth]);
+        }
+    }
     if let Some(above) = above {
-        if let Some(mut next) = keys.get(at + 1).and_then(|next| entries.key_mut(next)) {
+        let next = entries.get(at + 1).and_then(|path| path.split_last());
+        if let Some(mut next) =
+            next.and_then(|(key, tables)| inner_table(braces, tables)?.key_mut(key))
+        {
             let own = prefix(next.leaf_decor());
-            next.leaf_decor_mut().set_prefix(above + &own);
+            next.leaf_decor_mut().set_prefix(joined(&above, &own));
         } else {
-            let own = entries.trailing().as_str().unwrap_or_default();
-            entries.set_trailing(above + own);
+            let own = braces.trailing().as_str().unwrap_or_default();
+            let own = joined(&above, own);
+            braces.set_trailing(own);
         }
     }
     Ok(file.to_string())
+}
+
+/// The comment lines `above`, and then `own`, with no empty line between them.
+fn joined(above: &str, own: &str) -> String {
+    if own.starts_with(['\n', '\r']) {
+        format!("{}{own}", above.trim_end())
+    } else {
+        format!("{above}{own}")
+    }
+}
+
+/// The inline table at the path `names` in `table`.
+fn inner_table<'a>(
+    table: &'a mut InlineTable,
+    names: &[impl AsRef<str>],
+) -> Option<&'a mut InlineTable> {
+    names.iter().try_fold(table, |table, name| {
+        table.get_mut(name.as_ref())?.as_inline_table_mut()
+    })
+}
+
+/// Adds the path of each entry between the braces of `table` to `all`, in their order. An entry of
+/// a dotted key has more than one name.
+fn add_entries(table: &InlineTable, path: &mut Vec<String>, all: &mut Vec<Vec<String>>) {
+    for (key, value) in table {
+        path.push(key.to_owned());
+        match value.as_inline_table().filter(|inner| inner.is_dotted()) {
+            Some(inner) => add_entries(inner, path, all),
+            None => all.push(path.clone()),
+        }
+        path.pop();
+    }
 }
 
 #[cfg(test)]
@@ -721,6 +793,28 @@ mod tests {
                 .unwrap()["keys"],
             toml::Value::Table(toml::Table::new())
         );
+    }
+
+    #[test]
+    fn a_removal_of_a_dotted_key_in_an_inline_table_keeps_its_comment_line() {
+        for (text, left) in [
+            (
+                "keys = {\n  f1 = \"none\",\n  # two\n  modal.f2 = \"none\",\n}\n",
+                "keys = {\n  f1 = \"none\",\n  # two\n}\n",
+            ),
+            (
+                "keys = {\n  # two\n  modal.f2 = \"none\",\n  f1 = \"none\",\n}\n",
+                "keys = {\n  # two\n  f1 = \"none\",\n}\n",
+            ),
+            (
+                "keys = {\n  # two\n  modal.f2 = \"none\",\n}\n",
+                "keys = {\n  # two\n}\n",
+            ),
+        ] {
+            let removed = edited(text, "keys.modal.f2", None).unwrap();
+            assert_eq!(removed, left, "{text}");
+            assert!(removed.parse::<toml::Table>().is_ok(), "{removed}");
+        }
     }
 
     #[test]
