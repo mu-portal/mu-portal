@@ -35,7 +35,7 @@ enum Target {
 #[derive(Debug)]
 pub(crate) enum Answered {
     /// The next call, if one goes.
-    Next(Option<Effect>),
+    Next(Option<Box<Effect>>),
     /// The answer of a step of the fill. No call goes until the fill gives its next step.
     Fill(Result<Box<SearchLinesResponse>, String>),
 }
@@ -354,7 +354,7 @@ impl Searches {
             if out.takes {
                 return Answered::Fill(result);
             }
-            return Answered::Next(self.send_next());
+            return Answered::Next(self.send_next().map(Box::new));
         }
         let answer = match result {
             Ok(answer) => answer,
@@ -367,7 +367,7 @@ impl Searches {
                 if self.search.is_some() || self.around.is_some() {
                     self.failure = Some(reason);
                 }
-                return Answered::Next(self.send_next());
+                return Answered::Next(self.send_next().map(Box::new));
             }
         };
         let mut goes_on = false;
@@ -377,7 +377,7 @@ impl Searches {
             let held = self.journal.replace(answer.journal_id.clone());
             if held.is_some_and(|held| held != answer.journal_id) {
                 self.close();
-                return Answered::Next(self.send_next());
+                return Answered::Next(self.send_next().map(Box::new));
             }
             goes_on = match out.target {
                 Target::Search => {
@@ -405,7 +405,7 @@ impl Searches {
             // The step goes on behind the requests that wait.
             self.wait(out.target);
         }
-        Answered::Next(self.send_next())
+        Answered::Next(self.send_next().map(Box::new))
     }
 
     /// Notes the journal `id` of the event stream. Another journal than the one before closes the

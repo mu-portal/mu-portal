@@ -51,7 +51,7 @@ pub enum Asked {
     /// A request of `SearchLines`.
     SearchLines(proto::SearchLinesRequest),
     /// A request of `SaveLayout`.
-    SaveLayout(proto::SaveLayoutRequest),
+    SaveLayout(Box<proto::SaveLayoutRequest>),
     /// A request of `UseLayout`.
     UseLayout(proto::UseLayoutRequest),
     /// A request of `GetClientConfig`.
@@ -180,7 +180,7 @@ impl FakeServer {
                 proto::LAYOUT_SERVICE_SAVE_LAYOUT_SPEC.method(),
                 handler_fn(taken::<_, proto::SaveLayoutResponse>(
                     asked.clone(),
-                    Asked::SaveLayout,
+                    |request| Asked::SaveLayout(Box::new(request)),
                 )),
             )
             .route(

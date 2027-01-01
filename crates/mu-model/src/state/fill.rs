@@ -657,7 +657,7 @@ impl State {
         };
         let rules = LineRules::new(&line_break, self.game_blink);
         match self.searches.answered(result, rules) {
-            Answered::Next(next) => self.outbox.effects(next),
+            Answered::Next(next) => self.outbox.effects(next.map(|next| *next)),
             Answered::Fill(result) => self.on_fill(result, said),
         }
     }
