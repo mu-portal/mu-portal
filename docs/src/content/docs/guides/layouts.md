@@ -313,7 +313,7 @@ worlds = ["*"]
 group = "player"
 ```
 
-Run `/layout-use talk`. When Bob pages you, the pane tab row of the pane shows `[pages] | [all] aria:Bob`. Press `leader t n` to show the tab `aria:Bob`, then type `/pane-tab-send hi` to page Bob from the world of the tab.
+Run `/layout-use talk`. When Bob pages you, the pane tab row of the pane shows `[pages] | [all] aria:Bob`. Press `leader t n` to show the tab `aria:Bob`, then type `/pane-tab-send hi` to page Bob from the world of the tab. To type to the tab in front with no command, give the pane [its own editor](#an-editor-for-the-pages).
 
 ### A layout file of an older build
 
@@ -356,6 +356,50 @@ $ mu layout plan-show wide
 Each editor keeps one text for each world. Enter sends the text of the editor with the input focus to the current world. The editors of a world share its input history. Editors side by side take the rows of the tallest one.
 
 Editors with no width share the row in equal parts. To change that, drag the rule between them, or write a width, such as `editor as scratch right of editor, 37%`. In arrange mode, pick `scratch` and press `>` or `<`. The editor `editor` stands below `main`, so its line takes no width. It gets the columns that `scratch` leaves.
+
+### An editor for the pages
+
+You can bind an editor to an output whose `group` is `player`. The target of the editor is then the pane tab in front of that output, and a send key in the editor sends a page to the persons of that tab, in the world of that tab. When another tab comes to the front, the target changes with it. The output stays the target while another block of its stack hides it.
+
+```toml
+# clients/layouts/reply.toml
+place = [
+  "output",
+  "editor below main",
+  "output as pages right of main, 40%",
+  "editor as reply below pages",
+]
+
+[outputs.pages]
+show = ["pages"]
+worlds = ["*"]
+group = "player"
+
+[editors.reply]
+to = "pages"
+```
+
+In the client, `/editor-set reply to pages` writes that table, and `/editor-set reply to none` removes it. The command changes nothing, and the client says why, if the layout has no editor of that name, or no output of that name with `group = "player"`. In a layout file, the table `[editors.<name>]` holds only the field `to`.
+
+The client writes the page command of the game around your text. With the tab of Bob in front:
+
+| You type | The client sends |
+|---|---|
+| `yes, one moment` | `page Bob=yes, one moment` |
+| `:jumps up and down` | `page Bob=:jumps up and down` |
+| `p joe=hi` | `p joe=hi` |
+| `//me waves` | `page Bob=/me waves` |
+
+- A text that starts with `p` or `page`, a space, one or more names and `=` on its first line goes as you typed it.
+- A text that starts with one `/` is a client command.
+- The key Enter sends the whole text as one page, with the line break of the world between two lines.
+- The key Alt+Enter sends one page for each line, and no page for a blank line. On the tab `all`, and for a page command, each of those pages goes to the names of the first line.
+
+With the tab `all` in front, or with no tab yet, there is no person to send to. To start a page, type the names, `=` and the text, such as `Jo=meet at the inn`, with a comma between two names.
+
+The editor has no target when no line of the layout places its output. A send key then sends nothing, the client says `no target`, and your text stays in the editor. A send key also sends nothing if the world has no page command, or if another tab came to the front just before you pressed it.
+
+Each conversation has its own unsent text and its own history. When you step to the tab of another person, the editor shows what you typed for that person. Up, Down and the history search take only the texts of the conversation in front. While a bound editor has the input focus, Alt+. and Alt+, step the tabs of its output.
 
 ### Which panes give rows to an editor
 
@@ -469,6 +513,8 @@ You can change the layout while the client runs. The screen shows each change at
 | `/output-set <block> omit <patterns>` | Sets the streams that the output leaves out. With no pattern, it leaves out none |
 | `/output-set <block> worlds <patterns>` | Shows the worlds that the patterns match in one pane. Commas or spaces split the patterns |
 | `/output-set <block> worlds all` or `worlds current` | Shows every world in one pane, or only the current world |
+| `/editor-set <editor> to <output>` | Binds an editor to an output of pages. See [An editor for the pages](#an-editor-for-the-pages) |
+| `/editor-set <editor> to none` | Unbinds an editor |
 | `/quiet-set <patterns>` | Sets the quiet streams. `/quiet-set` shows them, and `/quiet-set -` empties the list |
 | `/plan-show` | Shows the numbered lines of the layout, its quiet streams and its tables |
 | `/plan-insert <number> <sentence>` | Puts a line at that number |
@@ -496,7 +542,7 @@ A drag inside a pane still selects text. A size from a drag is a whole percent, 
 
 ### Name a block
 
-A block has one name. To change it, run `/block-rename <block> <name>`, such as `/block-rename main-2 channels`, or use [arrange mode](#say-what-a-pane-shows-and-name-it). The block keeps its lines, its tabs and its text, and each line of the plan that named it now has the new name. An output with no `show` that has a name that mu gave, such as `main-2`, shows the streams of its new name. Each other output keeps the streams that it showed. A name that another block has, or a text that is no name, changes nothing, and the client says why. If the layout holds a table of the new name that no block uses, the client tells you which table stays.
+A block has one name. To change it, run `/block-rename <block> <name>`, such as `/block-rename main-2 channels`, or use [arrange mode](#say-what-a-pane-shows-and-name-it). The block keeps its lines, its tabs and its text, and each line of the plan that named it now has the new name. An output with no `show` that has a name that mu gave, such as `main-2`, shows the streams of its new name. Each other output keeps the streams that it showed. A name that another block has, or a text that is no name, changes nothing, and the client says why. If the layout holds a table of the new name that no block uses, the client tells you which table stays. A bound editor stays bound when you rename it or its output.
 
 ### Arrange mode
 

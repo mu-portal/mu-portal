@@ -86,9 +86,12 @@ The pose editor, where you write the text for a world.
 | `editor-undo` |  | panes, arrange | `ctrl+z`; arrange: `ctrl+z` | no, it edits the text | Undo the last edit |
 | `editor-redo` |  | panes | `ctrl+shift+z` | no, it edits the text | Bring back the edit that undo removed |
 | `editor-next` |  | panes | `alt+e`, `leader e n` | yes | Give the input focus to the next editor |
+| `editor-set` | `<text>` | panes |  | yes | Set the target of an editor: its name, then to, then an output or none |
 | `draft-list` | `[world]` | panes |  | yes | List the drafts of a world, to pull one into the editor. With no argument, the list starts with the current world, and with `*` it starts with all worlds |
 | `draft-next-world` |  | modal | `ctrl+w` | no | In the list of the drafts, show the drafts of the next world, or of all worlds |
 | `draft-delete` |  | modal | `ctrl+x` | no | In the list of the drafts, ask whether to delete the selected draft |
+
+The entry `editor-set` binds an editor to an output whose `group` is `player`, such as an output of the pages. Run `/editor-set reply to pages` to bind the editor `reply` to the output `pages`, and `/editor-set reply to none` to unbind it. A bound editor sends a page to the persons of the pane tab in front of that output. An editor with no binding sends its text to the current world, as you typed it. The guide [Layouts](/guides/layouts/#an-editor-for-the-pages) says what a bound editor sends.
 
 ### Completion
 

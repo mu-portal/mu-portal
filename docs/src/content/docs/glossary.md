@@ -248,7 +248,7 @@ A touch point is one cell of a pane that a click runs in arrange mode, while a b
 
 ## editor
 
-An editor is the [block](#block) `editor`: the place where you type. A layout can hold up to four editors, and the [focus](#focus) is in one of them. A text that you send goes to the [current world](#current-world). `editor-send` sends the text, and `editor-next` gives the focus to the next editor. The guide [Layouts](/guides/layouts/#several-editors) describes several editors.
+An editor is the [block](#block) `editor`: the place where you type. A layout can hold up to four editors, and the [focus](#focus) is in one of them. A text that you send goes to the [current world](#current-world), unless the editor is bound to an output of pages. A bound editor sends a page to the persons of the pane tab in front of that output, and `editor-set` binds it. The target of an editor is where its text goes. `editor-send` sends the text, and `editor-next` gives the focus to the next editor. The guide [Layouts](/guides/layouts/#several-editors) describes several editors.
 
 - Not: the [echo line](#echo-line), which shows each text that you sent.
 - Do not say: "prompt" for the editor, "composer".
