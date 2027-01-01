@@ -122,7 +122,7 @@ fn a_rename_keeps_the_input_history() {
     let rig = aria();
     assert_eq!(rig.send("look"), Sent::Taken);
     list(&rig, vec![listed_as(CARA, id(ARIA))]);
-    assert_eq!(rig.core.history(id(ARIA)), ["look"]);
+    assert_eq!(rig.core.history(id(ARIA), None), ["look"]);
 }
 
 #[test]

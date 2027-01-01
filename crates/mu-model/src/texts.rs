@@ -9,7 +9,7 @@ use mu_config::layout::BlockName;
 
 use crate::edge::{
     FoundLine, Held, Level, Owner, Place, QuoteEnds, QuotePlan, Returned, SendMode, StatePart,
-    WorldStatus,
+    TabKey, WorldStatus,
 };
 use crate::history::History;
 use crate::input::Effect;
@@ -196,8 +196,9 @@ impl State {
         let index = self.session.find_shown(id);
         let index = index.ok_or_else(|| format!("{}, so {nowhere}", self.not_shown(id)))?;
         let named = self.session.at(index).named().clone();
-        if let Some(typed) = self.session.at_mut(index).record(text) {
-            self.record_typed(&named, typed);
+        // The page line of a bound editor goes into no history.
+        if origin.is_none() {
+            self.enter_history(Some(id), None, text);
         }
         let text = match text.strip_prefix('/') {
             Some(rest) if rest.starts_with('/') && !text.contains('\n') => rest,
@@ -492,7 +493,8 @@ impl State {
             let [first, rest @ ..] = texts.as_slice() else {
                 continue;
             };
-            let bound = place.is_some();
+            let tab = place.as_ref().map(|place| place.tab.clone());
+            let tab = tab.as_ref();
             let key = (world, place);
             let typed = editors.held.insert(key.clone(), first.clone());
             let typed = typed.unwrap_or_default();
@@ -500,55 +502,74 @@ impl State {
                 editors.filled.push(key);
             }
             let world = self.session.at_mut(index);
-            // The walk is of the editor of the world, so a bound editor keeps its own text.
-            let walked = world.history_mut().end_walk();
-            let held = match walked {
-                Some(draft) if !bound => draft,
-                Some(draft) => {
-                    kept += world.take_back(&draft, &[]);
-                    typed
-                }
-                None => typed,
-            };
-            kept += world.take_back(&held, rest);
+            // The editor of an open walk shows an entry, and its own text is the draft of the walk.
+            let held = world.history_mut().end_walk(tab).unwrap_or(typed);
+            kept += world.take_back(tab, &held, rest);
         }
         kept
     }
 
-    /// The input history of `world`, the oldest entry first.
-    pub(crate) fn history(&self, world: WorldId) -> Vec<String> {
+    /// Puts `text`, which the player sent or ran, into the history of `tab` of `world`, and lets
+    /// the server record it.
+    pub(crate) fn enter_history(
+        &mut self,
+        world: Option<WorldId>,
+        tab: Option<&TabKey>,
+        text: &str,
+    ) {
+        if let Some(index) = world.and_then(|world| self.session.find(world))
+            && let Some(typed) = self.session.at_mut(index).record(tab, text)
+        {
+            let named = self.session.at(index).named().clone();
+            self.record_typed(&named, typed);
+        }
+    }
+
+    /// The input history of `tab` of `world`, the oldest entry first.
+    pub(crate) fn history(&self, world: WorldId, tab: Option<&TabKey>) -> Vec<String> {
         self.session.find(world).map_or_else(Vec::new, |index| {
             let history = self.session.at(index).history();
-            history.iter().map(str::to_owned).collect()
+            history.iter(tab).map(str::to_owned).collect()
         })
     }
 
-    /// The entry before the one of the walk of `world`. The first step keeps `draft`.
-    pub(crate) fn older(&mut self, world: WorldId, draft: String) -> Option<String> {
+    /// The entry before the one of the walk of `tab` of `world`. The first step keeps `draft`.
+    pub(crate) fn older(
+        &mut self,
+        world: WorldId,
+        tab: Option<&TabKey>,
+        draft: String,
+    ) -> Option<String> {
         let history = self.history_mut(world)?;
-        history.older(|| draft).map(str::to_owned)
+        history.older(tab, || draft).map(str::to_owned)
     }
 
     /// The entry after the one of the walk of `world`, or its draft after the newest entry.
-    pub(crate) fn newer(&mut self, world: WorldId) -> Option<String> {
-        self.history_mut(world)?.newer()
+    pub(crate) fn newer(&mut self, world: WorldId, tab: Option<&TabKey>) -> Option<String> {
+        self.history_mut(world)?.newer(tab)
     }
 
     /// The entry at `place` of the history of `world`, where the walk then is. An open walk keeps
     /// its draft, and a new one keeps `draft`.
-    pub(crate) fn walk_to(&mut self, world: WorldId, place: u32, draft: String) -> Option<String> {
+    pub(crate) fn walk_to(
+        &mut self,
+        world: WorldId,
+        tab: Option<&TabKey>,
+        place: u32,
+        draft: String,
+    ) -> Option<String> {
         let place = usize::try_from(place).ok()?;
         let history = self.history_mut(world)?;
-        history.walk_to(place, || draft).map(str::to_owned)
+        history.walk_to(tab, place, || draft).map(str::to_owned)
     }
 
     /// Ends the walk of `world` through its history. The text that the walk kept goes into the
     /// history, unless it is one of `known`.
-    pub(crate) fn end_walk(&mut self, world: WorldId, known: &[String]) {
+    pub(crate) fn end_walk(&mut self, world: WorldId, tab: Option<&TabKey>, known: &[String]) {
         if let Some(history) = self.history_mut(world)
-            && let Some(draft) = history.end_walk()
+            && let Some(draft) = history.end_walk(tab)
             && !known.contains(&draft)
-            && history.push(&draft)
+            && history.push(tab, &draft)
         {
             self.outbox.mark(StatePart::History);
         }

@@ -3,7 +3,7 @@
 mod support;
 
 use mu_client::Send;
-use mu_model::{Command, Held, Input, SendMode, Sent, TabFront};
+use mu_model::{Command, Held, Input, SendMode, Sent, TabFront, persons_key};
 use support::{ARIA, Rig, block, id, listed, send_of};
 
 const LINES: &[&str] = &[
@@ -374,7 +374,8 @@ fn two_returned_pages_stay_apart() {
     first_text_behind(&rig, "two");
     rig.refuse(&one, "the world is disconnected");
     assert_eq!(returned(&rig), ["one"]);
-    assert_eq!(rig.core.history(id(ARIA)), ["two"]);
+    let bob = persons_key(&["Bob".to_owned()]);
+    assert_eq!(rig.core.history(id(ARIA), Some(bob)), ["one", "two"]);
 }
 
 /// Presses Enter in `reply` with `text` while a send is with the server.

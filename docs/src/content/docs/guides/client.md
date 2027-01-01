@@ -638,6 +638,8 @@ Press Ctrl+R to search the texts and commands that you sent in the current world
 
 The server keeps the texts and the commands that you typed in each world, in its journal. So each client has the same history, also after you start a client again or the server restarts. A text comes back as you typed it: a text of two lines keeps its line break, and `//me waves` keeps both slashes. A text that you type in another client joins the history of the world as its newest text, also while the search is open. A journal that an older server wrote holds only the lines that went to the game, so the history then holds those lines.
 
+An editor that a layout [binds to an output of pages](/guides/layouts/#an-editor-for-the-pages) has its own history for each tab. Up, Down and the history search in it take only the texts that you sent or ran for that tab. An editor with no binding does not offer those texts. A text that a bound editor holds with no target goes into no history.
+
 The last row of the search is the search row. If the editor holds one line, the search starts with that line as the search text. Otherwise the search text is empty. The text of the editor stays in the editor.
 
 ### What matches

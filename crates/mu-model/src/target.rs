@@ -150,6 +150,14 @@ impl Conversation {
 }
 
 impl Target {
+    /// The world of the conversation, or `focus` for a target of no world.
+    pub(crate) const fn world_or(&self, focus: Option<WorldId>) -> Option<WorldId> {
+        match self {
+            Self::Conversation(conversation) => Some(conversation.world),
+            Self::All | Self::Missing => focus,
+        }
+    }
+
     /// The tab key of the text that a bound editor holds for this target. Two targets that are
     /// equal give one key, apart from the world, which the owner of the editor holds. An editor
     /// with no binding has no tab key.
@@ -239,10 +247,7 @@ impl State {
             return Ok(());
         }
         let nowhere = "the line goes nowhere";
-        let world = match target {
-            Target::Conversation(conversation) => Some(conversation.world),
-            Target::All | Target::Missing => seen.focus,
-        };
+        let world = target.world_or(seen.focus);
         let world = world.ok_or_else(|| no_world(nowhere))?;
         let named = self
             .named(world)
@@ -272,6 +277,7 @@ impl State {
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
+        self.enter_history(Some(world), Some(&target.tab_key()), text);
         self.deliver(&named, texts);
         Ok(())
     }

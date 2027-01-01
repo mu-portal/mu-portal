@@ -53,7 +53,7 @@ fn a_line_goes_to_the_world_in_focus() {
         })
         .collect();
     assert_eq!(sends, [(ARIA.to_owned(), "look".to_owned())]);
-    assert_eq!(rig.core.history(id(ARIA)), ["look"]);
+    assert_eq!(rig.core.history(id(ARIA), None), ["look"]);
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn a_line_goes_to_the_world_of_its_editor() {
     assert_eq!(rig.send_for(Some(ARIA), "look"), Sent::Taken);
     let sent = support::send_of(&rig.take().0).map(|send| send.world().clone());
     assert_eq!(
-        (sent, rig.core.history(id(BRYN))),
+        (sent, rig.core.history(id(BRYN), None)),
         (Some(named(ARIA)), vec![])
     );
 }

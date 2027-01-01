@@ -603,7 +603,7 @@ impl State {
     /// The place of the open walk of `world` in its history.
     pub(crate) fn walk_place(&self, world: WorldId) -> Option<usize> {
         let world = self.session.at(self.session.find(world)?);
-        world.history().walk_place()
+        world.history().walk_place(None)
     }
 
     /// A page of the pane `id`, as [`Panes::page`] gives it, with the styles of the rules. Also

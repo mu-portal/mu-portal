@@ -15,7 +15,7 @@ use crate::WorldId;
 use crate::edge::{
     Change, Command, DraftAsk, DraftReply, EditId, EditKind, EntryInfo, FoundLine, Held, Level,
     Matches, Page, PaneId, PictureAnswer, QuoteEnds, QuotePlan, Returned, SearchKinds, Seen,
-    SendMode, Sent, Snapshot, Toward,
+    SendMode, Sent, Snapshot, TabKey, Toward,
 };
 use crate::input::Effect;
 use crate::state::State;
@@ -209,36 +209,58 @@ impl Core {
 
     /// The input history of `world`, the oldest entry first.
     #[must_use]
-    pub fn history(&self, world: WorldId) -> Vec<String> {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the interface of the core takes owned values"
+    )]
+    pub fn history(&self, world: WorldId, tab: Option<TabKey>) -> Vec<String> {
         let state = self.shared.state();
-        state.history(state.session.moved(world))
+        state.history(state.session.moved(world), tab.as_ref())
     }
 
     /// The next older text of the history of `world`. The first step keeps `draft`, the text of the
     /// editor of that world.
     #[must_use]
-    pub fn older(&self, world: WorldId, draft: String) -> Option<String> {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the interface of the core takes owned values"
+    )]
+    pub fn older(&self, world: WorldId, tab: Option<TabKey>, draft: String) -> Option<String> {
         let mut state = self.shared.state();
         let world = state.session.moved(world);
-        state.older(world, draft)
+        state.older(world, tab.as_ref(), draft)
     }
 
     /// The next newer text of the history of `world`. After the newest one, it is the draft of the
     /// first step.
     #[must_use]
-    pub fn newer(&self, world: WorldId) -> Option<String> {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the interface of the core takes owned values"
+    )]
+    pub fn newer(&self, world: WorldId, tab: Option<TabKey>) -> Option<String> {
         let mut state = self.shared.state();
         let world = state.session.moved(world);
-        state.newer(world)
+        state.newer(world, tab.as_ref())
     }
 
     /// The text at `place` of the history of `world`, from 0 for the oldest. The next step of
     /// [`Self::older`] or [`Self::newer`] starts there. If no walk is open, `draft` is the draft.
     #[must_use]
-    pub fn walk_to(&self, world: WorldId, place: u32, draft: String) -> Option<String> {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the interface of the core takes owned values"
+    )]
+    pub fn walk_to(
+        &self,
+        world: WorldId,
+        tab: Option<TabKey>,
+        place: u32,
+        draft: String,
+    ) -> Option<String> {
         let mut state = self.shared.state();
         let world = state.session.moved(world);
-        state.walk_to(world, place, draft)
+        state.walk_to(world, tab.as_ref(), place, draft)
     }
 
     /// Ends the walk through the history of `world`, for an editor that got another text. The next
@@ -249,10 +271,10 @@ impl Core {
         clippy::needless_pass_by_value,
         reason = "the interface of the core takes owned values"
     )]
-    pub fn end_walk(&self, world: WorldId, known: Vec<String>) {
+    pub fn end_walk(&self, world: WorldId, tab: Option<TabKey>, known: Vec<String>) {
         self.act(|state| {
             let world = state.session.moved(world);
-            state.end_walk(world, &known);
+            state.end_walk(world, tab.as_ref(), &known);
         });
     }
 

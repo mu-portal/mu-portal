@@ -259,9 +259,9 @@ proptest! {
 fn history_of(texts: &[impl AsRef<str>]) -> Vec<String> {
     let mut history = History::default();
     for text in texts {
-        history.push(text.as_ref());
+        history.push(None, text.as_ref());
     }
-    history.iter().map(str::to_owned).collect()
+    history.iter(None).map(str::to_owned).collect()
 }
 
 /// The search of `texts`, the oldest first, with the search text `filter`.

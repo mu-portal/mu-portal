@@ -469,3 +469,118 @@ fn a_color_for_the_mark() {
     assert_eq!(marked[3].fg, Color::Magenta);
     assert!(marked[..3].iter().all(|cell| cell.fg != Color::Magenta));
 }
+
+/// Types `text` in the editor with the input focus and sends it, and the server takes the line.
+fn send(app: &mut Client, text: &str) {
+    type_text(app, text);
+    let effects = press(app, KeyCode::Enter, Modifiers::NONE);
+    let send = support::send_of(&effects);
+    update(app, Msg::Reply(support::taken(&send)));
+}
+
+/// A client whose layout binds `reply` to `pages`, with the tabs `Bob` and `Joe`. The world has
+/// a page form.
+fn two_persons(place: &[&str]) -> Client {
+    let mut app = bound(place, &["Bob"], &[]);
+    page(&mut app, &["Joe"]);
+    let world = World {
+        reply_form: "page {names}={text}".to_owned(),
+        ..support::world_of("alpha/aria")
+    };
+    update(&mut app, Msg::Listed(Ok(vec![world])));
+    app
+}
+
+/// Clicks the editor `block`.
+fn focus(app: &mut Client, block: &str) {
+    // A click finds its pane on the screen of the last draw.
+    draw(app, 80);
+    let (first, _, top, _) = support::rect_of(app, block);
+    click_at(app, first - 1, top - 1);
+}
+
+/// Presses Up, and gives what the editor with the input focus holds then.
+fn up(app: &mut Client) -> String {
+    press(app, KeyCode::Up, Modifiers::NONE);
+    app.input()
+}
+
+#[test]
+fn up_in_the_conversation() {
+    let mut app = two_persons(&WIDE);
+    click(&mut app, 80, "Bob");
+    send(&mut app, "yes");
+    click(&mut app, 80, "Joe");
+    send(&mut app, "sure");
+    click(&mut app, 80, "Bob");
+    assert_eq!(up(&mut app), "yes");
+}
+
+#[test]
+fn the_same_text_to_two_persons() {
+    let mut app = two_persons(&WIDE);
+    click(&mut app, 80, "Bob");
+    send(&mut app, "yes");
+    click(&mut app, 80, "Joe");
+    send(&mut app, "yes");
+    assert_eq!(up(&mut app), "yes");
+    click(&mut app, 80, "Bob");
+    assert_eq!(up(&mut app), "yes");
+}
+
+#[test]
+fn a_walk_stays_with_its_conversation() {
+    let mut app = two_persons(&WIDE);
+    click(&mut app, 80, "Bob");
+    send(&mut app, "yes");
+    type_text(&mut app, "half");
+    assert_eq!(up(&mut app), "yes");
+    click(&mut app, 80, "Joe");
+    press(&mut app, KeyCode::Down, Modifiers::NONE);
+    assert_eq!(app.input(), "");
+}
+
+#[test]
+fn a_command_with_no_target() {
+    let place = [
+        "output",
+        "editor below main",
+        "editor as reply below editor",
+        "[outputs.pages]",
+        r#"show = ["pages"]"#,
+        r#"group = "player""#,
+        "[editors.reply]",
+        r#"to = "pages""#,
+    ];
+    let mut app = paged(&place, &["Bob"], &[]);
+    focus(&mut app, "reply");
+    support::run_command(&mut app, "/search-open dragon");
+    press(&mut app, KeyCode::Escape, Modifiers::NONE);
+    focus(&mut app, "editor");
+    assert_eq!(up(&mut app), "");
+}
+
+#[test]
+fn up_in_an_editor_with_no_binding() {
+    let mut app = two_persons(&BOTH);
+    focus(&mut app, "editor");
+    send(&mut app, "look");
+    focus(&mut app, "reply");
+    click(&mut app, 80, "Bob");
+    send(&mut app, "yes");
+    focus(&mut app, "editor");
+    assert_eq!(up(&mut app), "look");
+}
+
+#[test]
+fn a_page_line_is_in_no_history() {
+    let mut app = two_persons(&BOTH);
+    focus(&mut app, "reply");
+    click(&mut app, 80, "Bob");
+    send(&mut app, "hi");
+    send(&mut app, "/pane-tab-send hi");
+    assert_eq!(app.history("alpha/aria"), Some(vec![]));
+    assert_eq!(up(&mut app), "/pane-tab-send hi");
+    assert_eq!(up(&mut app), "hi");
+    assert_eq!(up(&mut app), "hi");
+}

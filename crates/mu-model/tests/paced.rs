@@ -249,7 +249,7 @@ fn the_history() {
     let two = send_of(&accepted(&rig, &one)).expect("the send of the second text");
     rig.accept(&two);
     assert_eq!(
-        (paced(&rig, ARIA), rig.core.history(id(ARIA))),
+        (paced(&rig, ARIA), rig.core.history(id(ARIA), None)),
         (None, vec!["look".to_owned()])
     );
 }
@@ -270,7 +270,7 @@ fn a_typed_line_during_a_paced_send() {
     let two = send_of(&accepted(&rig, &one)).expect("the send of the second text");
     let after = sends_of(&accepted(&rig, &two));
     assert_eq!(
-        (took, rig.core.history(id(ARIA))),
+        (took, rig.core.history(id(ARIA), None)),
         (Sent::Taken, vec!["look".to_owned()])
     );
     assert_eq!(
@@ -374,7 +374,7 @@ fn the_stream_ends_with_a_text_at_the_server() {
         (
             rig.take_returned(&[(ARIA, "")]),
             returned(&rig),
-            rig.core.history(id(ARIA))
+            rig.core.history(id(ARIA), None)
         ),
         (vec![pair(ARIA, "look")], vec![], vec!["look".to_owned()])
     );
@@ -727,7 +727,7 @@ impl Run {
         if editor.iter().any(|(_, text)| !self.typed.contains(text)) {
             return Err(format!("the client got {editor:?} for its editor"));
         }
-        let history = self.rig.core.history(id(ARIA));
+        let history = self.rig.core.history(id(ARIA), None);
         if let Some(text) = history.iter().find(|text| text.starts_with('p')) {
             return Err(format!("the history holds {text}"));
         }

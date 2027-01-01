@@ -484,7 +484,7 @@ fn a_typed_layout_command_stays_in_the_editor() {
         (rig.layout(), rig.alert()),
         (layout, Some(warning(STOPPED)))
     );
-    assert_eq!(rig.core.history(id(ARIA)), [""; 0]);
+    assert_eq!(rig.core.history(id(ARIA), None), [""; 0]);
 }
 
 #[test]
@@ -620,7 +620,7 @@ fn a_typed_step_of_a_stack_stays_in_the_editor() {
     rig.take();
     assert_eq!(rig.send_seen(&seen, "/pane-next"), Sent::Refused);
     assert_eq!((rig.changed(), rig.alert()), (vec![], None));
-    assert_eq!(rig.core.history(id(ARIA)), [""; 0]);
+    assert_eq!(rig.core.history(id(ARIA), None), [""; 0]);
 }
 
 #[test]
@@ -1483,7 +1483,7 @@ fn refused(rig: &Rig, text: &str) -> (Sent, Vec<(String, String)>, String, Vec<S
     rig.take();
     let sent = rig.send(text);
     let alert = rig.alert().map_or_else(String::new, |alert| alert.text);
-    (sent, sends(rig), alert, rig.core.history(id(ARIA)))
+    (sent, sends(rig), alert, rig.core.history(id(ARIA), None))
 }
 
 #[test]

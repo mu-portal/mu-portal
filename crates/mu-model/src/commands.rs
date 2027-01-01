@@ -419,11 +419,14 @@ impl State {
                     self.hint(Level::Warning, &reason);
                     return Sent::Refused;
                 }
-                if let Some(index) = world.and_then(|world| self.session.find(world))
-                    && let Some(typed) = self.session.at_mut(index).record(text)
-                {
-                    let named = self.session.at(index).named().clone();
-                    self.record_typed(&named, typed);
+                match &bound {
+                    None => self.enter_history(world, None, text),
+                    // A text run with no target goes into no history.
+                    Some((_, Target::Missing)) => {}
+                    Some((_, target)) => {
+                        let tab = target.tab_key();
+                        self.enter_history(target.world_or(world), Some(&tab), text);
+                    }
                 }
                 match checked {
                     Checked::Run(command) => {

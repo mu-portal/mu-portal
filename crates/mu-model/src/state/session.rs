@@ -8,7 +8,7 @@ use mu_client::{Answered, InstanceId, NamedWorld, Send, SendAnswer, SendId, Send
 use mu_config::{ReplyForm, WorldName};
 use mu_proto::{EventKind, Source, World as ProtoWorld, WorldState};
 
-use crate::edge::{Place, TextStyle, WorldMove, WorldStatus};
+use crate::edge::{Place, TabKey, TextStyle, WorldMove, WorldStatus};
 use crate::history::{HISTORY_LIMIT, History};
 use crate::names::KnownNames;
 use crate::quote::QuoteValues;
@@ -177,26 +177,26 @@ impl World {
         &mut self.history
     }
 
-    /// Adds `text` to the history. An open walk ends first, and its draft goes into the history
-    /// before `text`. Gives `text` back if the history kept it, so that the server records it.
+    /// Adds `text` to the history of `tab`. An open walk ends first, and its draft goes into the
+    /// history before `text`. Gives `text` back if the history kept it, so that the server records it.
     /// The draft is no typed text, so it does not come back.
-    pub(crate) fn record(&mut self, text: &str) -> Option<String> {
-        if let Some(draft) = self.history.end_walk() {
-            self.history.push(&draft);
+    pub(crate) fn record(&mut self, tab: Option<&TabKey>, text: &str) -> Option<String> {
+        if let Some(draft) = self.history.end_walk(tab) {
+            self.history.push(tab, &draft);
         }
-        self.history.push(text).then(|| text.to_owned())
+        self.history.push(tab, text).then(|| text.to_owned())
     }
 
-    /// Adds `held`, the text that the editor held, and then `rest`, the texts of sends that did
+    /// Adds to the history of `tab` `held`, the text that the editor held, and then `rest`, the texts of sends that did
     /// not go, so that each Up gives the next one of `rest` and then `held`. It keeps `held` and
     /// at most [`HISTORY_LIMIT`] less one of the others, the first ones, so no push of this call
     /// drops `held`. The caller ends a walk of the history first, because a push drops its draft.
     /// Returns the count of the entries that the history kept.
-    pub(crate) fn take_back(&mut self, held: &str, rest: &[String]) -> usize {
+    pub(crate) fn take_back(&mut self, tab: Option<&TabKey>, held: &str, rest: &[String]) -> usize {
         let rest = &rest[..rest.len().min(HISTORY_LIMIT - 1)];
-        let mut kept = usize::from(self.history.push(held));
+        let mut kept = usize::from(self.history.push(tab, held));
         for text in rest.iter().rev() {
-            kept += usize::from(self.history.push(text));
+            kept += usize::from(self.history.push(tab, text));
         }
         kept
     }

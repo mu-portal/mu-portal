@@ -9,7 +9,7 @@ use mu_config::layout::{BlockKind, BlockName, Placed};
 use mu_model::command;
 use mu_model::{
     ALL_WORLDS, Change, Command, Core, Front, Level, Owner, PaneId, PaneKey, QuoteEnds,
-    SearchKinds, SendMode, Sent, TabFront, Toward, WorldId,
+    SearchKinds, SendMode, Sent, TabFront, TabKey, Toward, WorldId,
 };
 use ratatui::layout::Size;
 use ratatui_textarea::{CursorMove, Input, Key, TextArea};
@@ -767,7 +767,7 @@ fn open_history_search(model: &mut Model) {
     if model.arranges() || model.modal.is_some() {
         return;
     }
-    let Some(world) = model.seen.focus else {
+    let Some((world, tab)) = history_of_input(model) else {
         return;
     };
     let mut filter = model.input();
@@ -775,7 +775,7 @@ fn open_history_search(model: &mut Model) {
         filter.clear();
     }
     let anchor = crate::geometry::menu_anchor(model);
-    let search = Search::new(&model.core().history(world), &filter, anchor);
+    let search = Search::new(&model.core().history(world, tab), &filter, anchor);
     open_at_editor(model, Modal::history(search));
 }
 
@@ -1533,17 +1533,27 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
     }
 }
 
+/// The history of the editor with the input focus: its world and the tab key of its target, or
+/// none with no current world.
+fn history_of_input(model: &Model) -> Option<(WorldId, Option<TabKey>)> {
+    let key = model.input_key();
+    match key.owner {
+        Owner::World(world) => Some((world, key.tab)),
+        Owner::Client | Owner::Worlds(_) => None,
+    }
+}
+
 /// Enter in the history search: closes it, and puts the entry at `place` of the history of the
-/// current world in the editor, with the cursor at its end. A walk of the history starts at that
+/// editor with the input focus in that editor, with the cursor at its end. A walk of the history starts at that
 /// entry, with the text of the editor as its draft. An open walk keeps its draft. With no
 /// `place`, nothing changes.
 fn search_run(model: &mut Model, place: Option<usize>) -> Vec<Effect> {
-    let (Some(place), Some(world)) = (place, model.seen.focus) else {
+    let (Some(place), Some((world, tab))) = (place, history_of_input(model)) else {
         return Vec::new();
     };
     let draft = model.input();
     let place = u32::try_from(place).unwrap_or(u32::MAX);
-    let Some(text) = model.core().walk_to(world, place, draft) else {
+    let Some(text) = model.core().walk_to(world, tab, place, draft) else {
         return Vec::new();
     };
     model.modal = None;
@@ -1691,7 +1701,7 @@ pub(crate) fn edit_line(textarea: &mut TextArea<'static>, action: &Action) {
     }
 }
 
-/// Up: the previous entry of the history of the current world. The first Up saves the text of
+/// Up: the previous entry of the history of the editor. The first Up saves the text of
 /// the editor as the draft of a new walk. With no older entry, nothing changes.
 fn history_prev(model: &mut Model) {
     let textarea = model.pose().textarea();
@@ -1700,8 +1710,9 @@ fn history_prev(model: &mut Model) {
         return;
     }
     let draft = model.input();
-    let world = model.seen.focus;
-    let Some(text) = world.and_then(|world| model.core().older(world, draft)) else {
+    let history = history_of_input(model);
+    let older = |(world, tab): (WorldId, Option<TabKey>)| model.core().older(world, tab, draft);
+    let Some(text) = history.and_then(older) else {
         return;
     };
     let editor = model.pose();
@@ -1709,7 +1720,7 @@ fn history_prev(model: &mut Model) {
     editor.move_to_start();
 }
 
-/// Down: the next entry of the history of the current world, or after the newest entry the
+/// Down: the next entry of the history of the editor, or after the newest entry the
 /// draft, which ends the walk. With no walk, nothing changes.
 fn history_next(model: &mut Model) {
     let textarea = model.pose().textarea();
@@ -1717,8 +1728,8 @@ fn history_next(model: &mut Model) {
         textarea.move_cursor(CursorMove::Down);
         return;
     }
-    let world = model.seen.focus;
-    let Some(text) = world.and_then(|world| model.core().newer(world)) else {
+    let newer = |(world, tab): (WorldId, Option<TabKey>)| model.core().newer(world, tab);
+    let Some(text) = history_of_input(model).and_then(newer) else {
         return;
     };
     model.pose().set_entry(&text);

@@ -38,7 +38,7 @@ modified requirement keeps the test that it has today.
 
 ## 7. A history for each target
 
-- [ ] 7.1 Give each history entry its target (D5), with the tests `up_in_the_conversation`, `the_same_text_to_two_persons`, `a_walk_stays_with_its_conversation`, `a_command_with_no_target`, `up_in_an_editor_with_no_binding` and `a_page_line_is_in_no_history`, which sends `hi` and `/pane-tab-send hi` from the bound editor. The scenarios of the terminal client keep their tests. Verify with `cargo nextest run -p mu-model -p mu-tui`. Covers: Each conversation has its own history; Each world keeps an input history
+- [x] 7.1 Give each history entry its target (D5), with the tests `up_in_the_conversation`, `the_same_text_to_two_persons`, `a_walk_stays_with_its_conversation`, `a_command_with_no_target`, `up_in_an_editor_with_no_binding` and `a_page_line_is_in_no_history`, which sends `hi` and `/pane-tab-send hi` from the bound editor. The scenarios of the terminal client keep their tests. Verify with `cargo nextest run -p mu-model -p mu-tui`. Covers: Each conversation has its own history; Each world keeps an input history
 - [ ] 7.2 Record the target in the metadata of the typed event and fill the history from it (D6), with the tests `a_reply_leaves_two_records`, `the_history_after_a_restart`, `the_same_text_to_two_persons_after_a_restart`, `a_history_comes_back_to_another_spelling` and `names_that_do_not_fit_are_not_recorded`. Verify with `cargo nextest run -p mu-core -p mu-server -p mu-model -p mu-cli`. Covers: A typed record keeps the destination; The fill keeps the rules of the history
 
 ## 8. The whole change

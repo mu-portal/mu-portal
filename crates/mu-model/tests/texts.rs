@@ -24,7 +24,7 @@ fn returned(rig: &Rig) -> Vec<String> {
 }
 
 fn history(rig: &Rig, world: &str) -> Vec<String> {
-    rig.core.history(id(world))
+    rig.core.history(id(world), None)
 }
 
 #[test]
@@ -131,8 +131,8 @@ fn a_walk_gives_the_draft_back() {
     rig.send("two");
     assert_eq!(
         (
-            rig.core.older(id(ARIA), "draft".to_owned()),
-            rig.core.newer(id(ARIA))
+            rig.core.older(id(ARIA), None, "draft".to_owned()),
+            rig.core.newer(id(ARIA), None)
         ),
         (Some("two".to_owned()), Some("draft".to_owned()))
     );
@@ -143,11 +143,11 @@ fn an_ended_walk_gives_no_draft_back() {
     let rig = Rig::new();
     rig.send("one");
     rig.send("two");
-    let older = || rig.core.older(id(ARIA), "draft".to_owned());
+    let older = || rig.core.older(id(ARIA), None, "draft".to_owned());
     older();
     older();
-    rig.core.end_walk(id(ARIA), vec!["draft".to_owned()]);
-    assert_eq!(rig.core.newer(id(ARIA)), None);
+    rig.core.end_walk(id(ARIA), None, vec!["draft".to_owned()]);
+    assert_eq!(rig.core.newer(id(ARIA), None), None);
     assert_eq!(older().as_deref(), Some("two"));
 }
 
@@ -155,9 +155,10 @@ fn an_ended_walk_gives_no_draft_back() {
 fn an_ended_walk_keeps_a_draft_that_the_client_does_not_know() {
     let rig = Rig::new();
     rig.send("one");
-    let older = || rig.core.older(id(ARIA), "draft".to_owned());
+    let older = || rig.core.older(id(ARIA), None, "draft".to_owned());
     older();
-    rig.core.end_walk(id(ARIA), vec!["another".to_owned()]);
+    rig.core
+        .end_walk(id(ARIA), None, vec!["another".to_owned()]);
     assert_eq!(older().as_deref(), Some("draft"));
 }
 
@@ -167,10 +168,10 @@ fn the_end_of_a_walk_names_the_history_only_with_a_new_entry() {
     rig.send("one");
     let history = Changed::Parts(vec![StatePart::History]);
     for (known, changes) in [("draft", vec![]), ("another", vec![history])] {
-        let shown = rig.core.older(id(ARIA), "draft".to_owned());
+        let shown = rig.core.older(id(ARIA), None, "draft".to_owned());
         assert_eq!(shown.as_deref(), Some("one"));
         rig.changed();
-        rig.core.end_walk(id(ARIA), vec![known.to_owned()]);
+        rig.core.end_walk(id(ARIA), None, vec![known.to_owned()]);
         assert_eq!(rig.changed(), changes, "{known}");
     }
 }
@@ -180,9 +181,9 @@ fn a_walk_is_in_the_named_world() {
     let rig = Rig::new();
     rig.send("/world-switch beta/bryn");
     rig.send("b1");
-    let older = rig.core.older(id(ARIA), "draft".to_owned());
+    let older = rig.core.older(id(ARIA), None, "draft".to_owned());
     assert_eq!(
-        (older.as_deref(), rig.core.newer(id(BRYN))),
+        (older.as_deref(), rig.core.newer(id(BRYN), None)),
         (Some("/world-switch beta/bryn"), None)
     );
 }
@@ -193,14 +194,14 @@ fn a_returned_text_ends_a_walk() {
     assert_eq!(rig.send("two"), Sent::Taken);
     let older = rig
         .core
-        .older(id(ARIA), "draft".to_owned())
+        .older(id(ARIA), None, "draft".to_owned())
         .expect("an older text");
     // During the walk, the editor holds the entry, and the draft is the text of the user.
     assert_eq!(rig.take_returned(&[(ARIA, &older)]), [pair(ARIA, "one")]);
     assert_eq!(
         (
             history(&rig, ARIA).last().cloned(),
-            rig.core.newer(id(ARIA))
+            rig.core.newer(id(ARIA), None)
         ),
         (Some("draft".to_owned()), None)
     );
@@ -208,5 +209,8 @@ fn a_returned_text_ends_a_walk() {
 
 #[test]
 fn an_empty_history_gives_no_text() {
-    assert_eq!(Rig::new().core.older(id(ARIA), "draft".to_owned()), None);
+    assert_eq!(
+        Rig::new().core.older(id(ARIA), None, "draft".to_owned()),
+        None
+    );
 }

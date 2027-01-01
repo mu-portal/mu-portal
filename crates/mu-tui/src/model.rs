@@ -219,15 +219,16 @@ impl Model {
         self.follow_history();
     }
 
-    /// Reads the history of the current world again into an open history search.
+    /// Reads the history of the editor with the input focus again into an open history search.
     fn follow_history(&mut self) {
-        if let Some(focus) = self.seen.focus
+        let key = self.input_key();
+        if let Owner::World(world) = key.owner
             && let Some(search) = self
                 .modal
                 .as_mut()
                 .and_then(crate::modal::Modal::search_mut)
         {
-            search.set_history(&self.core.history(focus));
+            search.set_history(&self.core.history(world, key.tab));
         }
     }
 
@@ -248,6 +249,8 @@ impl Model {
         // The completion of one target is wrong for the text of another one.
         if last.targets != self.seen.targets {
             self.editors.completion_mut().edited();
+            // Another target has another history.
+            self.follow_history();
         }
         let before = self.follow_moves(last.focus);
         self.follow_swaps(before);

@@ -45,7 +45,7 @@ fn pair(world: &str, text: &str) -> (String, String) {
 }
 
 fn history(rig: &Rig, world: &str) -> Vec<String> {
-    rig.core.history(id(world))
+    rig.core.history(id(world), None)
 }
 
 fn strings(texts: &[&str]) -> Vec<String> {
@@ -255,7 +255,9 @@ fn a_draft_writes_no_typed_text() {
     let call = record_call(&rig);
     rig.record_answer(call, Ok(1));
     assert_eq!(
-        rig.core.older(id(ARIA), "draft".to_owned()).as_deref(),
+        rig.core
+            .older(id(ARIA), None, "draft".to_owned())
+            .as_deref(),
         Some("one")
     );
     rig.send("two");
@@ -309,8 +311,8 @@ fn a_start_of_the_client() {
     assert_eq!(steps(&effects), [step(ARIA, FillKind::Typed, 3)]);
     serve(&rig, &journal, effects);
     let ups = [
-        rig.core.older(id(ARIA), String::new()),
-        rig.core.older(id(ARIA), String::new()),
+        rig.core.older(id(ARIA), None, String::new()),
+        rig.core.older(id(ARIA), None, String::new()),
     ];
     assert_eq!(ups, [Some("two".to_owned()), Some("one".to_owned())]);
 }
@@ -632,9 +634,9 @@ proptest! {
         serve_in(&rig, &journal, Vec::new(), page);
         let mut pushed = History::default();
         for text in &texts {
-            pushed.push(text);
+            pushed.push(None, text);
         }
-        let pushed: Vec<String> = pushed.iter().map(str::to_owned).collect();
+        let pushed: Vec<String> = pushed.iter(None).map(str::to_owned).collect();
         prop_assert_eq!(history(&rig, ARIA), pushed);
     }
 }
@@ -686,9 +688,12 @@ fn a_failed_record_releases_the_held_texts() {
 #[test]
 fn a_text_of_another_client_during_a_walk() {
     let rig = filled(&[typed_event(ARIA, 1, "one")]);
-    let up = rig.core.older(id(ARIA), "draft".to_owned());
+    let up = rig.core.older(id(ARIA), None, "draft".to_owned());
     rig.typed(ARIA, "+who");
-    let downs = [rig.core.newer(id(ARIA)), rig.core.newer(id(ARIA))];
+    let downs = [
+        rig.core.newer(id(ARIA), None),
+        rig.core.newer(id(ARIA), None),
+    ];
     assert_eq!(
         (up.as_deref(), downs),
         (
@@ -705,10 +710,13 @@ fn the_fill_lands_during_a_walk() {
     rig.send("two");
     let call = record_call(&rig);
     rig.record_answer(call, Ok(2));
-    let up = rig.core.older(id(ARIA), "draft".to_owned());
+    let up = rig.core.older(id(ARIA), None, "draft".to_owned());
     serve(&rig, &journal, effects);
-    let up_again = rig.core.older(id(ARIA), String::new());
-    let downs = [rig.core.newer(id(ARIA)), rig.core.newer(id(ARIA))];
+    let up_again = rig.core.older(id(ARIA), None, String::new());
+    let downs = [
+        rig.core.newer(id(ARIA), None),
+        rig.core.newer(id(ARIA), None),
+    ];
     assert_eq!(
         (up.as_deref(), up_again.as_deref(), downs),
         (

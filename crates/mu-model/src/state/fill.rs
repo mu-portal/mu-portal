@@ -504,7 +504,7 @@ impl State {
             return;
         }
         if let Some(index) = self.session.find(world)
-            && self.session.at_mut(index).history_mut().arrive(text)
+            && self.session.at_mut(index).history_mut().arrive(None, text)
         {
             self.outbox.mark(StatePart::History);
         }
@@ -591,11 +591,11 @@ impl State {
         let history = self.session.at_mut(index).history_mut();
         // The newest text of the journal and the oldest entry are neighbors, so a text that
         // equals that entry is one push.
-        if !kept.is_empty() && kept.first().map(String::as_str) == history.get(0) {
+        if !kept.is_empty() && kept.first().map(String::as_str) == history.get(None, 0) {
             kept.remove(0);
         }
         kept.reverse();
-        if history.prepend(kept) > 0 {
+        if history.prepend(kept.into_iter().map(|text| (None, text)).collect()) > 0 {
             self.outbox.mark(StatePart::History);
         }
     }

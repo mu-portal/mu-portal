@@ -608,10 +608,11 @@ impl Model {
             return;
         };
         let mut text = draft.text;
-        let mut walks = vec![world];
+        let mut walks = vec![(world, key.tab.clone())];
         // The texts that are still drafts after the pull.
         let mut drafts = Vec::new();
         if let Some((world, key)) = source {
+            let tab = key.tab.clone();
             let state = self.editors.at(key, &self.caps);
             let live = state.draft_text();
             state.lose_draft();
@@ -619,14 +620,14 @@ impl Model {
                 text = live;
             }
             drafts.push(text.clone());
-            walks.push(world);
+            walks.push((world, tab));
         }
         let has_input = key == focus;
         let state = self.editors.at(key, &self.caps);
         drafts.push(state.draft_text());
         state.take_pulled(draft.id, &text, &before);
-        for world in walks {
-            self.core().end_walk(world, drafts.clone());
+        for (world, tab) in walks {
+            self.core().end_walk(world, tab, drafts.clone());
         }
         if has_input {
             self.editors.completion_mut().edited();
@@ -638,7 +639,7 @@ impl Model {
     /// not work, no editor changes. An open list loads again.
     fn draft_deleted(&mut self, ask: DraftAsk, result: &Result<(), DraftRefusal>) {
         let mut emptied = None;
-        for (world, _, state) in self.editors.of_worlds() {
+        for (world, key, state) in self.editors.of_worlds() {
             let Some(shown) = state.end_pending(ask) else {
                 continue;
             };
@@ -647,13 +648,13 @@ impl Model {
             }
             if state.draft_text() == shown {
                 state.lose_draft();
-                emptied = Some((world, shown));
+                emptied = Some((world, key.tab.clone(), shown));
             } else {
                 state.renew_draft();
             }
         }
-        if let Some((world, deleted)) = emptied {
-            self.core().end_walk(world, vec![deleted]);
+        if let Some((world, tab, deleted)) = emptied {
+            self.core().end_walk(world, tab, vec![deleted]);
             self.editors.completion_mut().edited();
         }
         if self.draft_list().is_some_and(|list| list.waits()) {
