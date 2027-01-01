@@ -1,3 +1,0 @@
-kind: Added
-body: A click of the left button on a world tab of the terminal client switches to that world, as `/world-switch <world>` does. The client switches at the release of the button, and only if the release is on the same tab.
-time: 2026-12-27T11:49:08.030653-05:00

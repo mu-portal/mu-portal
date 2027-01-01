@@ -1,3 +1,0 @@
-kind: Fixed
-body: The error for a stream name that a rule refuses shows at most the first 64 bytes of the name. Before, the error held the whole name, which could be thousands of characters long.
-time: 2026-12-29T22:09:11.75947-05:00

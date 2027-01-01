@@ -305,7 +305,7 @@ The `design` rules in `openspec/config.yaml` SHALL hold one rule for a change to
 - **THEN** `contributing/stored-data.md`, `contributing/diagrams.md`, `contributing/openspec.md`, `decisions/telemetry.md` and `architecture/target.mdx` exist under `docs/src/content/docs/`
 
 ### Requirement: The OpenSpec context and apply guidance point to the pages
-The `context` of `openspec/config.yaml` SHALL say that one server serves several surfaces and that the Mac app and the client core are planned, and name the target architecture page. It SHALL name the page on stored data for safety. The `apply` guidance SHALL name `changie new`, the label `kind:change`, the sub-issue of the phase plan and the OpenSpec page.
+The `context` of `openspec/config.yaml` SHALL say that one server serves several surfaces, that the crate `mu-model` holds the screen rules of the client core and that the Mac app is planned, and it SHALL name the target architecture page. It SHALL name the page on stored data for safety. The `apply` guidance SHALL name `changie new`, the label `kind:change`, the sub-issue of the phase plan, the OpenSpec page and the page for Entire.
 
 #### Scenario: The context names the direction and the safety page
 - **WHEN** a reviewer reads the `context` of `openspec/config.yaml`
@@ -315,6 +315,10 @@ The `context` of `openspec/config.yaml` SHALL say that one server serves several
 #### Scenario: The apply guidance names the note and the plan
 - **WHEN** a reviewer reads the `operations.apply.guidance` list in `openspec/config.yaml`
 - **THEN** it holds `changie new`, `kind:change`, `sub-issue` and `contributing/openspec`
+
+#### Scenario: The apply guidance names the page for Entire
+- **WHEN** a reviewer reads the `operations.apply.guidance` list in `openspec/config.yaml`
+- **THEN** it holds `contributing/entire`
 
 ### Requirement: The pages state the agreed rules
 The page on stored data SHALL state who writes stored data, that no password goes into a file, the made-up names, the migration rule and the planned run of a migration, with no verb names. The diagram page SHALL state the rule for planned parts. The workspace page SHALL state the trait rule. The build page SHALL document the `client` task. The telemetry decision page SHALL state the rule for new code.

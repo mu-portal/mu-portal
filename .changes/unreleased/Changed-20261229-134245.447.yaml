@@ -1,3 +1,0 @@
-kind: Changed
-body: '`mu journal restore` needs a server that runs with `--wait-for-restore` and still waits. Each other server refuses the restore. If its journal is empty, the error names the flag. The server also refuses a second restore until the first one ends.'
-time: 2026-12-29T13:42:45.447411-05:00

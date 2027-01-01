@@ -1,3 +1,0 @@
-kind: Fixed
-body: If the migration of a client file fails at a binding that it renamed, the error names the old entry in the file beside the new one.
-time: 2026-12-29T20:14:37.79472-05:00

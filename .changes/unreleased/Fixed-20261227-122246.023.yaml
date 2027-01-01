@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'On Evennia, a pose paged to several people in the form `To (Ann, Bob): …` goes to `pages`, and pages in the MUSH forms get tabs for their persons with `group = "player"`. A game that uses `To (…): ` for speech in a room needs a rule of your own with `stop = true`. Stored lines keep their streams.'
-time: 2026-12-27T12:22:46.023792-05:00

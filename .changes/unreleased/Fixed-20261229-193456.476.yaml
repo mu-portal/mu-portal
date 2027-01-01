@@ -1,3 +1,0 @@
-kind: Fixed
-body: In arrange mode, a block whose line takes a size, but that has no rule of its own, no longer says that it takes no size. The message names `/block-size`.
-time: 2026-12-29T19:34:56.476178-05:00

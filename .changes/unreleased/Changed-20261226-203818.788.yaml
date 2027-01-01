@@ -1,3 +1,0 @@
-kind: Changed
-body: 'Breaking: `mu layout block-list --json` now prints the name of each block under the key `name` and its kind under the key `kind`. Before, the name was under `id` and the kind was under `name`, so a script that reads this JSON document must read `name` for the name of the block and `kind` for its kind. `mu world show` now prints the name of a script under the key `name` of its `[[scripts]]` entry, where it printed `id`. In a Lua script, `mu.world.name` holds the name of the world. `mu.world.id` still holds the same text, and a later version changes or removes it.'
-time: 2026-12-26T20:38:18.788319-05:00

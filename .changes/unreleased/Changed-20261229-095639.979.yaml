@@ -1,3 +1,0 @@
-kind: Changed
-body: '`mu device revoke` and `mu device forget` also delete the copies that a new version of mu kept of the device file and the presence file, because a copy can still hold the device. If a copy of the device file stays, the revoke still works, but the command exits with status 1 and names the copy.'
-time: 2026-12-29T09:56:39.979728-05:00

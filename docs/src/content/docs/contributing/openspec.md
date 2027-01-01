@@ -35,7 +35,7 @@ The Project is a user project with one board view grouped by Status. It has the 
 | Item added to project | Sets Parked |
 | Item reopened | Sets Next |
 | Item closed | Sets Done |
-| Pull request linked to issue | Sets In review |
+| Pull request linked to issue | Sets In review, also for a draft pull request |
 | Pull request merged | Sets Done |
 | Auto-close issue | Closes an issue that you set to Done |
 
@@ -44,6 +44,7 @@ The `gh` CLI needs a login with the `project` scope to read or change the Projec
 ### Rules of the status
 
 - Several changes can be in progress at a time. Each one works in its own workspace, which `agent-workspace open` makes.
+- While the work on an issue runs, one trail of Entire names the issue. The page [Entire](/contributing/entire/) says how to make the trail.
 - Two changes in progress do not edit the same files. If a change needs the files of another one, it waits in Next until that one merges.
 - Only one spike is in progress at a time.
 - A new idea becomes a Parked issue. It does not become a task in an open change.
@@ -60,15 +61,17 @@ The workflows of the Project set most of the status. You set the rest by hand.
 | Event | Status |
 |---|---|
 | An issue opens in the repository | The Project adds it as Parked |
-| A pull request links to the issue | In review |
+| A pull request links to the issue, as a draft or as a ready pull request | In review |
 | The issue closes | Done |
 | The issue opens again | Next |
 | You choose the next item. For a change, it is the next change in the order of the plans | Next, by hand |
 | The work starts | In progress, by hand |
 
+The Project does not tell a draft from a ready pull request. Entire opens the draft pull request of an issue after the first commit of the work. So In review means that the issue has a pull request, and the draft state of that pull request shows whether the lane still builds.
+
 To set a field from the shell, use `gh project item-edit` with the id of the item, the field and the option. `gh project field-list` prints the ids of the fields and their options.
 
-A pull request names its issue with `Closes #<number>` in its body. The merge then closes the issue, and the Project moves it to Done. A pull request that belongs to an issue but does not finish it writes `Part of #<number>`. Examples are an archive and a follow-up to merged work. Only a trivial fix, such as a typo or a format change, writes `Closes: none` and the reason. Dependency updates from Renovate need no line, because the Dependency Dashboard tracks them.
+A pull request names its issue with `Closes #<number>` in its body. A draft pull request writes the same line from the start. The merge then closes the issue, and the Project moves it to Done. A pull request that belongs to an issue but does not finish it writes `Part of #<number>`. Examples are an archive and a follow-up to merged work. Only a trivial fix, such as a typo or a format change, writes `Closes: none` and the reason. Dependency updates from Renovate need no line, because the Dependency Dashboard tracks them.
 
 ### Labels and milestones
 
