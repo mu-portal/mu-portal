@@ -122,7 +122,7 @@ The page [Review and merge](/contributing/review/#the-order-of-the-steps) gives 
 
 ## The gates
 
-A gate of Entire tells whether a trail is ready to merge. Here the gates only report, because GitHub merges, and GitHub does not read a gate of Entire. The checks `ci-ok` and `merge-gate` guard the merge, as before.
+A gate of Entire tells whether a trail is ready to merge. Entire posts the result on the pull request as the check `Entire Gates`. Here the gates only report, because GitHub merges, and the rules of `main` do not need that check. The checks `ci-ok` and `merge-gate` guard the merge, as before.
 
 | Gate | Value | Reason |
 |---|---|---|

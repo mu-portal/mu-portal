@@ -24,7 +24,7 @@ The trail leads while the work runs, because it is the only place that ties a se
 
 The issues and the Project stay, because a trail has no milestone, no label and no order. A phase needs all three.
 
-The gates only report, because Entire holds a mirror of a GitHub repository. Entire cannot merge such a repository, and its auto-merge is not available there. GitHub does not read a gate of Entire, so a gate cannot stop a merge.
+The gates only report, because Entire holds a mirror of a GitHub repository. Entire cannot merge such a repository, and its auto-merge is not available there. Entire posts the result of its gates as a check on the pull request. The rules of `main` do not need that check, so a gate does not stop a merge.
 
 A custom agent reads its text from the checkout, because a rule then has one place. A text in the settings of Entire is a second copy that no pull request changes, and a new page of rules does not reach it. Each custom agent costs credit, so no push starts it.
 

@@ -83,7 +83,7 @@ No check shows yet that an agent in the sandbox of Entire reads a file of the ch
 
 The owner sets the gates in the settings of Entire: findings from Medium, checks with the one check `ci-ok`, up to date as a report, and no human review gate. The human review gate stays off for a second reason: with that gate, the review agents wait until a change is ready, and the lane then gets no finding while it builds.
 
-The ready report of a lane to the owner holds four lines: the pull request, the state of `ci-ok`, the number of open findings of Medium or higher, and the state of the CodeRabbit review. The owner arms the auto-merge of GitHub after this report, and not before, because GitHub does not read a gate of Entire.
+The ready report of a lane to the owner holds four lines: the pull request, the state of `ci-ok`, the number of open findings of Medium or higher, and the state of the CodeRabbit review. Entire posts the result of the gates on the pull request as the check `Entire Gates`, which the draft of this change showed. The rules of `main` do not need that check. So the owner arms the auto-merge of GitHub after this report, and not before.
 
 ### D6: Where each rule lives
 
