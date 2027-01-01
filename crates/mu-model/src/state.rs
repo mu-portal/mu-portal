@@ -284,9 +284,12 @@ impl State {
     fn move_clock(&mut self, now: i64) {
         // A clock that goes back can bring a notice back.
         let due = now < self.now || self.next_end().is_some_and(|end| end <= now);
+        // No time of a waiting line is after the clock, so only a clock that goes back changes one.
+        if now < self.now {
+            self.notify.follow_clock(now);
+        }
         self.now = now;
         self.sight.follow_clock(now);
-        self.notify.follow_clock(now);
         if due {
             self.notify_due();
             self.outbox.mark(StatePart::Notices);

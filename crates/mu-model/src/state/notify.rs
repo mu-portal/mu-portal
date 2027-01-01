@@ -170,7 +170,7 @@ impl NotifyQueue {
             .collect()
     }
 
-    /// Takes a clock that shows `now`. After a clock that went back, no time is in the future.
+    /// Takes a clock that went back to `now`, so that no time is in the future.
     pub(crate) fn follow_clock(&mut self, now: i64) {
         for world in self.worlds.values_mut() {
             world.last = world.last.map(|last| last.min(now));
@@ -180,8 +180,8 @@ impl NotifyQueue {
         }
     }
 
-    /// Drops the lines of `world`, which a current list of the worlds does not hold. The time of its last
-    /// notification stays.
+    /// Drops the lines of `world`, which a current list of the worlds does not hold. The time of
+    /// its last notification stays.
     pub(crate) fn forget(&mut self, world: WorldId) {
         if let Some(world) = self.worlds.get_mut(&world) {
             world.lines.clear();
