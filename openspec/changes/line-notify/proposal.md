@@ -29,10 +29,10 @@ notify = ["notice", "desktop"]
 - A line counts as seen by the rules of the table `[seen]`, which exist today. So a terminal that does not report its focus gives no notification for a visible pane until the idle time ends, 10 minutes by default. tmux reports the focus only with `focus-events on`. Rex on macOS does not report a change to another session of Rex.
 - A client notifies at most one time in 10 seconds for each world. The next notification shows the newest line and the count of the others, such as `(+4 more)`. It has the ways of all these lines.
 - A notification holds the name of the world and the text of the line, with no color and no control character. A text over 200 characters ends with `…`.
-- The line of the notice stays in an output for the stream `notices`, in the world that sent the line. A layout with no such output shows the notice only in the statusline, because `main` already holds the line of the game.
+- The line of the notice stays in an output whose `show` names the stream `notices`, in the world that sent the line. An output with `show = ["*"]` does not get it. A layout with no such output shows the notice only in the statusline, because `main` already holds the line of the game.
 - If several rules match a line, it notifies one time with the ways of all of them. A rule with `until` notifies only for the first line of its capture.
 - No notification comes later. A line that came while a client had no connection does not notify on that client. A change of a rule notifies for no older line.
-- A desktop notification uses the sequence OSC 99 if the terminal says at the start that it knows it, and else OSC 9. A terminal that knows neither shows nothing, and the client cannot find that out. tmux drops both and passes the bell on.
+- A desktop notification uses the sequence OSC 99 if the terminal says within 500 milliseconds at the start that it knows it, and else OSC 9. A terminal that knows neither shows nothing, and the client cannot find that out. tmux drops both and passes the bell on.
 - Refusals: an unknown way, an empty list and a value that is not a text or a list of texts are errors of the rule. `--notify` does not go with `--styles`, `--names` and `--pages`.
 
 Not tested by the change: what a real terminal and a real desktop show. The owner tries it in Rex on macOS, because no document that the work found names the sequence that it takes.
@@ -77,7 +77,7 @@ The change adds no client command and no verb, so the dictionary of the commands
 - `line-rules`: the action `notify`, and the flag `--notify` of `mu world match`.
 - `client-config`: the table `[notify]`.
 - `config-store`: the defaults of the table `[notify]` with an older server.
-- `client-notices`: a notice of a notification shows with each current world.
+- `client-notices`: a notice of a notification shows with each current world, and it goes to fewer outputs.
 - `client-layout`: the line of such a notice goes to the world that sent the line.
 
 ## Impact

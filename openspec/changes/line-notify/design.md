@@ -35,7 +35,9 @@ These facts shape the approach:
 
 `Rule::compile` reads `notify`, and `FIELDS` and `ACTIONS` get the name. `Route` gets the field `ways`. The walk also runs a rule that has only `notify`. `apply` tells the walk whether the line starts a match or belongs to an open capture, and only a start adds the ways of the rule.
 
-The pass over the older lines runs these rules too, and ignores the ways. So a capture that is open at a reload stays open, and its later lines do not notify. The cost is one more pattern for each such rule in a pass. The fingerprint of the rules does not hold `notify`, and it leaves out a rule with only `notify`, because neither changes a stream. So a change of `notify` starts no pass and sends no Reset.
+`notify` takes a text or a list of texts, as `stream` does. One function reads both, `texts`, which comes out of `templates`.
+
+An open capture of a rule with only `notify` goes on over a reload, so its later lines do not notify. A reload has two ways. If the fingerprint changes, the pass over the older lines builds the state again. It runs these rules too, and ignores the ways. If the fingerprint stays the same, `RuleState::follow` carries the captures. Today it pairs the rules that decide a stream by their place. For a rule with only `notify`, it finds the rule with the same name and the same match part in the new rules. The cost is one more pattern for each such rule in a pass. The fingerprint of the rules does not hold `notify`, and it leaves out a rule with only `notify`, because neither changes a stream. So a change of `notify` starts no pass and sends no Reset.
 
 ### D3: The live event holds the ways, and the stored event does not
 
@@ -60,11 +62,11 @@ A world is due at the later of two times: 2 seconds after its oldest waiting lin
 
 Each move of the clock and the end of each load ask the function. `next_end` gives the earlier of the end of a notice and the next due time. While a journal loads, the panes do not draw and the seen marks stand still, so the queue waits for the end of the load. Then `look` runs first. If the clock goes back, the times of the queue move back with it, as the last use does.
 
-If a world leaves the list, its waiting lines go, and so does its time. A world that gets another id takes its lines and its time along. Another journal empties the queue, and an older copy of the same journal drops the lines after its end.
+If a world leaves the list, its waiting lines go. The time of its last notification stays until the 10 seconds end, so a world that comes back keeps the limit. A world that gets another id takes its lines and its time along. Another journal empties the queue, and an older copy of the same journal drops the lines after its end.
 
 ### D6: The text comes from the text of the game, and not from a row of a pane
 
-A pane shows U+FFFD for a control character. A notification leaves the character out, because the mark helps nobody there. So the function walks the text with `walk` of `crates/mu-config/src/ansi.rs` and a sink of its own, which takes a tab as a space and drops each other control character. Then it removes the hidden characters with the function that the panes use. A character is one Unicode scalar value, as in the limits of the other texts. At the moment of the notification, the name of the world joins the text.
+A pane shows U+FFFD for a control character. A notification leaves the character out, because the mark helps nobody there. So the function walks the text with `walk` of `crates/mu-config/src/ansi.rs` and a sink of its own. Today `walk` writes U+FFFD for a control character before the sink gets it, and the sink cannot tell it from a U+FFFD of the game. So the trait `Sink` gets a method for a control character, whose default adds U+FFFD as today. The sink of a notification adds nothing there. A tab is a space in both, and a U+FFFD of the game stays. Then `hidden_in` finds the hidden characters, as for the panes. A character is one Unicode scalar value, as in the limits of the other texts. At the moment of the notification, the name of the world joins the text.
 
 ### D7: The core shows the notice, and the client does the rest
 
@@ -83,7 +85,7 @@ The text holds no control character, and the name of a world cannot hold one, so
 
 The query goes before the query of the device attributes, in the one write of the probe. The framer gets a third kind of sequence, which starts with ESC `]` and ends with ESC `\` or BEL. An answer with the id `mu` sets a fact in `Outcome`. Another one is dropped.
 
-If the time of the probe ends inside such an answer, its bytes stay in `Outcome::open`, and `LateReplies` takes the keys of the rest, as it does for a cut graphics answer. An answer that is complete there still sets the fact. Alt+`]` from the player during the probe stays a key, because the next sequence ends the open one as broken.
+If the time of the probe ends inside such an answer, its bytes stay in `Outcome::open`, and `LateReplies` takes the keys of the rest, as it does for a cut graphics answer. The rest ends with Alt+`\`, or with Ctrl+G for a BEL. Such an answer came too late, so it sets no fact. `Skip` gets a state for a sequence of this kind that passes the limit of the framer, and it ends at the same two ends. Alt+`]` from the player during the probe stays a key, because the next sequence ends the open one as broken.
 
 ### D10: The table `[notify]` follows `[time-dividers]`
 
@@ -127,6 +129,7 @@ No stored data changes, so no migration runs. An older build refuses `notify` in
 | The table notify turns each way off | D10 |
 | The fields of a client layer | D10 |
 | mu config show prints the defaults of a table that the server does not send | D10 |
+| An info notice shows in the statusline | D7 |
 | The alert bar and the statusline notice belong to a world | D7 |
 | A line stays in the output where it arrived | D7 |
 | Only a new line has ways | D3 |
@@ -145,7 +148,7 @@ No stored data changes, so no migration runs. An older build refuses `notify` in
 ## Reuse
 
 - `Ways` in `crates/mu-config/src/ways.rs` (new) follows the small types of `crates/mu-config/src/layer.rs`.
-- The action follows `stream` in `crates/mu-core/src/rules.rs`.
+- The action follows `stream` in `crates/mu-core/src/rules.rs`, and shares `texts`, the reader of a text or a list of texts.
 - The field of the event follows `streams` in `crates/mu-core/src/event.rs`, and its way to a client follows `crates/mu-server/src/convert.rs`.
 - The queue in `crates/mu-model/src/state/notify.rs` (new) follows `crates/mu-model/src/state/notices.rs` for its times and `crates/mu-model/src/state/pictures.rs` for the queue of the client.
 - The seen rule uses `crates/mu-model/src/state/sight.rs`.
@@ -167,8 +170,8 @@ No stored data changes, so no migration runs. An older build refuses `notify` in
 ## Not covered
 
 - At the moment of its connect, or with too many live events for it, a client can read a new line from the journal. Then the line has no way, and the client does not notify.
-- While a journal loads, no notification shows. After the load, a line of that time notifies. If it then counts as seen, it does not.
-- If the whole answer to the query of OSC 99 comes after the 500 milliseconds of the probe, the client uses OSC 9. The documents of kitty and foot, which know OSC 99, also give OSC 9.
+- While a journal loads, no notification shows. The wait of each line lasts until the end of the load.
+- A terminal that answers the query of OSC 99 after 500 milliseconds gets OSC 9. The documents of kitty and foot, which know OSC 99, also give OSC 9.
 - A client that starts again in the same window of a terminal uses the same ids of OSC 99 again. Its notification can replace one of the client before it.
 - The kept lines of the notices have no limit in number. At one in 10 seconds for each world, they stay small for a run of weeks.
 - A matched line with no text, such as an empty line, gives a notification with only the name of the world.

@@ -25,7 +25,7 @@ WHEN the game sends a line to which a rule with `notify` applies, the server SHA
 - **THEN** the pane of `main` shows `Hi Aria`, and the client rings no bell
 
 ### Requirement: A line waits two seconds before it notifies
-A client SHALL wait 2 seconds after it got a line with a way, by its own clock. IF the line counts as seen at the end of the wait, THEN the client SHALL NOT notify about it. A line counts as seen by the rules of client-model, when this client showed it to the player or a read position of another client covers it.
+A client SHALL wait 2 seconds after it got a line with a way, by its own clock. IF the line counts as seen at the end of the wait, THEN the client SHALL NOT notify about it. A line counts as seen by the rules of client-model, when this client showed it to the player or a read position of another client covers it. While a journal loads, no line SHALL notify, and the wait SHALL last at least until the load ends.
 
 #### Scenario: Nobody sees the line
 - **GIVEN** the window of the client has no focus, and no other client is connected
@@ -46,6 +46,11 @@ A client SHALL wait 2 seconds after it got a line with a way, by its own clock. 
 - **GIVEN** the window of the client has no focus
 - **WHEN** the client gets the event 10 of `alpha/aria` in the stream `main` with the way `bell` at the time 0 of its clock, and at the time 1200 the server tells it that the player read the stream `main` of `alpha/aria` up to the event 10
 - **THEN** the client rings no bell for the line
+
+#### Scenario: A line during a load
+- **GIVEN** the window of the client has no focus, and a journal loads
+- **WHEN** the client gets a new line of `alpha/aria` with the way `bell` at the time 0 of its clock, and the load ends at the time 5000 milliseconds
+- **THEN** the client rings no bell before the time 5000, and it rings one bell at the time 5000
 
 ### Requirement: A world notifies one time in ten seconds
 After a notification of a world, a client SHALL show the next one of that world 10 seconds later at the earliest, by its own clock. A notification SHALL stand for each line of the world that ended its wait, that does not count as seen and that no earlier notification stood for. It SHALL show the text of the newest of these lines, and it SHALL have the ways of all of them. Each world SHALL have its own time.
@@ -98,7 +103,7 @@ IF a world leaves the list of the worlds, or the client gets another journal, TH
 - **THEN** the client rings one bell
 
 ### Requirement: The text of a notification is safe and short
-The text of a notification SHALL be the text of the line as a pane shows it, with no color. It SHALL hold no control character and no hidden character. IF it is longer than 200 characters, THEN the client SHALL cut it and end it with `…`, so that it has 200 characters at most. IF the notification stands for more lines, THEN ` (+<count> more)` SHALL follow the text.
+The text of a notification SHALL be the text of the line with no color, with a space for each tab, and without each other control character and each hidden character. IF it is longer than 200 characters, THEN the client SHALL cut it and end it with `…`, so that it has 200 characters at most. IF the notification stands for more lines, THEN ` (+<count> more)` SHALL follow the text.
 
 #### Scenario: Colors and control characters
 - **GIVEN** the window of the client has no focus
@@ -125,7 +130,7 @@ A notification with the way `notice` SHALL show `<world>: <text>` as an info not
 - **THEN** the row of the statusline holds `alpha/aria: Bob pages: hi` up to the time 6999, and no text of it at the time 7000
 
 ### Requirement: The line of the notice goes to an output for the notices
-A notification with the way `notice` SHALL also add its text as an info line, with no name of the world, to each output of the world of the line whose table `show` names the stream `notices`, or which has the name `notices` and no `show`. An output `main` with no `show` SHALL NOT get this line. The line SHALL come back after a Reset.
+A notification with the way `notice` SHALL also add its text as an info line, with no name of the world, to each output of the world of the line whose table `show` names the stream `notices`, or which has the name `notices` and no `show`. A pattern such as `*` SHALL NOT count as the name. An output `main` with no `show` SHALL NOT get this line. The line SHALL come back after a Reset.
 
 #### Scenario: A layout with an output for the notices
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`, and `beta/bryn` is the current world
@@ -134,6 +139,12 @@ A notification with the way `notice` SHALL also add its text as an info line, wi
 
 #### Scenario: A layout with no output for the notices
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `statusline below editor`, the table of `main` has no `show`, and `alpha/aria` is the current world
+- **WHEN** the client shows a notification of `alpha/aria` with the text `Bob pages: hi` and the way `notice`
+- **THEN** the pane of `main` shows no info line with `Bob pages: hi`
+- **AND** the row of the statusline holds `alpha/aria: Bob pages: hi`
+
+#### Scenario: An output that shows each stream
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `statusline below editor`, the table of `main` has `show = ["*"]`, and `alpha/aria` is the current world
 - **WHEN** the client shows a notification of `alpha/aria` with the text `Bob pages: hi` and the way `notice`
 - **THEN** the pane of `main` shows no info line with `Bob pages: hi`
 - **AND** the row of the statusline holds `alpha/aria: Bob pages: hi`
@@ -147,7 +158,7 @@ A notification with the way `bell` SHALL write one BEL, the byte 7, to the termi
 - **THEN** the client writes exactly one byte 7 to the terminal
 
 ### Requirement: The client asks the terminal for OSC 99
-Before its first frame, the terminal client SHALL write the query ESC `]99;i=mu:p=?;` ESC `\`, before its device attributes query. IF the terminal sends an answer that starts with ESC `]99;i=mu:p=?;` before the answer to the device attributes query, THEN the client SHALL use OSC 99 for the way `desktop`, and else OSC 9. No byte of the answer SHALL reach the editor.
+Before its first frame, the terminal client SHALL write the query ESC `]99;i=mu:p=?;` ESC `\`, before its device attributes query. IF the whole answer, which starts with ESC `]99;i=mu:p=?;`, comes before the answer to the device attributes query and within 500 milliseconds of the query, THEN the client SHALL use OSC 99 for the way `desktop`, and else OSC 9. No byte of the answer SHALL reach the editor.
 
 #### Scenario: A terminal with OSC 99
 - **GIVEN** a terminal that answers the query with ESC `]99;i=mu:p=?;p=title,body` ESC `\` and then answers the device attributes query
