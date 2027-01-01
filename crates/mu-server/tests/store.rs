@@ -3442,6 +3442,35 @@ async fn a_field_change_checks_the_settings_as_they_are_now() {
 }
 
 #[tokio::test]
+async fn a_field_names_a_layout_that_exists_now() {
+    let dir = world_dir();
+    let file = "clients/layouts/mine.toml";
+    write(
+        dir.path(),
+        file,
+        "place = [\"output\", \"editor below main\"]\n",
+    );
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let id = device_settings(LAPTOP).unwrap();
+    // A person deletes the layout by hand, and no reload runs.
+    fs::remove_file(dir.path().join(file)).unwrap();
+    for path in ["layout", "world-layouts.alpha/aria"] {
+        let refused = set(&store, &device, id, path, Some("mine")).await;
+        assert!(
+            matches!(&refused, Err(WriteError::Refused(text)) if text.contains("mine")),
+            "{path}: {refused:?}"
+        );
+    }
+    let refused = store.use_layout(device.settings(), "mine", None).await;
+    assert!(
+        matches!(&refused, Err(WriteError::Refused(text)) if text.contains("mine")),
+        "{refused:?}"
+    );
+    assert!(!dir.path().join(LAPTOP_FILE).exists());
+}
+
+#[tokio::test]
 async fn a_field_of_settings_that_are_no_text_is_refused() {
     let dir = world_dir();
     write(dir.path(), LAPTOP_FILE, "");

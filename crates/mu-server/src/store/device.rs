@@ -14,7 +14,7 @@ use mu_identity::private_file::PrivateFileError;
 
 use super::{
     ClientPart, DEVICES_DIR, FileVersion, Notice, SURFACES_DIR, State, Store, WriteError,
-    ensure_dirs, layer_state, name_in, no_layout, path_in, with_field,
+    ensure_dirs, layer_state, name_in, need_layout, path_in, with_field,
 };
 use crate::devices::Devices;
 use crate::devices::id::DeviceId;
@@ -444,11 +444,8 @@ impl Store {
             }
             let names_layout =
                 field.place().0 == [WORLD_LAYOUTS_TABLE] || field == Field::Plain("layout");
-            if names_layout
-                && let Some(name) = value.as_ref().and_then(toml::Value::as_str)
-                && part.layout_named(name).is_none()
-            {
-                return Err(no_layout(part, name));
+            if names_layout && let Some(name) = value.as_ref().and_then(toml::Value::as_str) {
+                need_layout(root, part, name)?;
             }
             let edited = with_field(root, &of, &field, value.as_ref())?;
             let kept_by =

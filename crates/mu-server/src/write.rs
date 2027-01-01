@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use mu_config::{Field, KEYS_TABLE, WorldPattern, world_of_binding};
 use rustix::fs::OFlags;
 use toml_edit::{
-    Decor, Document, DocumentMut, InlineTable, Item, Key, RawString, Table, TableLike, Value,
+    Document, DocumentMut, InlineTable, Item, Key, RawString, Table, TableLike, Value,
 };
 
 /// Why a directory of the store is not there for a write.
@@ -514,7 +514,9 @@ pub fn edit_field(
             let place = found.item.span().ok_or_else(no_place)?;
             Some(replaced(text, place, &new.to_string()))
         }
-        (Some(found), None) if found.is_inline => Some(without_inline(text, field)?),
+        (Some(found), None) if found.is_inline => {
+            Some(without_inline(text, file.as_table(), field, &found).ok_or_else(no_place)?)
+        }
         (Some(found), None) => {
             let (key, item) = found
                 .key
@@ -603,111 +605,88 @@ fn with_entry(text: &str, field: &Field, new: &toml::Value) -> Result<String, St
     Ok(file.to_string())
 }
 
-/// `text` with no entry `field`, which is in an inline table. The comment lines above the entry go
-/// to the entry behind it, or to the end of the table.
-fn without_inline(text: &str, field: &Field) -> Result<String, String> {
-    let mut file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
-    let (tables, _) = field.place();
-    let mut item = file.as_item_mut();
-    let mut rest = tables.as_slice();
-    // The braces are of the first inline table. Each table in it can be a dotted key.
-    while !item.is_inline_table() {
-        let Some((name, inner)) = rest.split_first() else {
-            return Err(format!("{field} is not in an inline table"));
-        };
-        item = item.get_mut(name).ok_or_else(|| not_a_table(name))?;
-        rest = inner;
+/// `text` with no entry `found` of `field`, which is in an inline table of `root`, and with no comma
+/// of it. An entry that has its lines alone takes them with it, and with them the comment behind it.
+/// Each other character stays.
+fn without_inline(text: &str, root: &Table, field: &Field, found: &Held) -> Option<String> {
+    let (key, value) = (found.key.span()?, found.item.span()?);
+    // The innermost braces around the entry. The table of a dotted key has none.
+    let mut braces = None;
+    let mut tables: &dyn TableLike = root;
+    for name in field.place().0 {
+        let item = tables.get(name)?;
+        tables = item.as_table_like()?;
+        braces = item
+            .as_inline_table()
+            .filter(|table| !table.is_dotted())
+            .or(braces);
     }
-    let mut braces = item
-        .as_inline_table_mut()
-        .ok_or_else(|| format!("{field} is not in an inline table"))?;
-    while let Some((name, inner)) = rest.split_first() {
-        let is_dotted = braces
-            .get(name)
-            .and_then(Value::as_inline_table)
-            .ok_or_else(|| not_a_table(name))?
-            .is_dotted();
-        if is_dotted {
-            break;
-        }
-        braces = inner_table(braces, &[*name]).ok_or_else(|| not_a_table(name))?;
-        rest = inner;
-    }
-    let mut entries = Vec::new();
-    add_entries(braces, &mut Vec::new(), &mut entries);
-    let is_it = |path: &[String]| {
-        path.split_last()
-            .is_some_and(|(key, tables)| tables == rest && field.has_key(key))
+    let braces = braces?;
+    let mut ends = Vec::new();
+    add_ends(braces, &mut ends)?;
+    // A dotted key starts before its last name, so the start is behind the entry before it.
+    let before = ends.into_iter().filter(|end| *end <= key.start).max();
+    let from = before.unwrap_or(braces.span()?.start + 1);
+    let (comma_before, start) = skip_trivia(text, from);
+    let (comma_behind, _) = skip_trivia(text, value.end);
+
+    let line = text[..start].rfind('\n').map_or(0, |at| at + 1);
+    let is_blank = |part: &str| part.trim().is_empty();
+    let line_end = text[value.end..]
+        .find('\n')
+        .map(|at| value.end + at + 1)
+        .filter(|end| {
+            let behind = text[value.end..*end].trim_start();
+            let behind = behind.strip_prefix(',').unwrap_or(behind).trim_start();
+            is_blank(&text[line..start]) && (behind.is_empty() || behind.starts_with('#'))
+        });
+    let blanks_end = |at: usize| {
+        let rest = &text[at..];
+        at + rest.len() - rest.trim_start_matches([' ', '\t']).len()
     };
-    let Some(at) = entries.iter().position(|path| is_it(path)) else {
-        return Ok(text.to_owned());
+    let entry = match (line_end, comma_behind) {
+        (Some(end), _) => line..end,
+        (None, Some(comma)) if is_blank(&text[value.end..comma]) => start..blanks_end(comma + 1),
+        (None, Some(_)) => start..value.end,
+        (None, None) => text[..start].trim_end_matches([' ', '\t']).len()..value.end,
     };
-    let prefix = |decor: &Decor| {
-        let prefix = decor.prefix().and_then(RawString::as_str);
-        prefix.unwrap_or_default().to_owned()
-    };
-    let above = entries[at]
-        .last()
-        .and_then(|key| inner_table(braces, rest)?.remove_entry(key))
-        .map(|(key, _)| prefix(key.leaf_decor()))
-        .filter(|above| above.contains('#'));
-    // A dotted table with no entry has no text, but it counts as an entry of its table.
-    for depth in (0..rest.len()).rev() {
-        if let Some(outer) = inner_table(braces, &rest[..depth])
-            && outer
-                .get(rest[depth])
-                .and_then(Value::as_inline_table)
-                .is_some_and(InlineTable::is_empty)
-        {
-            outer.remove(rest[depth]);
-        }
-    }
-    if let Some(above) = above {
-        let next = entries.get(at + 1).and_then(|path| path.split_last());
-        if let Some(mut next) =
-            next.and_then(|(key, tables)| inner_table(braces, tables)?.key_mut(key))
-        {
-            let own = prefix(next.leaf_decor());
-            next.leaf_decor_mut().set_prefix(joined(&above, &own));
-        } else {
-            let own = braces.trailing().as_str().unwrap_or_default();
-            let own = joined(&above, own);
-            braces.set_trailing(own);
-        }
-    }
-    Ok(file.to_string())
+    // The last entry has no comma behind it, so the one before it goes.
+    let comma = comma_behind.or(comma_before);
+    Some(
+        text.char_indices()
+            .filter(|(at, _)| !entry.contains(at) && Some(*at) != comma)
+            .map(|(_, char)| char)
+            .collect(),
+    )
 }
 
-/// The comment lines `above`, and then `own`, with no empty line between them.
-fn joined(above: &str, own: &str) -> String {
-    if own.starts_with(['\n', '\r']) {
-        format!("{}{own}", above.trim_end())
-    } else {
-        format!("{above}{own}")
-    }
-}
-
-/// The inline table at the path `names` in `table`.
-fn inner_table<'a>(
-    table: &'a mut InlineTable,
-    names: &[impl AsRef<str>],
-) -> Option<&'a mut InlineTable> {
-    names.iter().try_fold(table, |table, name| {
-        table.get_mut(name.as_ref())?.as_inline_table_mut()
-    })
-}
-
-/// Adds the path of each entry between the braces of `table` to `all`, in their order. An entry of
-/// a dotted key has more than one name.
-fn add_entries(table: &InlineTable, path: &mut Vec<String>, all: &mut Vec<Vec<String>>) {
-    for (key, value) in table {
-        path.push(key.to_owned());
+/// Adds the end of each value between the braces of `table` to `ends`.
+fn add_ends(table: &InlineTable, ends: &mut Vec<usize>) -> Option<()> {
+    for (_, value) in table {
         match value.as_inline_table().filter(|inner| inner.is_dotted()) {
-            Some(inner) => add_entries(inner, path, all),
-            None => all.push(path.clone()),
+            Some(inner) => add_ends(inner, ends)?,
+            None => ends.push(value.span()?.end),
         }
-        path.pop();
     }
+    Some(())
+}
+
+/// The place of the comma in the spaces, the line ends and the comments of `text` from `at`, and
+/// the place of what comes behind them.
+fn skip_trivia(text: &str, mut at: usize) -> (Option<usize>, usize) {
+    let mut comma = None;
+    while let Some(next) = text[at..].chars().next() {
+        match next {
+            '#' => at += text[at..].find('\n').unwrap_or(text.len() - at),
+            ',' if comma.is_none() => {
+                comma = Some(at);
+                at += 1;
+            }
+            space if space.is_whitespace() => at += space.len_utf8(),
+            _ => break,
+        }
+    }
+    (comma, at)
 }
 
 #[cfg(test)]
@@ -814,6 +793,67 @@ mod tests {
             let removed = edited(text, "keys.modal.f2", None).unwrap();
             assert_eq!(removed, left, "{text}");
             assert!(removed.parse::<toml::Table>().is_ok(), "{removed}");
+        }
+    }
+
+    #[test]
+    fn a_removal_from_an_inline_table_keeps_each_comment_line_at_each_place() {
+        let paths = ["f1", "modal.f2", "f3", "modal.f4"];
+        for (removed, commas, end) in (0..paths.len())
+            .flat_map(|at| (0..3).map(move |commas| (at, commas)))
+            .flat_map(|(at, commas)| ["\n", "\r\n"].map(|end| (at, commas, end)))
+        {
+            let mut text = format!("keys = {{ # open, here{end}");
+            for (at, path) in paths.iter().enumerate() {
+                let comma = match commas {
+                    // No comma behind the last entry, one behind each entry, or one on its own line.
+                    0 if at + 1 == paths.len() => "",
+                    0 | 1 => ",",
+                    _ => &format!("{end}  # comma {at}, here{end}  ,"),
+                };
+                text = format!("{text}  # above {at}, here{end}  {path} = \"none\"{comma}{end}");
+            }
+            text = format!("{text}  # end, here{end}}}{end}");
+            let left = edited(&text, &format!("keys.{}", paths[removed]), None).unwrap();
+
+            let comments = |text: &str| -> Vec<String> {
+                let lines = text.lines().filter(|line| line.contains('#'));
+                lines.map(str::to_owned).collect()
+            };
+            assert_eq!(comments(&left), comments(&text), "{text}{left}");
+            for (at, path) in paths.iter().enumerate() {
+                let field: Field = format!("keys.{path}").parse().unwrap();
+                assert_eq!(has_field(&left, &field), Ok(at != removed), "{text}{left}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_removal_from_an_inline_table_on_one_line_cuts_one_comma() {
+        for (text, path, left) in [
+            (
+                "keys = { f1 = \"none\", f2 = \"none\" } # k\n",
+                "keys.f1",
+                "keys = { f2 = \"none\" } # k\n",
+            ),
+            (
+                "keys = { f1 = \"none\", f2 = \"none\" } # k\n",
+                "keys.f2",
+                "keys = { f1 = \"none\" } # k\n",
+            ),
+            ("keys = { f1 = \"none\" }\n", "keys.f1", "keys = { }\n"),
+            (
+                "keys = { modal = { f2 = \"none\" }, f1 = \"none\" }\n",
+                "keys.modal.f2",
+                "keys = { modal = { }, f1 = \"none\" }\n",
+            ),
+            (
+                "keys = {\n  # two\n  f2 = \"none\", # goes\n  f3 = \"none\" # stays\n}\n",
+                "keys.f2",
+                "keys = {\n  # two\n  f3 = \"none\" # stays\n}\n",
+            ),
+        ] {
+            assert_eq!(edited(text, path, None).as_deref(), Some(left), "{text}");
         }
     }
 

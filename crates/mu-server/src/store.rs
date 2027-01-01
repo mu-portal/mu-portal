@@ -2222,6 +2222,15 @@ fn layout_now(
         .map_err(|notice| WriteError::Refused(notice.text))
 }
 
+/// Makes sure that a good layout `name` exists under `root` now. The files can be different from the
+/// ones of the last reload.
+fn need_layout(root: &Path, part: &ClientPart, name: &str) -> Result<(), WriteError> {
+    match BuiltIn::named(name) {
+        Some(_) => Ok(()),
+        None => layout_now(root, part, name).map(|_| ()),
+    }
+}
+
 impl Store {
     /// Runs `work` with the root of the configuration directory and the current client part,
     /// then reads the directory again, also after a `work` that failed, because it can fail
@@ -2393,10 +2402,8 @@ impl Store {
             ));
         }
         self.write(move |root, part| {
-            if let Some(name) = &name
-                && part.layout_named(name).is_none()
-            {
-                return Err(no_layout(part, name));
+            if let Some(name) = &name {
+                need_layout(root, part, name)?;
             }
             let text = with_choice(root, &of, &choice, name.as_deref())?;
             let keeps = |text: &str| holds_choice(text, &choice).unwrap_or(false);

@@ -67,8 +67,8 @@ The errors use the codes of `SaveDeviceSettings`: `invalid_argument` for a bad p
 
 - A changed value takes the place of the old one in the text, so the spaces and the comment around it stay.
 - A removed entry leaves the comment lines above it and the header of its table. A comment at the end of the removed line goes with the line.
-- Outside an inline table, the removal cuts the lines of the entry out of the text. So each other line stays at its place, also with CRLF line ends. `remove_line` moves the comment of the first plain field to the end of the file, so this editor does not use it.
-- It works for a table with a header, for an inline table and for dotted keys. An inline table on several lines can have comment lines too, and they stay in the same way.
+- The removal cuts the lines of the entry out of the text. So each other line stays at its place, also with CRLF line ends. `remove_line` moves the comment of the first plain field to the end of the file, so this editor does not use it.
+- It works for a table with a header, for an inline table and for dotted keys. An inline table on several lines can have comment lines too, and they stay in the same way. The removal from an inline table also cuts one comma.
 - A new entry goes to the end of its table. A new plain field goes before the first table header. The comment lines at the end of a text with no entry, and those at the end of a text that gets a new table, stay above what is new.
 
 The layout calls use the same function. The requirement "UseLayout sets the layout of a device or a surface" already asks that each comment stays, so that call only gets closer to its spec. The property test `a_device_write_keeps_each_other_line` in `crates/mu-server/tests/store.rs` expects today that an empty table goes, and it changes. An empty `[world-layouts]` then stays after `mu layout forget`, and the server reads it as no entry.
