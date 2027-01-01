@@ -93,6 +93,15 @@ fn a_bad_name_from_the_server_does_not_end_the_sequence() {
 }
 
 #[test]
+fn a_bad_name_from_the_server_is_no_command_of_osc_9() {
+    for name in ["4;1;50", "\x1b4;1;50"] {
+        let mut client = away_from(name, Desktop::Osc9);
+        line_of(name, &mut client, 1, "Hi", Way::WAY_DESKTOP);
+        assert_eq!(written(&mut client, 2000), [b"\x1b]9;Hi\x1b\\"]);
+    }
+}
+
+#[test]
 fn a_second_id() {
     let mut client = away(Desktop::Osc99);
     line(&mut client, 1, "Hi Aria", Way::WAY_DESKTOP);

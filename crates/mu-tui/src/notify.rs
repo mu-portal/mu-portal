@@ -40,13 +40,14 @@ pub fn bytes(notification: &Notification, desktop: Desktop, number: u64) -> Vec<
     }
     let (name, body) = (&notification.name, notification.body());
     let sequence = match desktop {
-        // A name starts with a letter, so the text is no command of a progress bar.
+        // The client does not check a name that the server sends. A control character in the text
+        // could end the sequence and start another one. A digit at the start could make the text a
+        // command, such as `4;1;50` for a progress bar. The name of a world starts with a letter.
         Desktop::Osc9 => {
-            // The client does not check a name that the server sends. A control character in the
-            // text could end the sequence and start another one.
             let text: String = format!("{name}: {body}")
                 .chars()
                 .filter(|c| !c.is_control())
+                .skip_while(|c| !c.is_ascii_alphabetic())
                 .collect();
             format!("{bell}\x1b]9;{text}\x1b\\")
         }
