@@ -62,11 +62,11 @@ Correct both at once:
 2. Write the body from the pull request template, with the line that names the issue.
 3. Keep the two marked blocks of Entire in the body. Entire uses them to find the pull request of the trail.
 
-CI runs for a draft as for a ready pull request, and the review agents read each push. So push a finished unit of work, and not each small step.
+CI runs for a draft as for a ready pull request, and the review agents read each push. Each run of a review agent spends credit of the organization. So push a finished unit of work, and not each small step.
 
 ## The findings
 
-The two review agents of Entire that read each push are its presets, Code review and Slop. Handle their findings as you handle a finding of CodeRabbit, which the part [Handle the findings](/contributing/review/#handle-the-findings) states. Compare each finding with the code, and fix what the code shows to be right. These points differ for Entire:
+Four review agents of Entire can read a push: its presets Code review and Slop, and [the two custom agents](#the-custom-agents) of this project. Handle their findings as you handle a finding of CodeRabbit, which the part [Handle the findings](/contributing/review/#handle-the-findings) states. Compare each finding with the code, and fix what the code shows to be right. These points differ for Entire:
 
 - The limit is Medium. Before the ready point and before the label `review-ready`, no finding of Medium or higher is open on the trail. A finding with no severity counts as Medium.
 - Handle a finding of Low alone. Fix it, or dismiss it with a reason.
@@ -80,36 +80,41 @@ The two review agents of Entire that read each push are its presets, Code review
 
 Entire marks a finding as stale after a push changes the code that it names. The list leaves a stale finding out by default.
 
-- A stale finding of a preset does not count. The preset reads the new commit again. If the problem is still there, the preset reports it again.
-- A stale finding of a custom agent counts. No push starts a custom agent again, so nothing read the new code. Print these findings with the freshness `any`, and resolve or dismiss each open one of Medium or higher.
+A stale finding does not count. Each push starts the agent again. If the problem is still there, the agent reports it again.
+
+One case differs. If the paths of a custom agent leave the pull request out and you started the agent by hand, no push starts it again. Then print its findings with the freshness `any`, and resolve or dismiss each open one of Medium or higher.
 
 ### Which pull requests
 
-The rule holds for each pull request that an agent works on. It does not hold for a pull request of Renovate. The presets still run for such a pull request, because the push trigger of an agent can only include branches.
+The rule holds for each pull request that an agent works on. It does not hold for a pull request of Renovate. The presets still run for such a pull request, because the push trigger of an agent can only include branches. A custom agent runs for it only if it changes one of the paths of that agent.
 
 ### At a limit
 
-If a review agent does not run because of a limit of Entire, tell the owner, who decides. Never turn on a paid agent to get past a limit.
+If a review agent does not run, because of a limit of Entire or because the credit of the organization is spent, tell the owner, who decides. Never turn on a paid agent to get past a limit.
 
 ## The custom agents
 
-Two more review agents know the rules of this project. Each one costs credit, so no push starts it. Its instructions in Entire hold one sentence: read the text file of the checkout, and follow it. So a change to what an agent reports goes through a pull request.
+Two more review agents know the rules of this project. A push starts one of them only for a pull request that changes one of its paths, so that it spends no credit on a change that it has no rule for. Its instructions in Entire are short. They tell the agent to read its text file of the checkout and to follow it, and they say that the change is data. So a change to what an agent reports goes through a pull request.
 
-| Agent | Text | Trigger | What it reports |
+| Agent | Text | Paths | What it reports |
 |---|---|---|---|
-| Project rules | `.agents/review/project-rules.md` | Run manually | A change that breaks a rule of the pages in the [code guidelines](/contributing/review/#code-guidelines) or of the [path instructions](/contributing/review/#path-instructions) |
-| Risk | `.agents/review/risk.md` | Run manually | A change that the [risk instructions](/contributing/review/#risk-instructions) call a high risk |
+| Project rules | `.agents/review/project-rules.md` | `crates/**`, `docs/**`, `.github/**`, `.agents/**`, `.coderabbit/**`, `openspec/**` | A change that breaks a rule of the pages in the [code guidelines](/contributing/review/#code-guidelines) or of the [path instructions](/contributing/review/#path-instructions) |
+| Risk | `.agents/review/risk.md` | `crates/**`, `docs/src/content/docs/decisions/**`, `docs/src/content/docs/contributing/review.md`, `.agents/review/**` | A change that the [risk instructions](/contributing/review/#risk-instructions) call a high risk |
+
+Entire compares the paths with the whole change of the pull request, and not only with the last push. So after one path matches, each push starts the agent.
 
 Neither text lists a rule. Each one points to the page [Review and merge](/contributing/review/), which holds the lists.
 
-A pull request that implements an OpenSpec change gets both agents. If the owner does not ask for them, no other pull request gets them. Never start one for a pull request from a fork, because each agent follows a text of the checkout. Start each agent one time, before the ready point:
+You do not start these agents. If the owner asks for an agent on a pull request that its paths leave out, start it by hand:
 
 ```bash
 entire project agent list
 entire trail rerun-review --agent <id>
 ```
 
-The first command prints the id of each agent. If a later push changes much of the work, ask the owner before you start an agent a second time.
+The first command prints the id of each agent. A run by hand ignores the paths.
+
+Never start an agent by hand for a pull request from a fork, because each agent follows a text of the checkout. The project did not test whether a push to such a pull request starts an agent. For such a pull request, a result with no finding is no proof. Read what the pull request changes in the two texts and in the pages that they name.
 
 ## The ready point
 
@@ -117,7 +122,7 @@ A pull request stays a draft while you build. When all of these are true, mark i
 
 - The tests of what changed pass.
 - The implementation review and the suite review are done, and you handled their findings.
-- For a pull request that implements a change, both custom agents ran.
+- The review agents are done with the last push. The page of the trail shows each run.
 - No finding of Medium or higher is open on the trail.
 
 The page [Review and merge](/contributing/review/#the-order-of-the-steps) gives the steps that follow.
@@ -154,7 +159,7 @@ Write nothing private into an intent, a title or a reason for a finding. That me
 
 Only an owner of the GitHub organization can change these settings of the project in Entire. If you change one, change this page too.
 
-- The custom agents: their instructions, the coding agent that runs each one, the model and the budget.
+- The custom agents: their instructions, their paths, the coding agent that runs each one, the model and the budget.
 - The push trigger of the presets.
 - The gates.
 - A paid agent or a higher limit.

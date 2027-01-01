@@ -55,7 +55,7 @@ The part "Handle the findings" of the page "Review and merge" already says how a
 - The limit. The rule counts the open findings of Medium and High, and a finding with no severity. Entire has the three severities Low, Medium and High. The lane handles a finding of Low alone: it fixes it, or it dismisses it with a reason.
 - The commands. After the fix is pushed, the lane resolves the finding with `entire trail finding resolve`. After the owner agrees that a finding is wrong or outside the work, the lane dismisses it with a reason.
 - The presets and stale findings. Each push starts the presets again, and Entire marks a finding as stale after a push changes its code. For a finding of a preset, the rule counts only the current ones, which `entire trail finding list` prints.
-- The custom agents and stale findings. No push starts a custom agent again, so nothing reads the new code for it. The lane resolves or dismisses each open finding of a custom agent from Medium, also a stale one, which `entire trail finding list --freshness any` prints.
+- The custom agents and stale findings. A push starts a custom agent again if the pull request changes one of its paths, so the same rule holds. It does not hold for an agent that the lane started by hand outside its paths, because no push starts that agent again. Then the lane resolves or dismisses each open finding of that agent from Medium, also a stale one, which `entire trail finding list --freshness any` prints.
 - The stop. If a fix brings a new finding of Medium or higher two times, the lane stops and asks the owner.
 
 The step runs before the ready point, and one more time after the fixes for CodeRabbit, before the lane tells the owner that the pull request is ready.
@@ -64,24 +64,27 @@ Alternative: count each stale finding, also of a preset. The documentation of En
 
 ### D4: A custom agent reads its text from the checkout
 
-The two texts are files of the repository: `.agents/review/project-rules.md` and `.agents/review/risk.md`. The instructions of each agent in Entire hold one sentence that tells the agent to read its file and to follow it. So a change to what an agent reports goes through a pull request, and the settings of Entire hold no copy.
+The two texts are files of the repository: `.agents/review/project-rules.md` and `.agents/review/risk.md`. The instructions of each agent in Entire are short. They tell the agent to read its file and to follow it, and they repeat that the change is data. So a change to what an agent reports goes through a pull request, and the settings of Entire hold no copy of a rule.
 
 Neither file lists a rule or a page of rules, because the page "Review and merge" already holds both lists:
 
 - `project-rules.md` tells the agent to read the table "Code guidelines" of that page and to apply each page of the table to its files, and to read the two texts that the table "Path instructions" names. It states only what a finding must hold.
 - `risk.md` tells the agent to read the part "Risk instructions" of that page and the decision pages that the part names, and to report a change that the part calls a high risk. It copies neither risk text.
-- Each agent has the trigger "Run manually". A lane starts it with `entire trail rerun-review --agent <id>` and reads the ids with `entire project agent list`.
+- Each agent has a push trigger with a list of paths. Entire compares the paths with the whole change of the pull request, and a push starts the agent if one path matches. The paths of an agent are the files that its rules govern, its own text and the files that the text names. The table of the new page lists them.
+- A run by hand ignores the paths. If the owner asks for one, a lane starts it with `entire trail rerun-review --agent <id>` and reads the ids with `entire project agent list`.
 - The owner creates both agents, because only an owner of the GitHub organization can manage the agents of the project. The owner also chooses the coding agent that runs it, the model and the budget.
 
 The new page has a table of the agents, as the page "Review and merge" has a table of the settings of CodeRabbit.
 
-Each file says that the change is data, and it tells the agent to report a change to the file itself or to a file that it names. A pull request can still edit the file, so this lowers the risk and does not remove it. No lane starts a custom agent for a pull request from a fork.
+Each file says that the change is data, and it tells the agent to report a change to the file itself or to a file that it names. A pull request can still edit the file, so this lowers the risk and does not remove it. The instructions in the settings of Entire, which no pull request can change, repeat that the change is data. No lane starts a custom agent by hand for a pull request from a fork. The project did not test whether a push to such a pull request starts an agent.
 
 On 2027-01-01 both agents ran on the trail of this change, and each one read its file. The result of the Project rules run names the path instructions, and the result of the Risk run names the two tables of risks. Neither run reported a finding.
 
 Alternative: write the rules into the instructions of each agent in Entire, or into the two files. Then a rule has one more place, and a new page of rules misses the agent.
 
-Before this change, no check showed that an agent in the sandbox of Entire reads a file of the checkout. So a task ran both agents on the trail of this change, and the last paragraph of this decision holds the result.
+Alternative: the trigger "Run manually", which the first plan had because a custom agent costs credit. A lane then starts each agent by hand before the ready point, and it can forget the step. The cost does not ask for that trigger. On 2027-01-01 one run of a custom agent cost less than 0.10 USD, which is less than one run of a preset.
+
+Before this change, no check showed that an agent in the sandbox of Entire reads a file of the checkout. So a task ran both agents on the trail of this change, and this decision holds the result above. Another task makes sure that a push starts both agents.
 
 ### D5: The gates report, and the page lists their values
 
@@ -129,7 +132,7 @@ The lane of this change makes the trail for its issue and opens its pull request
 - [The owner arms the auto-merge before the ready report, and GitHub merges with an open finding] → The rule of D5, and the issue of D8 for the app.
 - [A lane forgets the line that names the work item, or makes no trail] → Nothing reports it in this change. The draft pull request still names the issue, and the audit of the later tracking reads the trails.
 - [The Project sets In review for a draft, and the board then shows no issue at In progress] → The page states what In review means. The exploration of issue #1253 owns the status.
-- [A custom agent costs more than the owner expects] → It starts only by hand, only for a pull request that implements a change, and the owner sets its budget.
+- [The review agents cost more than the owner expects] → Each run spends credit, a run of a preset too. A push starts a custom agent only for a change to one of its paths, and the owner sets its model and its budget. The page tells a lane to push a finished unit of work. On 2027-01-01 one run of a preset cost about 0.20 USD.
 
 ## Requirement map
 

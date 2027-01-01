@@ -13,12 +13,11 @@ A pull request goes through the checks and the reviews of the project first. The
 2. Finish the work, and [run the tests of what changed](/contributing/build/#run-the-tests-of-what-changed).
 3. For an OpenSpec change, run the implementation review.
 4. Run the suite review on the branch, and handle its findings.
-5. Handle [the findings of Entire](/contributing/entire/#the-findings).
-6. For a pull request that implements an OpenSpec change, start [the custom agents](/contributing/entire/#the-custom-agents) of Entire, and handle their findings.
-7. Mark the pull request ready, as [the ready point](/contributing/entire/#the-ready-point) says, and wait until the check `ci-ok` passes.
-8. If the pull request gets a CodeRabbit review, add the label `review-ready`.
-9. Handle the findings of CodeRabbit. Then handle the findings of Entire one more time.
-10. Give the owner [the ready report](/contributing/entire/#the-ready-report). The owner merges. An agent never merges, and never arms the auto-merge of GitHub.
+5. Handle [the findings of Entire](/contributing/entire/#the-findings), from its presets and from [the custom agents](/contributing/entire/#the-custom-agents).
+6. Mark the pull request ready, as [the ready point](/contributing/entire/#the-ready-point) says, and wait until the check `ci-ok` passes.
+7. If the pull request gets a CodeRabbit review, add the label `review-ready`.
+8. Handle the findings of CodeRabbit. Then handle the findings of Entire one more time.
+9. Give the owner [the ready report](/contributing/entire/#the-ready-report). The owner merges. An agent never merges, and never arms the auto-merge of GitHub.
 
 Work with no issue has no trail to make. Open its pull request after step 4, and Entire makes a trail for it.
 

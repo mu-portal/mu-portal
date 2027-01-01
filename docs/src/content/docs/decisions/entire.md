@@ -11,7 +11,7 @@ Entire does four jobs in this project. It records the agent sessions, and it sho
 
 - One trail of Entire tracks the work on one issue while the work runs. The lane makes the trail at the start of the work, and each later branch of the issue joins it. The issues and the GitHub Project keep the backlog and the order.
 - The findings of the review agents of Entire are a required step. No finding of Medium or higher is open before the label `review-ready`.
-- Two custom review agents carry the rules of the project and its risk rules. Each one reads its text from the checkout, and a lane starts it by hand.
+- Two custom review agents carry the rules of the project and its risk rules. Each one reads its text from the checkout, and a push starts it only for a pull request that changes one of its paths.
 - The gates of Entire report what is ready. GitHub merges, under the checks `ci-ok` and `merge-gate`. The owner arms the auto-merge or merges by hand.
 - For five pull requests that implement a change, the project records what each reviewer found. Then the owner decides which reviews stay.
 - The project builds no plugin of Entire.
@@ -26,7 +26,7 @@ The issues and the Project stay, because a trail has no milestone, no label and 
 
 The gates only report, because Entire holds a mirror of a GitHub repository. Entire cannot merge such a repository, and its auto-merge is not available there. Entire posts the result of its gates as a check on the pull request. The rules of `main` do not need that check, so a gate does not stop a merge.
 
-A custom agent reads its text from the checkout, because a rule then has one place. A text in the settings of Entire is a second copy that no pull request changes. A new page of rules does not reach it. Each custom agent costs credit, so no push starts it.
+A custom agent reads its text from the checkout, because a rule then has one place. A text in the settings of Entire is a second copy that no pull request changes. A new page of rules does not reach it. Each run of an agent spends credit. So a push starts a custom agent only for a pull request that changes one of its paths.
 
 The findings are a required step, because a review that nobody reads has a cost and no effect. The limit is Medium, so that a lane does not stop for each small point.
 
