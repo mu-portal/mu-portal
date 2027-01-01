@@ -7,7 +7,7 @@ use mu_client::WorldId;
 use mu_config::layout::BlockName;
 use mu_drafts::{DraftId, DraftTarget, ListedDraft};
 
-use crate::edge::{AlertId, DraftAsk, DraftRefusal, DraftReply, Level, StatePart};
+use crate::edge::{AlertId, DraftAsk, DraftRefusal, DraftReply, Level, StatePart, other_target};
 use crate::input::{DraftAnswer, DraftStep, Effect, ReadError, UnsavedDrafts};
 use crate::state::State;
 
@@ -352,6 +352,7 @@ impl State {
             DraftRefusal::InUse => "another client uses this draft".to_owned(),
             DraftRefusal::Gone => "this draft is gone".to_owned(),
             DraftRefusal::Changed => "another client changed this draft".to_owned(),
+            DraftRefusal::OtherTarget(target) => other_target(target.clone()),
             DraftRefusal::Failed(reason) => format!("{what}: {reason}"),
         };
         self.notice(Level::Warning, &text);

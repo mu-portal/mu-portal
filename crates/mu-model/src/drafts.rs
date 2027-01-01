@@ -251,6 +251,7 @@ fn refusal(error: TakeError) -> DraftRefusal {
         TakeError::InUse => DraftRefusal::InUse,
         TakeError::Gone => DraftRefusal::Gone,
         TakeError::Changed => DraftRefusal::Changed,
+        TakeError::OtherTarget(target) => DraftRefusal::OtherTarget(target),
         TakeError::Failed(error) => DraftRefusal::Failed(error.to_string()),
     }
 }

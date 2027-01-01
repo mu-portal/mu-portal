@@ -44,7 +44,7 @@ pub use edge::{
     PictureResult, Place, QuoteEnds, QuotePlan, Reconnect, Returned, ReturnedFor, SearchInfo,
     SearchKinds, Seen, SendMode, Sender, Sent, ShownTab, Snapshot, StatePart, StyleRun, StyledText,
     TabFront, TabId, TabInfo, TabKey, TabPart, TextStyle, Toward, WorldInfo, WorldMove,
-    WorldStatus,
+    WorldStatus, other_target,
 };
 pub use input::{
     CallError, ControlError, DraftAnswer, DraftStep, Effect, FillKind, Input, LayoutError,

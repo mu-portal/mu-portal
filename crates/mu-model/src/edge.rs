@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, HashSet};
 use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
 use mu_config::{EditorCounts, EditorTarget, KeyContext, Label, Segment, TimeDividers};
-use mu_drafts::{Draft, DraftId, ListedDraft};
+use mu_drafts::{Draft, DraftId, DraftTarget, ListedDraft};
 
-use crate::{Target, WorldId};
+use crate::{Target, WorldId, clean};
 
 /// Gives the type of an id its first value and its next one, for the core alone. The type itself is
 /// outside the macro, because the source rule of the interface reads no macro.
@@ -1081,8 +1081,25 @@ pub enum DraftRefusal {
     Gone,
     /// The text of the draft is not the one that the list showed. Only a delete gives it.
     Changed,
+    /// The draft is of this target, which is not that of the editor. Only a pull gives it.
+    OtherTarget(DraftTarget),
     /// The file did not work, for this reason.
     Failed(String),
+}
+
+/// The warning for a pull of a draft with `target` into an editor with another one.
+#[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the interface of the core takes owned values"
+)]
+pub fn other_target(target: DraftTarget) -> String {
+    let whose = match target {
+        DraftTarget::Missing => "an editor with no target".to_owned(),
+        DraftTarget::Persons(ref names) if names.is_empty() => "the tab all".to_owned(),
+        DraftTarget::Persons(ref names) => clean(&names.join("+")),
+    };
+    format!("this draft belongs to {whose}")
 }
 
 /// The answer to a request for a picture.

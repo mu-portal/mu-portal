@@ -176,6 +176,10 @@ pub enum TakeError {
     /// The text of the draft is not the one that the list showed. Only a remove gives it.
     #[error("another client changed this draft")]
     Changed,
+    /// The draft is of this target, which is not that of the editor that wants it. Only a pull
+    /// gives it.
+    #[error("this draft belongs to another editor target")]
+    OtherTarget(DraftTarget),
     /// The file did not work.
     #[error(transparent)]
     Failed(#[from] DraftsError),
@@ -387,6 +391,7 @@ impl DraftStore {
         let sqlite = at(&self.path);
         let transaction = exclusive(&mut self.conn, &self.path)?;
         check_holder(&transaction, &self.path, &self.locks, id)?;
+        check_target(&transaction, &self.path, id, world, target)?;
         if let Some(leave) = leave {
             let freed = transaction
                 .execute(
@@ -495,7 +500,8 @@ impl DraftStore {
                 match check_holder(&self.conn, &self.path, &self.locks, id) {
                     Err(TakeError::InUse) => DraftsError::Held(self.path.clone()),
                     Err(TakeError::Failed(error)) => error,
-                    Ok(_) | Err(TakeError::Gone | TakeError::Changed) => {
+                    Ok(_)
+                    | Err(TakeError::Gone | TakeError::Changed | TakeError::OtherTarget(_)) => {
                         DraftsError::NotHeld(self.path.clone())
                     }
                 },
@@ -570,6 +576,31 @@ fn check_holder(
         DraftHolder::Nobody => Ok(false),
         DraftHolder::ThisClient => Ok(true),
         DraftHolder::Another => Err(TakeError::InUse),
+    }
+}
+
+/// Refuses the draft `id` for an editor of `world` with the target `target` if the draft has a
+/// target, and it or its world is not that of the editor. A list that a client read before can
+/// show the draft with no target, because another client gave it one after that.
+fn check_target(
+    conn: &Connection,
+    path: &Path,
+    id: DraftId,
+    world: WorldId,
+    target: Option<&DraftTarget>,
+) -> Result<(), TakeError> {
+    let (of, theirs): (String, Option<String>) = conn
+        .query_row(
+            "SELECT world_id, target FROM drafts WHERE id = ?1",
+            [id.to_string()],
+            |row| Ok((row.get("world_id")?, row.get("target")?)),
+        )
+        .map_err(at(path))?;
+    match parse_target(theirs, &id.to_string(), path)? {
+        Some(theirs) if of != world.to_string() || Some(&theirs) != target => {
+            Err(TakeError::OtherTarget(theirs))
+        }
+        _ => Ok(()),
     }
 }
 

@@ -7,7 +7,7 @@ use mu_config::EditorTarget;
 use mu_config::layout::BlockKind;
 use mu_model::{
     Draft, DraftAsk, DraftId, DraftRefusal, DraftReply, DraftTarget, Level, ListedDraft, TabKey,
-    TabPart, Target, WorldId, draft_too_large, over_draft_max, persons_key,
+    TabPart, Target, WorldId, draft_too_large, other_target, over_draft_max, persons_key,
 };
 
 use crate::draft_list::DraftList;
@@ -261,16 +261,6 @@ pub(crate) fn target_words(words: &EditorTarget, target: &DraftTarget) -> String
     }
 }
 
-/// The warning for a pull of a draft with `target` into an editor with another one.
-fn other_target(target: &DraftTarget) -> String {
-    let whose = match target {
-        DraftTarget::Missing => "an editor with no target".to_owned(),
-        DraftTarget::Persons(names) if names.is_empty() => "the tab all".to_owned(),
-        DraftTarget::Persons(names) => mu_model::clean(&names.join("+")),
-    };
-    format!("this draft belongs to {whose}")
-}
-
 /// When a save starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Save {
@@ -508,7 +498,7 @@ impl Model {
         if let Some((of, theirs)) = theirs
             && (of != world || own.as_ref() != Some(&theirs))
         {
-            self.say(Level::Warning, &other_target(&theirs), false);
+            self.say(Level::Warning, &other_target(theirs), false);
             return;
         }
         if self.waits_for_drafts() {

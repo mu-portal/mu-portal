@@ -618,7 +618,7 @@ fn a_pull_that_fails_changes_nothing() {
             TakeError::InUse => id == held,
             TakeError::Gone => id == gone,
             TakeError::Failed(DraftsError::NotHeld(_)) => id == moved,
-            TakeError::Changed | TakeError::Failed(_) => false,
+            TakeError::Changed | TakeError::OtherTarget(_) | TakeError::Failed(_) => false,
         };
         assert!(is_right, "{id} {leave}");
         assert_eq!(store.list().unwrap(), before);
@@ -792,4 +792,21 @@ proptest! {
             prop_assert_eq!(&found, &texts);
         }
     }
+}
+
+#[test]
+fn a_pull_refuses_a_draft_of_another_target() {
+    let dir = data_dir();
+    let ended = DraftStore::open(dir.path()).unwrap();
+    let id = DraftId::generate();
+    let bob = DraftTarget::Persons(vec!["Bob".to_owned()]);
+    ended
+        .put(id, world(), &editor("reply"), Some(&bob), "hello", 5)
+        .unwrap();
+    drop(ended);
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let refusal = pull(&mut store, id, None, 7).unwrap_err();
+    assert!(matches!(&refusal, TakeError::OtherTarget(target) if *target == bob));
+    let draft = store.list().unwrap().remove(0);
+    assert_eq!((draft.editor, draft.target), (editor("reply"), Some(bob)));
 }
