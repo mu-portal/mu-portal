@@ -1494,7 +1494,12 @@ fn pane_tab_row(model: &Model, pane: &Placed) -> Line<'static> {
         } else {
             Part::Title
         };
-        spans.push(Span::styled(tab.text, model.added(part)));
+        let style = model.added(part);
+        spans.push(Span::styled(tab.text, style));
+        if !tab.mark.is_empty() {
+            let mark = style.patch(model.added(Part::TabDraft));
+            spans.push(Span::styled(tab.mark, mark));
+        }
     }
     Line::from(spans)
 }

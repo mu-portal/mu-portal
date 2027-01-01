@@ -799,7 +799,7 @@ fn open_draft_list(model: &mut Model, world: Option<String>) {
             Scope::World(world)
         }
     };
-    let target = PaneKey::new(Owner::of(model.seen.focus), model.input_block());
+    let target = model.input_key();
     let list = DraftList::new(target, scope, crate::geometry::menu_anchor(model));
     if open_at_editor(model, Modal::drafts(list)) {
         model.follow_draft_list();

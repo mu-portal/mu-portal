@@ -190,6 +190,8 @@ pub(crate) const TAB_DIVIDER: &str = " | ";
 pub(crate) struct TabCell {
     pub(crate) id: Option<TabId>,
     pub(crate) text: String,
+    /// The draft mark after the name, or nothing.
+    pub(crate) mark: String,
     pub(crate) front: bool,
     pub(crate) columns: std::ops::Range<u16>,
 }
@@ -211,24 +213,32 @@ pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
         .last()
         .map_or(pane.area.x, |cell| cell.columns.end);
     let mut start = blocks_end.saturating_add(width(TAB_DIVIDER));
-    let tabs: Vec<(Option<TabId>, &str, bool)> = match model.tabs_of_block(&block.name) {
-        [] => vec![(None, "all", true)],
+    let draft_mark = &model.seen.configuration.target.draft_mark;
+    let tabs: Vec<(Option<TabId>, &str, bool, &str)> = match model.tabs_of_block(&block.name) {
+        [] => vec![(None, "all", true, "")],
         tabs => tabs
             .iter()
-            .map(|tab| (Some(tab.id), tab.name.as_str(), tab.front))
+            .map(|tab| {
+                let holds = model.holds_text_for(&block.name, tab);
+                let mark = if holds { draft_mark.as_str() } else { "" };
+                (Some(tab.id), tab.name.as_str(), tab.front, mark)
+            })
             .collect(),
     };
     tabs.into_iter()
-        .map(|(id, name, front)| {
+        .map(|(id, name, front, mark)| {
             let text = if front {
                 format!("[{name}]")
             } else {
                 name.to_owned()
             };
-            let end = start.saturating_add(width(&text));
+            let end = start
+                .saturating_add(width(&text))
+                .saturating_add(width(mark));
             let cell = TabCell {
                 id,
                 text,
+                mark: mark.to_owned(),
                 front,
                 columns: start..end,
             };

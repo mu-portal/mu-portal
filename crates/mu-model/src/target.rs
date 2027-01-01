@@ -158,10 +158,20 @@ impl Target {
         let part = match self {
             // No stream has an empty name, so no other key takes this one.
             Self::Missing => TabPart::Stream(String::new()),
-            Self::All => TabPart::Persons(Vec::new()),
-            Self::Conversation(conversation) => TabPart::Persons(conversation.folded()),
+            Self::All => return persons_key(&[]),
+            Self::Conversation(conversation) => return persons_key(&conversation.persons),
         };
         TabKey { world: None, part }
+    }
+}
+
+/// The tab key of the text of a bound editor for the tab of `persons`, as
+/// [`Target::tab_key`] gives it. No person is the tab `all`.
+#[must_use]
+pub fn persons_key(persons: &[String]) -> TabKey {
+    TabKey {
+        world: None,
+        part: TabPart::Persons(mu_drafts::folded(persons)),
     }
 }
 

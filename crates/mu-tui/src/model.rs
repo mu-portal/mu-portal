@@ -18,7 +18,7 @@ use mu_config::layout::{BlockKind, BlockName, Layout};
 use mu_config::theme::{Part, Theme};
 use mu_model::{
     Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Place, Seen,
-    Snapshot, StatePart, TabInfo, Target, WorldId,
+    Snapshot, StatePart, TabInfo, Target, WorldId, persons_key,
 };
 pub use mu_model::{Level, Owner, PaneId, PaneKey};
 
@@ -727,7 +727,7 @@ impl Model {
 
     /// The key of the text of the editor `block` of `world`. A bound editor of the current world
     /// has one key for each target, and the text of a conversation belongs to its world.
-    fn editor_key(&self, world: Option<WorldId>, block: &BlockName) -> PaneKey {
+    pub(crate) fn editor_key(&self, world: Option<WorldId>, block: &BlockName) -> PaneKey {
         let bound = self
             .seen
             .targets
@@ -802,6 +802,28 @@ impl Model {
         let info = self.seen.panes.iter().find(|info| info.id == id);
         let front = info.and_then(|info| info.tabs.iter().find(|tab| tab.front));
         front.map_or(id, |tab| tab.pane)
+    }
+
+    /// Whether a bound editor of the `output` `block` holds unsent text for `tab`, which is not
+    /// in front.
+    pub(crate) fn holds_text_for(&self, block: &BlockName, tab: &TabInfo) -> bool {
+        let Some(persons) = tab.persons.as_ref().filter(|_| !tab.front) else {
+            return false;
+        };
+        let Some(world) = tab.world.or(self.seen.focus) else {
+            return false;
+        };
+        let editors = self.layout().editors().iter();
+        let mut bound = editors
+            .filter(|(editor, output)| *output == block && self.seen.targets.contains_key(*editor));
+        bound.any(|(editor, _)| {
+            let key = PaneKey {
+                tab: Some(persons_key(persons)),
+                ..PaneKey::new(Owner::World(world), editor.clone())
+            };
+            let state = self.editors.get(&key);
+            state.is_some_and(|state| !state.draft_text().is_empty())
+        })
     }
 
     /// The theme of the chrome.

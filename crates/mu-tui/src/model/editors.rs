@@ -147,13 +147,12 @@ impl Editors {
         self.states.iter()
     }
 
-    /// Each editor of a world with no binding, with that world and its state.
+    /// Each editor of a world, with that world and its state.
     pub(crate) fn of_worlds(
         &mut self,
     ) -> impl Iterator<Item = (WorldId, &PaneKey, &mut EditorState)> {
         self.states
             .iter_mut()
-            .filter(|(key, _)| key.tab.is_none())
             .filter_map(|(key, state)| match key.owner {
                 Owner::World(world) => Some((world, key, state)),
                 Owner::Client | Owner::Worlds(_) => None,

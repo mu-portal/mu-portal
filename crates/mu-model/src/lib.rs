@@ -52,10 +52,10 @@ pub use input::{
 };
 pub use mu_client::{NamedWorld, WorldId};
 pub use mu_convert::{layout_file, output_group, plan_message};
-pub use mu_drafts::{Draft, DraftHolder, DraftId, ListedDraft};
+pub use mu_drafts::{Draft, DraftHolder, DraftId, DraftTarget, ListedDraft};
 pub use state::drafts::{DRAFT_MAX, draft_too_large, over_draft_max};
 pub use state::line_count;
 pub use state::lines::CAPACITY;
 pub use state::notices::NO_OUTPUT_MAX;
-pub use target::{Conversation, Target};
+pub use target::{Conversation, Target, persons_key};
 pub use text::{clean, clean_styled, echo_rows};

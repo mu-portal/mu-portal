@@ -3,13 +3,14 @@
 mod support;
 
 use mu_client::ClientEvent;
+use mu_model::{DraftHolder, DraftTarget};
 use mu_proto::{GetClientConfigResponse, World};
-use mu_tui::view;
+use mu_tui::{EntryId, view};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::style::Color;
-use support::{Client, Msg, press, type_text, update};
+use support::{Client, Msg, Rows, press, type_text, update};
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
@@ -45,6 +46,14 @@ fn bound(place: &[&str], persons: &[&str], theme: &[(&str, &str)]) -> Client {
 /// A client of `alpha/aria` with the layout of `lines`, a tab of `persons` in each output of
 /// pages, and the fields of `theme` over the built-in theme.
 fn paged(lines: &[&str], persons: &[&str], theme: &[(&str, &str)]) -> Client {
+    let mut app = support::clocked(Client::new(["alpha/aria".to_owned()]));
+    set_up(&mut app, lines, theme);
+    page(&mut app, persons);
+    app
+}
+
+/// Gives `app` the layout of `lines` and the fields of `theme` over the built-in theme.
+fn set_up(app: &mut Client, lines: &[&str], theme: &[(&str, &str)]) {
     let mut reply = GetClientConfigResponse {
         revision: "bound".to_owned(),
         echo: "dim".to_owned(),
@@ -56,10 +65,57 @@ fn paged(lines: &[&str], persons: &[&str], theme: &[(&str, &str)]) -> Client {
     for (field, value) in theme {
         reply.theme.insert((*field).to_owned(), (*value).to_owned());
     }
-    let mut app = support::clocked(Client::new(["alpha/aria".to_owned()]));
     app.apply_config(reply);
-    page(&mut app, persons);
+}
+
+/// The layout with the unbound editor `editor` above `reply`.
+const BOTH: [&str; 4] = [
+    "output",
+    "output as pages right of main",
+    "editor below main",
+    "editor as reply below pages",
+];
+
+/// A client of `alpha/aria` with the drafts of `rows`, the layout of `place` that binds `reply`
+/// to `pages`, a tab for each of `tabs`, and the fields of `theme` over the built-in theme.
+fn drafting(rows: &mut Rows, place: &[&str], tabs: &[&str], theme: &[(&str, &str)]) -> Client {
+    let tables = [
+        "[outputs.pages]",
+        r#"show = ["pages"]"#,
+        r#"group = "player""#,
+        "[editors.reply]",
+        r#"to = "pages""#,
+    ];
+    let lines: Vec<&str> = place.iter().chain(&tables).copied().collect();
+    let mut app = Client::with_drafts(["alpha/aria".to_owned()]);
+    set_up(&mut app, &lines, theme);
+    update(&mut app, Msg::Clock(0));
+    for person in tabs {
+        page(&mut app, &[person]);
+    }
+    rows.run(&mut app);
     app
+}
+
+/// A file with the free draft `text` of `editor` of `alpha/aria` for the conversation with
+/// `person`.
+fn waiting(editor: &str, person: &str, text: &str) -> Rows {
+    let mut rows = Rows::with(&[("alpha/aria", editor, text)]);
+    rows.row(text).target = Some(DraftTarget::Persons(vec![person.to_owned()]));
+    rows
+}
+
+/// Runs the entry `draft-list`, and the file answers.
+fn draft_list(app: &mut Client, rows: &mut Rows) {
+    let entry = EntryId::named("draft-list").expect("an entry");
+    update(app, Msg::Run { entry, arg: None });
+    rows.run(app);
+}
+
+/// The first row of the screen that holds the title `pages`, which has the tabs.
+fn tab_row(app: &mut Client) -> String {
+    let buffer = draw(app, 80);
+    row(&buffer, place_of(&buffer, "[pages] |").1)
 }
 
 /// A page of `persons` that the game of `alpha/aria` sends.
@@ -307,4 +363,109 @@ fn a_color_for_a_conversation() {
     click(&mut app, 80, "Bob");
     let label = cells(&draw(&mut app, 80), "to Bob");
     assert!(label.iter().all(|cell| cell.fg == Color::Green));
+}
+
+#[test]
+fn a_draft_comes_back_to_another_spelling() {
+    let mut rows = waiting("reply", "bob", "yes");
+    let mut app = drafting(&mut rows, &WIDE, &["Bob"], &[]);
+    click(&mut app, 80, "Bob");
+    rows.run(&mut app);
+    assert_eq!(app.input(), "yes");
+}
+
+#[tokio::test]
+async fn a_draft_of_a_conversation_after_a_restart() {
+    let mut rows = Rows::default();
+    let mut app = drafting(&mut rows, &WIDE, &["Bob"], &[]);
+    click(&mut app, 80, "Bob");
+    type_text(&mut app, "yes, one mom");
+    rows.quit(&mut app).await;
+    rows.row("yes, one mom").holder = DraftHolder::Nobody;
+
+    let mut app = drafting(&mut rows, &WIDE, &["Bob"], &[]);
+    assert_eq!(app.input(), "");
+    click(&mut app, 80, "Bob");
+    assert_eq!(app.input(), "yes, one mom");
+    click(&mut app, 80, "all");
+    assert_eq!(app.input(), "");
+}
+
+#[test]
+fn pull_a_page_into_an_ordinary_editor() {
+    let mut rows = waiting("reply", "Bob", "secret");
+    let mut app = drafting(&mut rows, &BOTH, &["Joe"], &[]);
+    // The list takes its room from the screen of the last draw.
+    draw(&mut app, 80);
+    draft_list(&mut app, &mut rows);
+    let shown = row(
+        &draw(&mut app, 80),
+        place_of(&draw(&mut app, 80), "secret").1,
+    );
+    assert!(shown.contains("to Bob"), "{shown}");
+    press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    rows.run(&mut app);
+    assert_eq!(app.input(), "");
+    assert!(app.modal().is_some());
+    let alert = app.alert().expect("a warning");
+    assert!(alert.contains("Bob"), "{alert}");
+}
+
+#[test]
+fn pull_a_page_into_its_conversation() {
+    // A draft of the editor `notes`, which `reply` does not take by itself.
+    let mut rows = waiting("notes", "Bob", "secret");
+    let mut app = drafting(&mut rows, &WIDE, &["Bob"], &[]);
+    click(&mut app, 80, "Bob");
+    rows.run(&mut app);
+    draft_list(&mut app, &mut rows);
+    press(&mut app, KeyCode::Enter, Modifiers::NONE);
+    rows.run(&mut app);
+    assert_eq!(app.input(), "secret");
+}
+
+#[test]
+fn a_waiting_reply() {
+    let mut app = bound(&WIDE, &["Bob"], &[]);
+    page(&mut app, &["Joe"]);
+    click(&mut app, 80, "Bob");
+    type_text(&mut app, "yes, one mom");
+    click(&mut app, 80, "Joe");
+    let tabs = tab_row(&mut app);
+    assert!(tabs.contains("Bob~"), "{tabs}");
+    assert!(tabs.contains("[Joe]") && !tabs.contains("[Joe]~"), "{tabs}");
+}
+
+#[test]
+fn the_mark_after_a_restart() {
+    let mut rows = waiting("reply", "Bob", "yes");
+    let mut app = drafting(&mut rows, &WIDE, &["Bob"], &[]);
+    let tabs = tab_row(&mut app);
+    assert!(tabs.contains("Bob~"), "{tabs}");
+}
+
+#[test]
+fn the_mark_goes_with_the_text() {
+    let mut app = bound(&WIDE, &["Bob"], &[]);
+    page(&mut app, &["Joe"]);
+    click(&mut app, 80, "Bob");
+    type_text(&mut app, "y");
+    click(&mut app, 80, "Joe");
+    click(&mut app, 80, "Bob");
+    press(&mut app, KeyCode::Backspace, Modifiers::NONE);
+    click(&mut app, 80, "Joe");
+    let tabs = tab_row(&mut app);
+    assert!(tabs.contains("Bob") && !tabs.contains('~'), "{tabs}");
+}
+
+#[test]
+fn a_color_for_the_mark() {
+    let mut app = bound(&WIDE, &["Bob"], &[("tab-draft.fg", "\"magenta\"")]);
+    page(&mut app, &["Joe"]);
+    click(&mut app, 80, "Bob");
+    type_text(&mut app, "yes");
+    click(&mut app, 80, "Joe");
+    let marked = cells(&draw(&mut app, 80), "Bob~");
+    assert_eq!(marked[3].fg, Color::Magenta);
+    assert!(marked[..3].iter().all(|cell| cell.fg != Color::Magenta));
 }

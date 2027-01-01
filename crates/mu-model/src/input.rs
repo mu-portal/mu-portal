@@ -8,7 +8,7 @@ use mu_client::{
 };
 use mu_config::layout::BlockName;
 use mu_config::{Choice, layout::LayoutFile};
-use mu_drafts::{Draft, DraftId, ListedDraft};
+use mu_drafts::{Draft, DraftId, DraftTarget, ListedDraft};
 use mu_proto::{GetClientConfigResponse, SearchLinesResponse, WatchPresenceResponse, World};
 
 use crate::edge::{DraftAsk, DraftRefusal, PictureAnswer, SearchKinds};
@@ -185,6 +185,8 @@ pub enum DraftStep {
         world: WorldId,
         /// The editor.
         editor: BlockName,
+        /// The target of a bound editor.
+        target: Option<DraftTarget>,
     },
     /// Store a draft.
     Put {
@@ -194,6 +196,8 @@ pub enum DraftStep {
         world: WorldId,
         /// The editor.
         editor: BlockName,
+        /// The target of a bound editor.
+        target: Option<DraftTarget>,
         /// The text.
         text: String,
         /// The time of the save, in milliseconds since the Unix epoch.
@@ -221,6 +225,8 @@ pub enum DraftStep {
         world: WorldId,
         /// The editor.
         editor: BlockName,
+        /// The target of a bound editor.
+        target: Option<DraftTarget>,
         /// The draft that the editor held, which gets free.
         leave: Option<DraftId>,
         /// The time of the ask, in milliseconds since the Unix epoch.

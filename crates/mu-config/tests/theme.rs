@@ -147,6 +147,7 @@ fn other_values() -> impl Iterator<Item = (Part, Style)> {
         Part::EditorCountOver,
         Part::EditorTarget,
         Part::EditorTargetOpen,
+        Part::TabDraft,
     ]
     .map(|part| (part, Style::default()))
     .into_iter()

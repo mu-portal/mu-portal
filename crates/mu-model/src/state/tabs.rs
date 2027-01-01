@@ -93,6 +93,8 @@ impl PaneTabs {
                 id: tab.id,
                 name: tab.world.map_or_default(&lead) + &tab.name,
                 world: tab.world,
+                persons: (tab.key.is_none() || !tab.persons.is_empty())
+                    .then(|| tab.persons.clone()),
                 front: index == self.front,
                 pane: tab.pane,
             })

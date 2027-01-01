@@ -96,7 +96,7 @@ impl Client {
     async fn save(&mut self, draft: Option<DraftId>, text: &str) -> Option<DraftId> {
         let saved = self
             .core
-            .save_draft(draft, id(ARIA), editor("editor"), text.to_owned());
+            .save_draft(draft, id(ARIA), editor("editor"), None, text.to_owned());
         self.saved().await;
         saved
     }
@@ -107,7 +107,7 @@ impl Client {
 
     /// The answers to an ask for the editor `name` of `alpha/aria`, whose number this checks.
     async fn ask(&mut self, name: &str) -> Vec<Option<String>> {
-        let ask = self.core.ask_draft(id(ARIA), editor(name));
+        let ask = self.core.ask_draft(id(ARIA), editor(name), None);
         let found = self.replies().await;
         found
             .into_iter()
@@ -147,7 +147,7 @@ impl Client {
     ) -> Result<Draft, DraftRefusal> {
         let ask = self
             .core
-            .pull_draft(draft, id(ARIA), editor("editor"), leave);
+            .pull_draft(draft, id(ARIA), editor("editor"), None, leave);
         match one(self.replies().await) {
             DraftReply::Pulled { ask: of, result } if of == ask => result,
             other => panic!("another answer: {other:?}"),
@@ -231,7 +231,9 @@ async fn a_free_draft_comes_one_time() {
     let dir = data_dir();
     let id = free_draft(dir.path(), support::id(ARIA), "editor", "one");
     let mut client = Client::new(dir.path());
-    let ask = client.core.ask_draft(support::id(ARIA), editor("editor"));
+    let ask = client
+        .core
+        .ask_draft(support::id(ARIA), editor("editor"), None);
     client.until(|now| now.drafts_found == 1).await;
     let found = client.core.take_drafts();
     let text = "one".to_owned();
@@ -252,7 +254,7 @@ async fn an_editor_with_no_draft() {
 #[test]
 fn a_core_with_no_file() {
     let rig = Rig::of(setup(None));
-    let ask = rig.core.ask_draft(id(ARIA), editor("editor"));
+    let ask = rig.core.ask_draft(id(ARIA), editor("editor"), None);
     assert_eq!(
         rig.core.take_drafts(),
         [DraftReply::Found { ask, draft: None }]
@@ -260,7 +262,7 @@ fn a_core_with_no_file() {
     let save = |draft, text: &str| {
         let place = (id(ARIA), editor("editor"));
         rig.core
-            .save_draft(draft, place.0, place.1, text.to_owned())
+            .save_draft(draft, place.0, place.1, None, text.to_owned())
     };
     assert_eq!((save(None, ""), rig.core.snapshot().alert), (None, None));
     assert_eq!(rig.core.unsaved_draft(), None);
@@ -299,7 +301,7 @@ async fn the_last_text_wins() {
         let text = format!("text {number}");
         let next = client
             .core
-            .save_draft(draft, id(ARIA), editor("editor"), text);
+            .save_draft(draft, id(ARIA), editor("editor"), None, text);
         assert!(draft.is_none() || next == draft);
         draft = next;
     }
@@ -323,7 +325,7 @@ fn the_snapshot_counts_the_saves_until_they_end() {
     let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
     let save = |text: &str| {
         rig.core
-            .save_draft(None, id(ARIA), editor("editor"), text.to_owned())
+            .save_draft(None, id(ARIA), editor("editor"), None, text.to_owned())
     };
     save("one");
     save("two");
@@ -342,7 +344,9 @@ fn the_snapshot_counts_the_saves_until_they_end() {
 fn the_snapshot_names_a_draft_from_its_failure_until_a_save_works() {
     let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
     let one = "one".to_owned();
-    let draft = rig.core.save_draft(None, id(ARIA), editor("editor"), one);
+    let draft = rig
+        .core
+        .save_draft(None, id(ARIA), editor("editor"), None, one);
     let now = rig.core.snapshot();
     // A save that runs is no failure.
     assert_eq!(
@@ -371,7 +375,9 @@ fn only_a_write_that_works_lets_a_failed_one_warn_again() {
     let alert = || rig.core.snapshot().alert;
     let written = |result| {
         let one = "one".to_owned();
-        let _ = rig.core.save_draft(None, id(ARIA), editor("editor"), one);
+        let _ = rig
+            .core
+            .save_draft(None, id(ARIA), editor("editor"), None, one);
         rig.port.feed(Input::Draft(DraftAnswer::Written(result)));
         assert_eq!(rig.core.snapshot().drafts_waiting, 0);
     };
@@ -381,7 +387,7 @@ fn only_a_write_that_works_lets_a_failed_one_warn_again() {
     let warning = notice(Level::Warning, "the drafts are not saved: the disk is full");
     assert_eq!(first.notice, warning);
 
-    let ask = rig.core.ask_draft(id(BRYN), editor("editor"));
+    let ask = rig.core.ask_draft(id(BRYN), editor("editor"), None);
     let result = Ok(None);
     rig.port
         .feed(Input::Draft(DraftAnswer::Found { ask, result }));
@@ -401,11 +407,12 @@ fn only_a_write_that_works_lets_a_failed_one_warn_again() {
 #[test]
 fn an_answer_names_only_the_drafts() {
     let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
-    let ask = rig.core.ask_draft(id(ARIA), editor("editor"));
+    let ask = rig.core.ask_draft(id(ARIA), editor("editor"), None);
     let step = DraftStep::Take {
         ask,
         world: id(ARIA),
         editor: editor("editor"),
+        target: None,
     };
     assert_eq!(rig.port.take().effects, [Effect::Draft(step)]);
     let result = Ok(None);
@@ -445,7 +452,7 @@ fn each_text_over_the_limit_after_one_that_fits_gives_a_warning() {
     let over = "a".repeat(DRAFT_MAX + 1);
     let save = |text: &str| {
         rig.core
-            .save_draft(None, id(ARIA), editor("editor"), text.to_owned())
+            .save_draft(None, id(ARIA), editor("editor"), None, text.to_owned())
     };
     assert_eq!(save(&over), None);
     let first = alert();
@@ -456,7 +463,7 @@ fn each_text_over_the_limit_after_one_that_fits_gives_a_warning() {
     let second = alert();
     assert_ne!(second, first);
     // A new editor with this name asks for its draft first.
-    let _ = rig.core.ask_draft(id(ARIA), editor("editor"));
+    let _ = rig.core.ask_draft(id(ARIA), editor("editor"), None);
     save(&over);
     assert_ne!(alert(), second);
 }
@@ -638,7 +645,7 @@ async fn a_list_holds_the_save_just_before_it() {
     let text = "three".to_owned();
     let own = client
         .core
-        .save_draft(None, id(ARIA), editor("editor"), text);
+        .save_draft(None, id(ARIA), editor("editor"), None, text);
     let drafts = client.list().await.unwrap();
     assert_eq!(
         drafts.last().map(|it| (it.id, it.world)),
@@ -706,7 +713,9 @@ fn a_core_with_no_file_lists_pulls_and_deletes_nothing() {
     let ask = rig.core.list_drafts();
     let result = Err(reason());
     assert_eq!(rig.core.take_drafts(), [DraftReply::Listed { ask, result }]);
-    let ask = rig.core.pull_draft(draft, id(ARIA), editor("editor"), None);
+    let ask = rig
+        .core
+        .pull_draft(draft, id(ARIA), editor("editor"), None, None);
     let result = Err(DraftRefusal::Failed(reason()));
     assert_eq!(rig.core.take_drafts(), [DraftReply::Pulled { ask, result }]);
     let ask = rig.core.delete_draft(draft, "one".to_owned());
@@ -929,8 +938,8 @@ async fn the_replies_come_in_the_order_of_the_asks() {
     let core = &client.core;
     let asks = [
         core.list_drafts(),
-        core.ask_draft(id(ARIA), editor("editor")),
-        core.pull_draft(free, id(BRYN), editor("editor"), None),
+        core.ask_draft(id(ARIA), editor("editor"), None),
+        core.pull_draft(free, id(BRYN), editor("editor"), None, None),
         core.delete_draft(free, "one".to_owned()),
         core.list_drafts(),
     ];
@@ -953,7 +962,7 @@ fn a_failed_read_has_its_own_warning_until_a_read_works() {
     let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
     let alert = || rig.core.snapshot().alert.expect("a warning");
     let found = |result| {
-        let ask = rig.core.ask_draft(id(ARIA), editor("editor"));
+        let ask = rig.core.ask_draft(id(ARIA), editor("editor"), None);
         rig.port
             .feed(Input::Draft(DraftAnswer::Found { ask, result }));
     };
@@ -986,7 +995,7 @@ async fn one_draft_fails_while_another_one_is_saved() {
     let mut client = Client::new(dir.path());
     let notes = client
         .core
-        .save_draft(None, id(ARIA), editor("notes"), "one".to_owned());
+        .save_draft(None, id(ARIA), editor("notes"), None, "one".to_owned());
     client.saved().await;
     // The file refuses only the draft of `notes`, because no client holds it.
     let conn = rusqlite::Connection::open(dir.path().join("drafts.db")).unwrap();
@@ -1001,7 +1010,7 @@ async fn one_draft_fails_while_another_one_is_saved() {
     let save = |client: &Client, text: &str| {
         client
             .core
-            .save_draft(notes, id(ARIA), editor("notes"), text.to_owned())
+            .save_draft(notes, id(ARIA), editor("notes"), None, text.to_owned())
     };
     save(&client, "two");
     client.saved().await;
@@ -1054,7 +1063,10 @@ async fn a_client_whose_file_does_not_open_names_only_a_text_that_is_left() {
 #[test]
 fn a_core_with_no_file_names_a_text_over_the_limit() {
     let rig = Rig::of(setup(None));
-    let save = |draft, text: String| rig.core.save_draft(draft, id(ARIA), editor("editor"), text);
+    let save = |draft, text: String| {
+        rig.core
+            .save_draft(draft, id(ARIA), editor("editor"), None, text)
+    };
     let draft = save(None, "x".repeat(DRAFT_MAX + 1));
     assert!(draft.is_some());
     let reason = "this client has no file for the drafts".to_owned();
@@ -1068,13 +1080,14 @@ fn a_core_with_no_file_names_a_text_over_the_limit() {
 fn a_save_after_the_file_did_not_open_fails_at_once() {
     let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
     let reason = "no database".to_owned();
-    let ask = rig.core.ask_draft(id(ARIA), editor("editor"));
+    let ask = rig.core.ask_draft(id(ARIA), editor("editor"), None);
     let result = Err(ReadError::NotOpen(reason.clone()));
     rig.port
         .feed(Input::Draft(DraftAnswer::Found { ask, result }));
     let save = |draft, text: &str| {
         let text = text.to_owned();
-        rig.core.save_draft(draft, id(ARIA), editor("editor"), text)
+        rig.core
+            .save_draft(draft, id(ARIA), editor("editor"), None, text)
     };
     let draft = save(None, "one");
     assert_eq!(rig.core.snapshot().unsaved_drafts, named_ids(&[draft]));
@@ -1086,10 +1099,11 @@ fn a_save_after_the_file_did_not_open_fails_at_once() {
 #[test]
 fn a_late_failure_of_one_draft_hides_no_other_one() {
     let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
-    let ask = rig.core.ask_draft(id(ARIA), editor("editor"));
+    let ask = rig.core.ask_draft(id(ARIA), editor("editor"), None);
     let save = |name, text: &str| {
         let text = text.to_owned();
-        rig.core.save_draft(None, id(ARIA), editor(name), text)
+        rig.core
+            .save_draft(None, id(ARIA), editor(name), None, text)
     };
     let first = save("editor", "one");
     let result = Err(ReadError::NotOpen("no database".to_owned()));

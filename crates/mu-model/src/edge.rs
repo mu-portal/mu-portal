@@ -635,6 +635,9 @@ pub struct TabInfo {
     pub name: String,
     /// The world of the key, in a pane of an output with `worlds`.
     pub world: Option<WorldId>,
+    /// The other persons of the tab, as they were spelled first. None is a person in the tab `all`,
+    /// and the tab of a stream gives none at all.
+    pub persons: Option<Vec<String>>,
     /// Whether the tab is in front.
     pub front: bool,
     /// The pane that holds the lines of the tab.

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use mu_config::layout::BlockName;
 use mu_config::layout::Layout;
 use mu_config::stream::StreamName;
-use mu_drafts::DraftId;
+use mu_drafts::{DraftId, DraftTarget};
 use tokio::sync::Notify;
 
 use crate::WorldId;
@@ -327,12 +327,18 @@ impl Core {
         self.act(|state| state.pictures.take())
     }
 
-    /// Asks for the newest draft of the editor `editor` of `world` that no running client holds.
+    /// Asks for the newest draft of the editor `editor` of `world` with the target `target` that
+    /// no running client holds.
     /// [`Self::take_drafts`] gives the answer with the number that this gives. The client asks one
     /// time for each of its editors.
     #[must_use]
-    pub fn ask_draft(&self, world: WorldId, editor: BlockName) -> DraftAsk {
-        self.act(|state| state.ask_draft(world, editor))
+    pub fn ask_draft(
+        &self,
+        world: WorldId,
+        editor: BlockName,
+        target: Option<DraftTarget>,
+    ) -> DraftAsk {
+        self.act(|state| state.ask_draft(world, editor, target))
     }
 
     /// Takes the answers for the drafts, each one time, the oldest first.
@@ -351,9 +357,10 @@ impl Core {
         id: Option<DraftId>,
         world: WorldId,
         editor: BlockName,
+        target: Option<DraftTarget>,
         text: String,
     ) -> Option<DraftId> {
-        self.act(|state| state.save_draft(id, world, editor, text))
+        self.act(|state| state.save_draft(id, world, editor, target, text))
     }
 
     /// Asks for each draft of this device. The answer holds each save before this call that
@@ -372,9 +379,10 @@ impl Core {
         id: DraftId,
         world: WorldId,
         editor: BlockName,
+        target: Option<DraftTarget>,
         leave: Option<DraftId>,
     ) -> DraftAsk {
-        self.act(|state| state.pull_draft(id, world, editor, leave))
+        self.act(|state| state.pull_draft(id, world, editor, target, leave))
     }
 
     /// Asks to delete the draft `id`, whose text in the list is `shown`. A draft that another
