@@ -480,7 +480,7 @@ The call `SaveLayout` SHALL also take an optional key, which is a world name or 
 
 #### Scenario: A save with a key and no device
 - **GIVEN** a server serves an empty configuration directory `<dir>`
-- **WHEN** a client calls `SaveLayout` with the name `mine`, the line `editor` and the key `alpha/aria`, and not for its device
+- **WHEN** a client calls `SaveLayout` with the name `mine`, the lines `output` and `editor below main`, and the key `alpha/aria`, and not for its device
 - **THEN** the call fails, its error contains `device`, and `<dir>/clients/layouts/mine.toml` does not exist
 
 ### Requirement: UseLayout sets the layout of a device or a surface

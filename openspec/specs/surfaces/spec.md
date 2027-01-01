@@ -155,7 +155,7 @@ The rules of a client layer SHALL also hold for the settings of a surface: the f
 - **THEN** a line holds `configuration`, `problem` and the path of that file from `clients/` on
 
 ### Requirement: A settings file that no surface has is not used
-IF a file under `clients/surfaces/` has a path that is not the path of the settings of a surface that exists, THEN the server SHALL leave it as it is, use nothing of it, and give one notice with its path at the start and at each reload.
+IF a file under `clients/surfaces/` has a path that is not the path of the settings of a surface that exists, THEN the server SHALL leave it as it is, use nothing of it, and give one notice with its path at the start and at each reload. `mu migrate --apply` is the one exception: if the file needs a migration, it SHALL rewrite this file too, and keep a copy of it.
 
 #### Scenario: A file with the name of a surface
 - **GIVEN** the host `desk` has the surface `chat` with no settings, and `clients/surfaces/<id of desk>/chat.toml` holds `echo = "hide"`
