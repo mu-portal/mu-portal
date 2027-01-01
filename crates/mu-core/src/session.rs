@@ -930,6 +930,23 @@ impl Session {
         Ok(event)
     }
 
+    /// Like [`Session::record`], for a text that the player typed, with its metadata.
+    async fn record_typed(
+        &mut self,
+        origin: Origin,
+        text: &str,
+        metadata: Metadata,
+        depth: u8,
+    ) -> Result<Event, PortalError> {
+        let event = NewEvent {
+            metadata,
+            ..self.new_event(EventKind::Typed, origin, text, depth)
+        };
+        let event = self.append(&event).await?;
+        self.recorded(EventKind::Typed, &event);
+        Ok(event)
+    }
+
     /// Like [`Session::record`], for a line from the game with its metadata and its streams.
     async fn record_line(
         &mut self,
@@ -2403,8 +2420,8 @@ impl Session {
                 let event = self.record(EventKind::Echo, origin, &text, depth).await?;
                 Ok(Some(event.seq))
             }
-            Command::Typed { text, .. } => {
-                let event = self.record(EventKind::Typed, origin, &text, depth).await?;
+            Command::Typed { text, metadata, .. } => {
+                let event = self.record_typed(origin, &text, metadata, depth).await?;
                 Ok(Some(event.seq))
             }
             Command::Emit { text, .. } => {

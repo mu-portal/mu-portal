@@ -34,6 +34,10 @@ thread_local! {
 
 /// A message of the client, or an input of its core.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a test holds a few messages, and a box would change each place that makes one"
+)]
 pub enum Msg {
     Terminal(TermEvent),
     Run {
@@ -231,7 +235,9 @@ impl From<mu_model::Effect> for Effect {
                 from,
                 limit,
             },
-            Core::RecordTyped { call, world, text } => Self::RecordTyped {
+            Core::RecordTyped {
+                call, world, text, ..
+            } => Self::RecordTyped {
                 call,
                 world: name(&world),
                 text,

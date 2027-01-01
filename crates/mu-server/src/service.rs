@@ -1157,6 +1157,16 @@ fn check_typed(text: &str) -> Result<(), ConnectError> {
     Ok(())
 }
 
+/// The metadata of a typed text for the persons of `to`.
+fn typed_metadata(to: Option<&proto::TypedToView<'_>>) -> Result<mu_core::Metadata, ConnectError> {
+    let Some(to) = to else {
+        return Ok(mu_core::Metadata::default());
+    };
+    let names: Vec<String> = to.names.iter().map(|name| (*name).to_owned()).collect();
+    mu_core::Metadata::typed_to(&names)
+        .map_err(|error| ConnectError::invalid_argument(error.to_string()))
+}
+
 /// The most bytes of the query of a search.
 const QUERY_BYTES: usize = 1024;
 /// The lines of one reply of a search for a request that names no limit.
@@ -1689,9 +1699,10 @@ impl proto::PlayService for PortalApi {
             checked(request.view())?;
             let world = world_of(&self.portal, request.world_id)?;
             check_typed(request.text)?;
+            let metadata = typed_metadata(request.to.as_option())?;
             let seq = self
                 .portal
-                .record_typed(&world, request.text)
+                .record_typed(&world, request.text, metadata)
                 .await
                 .map_err(|error| convert::status(&error))?
                 .ok_or_else(|| ConnectError::internal("the typed text got no number"))?;

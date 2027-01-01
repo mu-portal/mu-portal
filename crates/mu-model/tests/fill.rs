@@ -9,7 +9,7 @@ use mu_config::Kind;
 use mu_model::history::History;
 use mu_model::{
     Arg, ArgKind, Changed, Effect, EntryInfo, FillKind, Input, Level, SearchKinds, Setup,
-    StatePart, TypedId, WorldId,
+    StatePart, TypedId, WorldId, persons_key,
 };
 use mu_proto::{Event, EventKind, World};
 use proptest::prelude::*;
@@ -165,6 +165,44 @@ fn filled(journal: &[Event]) -> Rig {
     let (rig, effects) = started(journal);
     serve(&rig, journal, effects);
     rig
+}
+
+/// The `typed` event `seq` of `alpha/aria` with `text` and the destination `name`.
+fn typed_for(seq: u64, text: &str, name: &str) -> Event {
+    let to = mu_proto::TypedTo {
+        names: vec![name.to_owned()],
+        ..Default::default()
+    };
+    Event {
+        typed_to: Some(to).into(),
+        ..typed_event(ARIA, seq, text)
+    }
+}
+
+/// The history of the editors that send to `name` of `alpha/aria`.
+fn history_for(rig: &Rig, name: &str) -> Vec<String> {
+    let tab = persons_key(&[name.to_owned()]);
+    rig.core.history(id(ARIA), Some(tab))
+}
+
+#[test]
+fn the_history_after_a_restart() {
+    let rig = filled(&[typed_event(ARIA, 1, "look"), typed_for(2, "yes", "Bob")]);
+    assert_eq!(history(&rig, ARIA), ["look"]);
+    assert_eq!(history_for(&rig, "Bob"), ["yes"]);
+}
+
+#[test]
+fn the_same_text_to_two_persons_after_a_restart() {
+    let rig = filled(&[typed_for(1, "yes", "Bob"), typed_for(2, "yes", "Joe")]);
+    assert_eq!(history_for(&rig, "Bob"), ["yes"]);
+    assert_eq!(history_for(&rig, "Joe"), ["yes"]);
+}
+
+#[test]
+fn a_history_comes_back_to_another_spelling() {
+    let rig = filled(&[typed_for(1, "yes", "BOB")]);
+    assert_eq!(history_for(&rig, "Bob"), ["yes"]);
 }
 
 // The core records each typed text
@@ -1039,7 +1077,9 @@ fn record_calls(rig: &Rig) -> Vec<(TypedId, WorldId, String)> {
     let recorded = rig.take_recorded().into_iter();
     recorded
         .map(|effect| match effect {
-            Effect::RecordTyped { call, world, text } => (call, world.id(), text),
+            Effect::RecordTyped {
+                call, world, text, ..
+            } => (call, world.id(), text),
             other => panic!("not a record: {other:?}"),
         })
         .collect()

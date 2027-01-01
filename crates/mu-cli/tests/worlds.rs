@@ -1241,7 +1241,7 @@ async fn a_world_with_no_event_has_an_id() {
     // The world has no event: the first event of the journal is this one.
     assert_eq!(
         client
-            .record_typed(&named(&client, "alpha/aria").await, "x")
+            .record_typed(&named(&client, "alpha/aria").await, "x", None)
             .await
             .unwrap(),
         1
@@ -1282,7 +1282,7 @@ async fn a_world_that_is_removed_and_added_again() {
     let id = id_of(&client, "alpha/bryn").await;
     assert!(is_id(&id), "{id:?}");
     let seq = client
-        .record_typed(&named(&client, "alpha/bryn").await, "one")
+        .record_typed(&named(&client, "alpha/bryn").await, "one", None)
         .await
         .unwrap();
 
@@ -1340,7 +1340,7 @@ async fn the_id_of_a_removed_world() {
     let id = id_of(&client, "alpha/bryn").await;
     assert!(is_id(&id), "{id:?}");
     let seq = client
-        .record_typed(&named(&client, "alpha/bryn").await, "one")
+        .record_typed(&named(&client, "alpha/bryn").await, "one", None)
         .await
         .unwrap();
 

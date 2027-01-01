@@ -175,6 +175,14 @@ pub fn event(event: &Event, found: &Found, image_urls: Vec<String>) -> proto::Ev
         listed_names: texts(&found.listed),
         page_names: texts(&found.pages),
         image_urls,
+        typed_to: event
+            .metadata
+            .destination()
+            .map(|names| proto::TypedTo {
+                names,
+                ..Default::default()
+            })
+            .into(),
         ..Default::default()
     }
 }

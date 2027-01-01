@@ -273,6 +273,8 @@ message Event {
   // The id of the world, as `World.id` gives it. An event of a world that the server does not list
   // any more holds the id that the journal keeps for the name.
   string world_id = 13;
+  // The persons of a `typed` event of a bound editor, as the request of its record gave them.
+  TypedTo typed_to = 14;
 }
 
 enum EventKind {
@@ -400,6 +402,14 @@ message RecordTypedRequest {
   string text = 2;
   // The id of the world: a ULID as text.
   string world_id = 3 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  // The persons that a bound editor had the text for. No message is an editor with no binding.
+  // Names of more than 4096 bytes together are `invalid_argument`.
+  TypedTo to = 4;
+}
+
+// The persons that a typed text was for. An empty list is the tab `all`.
+message TypedTo {
+  repeated string names = 1;
 }
 
 message RecordTypedResponse {

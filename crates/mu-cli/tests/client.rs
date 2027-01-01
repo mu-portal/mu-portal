@@ -5947,7 +5947,7 @@ async fn a_text_of_another_client_reaches_the_history() {
         .await;
     session
         .client
-        .record_typed(&named(&session.client, "alpha/aria").await, "+who")
+        .record_typed(&named(&session.client, "alpha/aria").await, "+who", None)
         .await
         .unwrap();
     client

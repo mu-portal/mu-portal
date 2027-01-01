@@ -17,7 +17,7 @@ use crate::quote::{QuoteValues, quote};
 use crate::state::paced::{Ended, Stop, TEXTS_MAX, WAIT_MAX_MS};
 use crate::state::session::Returns;
 use crate::state::{State, line_count};
-use crate::target::{Line, Origin};
+use crate::target::{Line, Origin, Target, Typed};
 
 /// The text `there is no current world, so <what>`.
 pub(crate) fn no_world(what: &str) -> String {
@@ -509,19 +509,27 @@ impl State {
         kept
     }
 
-    /// Puts `text`, which the player sent or ran, into the history of `tab` of `world`, and lets
-    /// the server record it.
+    /// Puts `text`, which the player sent or ran, into the history of `target` of `world`, and
+    /// lets the server record it. No target is an editor with no binding. A text with a missing
+    /// target goes into no history.
     pub(crate) fn enter_history(
         &mut self,
         world: Option<WorldId>,
-        tab: Option<&TabKey>,
+        target: Option<&Target>,
         text: &str,
     ) {
+        let to = match target {
+            None => None,
+            Some(Target::Missing) => return,
+            Some(Target::All) => Some(Vec::new()),
+            Some(Target::Conversation(conversation)) => Some(conversation.persons.clone()),
+        };
+        let tab = target.map(Target::tab_key);
         if let Some(index) = world.and_then(|world| self.session.find(world))
-            && let Some(typed) = self.session.at_mut(index).record(tab, text)
+            && let Some(text) = self.session.at_mut(index).record(tab.as_ref(), text)
         {
             let named = self.session.at(index).named().clone();
-            self.record_typed(&named, typed);
+            self.record_typed(&named, Typed { text, to });
         }
     }
 

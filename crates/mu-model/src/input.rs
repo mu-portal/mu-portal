@@ -456,6 +456,9 @@ pub enum Effect {
         world: NamedWorld,
         /// The text, as the editor held it.
         text: String,
+        /// The persons that a bound editor had the text for, as their tab spells them. No name
+        /// is the tab `all`, and none is an editor with no binding.
+        to: Option<Vec<String>>,
     },
     /// Ask the server for the events of `kind` of `world` with a number below `before`, the
     /// newest first, and give the answer back as an [`Input::Searched`]. It shares the one call

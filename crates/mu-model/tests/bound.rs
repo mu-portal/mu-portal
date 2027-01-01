@@ -3,7 +3,7 @@
 mod support;
 
 use mu_client::Send;
-use mu_model::{Command, Held, Input, SendMode, Sent, TabFront, persons_key};
+use mu_model::{Command, Effect, Held, Input, SendMode, Sent, TabFront, persons_key};
 use support::{ARIA, Rig, block, id, listed, send_of};
 
 const LINES: &[&str] = &[
@@ -376,6 +376,18 @@ fn two_returned_pages_stay_apart() {
     assert_eq!(returned(&rig), ["one"]);
     let bob = persons_key(&["Bob".to_owned()]);
     assert_eq!(rig.core.history(id(ARIA), Some(bob)), ["one", "two"]);
+}
+
+#[test]
+fn a_reply_leaves_two_records() {
+    let rig = on("Bob");
+    let sent = first_send(&rig, "yes", SendMode::Whole);
+    assert_eq!(sent.text(), "page Bob=yes");
+    let recorded = rig.take_recorded();
+    let [Effect::RecordTyped { text, to, .. }] = &recorded[..] else {
+        panic!("not one record: {recorded:?}");
+    };
+    assert_eq!((text.as_str(), to), ("yes", &Some(vec!["Bob".to_owned()])));
 }
 
 /// Presses Enter in `reply` with `text` while a send is with the server.

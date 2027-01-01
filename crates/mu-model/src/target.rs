@@ -191,6 +191,13 @@ impl PartialEq for Conversation {
 
 impl Eq for Conversation {}
 
+/// A typed text for a call of `RecordTyped`, with the persons that a bound editor had it for.
+#[derive(Debug)]
+pub(crate) struct Typed {
+    pub(crate) text: String,
+    pub(crate) to: Option<Vec<String>>,
+}
+
 /// A text for a world.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Line {
@@ -277,7 +284,7 @@ impl State {
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
-        self.enter_history(Some(world), Some(&target.tab_key()), text);
+        self.enter_history(Some(world), Some(target), text);
         self.deliver(&named, texts);
         Ok(())
     }

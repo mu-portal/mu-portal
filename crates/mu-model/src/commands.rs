@@ -419,15 +419,9 @@ impl State {
                     self.hint(Level::Warning, &reason);
                     return Sent::Refused;
                 }
-                match &bound {
-                    None => self.enter_history(world, None, text),
-                    // A text run with no target goes into no history.
-                    Some((_, Target::Missing)) => {}
-                    Some((_, target)) => {
-                        let tab = target.tab_key();
-                        self.enter_history(target.world_or(world), Some(&tab), text);
-                    }
-                }
+                let target = bound.as_ref().map(|(_, target)| target);
+                let typed_in = target.map_or(world, |target| target.world_or(world));
+                self.enter_history(typed_in, target, text);
                 match checked {
                     Checked::Run(command) => {
                         self.perform(seen, command);
