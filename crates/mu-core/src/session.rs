@@ -747,20 +747,7 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
     session.load_notes(notes).await;
     let mut buffer = vec![0_u8; 4096];
     loop {
-        let step = match session.deferred.pop_front() {
-            Some(request) => Step::Request(Some(request)),
-            None => tokio::select! {
-                request = session.parts.requests.recv() => Step::Request(request),
-                step = progress(
-                    &mut session.conn,
-                    &*session.settings.login_moment,
-                    session.settings.keepalive.as_ref(),
-                    &session.settings.anti_idle,
-                    &mut buffer,
-                ) => step,
-            },
-        };
-        match step {
+        match session.next_step(&mut buffer).await {
             Step::Request(None) => return,
             Step::Request(Some(Request::Command {
                 envelope,
@@ -862,6 +849,24 @@ impl Session {
     /// Whether the server waits for a restore.
     fn is_held(&self) -> bool {
         self.parts.held.is_held()
+    }
+
+    /// A request that waited for a connect, then the next request of the channel or the next
+    /// progress of the connection.
+    async fn next_step(&mut self, buffer: &mut [u8]) -> Step {
+        if let Some(request) = self.deferred.pop_front() {
+            return Step::Request(Some(request));
+        }
+        tokio::select! {
+            request = self.parts.requests.recv() => Step::Request(request),
+            step = progress(
+                &mut self.conn,
+                &*self.settings.login_moment,
+                self.settings.keepalive.as_ref(),
+                &self.settings.anti_idle,
+                buffer,
+            ) => step,
+        }
     }
 
     /// With no connection and no wait, a retired session leaves the registry, which gives true,

@@ -1284,8 +1284,8 @@ async fn the_streams_settle_during_a_read_at_the_start() {
 #[tokio::test(start_paused = true)]
 async fn a_connect_goes_on_with_the_settings_that_it_started_with() {
     let (game, other) = (closing_game(), closing_game());
-    let gate = Arc::new(Notify::new());
-    let opened = Arc::clone(&gate);
+    let password_gate = Arc::new(Notify::new());
+    let opened = Arc::clone(&password_gate);
     let store = ScriptedStore::new(move |_| Read::Gate(Arc::clone(&opened), Ok(PW)));
     let portal = portal(
         vec![stored_setup(&game, &store, Reconnect::Off)],
@@ -1301,7 +1301,7 @@ async fn a_connect_goes_on_with_the_settings_that_it_started_with() {
         .replace(stored_setup(&other, &store, Reconnect::Off))
         .unwrap();
     assert!(portal.settings_wait(&aria).await);
-    gate.notify_one();
+    password_gate.notify_one();
     connect.await.unwrap().unwrap();
     game_connects(&game, 1).await;
     assert_eq!(other.connects(), 0);
@@ -1310,8 +1310,8 @@ async fn a_connect_goes_on_with_the_settings_that_it_started_with() {
 #[tokio::test(start_paused = true)]
 async fn reconnect_off_during_the_read_of_a_connect_ends_the_wait() {
     let game = closing_game();
-    let gate = Arc::new(Notify::new());
-    let opened = Arc::clone(&gate);
+    let password_gate = Arc::new(Notify::new());
+    let opened = Arc::clone(&password_gate);
     let store = ScriptedStore::new(move |n| match n {
         1 => Read::Gives(PW),
         _ => Read::Gate(Arc::clone(&opened), Err(SecretError::Missing(pw()))),
@@ -1328,15 +1328,15 @@ async fn reconnect_off_during_the_read_of_a_connect_ends_the_wait() {
         .replace(stored_setup(&game, &store, Reconnect::Off))
         .unwrap();
     assert_eq!(portal.settle_streams().await, []);
-    gate.notify_one();
+    password_gate.notify_one();
     connect.await.unwrap().unwrap_err();
     assert_eq!(state(&portal), WorldState::Disconnected);
 }
 
 #[tokio::test(start_paused = true)]
 async fn the_commands_during_the_read_of_a_connect_follow_it_in_their_order() {
-    let gate = Arc::new(Notify::new());
-    let opened = Arc::clone(&gate);
+    let password_gate = Arc::new(Notify::new());
+    let opened = Arc::clone(&password_gate);
     let store = ScriptedStore::new(move |_| Read::Gate(Arc::clone(&opened), Ok(PW)));
     let portal = portal(
         vec![stored_setup(&closing_game(), &store, Reconnect::Off)],
@@ -1353,7 +1353,7 @@ async fn the_commands_during_the_read_of_a_connect_follow_it_in_their_order() {
         tokio::pin!(echo, disconnect);
         assert!(futures::poll!(&mut echo).is_pending());
         assert!(futures::poll!(&mut disconnect).is_pending());
-        gate.notify_one();
+        password_gate.notify_one();
         echo.await.unwrap();
         disconnect.await.unwrap();
     };
