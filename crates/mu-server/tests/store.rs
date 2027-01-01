@@ -739,7 +739,8 @@ async fn a_second_reload_lists_a_changed_server_file_again() {
 
 // The writes of the store.
 
-use mu_server::write::{FieldEdit, edit_field};
+use mu_config::Field;
+use mu_server::write::edit_field;
 
 #[tokio::test]
 async fn a_write_that_makes_a_bad_layer_is_refused() {
@@ -794,7 +795,7 @@ proptest! {
     fn a_device_write_keeps_each_other_line(
         top in prop::collection::vec(kept_line(), 0..6),
         keys in prop::collection::vec("\"alt\\+[a-z]\" = \"world-next\"", 0..3),
-        entries in prop::collection::vec("[b-z][a-z]{0,6} = \"focus\"", 0..3),
+        entries in prop::collection::vec("[b-z][a-z]{0,6} = \"focus\"( # [a-z]{1,5})?", 0..3),
         key in prop_oneof![Just("alpha/aria"), Just("alpha")],
         set_layout in any::<bool>(),
     ) {
@@ -810,18 +811,22 @@ proptest! {
         let mut text = lines.join("\n");
         text.push('\n');
         prop_assume!(text.parse::<toml_edit::DocumentMut>().is_ok());
-        let path: &[&str] = if set_layout { &["layout"] } else { &["world-layouts", key] };
-        let set = edit_field(&text, path, &FieldEdit::Set("default".to_owned()));
-        prop_assert!(set.is_ok(), "{:?}", set);
-        let set = set.expect("checked");
+        let path = if set_layout { "layout".to_owned() } else { format!("world-layouts.{key}") };
+        let field: Field = path.parse().expect("a field");
+        let set = edit_field(&text, &field, Some(&toml::Value::from("default")));
+        prop_assert!(matches!(set, Ok(Some(_))), "{:?}", set);
+        let set = set.expect("checked").expect("checked");
         // Each line of the old text is in the new text, in its order.
         let mut rest = set.lines();
         for line in text.lines() {
             prop_assert!(rest.any(|each| each == line), "{:?} is gone from {:?}", line, set);
         }
-        // The removal gives the old lines back. It also removes a table that it empties.
-        let removed = edit_field(&set, path, &FieldEdit::Remove).expect("the removal");
-        let wanted: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+        // The removal gives the old lines back. The header of a new table stays.
+        let removed = edit_field(&set, &field, None).expect("the removal").expect("a change");
+        let mut wanted: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+        if !set_layout && !wanted.contains(&"[world-layouts]") {
+            wanted.push("[world-layouts]");
+        }
         let found: Vec<&str> = removed.lines().filter(|line| !line.is_empty()).collect();
         prop_assert_eq!(found, wanted);
     }
@@ -1077,8 +1082,8 @@ async fn a_write_keeps_the_permissions_of_the_file() {
 fn an_error_of_a_text_that_is_no_toml_holds_no_part_of_the_text() {
     let error = edit_field(
         "echo = \"show\"\npassword hunter2\n",
-        &["layout"],
-        &FieldEdit::Set("default".to_owned()),
+        &Field::Plain("layout"),
+        Some(&toml::Value::from("default")),
     )
     .expect_err("no TOML");
     assert!(!error.contains("hunter2"), "{error}");

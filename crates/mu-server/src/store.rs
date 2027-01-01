@@ -13,7 +13,7 @@ use mu_config::layout::{
 };
 use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
-    Choice, ClientLayer, Echo, EditorCounts, FIELD_PATHS, KeyContext, KeyError, KeyTables,
+    Choice, ClientLayer, Echo, EditorCounts, FIELD_PATHS, Field, KeyContext, KeyError, KeyTables,
     KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules,
     Segment, SurfaceName, TimeDividers, WORLD_LAYOUTS_TABLE, Ways, WorldKey, WorldName,
     check_fields, check_keys, drop_shadowed, filter, key_tables, keyed_path, layout_for,
@@ -2037,12 +2037,17 @@ fn put_layout(root: &Path, name: &LayoutName, layout: &Layout) -> Result<FileVer
     Ok(FileVersion::of(text.as_bytes()))
 }
 
+/// The field of a layer that holds the choice `choice`.
+fn field_of(choice: &Choice) -> Field {
+    match choice {
+        Choice::Default => Field::Plain("layout"),
+        Choice::Entry(key) => Field::WorldLayout(key.clone()),
+    }
+}
+
 /// Whether the settings `text` hold the choice `choice`.
 fn holds_choice(text: &str, choice: &Choice) -> Result<bool, String> {
-    match choice {
-        Choice::Default => write::has_field(text, &["layout"]),
-        Choice::Entry(key) => write::has_field(text, &[WORLD_LAYOUTS_TABLE, key.as_str()]),
-    }
+    write::has_field(text, &field_of(choice))
 }
 
 /// Where to remove the entry `key` that a surface does not hold: in the settings of its device `id`
@@ -2062,24 +2067,30 @@ fn device_holds(root: &Path, id: DeviceId, key: &WorldKey) -> String {
     format!(". The settings of the device hold it: mu layout forget --{flag} {key} removes it")
 }
 
-/// The text of the settings of `of` under `root` with the choice `choice` set to the layout
-/// `name`, or with no such choice for no name. It writes no file and makes no directory. The host
-/// before its first use has no settings. The layer must be good before the change and after it, and
-/// a removal must find its entry. A caller makes this check before its first write, so a refused
-/// request writes nothing.
-fn with_choice(
+/// The settings of a device or of a surface, before and after the change of one field.
+struct FieldChange {
+    /// The text before the change. Empty if no settings exist.
+    old: String,
+    /// The text after it, or none if the settings hold what the change asks for.
+    new: Option<String>,
+}
+
+/// The settings of `of` under `root` with the value `new` of `field`, or with no value of it for
+/// none. It writes no file and makes no directory. The host before its first use has no settings.
+/// The layer must be good before the change and after it. A caller makes this check before its
+/// first write, so a refused request writes nothing.
+fn with_field(
     root: &Path,
     part: &ClientPart,
     of: &SettingsOf,
-    choice: &Choice,
-    name: Option<&str>,
-) -> Result<String, WriteError> {
-    let id = of.known()?;
-    let path = id.map(settings_path);
+    field: &Field,
+    new: Option<&toml::Value>,
+) -> Result<FieldChange, WriteError> {
+    let path = of.known()?.map(settings_path);
     if let Some(notice) = path.as_deref().and_then(|path| part.bad_at(path)) {
         return Err(WriteError::Refused(of_settings(notice, of.name()?).text));
     }
-    let text = match &path {
+    let old = match &path {
         Some(path) => {
             let bytes = write::read_whole(&root.join(path), path).map_err(WriteError::Failed)?;
             String::from_utf8(bytes.unwrap_or_default())
@@ -2087,34 +2098,47 @@ fn with_choice(
         }
         None => String::new(),
     };
-    let shown = path.as_deref().unwrap_or("the settings of the host");
-    let edit = name.map_or(write::FieldEdit::Remove, |name| {
-        write::FieldEdit::Set(name.to_owned())
-    });
-    let edited = match choice {
-        Choice::Default => write::edit_field(&text, &["layout"], &edit),
-        Choice::Entry(key) => write::edit_field(&text, &[WORLD_LAYOUTS_TABLE, key.as_str()], &edit),
-    }
-    .map_err(|error| WriteError::Refused(format!("{shown}: {error}")))?;
-    if let (None, Choice::Entry(key)) = (name, choice)
-        && !holds_choice(&text, choice)
-            .map_err(|error| WriteError::Refused(format!("{shown}: {error}")))?
+    let new = write::edit_field(&old, field, new).map_err(|error| {
+        WriteError::Refused(format!("{}: {error}", shown_settings(path.as_deref())))
+    })?;
+    if let (Some(path), Some(new)) = (&path, &new)
+        && let State::Bad(notice) = state(path, &SnapEntry::File(new.clone().into_bytes()))
     {
+        return Err(WriteError::Refused(notice.text));
+    }
+    Ok(FieldChange { old, new })
+}
+
+/// The name of the settings at `path` in an error. The host before its first use has no path.
+fn shown_settings(path: Option<&str>) -> &str {
+    path.unwrap_or("the settings of the host")
+}
+
+/// The text of the settings of `of` under `root` with the choice `choice` set to the layout
+/// `name`, or with no such choice for no name, as [`with_field`] gives it. A removal must find its
+/// entry.
+fn with_choice(
+    root: &Path,
+    part: &ClientPart,
+    of: &SettingsOf,
+    choice: &Choice,
+    name: Option<&str>,
+) -> Result<String, WriteError> {
+    let value = name.map(toml::Value::from);
+    let edited = with_field(root, part, of, &field_of(choice), value.as_ref())?;
+    if let (None, None, Choice::Entry(key)) = (&edited.new, name, choice) {
+        let id = of.known()?;
         let hint = match id {
             Some(SettingsId::Surface((device, _))) => device_holds(root, device, key),
             Some(SettingsId::Device(_)) | None => String::new(),
         };
         return Err(WriteError::Refused(format!(
-            "{shown}: no entry {:?} in [{WORLD_LAYOUTS_TABLE}]{hint}",
+            "{}: no entry {:?} in [{WORLD_LAYOUTS_TABLE}]{hint}",
+            shown_settings(id.map(settings_path).as_deref()),
             key.as_str()
         )));
     }
-    if let Some(path) = &path
-        && let State::Bad(notice) = state(path, &SnapEntry::File(edited.clone().into_bytes()))
-    {
-        return Err(WriteError::Refused(notice.text));
-    }
-    Ok(edited)
+    Ok(edited.new.unwrap_or(edited.old))
 }
 
 /// Writes `text` as the settings of `id` after the write of the layout file `layout`. An

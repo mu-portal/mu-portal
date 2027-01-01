@@ -36,7 +36,7 @@ See proposal.md for the reason. The facts of the code that shape the approach:
 
 The text after the name of the table is the key as it is, so `keys.alt+.` needs no quotes. No key has the name of a context with a dot behind it, so each path has one meaning. A key sequence has spaces, and the person quotes the whole argument for the shell.
 
-`Field` compares a key by what it parses to. So `alt+.` and `alt+period` are the same field, and so are two spellings of one world key.
+`Field` compares a key by what it parses to. So `alt+.` and `alt+period` are the same field.
 
 The client and the server both use `Field`. The alternative was TOML syntax for a path, such as `keys."alt+."`. A shell removes these quotes, so the person then needs a second pair.
 
@@ -65,11 +65,11 @@ The errors use the codes of `SaveDeviceSettings`: `invalid_argument` for a bad p
 
 `edit_field` in `crates/mu-server/src/write.rs` takes a `Field` and a TOML value. It finds the entry by the meaning of its key (D1), and keeps the spelling in the file.
 
-- A changed value keeps the spaces and the comment around it, as `set_text` does.
+- A changed value takes the place of the old one in the text, so the spaces and the comment around it stay.
 - A removed entry leaves the comment lines above it and the header of its table. A comment at the end of the removed line goes with the line.
-- These comment lines go in front of the next entry, or of the next table header. If nothing follows, they go to the end of the text. `remove_line` puts them at the end of the file for the first plain field, so that part of it changes.
+- Outside an inline table, the removal cuts the lines of the entry out of the text. So each other line stays at its place, also with CRLF line ends. `remove_line` moves the comment of the first plain field to the end of the file, so this editor does not use it.
 - It works for a table with a header, for an inline table and for dotted keys. An inline table on several lines can have comment lines too, and they stay in the same way.
-- A new entry goes to the end of its table. A new plain field goes before the first table header.
+- A new entry goes to the end of its table. A new plain field goes before the first table header. The comment lines at the end of a text with no entry, and those at the end of a text that gets a new table, stay above what is new.
 
 The layout calls use the same function. The requirement "UseLayout sets the layout of a device or a surface" already asks that each comment stays, so that call only gets closer to its spec. The property test `a_device_write_keeps_each_other_line` in `crates/mu-server/tests/store.rs` expects today that an empty table goes, and it changes. An empty `[world-layouts]` then stays after `mu layout forget`, and the server reads it as no entry.
 
@@ -157,6 +157,6 @@ The rule in `refusal` of `crates/mu-tui/src/config.rs` moves to `crates/mu-confi
 - A rename of the device between the two calls of `get`, as the risks say.
 - The place of a new entry among the comments of its table. It goes to the end.
 - A comment at the end of a line that `unset` removes. It is about the value, and goes with it.
-- The line ends of a file with CRLF. `toml_edit` writes each one as LF, as in each other edit of the server.
+- The line ends of a file with CRLF, when `set` adds an entry. `toml_edit` writes each one as LF, as in each other edit of the server. A changed value and a removal keep them.
 - An answer of an older server. It holds no default keys, so `get` says that such a key has no value.
 - A comment inside a list that `set` replaces. It belongs to the old value and goes with it.

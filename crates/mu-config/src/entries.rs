@@ -44,16 +44,26 @@ impl KeyContext {
         Self::Confirm,
     ];
 
+    /// The name of the table of the context in `[keys]`. None for the panes, whose keys are in
+    /// `[keys]` itself.
+    #[must_use]
+    pub const fn name(self) -> Option<&'static str> {
+        match self {
+            Self::Panes => None,
+            Self::Modal => Some(MODAL_TABLE),
+            Self::Completion => Some(COMPLETION_TABLE),
+            Self::Arrange => Some(ARRANGE_TABLE),
+            Self::Confirm => Some(CONFIRM_TABLE),
+        }
+    }
+
     /// The path of the table of the context, such as `keys.modal`.
     #[must_use]
     pub fn table(self) -> String {
-        match self {
-            Self::Panes => crate::KEYS_TABLE.to_owned(),
-            Self::Modal => crate::keyed_path(crate::KEYS_TABLE, MODAL_TABLE),
-            Self::Completion => crate::keyed_path(crate::KEYS_TABLE, COMPLETION_TABLE),
-            Self::Arrange => crate::keyed_path(crate::KEYS_TABLE, ARRANGE_TABLE),
-            Self::Confirm => crate::keyed_path(crate::KEYS_TABLE, CONFIRM_TABLE),
-        }
+        self.name().map_or_else(
+            || crate::KEYS_TABLE.to_owned(),
+            |name| crate::keyed_path(crate::KEYS_TABLE, name),
+        )
     }
 
     /// The path of the binding of `key` in the table of the context, such as `keys.modal.esc`.
