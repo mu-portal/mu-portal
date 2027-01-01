@@ -686,6 +686,10 @@ async fn an_edit_for_a_surface_sets_its_layout() {
     succeeded(&on(&server, &hide).await);
     wait_no_tab(&chat).await;
     wait_tabs(&plain, ARIA_TAB).await;
+    assert_eq!(
+        place_of(config_in(server.dir().path()).path(), "desk-chat"),
+        ["output", "editor below main", "statusline below editor"]
+    );
 }
 
 #[tokio::test]

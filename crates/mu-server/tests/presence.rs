@@ -1776,7 +1776,7 @@ async fn a_current_world_after_a_restore() {
     let none = Some((String::new(), String::new()));
     let desk = server.report(a_report(journal.as_ref(), &[])).await;
     reader
-        .until(|message| current_of(message, "desk") == reported)
+        .until(|message| holds(message, "desk", true) && current_of(message, "desk") == reported)
         .await;
 
     let id = restore_another(&server).await;

@@ -3348,7 +3348,12 @@ async fn an_edit_of_a_built_in_layout_for_a_surface() {
         read(&settings_path(SettingsId::Surface(chat))),
         "layout = \"laptop-chat\"\n"
     );
-    assert!(dir.path().join("clients/layouts/laptop-chat.toml").exists());
+    let (layouts, _) = store.client().layouts();
+    let served = layouts.iter().find(|layout| layout.name == "laptop-chat");
+    assert_eq!(
+        served.expect("the new layout").plan.place,
+        ["output", "editor below main", "statusline below editor"]
+    );
     assert!(!dir.path().join(LAPTOP_FILE).exists());
 }
 

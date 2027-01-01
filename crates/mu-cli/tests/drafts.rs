@@ -308,6 +308,7 @@ async fn a_quit_command_with_no_data_directory() {
 async fn a_quit_with_no_data_directory() {
     let session = Session::with_worlds(TWO_WORLDS).await;
     for (text, is_named) in [("one", true), ("", false)] {
+        wait_free(&session.server.client(), "default").await;
         let mut client = client_with_no_data(&session);
         client.wait_greeting().await;
         client.send(text.as_bytes());

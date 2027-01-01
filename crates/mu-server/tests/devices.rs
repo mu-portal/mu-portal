@@ -1379,7 +1379,7 @@ async fn the_settings_of_a_surface_over_the_api() {
         ("chat", "hide")
     );
     let with_both = proto::GetClientConfigRequest {
-        device: device_id.clone(),
+        device: "desk".to_owned(),
         ..config.clone()
     };
     let refused = bounded("the refusal", view.get_client_config(with_both)).await;
