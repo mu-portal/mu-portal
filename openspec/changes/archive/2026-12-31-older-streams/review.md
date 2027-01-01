@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-31T21:49:33+00:00
-head: 958ad8dbc8aca16e57a67390a4d8fe61d51b41fb
-round: 5
+reviewed_at: 2027-01-01T03:53:33+00:00
+head: 14c47a177a579c057f8f92e49bd066e0678a97c8
+round: 6
 next_id: 52
 lenses:
   spec-lint: not-applicable
@@ -37,6 +37,7 @@ None.
 | 3 | implementation | pass | 4fe7842192ad91a72056ce7b2b6d1a29e02b0548 | 67da06563c96738f46e4a487e8dd4b27bc7c8b8fd698d7627b3a6a4fbaac5a02 | abca314558ac | changes-requested | 13 | 0 | 0 | 22 |  |
 | 4 | implementation | pass | ee44e8d29c3ee493b7d680856458cfa5fb7d4056 | 4408b9b2ab42faa66598d43b33e606813390e18f02cc2d2e2839325d5cb11577 | e0c5316c6289 | changes-requested | 1 | 0 | 0 | 13 |  |
 | 5 | implementation | pass | 958ad8dbc8aca16e57a67390a4d8fe61d51b41fb | 5eba18ab6bf4760a0711021738973b15fd65219c1592743dd482e55e7e59b17e | 5d1e9ea2d91e | approve | 0 | 0 | 0 | 1 |  |
+| 6 | implementation | narrow | 14c47a177a579c057f8f92e49bd066e0678a97c8 | 5eba18ab6bf4760a0711021738973b15fd65219c1592743dd482e55e7e59b17e | 5d1e9ea2d91e | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -52,19 +53,19 @@ judge: 0 questions, 0.000 USD
 | The load of a journal gives one change for its lines | MET | crates/mu-model/src/state.rs:245 — "(true, true) if is_event => self.outbox.gather(),"; crates/mu-model/src/state.rs:248 — "self.flush(Outbox::flush_load);"; crates/mu-model/src/server.rs:232 — "self.loads += 1;"; crates/mu-model/tests/load.rs:28 — "(vec![parts(&[StatePart::Load])], vec![parts(&end)])"; crates/mu-model/tests/load.rs:38 — "assert_eq!(rig.snapshot().load, Some(LoadInfo { read: 2, all: 3 }));"; crates/mu-model/tests/load.rs:48 — "assert_eq!((after.load, after.loads), (None, before + 1));"; crates/mu-model/tests/load.rs:251 — "assert_eq!((after.load, after.loads), (None, before));" |  | 5 |
 | An edit of the layout has one owner | MET | crates/mu-model/src/layouts.rs:156 — "if self.layouts.edit().is_none_or(\|edit\| edit.id != id) {"; crates/mu-model/src/server.rs:233 — "self.drop_edit()"; crates/mu-model/src/server.rs:235 — "ResetCause::Streams => None,"; crates/mu-model/tests/layout_edit.rs:58 — "assert_eq!(plans, [with_side(&before).file()]);"; crates/mu-model/tests/layout_edit.rs:86 — "assert_dropped(&rig, &other, BRYN, "the current world changed");"; crates/mu-model/tests/layout_edit.rs:184 — "(before, Some(second))"; crates/mu-model/tests/load.rs:252 — "assert_eq!((after.edit.map(\|edit\| edit.id), after.status), (edit, None));" |  | 5 |
 | mu migrate lists and writes nothing | MET | crates/mu-cli/src/migrate_verb.rs:346 — ""{}: journal format {} to format {}","; crates/mu-cli/src/migrate_verb.rs:361 — "run.line("nothing written: run mu migrate --apply to write");"; crates/mu-cli/src/migrate_verb.rs:339 — "run.line("nothing to migrate");"; crates/mu-core/src/journal/file.rs:40 — "pub const FORMAT: i64 = 5;"; crates/mu-cli/tests/migrate.rs:60 — "&& line.contains("format 5")),"; crates/mu-cli/tests/migrate.rs:68 — "assert_eq!(fs::read(&path).unwrap(), before);"; crates/mu-cli/tests/migrate.rs:79 — "output.status.success() && stdout(&output).contains("nothing to migrate")," |  | 5 |
-| mu migrate --apply runs each pending migration | MET | crates/mu-cli/src/migrate_verb.rs:394 — "match journal_migrate::run(path, &lock) {"; crates/mu-cli/src/migrate_verb.rs:368 — "migrate_config(target, looked, &dir, &snapshot, run)?;"; crates/mu-core/src/journal/migrate.rs:148 — "M::up_with_hook(FORMAT_5, take_streams_out),"; crates/mu-core/src/journal/migrate.rs:340 — "file::check_chain(&old, path, from)?;"; crates/mu-cli/tests/migrate.rs:94 — "assert_eq!(format_of(&path), 5);"; crates/mu-cli/tests/migrate.rs:109 — "assert_eq!((hello.first_seq, hello.last_seq), (1, 5));"; crates/mu-cli/tests/migrate.rs:148 — "&& text.contains("event 3"),"; crates/mu-cli/tests/journal_migration.rs:263 — "held_by(&server, &old).await;" |  | 5 |
+| mu migrate --apply runs each pending migration | MET | crates/mu-cli/src/migrate_verb.rs:394 — "match journal_migrate::run(path, &lock) {"; crates/mu-cli/src/migrate_verb.rs:368 — "migrate_config(target, looked, &dir, &snapshot, run)?;"; crates/mu-cli/src/migrate_verb.rs:236 — "Ok(if run.failed {"; crates/mu-core/src/journal/migrate.rs:340 — "file::check_chain(&old, path, from)?;"; crates/mu-core/src/journal/file.rs:40 — "pub const FORMAT: i64 = 5;"; crates/mu-cli/tests/migrate.rs:94 — "assert_eq!(format_of(&path), 5);"; crates/mu-cli/tests/migrate.rs:109 — "assert_eq!((hello.first_seq, hello.last_seq), (1, 5));"; crates/mu-cli/tests/journal_migration.rs:263 — "held_by(&server, &old).await;"; crates/mu-cli/tests/migrate.rs:152 — "assert_eq!(fs::read(&path).unwrap(), before);" |  | 6 |
 | A change of the streams keeps what was read | MET | crates/mu-server/src/presence.rs:684 — "if seq.0 <= read_up_to(old.names(), position) {"; crates/mu-server/src/presence.rs:673 — "for owner in self.owners() {"; crates/mu-server/src/presence.rs:661 — ".map_or(has_room, \|position\| position.seq < to.seq);"; crates/mu-core/src/judge.rs:134 — "if route.streams != event.streams {"; crates/mu-core/src/judge.rs:183 — "observer.on_moved(id, &moved);"; crates/mu-server/src/serve.rs:166 — "portal.settle_streams().await;"; crates/mu-server/src/presence/tests.rs:751 — "assert_eq!(after, expected(&[("main", 50), ("pages", 40)]));"; crates/mu-server/src/presence/tests.rs:757 — "assert_eq!(after, expected(&[("main", 50)]));"; crates/mu-server/src/presence/tests.rs:764 — "assert_eq!(after, expected(&read));"; crates/mu-server/src/presence/tests.rs:771 — "assert_eq!(after, expected(&[("beeps", 45), ("main", 50)]));"; crates/mu-core/src/judge.rs:369 — "assert_eq!(seqs, [Seq(2)]);"; crates/mu-model/tests/load.rs:302 — "assert!(!unseen());"; crates/mu-cli/tests/older_streams.rs:284 — "(rig.streams(BEEP).await, position_in(&rig, "pages").await)," |  | 5 |
-| An event holds metadata | MET | crates/mu-core/src/metadata.rs:66 — "return Err(MetadataError::Repeated(known.key().clone()));"; crates/mu-core/src/metadata.rs:71 — "if size > BYTES_MAX {"; crates/mu-cli/tests/journal.rs:984 — "assert_eq!(row["metadata"], rusqlite::types::Value::Null);"; crates/mu-cli/tests/journal_backup.rs:930 — "fails_with(&restore(&server, &more).await, "line 2");"; crates/mu-cli/tests/journal_backup.rs:943 — "fails_with(&restore(&server, &file).await, "line 2");" |  | 5 |
+| An event holds metadata | MET | crates/mu-core/src/metadata.rs:71 — "if size > BYTES_MAX {"; crates/mu-core/src/metadata.rs:66 — "return Err(MetadataError::Repeated(known.key().clone()));"; crates/mu-core/src/metadata.rs:145 — "key.len() <= KEY_MAX && key.split('.').all(is_part)"; crates/mu-core/src/session.rs:2283 — "self.record_line(&line, Metadata::default(), streams)"; crates/mu-cli/tests/journal.rs:985 — "assert_eq!(row["metadata"], rusqlite::types::Value::Null);"; crates/mu-cli/tests/journal_backup.rs:930 — "fails_with(&restore(&server, &more).await, "line 2");"; crates/mu-cli/tests/journal_backup.rs:943 — "fails_with(&restore(&server, &file).await, "line 2");" |  | 6 |
 | An unknown key of the metadata stays | MET | crates/mu-core/src/journal/file.rs:333 — "Chain::V3 => hasher.update(event.metadata.hashed()),"; crates/mu-cli/tests/journal_backup.rs:958 — "assert_eq!(new["metadata"], serde_json::json!({ "mu.later": "x" }));"; crates/mu-cli/tests/journal_backup.rs:959 — "assert_eq!(new["hash"], old["hash"]);" |  | 5 |
 | The first message names the version of the streams | MET | crates/mu-server/src/service.rs:279 — "streams_version: streams_version.to_string(),"; crates/mu-server/src/service.rs:385 — "version = &mut other_version => return Some((Ok(streams_changed(version)), None)),"; crates/mu-core/src/journal/file.rs:1719 — "let version = holds_line.then(Ulid::generate);"; crates/mu-cli/tests/older_streams.rs:334 — "assert_ne!(new, hello.streams_version);"; crates/mu-cli/tests/older_streams.rs:345 — "assert_eq!(version(&rig.server).await, hello.streams_version);"; crates/mu-cli/tests/older_streams.rs:357 — "assert_eq!(version(&rig.server).await, before);"; crates/mu-cli/tests/older_streams.rs:428 — "assert_ne!(version(&rig.server).await, before);" |  | 5 |
 | Another version of the streams resets the client | MET | crates/mu-client/src/events.rs:476 — "let same_streams = self.streams_version == streams_version;"; crates/mu-client/src/events.rs:486 — "self.last = 0;"; crates/mu-cli/tests/resume.rs:388 — "assert!(changes_streams(&again, &journal), "{again:?}");"; crates/mu-cli/tests/resume.rs:397 — "(before, &vec!["pages".to_owned()])" |  | 5 |
-| Each event carries its streams | MET | crates/mu-core/src/journal/file.rs:623 — "streams: metadata.streams(kept),"; crates/mu-cli/tests/journal.rs:599 — "(vec!["public", "main"], vec!["public", "main"]),"; crates/mu-cli/tests/journal.rs:303 — "seen.iter().all(\|event\| !event.streams.is_empty())," |  | 5 |
+| Each event carries its streams | MET | crates/mu-core/src/journal/file.rs:623 — "streams: metadata.streams(kept),"; crates/mu-core/src/journal/file.rs:1528 — "store_streams(&tx, event.seq, &event.metadata, &event.streams)"; crates/mu-server/src/convert.rs:173 — "streams: event.streams.to_wire(),"; crates/mu-cli/tests/journal.rs:599 — "(vec!["public", "main"], vec!["public", "main"]),"; crates/mu-cli/tests/journal.rs:303 — "seen.iter().all(\|event\| !event.streams.is_empty()),"; crates/mu-core/src/journal/contract.rs:1643 — "assert_eq!(streams_of_each_read(&*journal), expected);" |  | 6 |
 | A client resumes without a gap | MET | crates/mu-client/src/events.rs:454 — "let next = self.last.checked_add(1).filter(\|_\| !self.starts_again);"; crates/mu-client/src/events.rs:477 — "if same_events && same_streams && !self.starts_again {"; crates/mu-cli/tests/resume.rs:153 — "assert_eq!(seqs, want, "each number once, in order, with no gap");"; crates/mu-cli/tests/resume.rs:185 — "assert_ne!(journal_of(&reset), journal_of(&first));"; crates/mu-cli/tests/resume.rs:237 — "assert_eq!(resets, 1, "{:?}", session.items());"; crates/mu-server/src/service.rs:2561 — "assert_eq!(bounds(&stream.next().await.unwrap()), (4, 7));"; crates/mu-client/src/events.rs:654 — "assert_eq!(hello(&mut cursor, J3, 2), Some(reset(J3, 2)));"; crates/mu-client/src/events.rs:619 — "Some(ClientEvent::Resumed { last_seq: 9 })" |  | 5 |
-| Each event of the file is chained by a hash | MET | crates/mu-core/src/journal/file.rs:43 — "pub const GENESIS_TAG: &[u8] = b"mu-journal-v3";"; crates/mu-core/src/journal/file.rs:323 — "Chain::V2 \| Chain::V3 => hasher.update(key.to_bytes()),"; crates/mu-core/src/journal/file.rs:333 — "Chain::V3 => hasher.update(event.metadata.hashed()),"; crates/mu-cli/tests/journal.rs:944 — "assert_eq!(stored, computed, "event {count}");"; crates/mu-cli/tests/journal.rs:954 — "assert_eq!(checked_chain(&path), RECORDED);" |  | 5 |
-| The journal file keeps each event across a restart | MET | crates/mu-core/src/journal/file.rs:1503 — "seq: inner.last.next(),"; crates/mu-cli/tests/journal.rs:775 — "assert_eq!(kept, before);"; crates/mu-cli/tests/journal.rs:779 — "assert_eq!(next.seq, last + 1);"; crates/mu-core/src/journal/file.rs:2370 — "assert_eq!(texts, ["a1"]);" |  | 5 |
-| The check of a restart reads the journal file | MET | crates/mu-core/src/journal/file.rs:947 — "State::Missing \| State::Current \| State::Pending { .. } => Ok(()),"; crates/mu-core/src/journal/file.rs:948 — "State::TooNew { found, .. } => Err(OpenError::Format {"; crates/mu-cli/tests/journal.rs:1276 — "assert_eq!(fs::read_to_string(&path).unwrap(), "not a journal");"; crates/mu-cli/tests/journal.rs:1332 — "assert_eq!(fs::read(&path).unwrap(), before);"; crates/mu-cli/tests/journal.rs:1381 — "assert!(!dir.path().join("j.db.format-4").exists());"; crates/mu-cli/tests/journal.rs:1407 — "text.contains(&path.display().to_string()) && text.contains("format 6"),"; crates/mu-cli/tests/journal.rs:1424 — "assert!(!mu.exists());" |  | 5 |
-| Each world of the journal has an id | MET | crates/mu-core/src/journal/file.rs:1671 — ""INSERT INTO worlds (key, name) VALUES (?1, ?2)","; crates/mu-core/src/journal/file.rs:1506 — "world_id: Some(key),"; crates/mu-cli/tests/journal.rs:1085 — "assert_ne!(keys[0].0, keys[1].0);"; crates/mu-cli/tests/journal.rs:1112 — "key_of_event(&path, 1)"; crates/mu-cli/tests/journal.rs:1050 — "assert_eq!((events, format), (0, 5));"; crates/mu-core/src/journal/contract.rs:473 — "assert_eq!(world_ids(&appended), ids);"; crates/mu-cli/tests/journal.rs:1308 — "assert_eq!(listed_id(&session.server).await, id);" |  | 5 |
-| The check of the journal reports its migration state | MET | crates/mu-core/src/journal/file.rs:40 — "pub const FORMAT: i64 = 5;"; crates/mu-core/src/journal/migrate.rs:220 — "from => State::Pending { from, to: FORMAT },"; crates/mu-cli/src/doctor_verb.rs:228 — "format!("{shown}: format {from}, this build writes the format {to}: {MIGRATE}"),"; crates/mu-cli/src/doctor_verb.rs:241 — "format!("{shown}: not a journal file of mu; no command fixes it"),"; crates/mu-cli/tests/doctor.rs:221 — "&["problem", show(&journal), "format 2", "mu migrate --apply"],"; crates/mu-cli/tests/doctor.rs:242 — "&["problem", show(&journal), "format 6"],"; crates/mu-cli/tests/doctor.rs:257 — "holds(&line_of(&output, "journal"), &["problem", show(&journal)]);"; crates/mu-cli/tests/doctor.rs:271 — "holds(&line_of(&output, "journal"), &["ok", "format 5"]);"; crates/mu-cli/tests/doctor.rs:278 — "holds(&line_of(&output, "journal"), &["ok", "memory"]);"; crates/mu-cli/tests/doctor.rs:290 — "holds(&line_of(&output, "journal"), &["ok", "memory"]);" |  | 5 |
+| Each event of the file is chained by a hash | MET | crates/mu-core/src/journal/file.rs:43 — "pub const GENESIS_TAG: &[u8] = b"mu-journal-v3";"; crates/mu-core/src/journal/file.rs:333 — "Chain::V3 => hasher.update(event.metadata.hashed()),"; crates/mu-core/src/journal/file.rs:323 — "Chain::V2 \| Chain::V3 => hasher.update(key.to_bytes()),"; crates/mu-cli/tests/journal.rs:944 — "assert_eq!(stored, computed, "event {count}");"; crates/mu-core/src/journal/file.rs:3607 — "prop_assert_eq!(&stored, &expected);" |  | 6 |
+| The journal file keeps each event across a restart | MET | crates/mu-core/src/journal/file.rs:1503 — "seq: inner.last.next(),"; crates/mu-core/src/journal/file.rs:1567 — "WHERE e.world_key = ?1 AND e.seq >= ?2"; crates/mu-core/src/journal/migrate.rs:380 — "let dropped_prompts = file::compare(&before, &after, new)?;"; crates/mu-cli/tests/journal.rs:775 — "assert_eq!(kept, before);"; crates/mu-cli/tests/journal.rs:779 — "assert_eq!(next.seq, last + 1);"; crates/mu-core/src/journal/file.rs:2370 — "assert_eq!(texts, ["a1"]);" |  | 6 |
+| The check of a restart reads the journal file | MET | crates/mu-cli/src/server.rs:429 — "Some(path) if args.check => check_journal(&path)?,"; crates/mu-cli/src/journal.rs:191 — "FileJournal::check_header(path).map_err(\|error\| error.to_string())"; crates/mu-core/src/journal/file.rs:947 — "State::Missing \| State::Current \| State::Pending { .. } => Ok(()),"; crates/mu-cli/tests/journal.rs:1277 — "assert_eq!(fs::read_to_string(&path).unwrap(), "not a journal");"; crates/mu-cli/tests/journal.rs:1382 — "assert!(!dir.path().join("j.db.format-4").exists());"; crates/mu-cli/tests/journal.rs:1408 — "text.contains(&path.display().to_string()) && text.contains("format 6"),"; crates/mu-cli/tests/journal.rs:1425 — "assert!(!mu.exists());" |  | 6 |
+| Each world of the journal has an id | MET | crates/mu-core/src/world_ids.rs:107 — "let id = self.journal.world_id(world)?;"; crates/mu-core/src/journal/file.rs:1671 — ""INSERT INTO worlds (key, name) VALUES (?1, ?2)","; crates/mu-core/src/journal/migrate.rs:57 — "name TEXT NOT NULL UNIQUE"; crates/mu-cli/tests/journal.rs:1051 — "assert_eq!((events, format), (0, 5));"; crates/mu-cli/tests/journal.rs:1086 — "assert_ne!(keys[0].0, keys[1].0);"; crates/mu-cli/tests/journal.rs:1309 — "assert_eq!(listed_id(&session.server).await, id);"; crates/mu-cli/tests/journal.rs:1318 — "assert!(checked_chain(&path) > old_events);"; crates/mu-core/src/journal/contract.rs:473 — "assert_eq!(world_ids(&appended), ids);" |  | 6 |
+| The check of the journal reports its migration state | MET | crates/mu-core/src/journal/file.rs:40 — "pub const FORMAT: i64 = 5;"; crates/mu-core/src/journal/migrate.rs:215 — "FORMAT => State::Current,"; crates/mu-cli/src/doctor_verb.rs:217 — "return vec![Finding::ok(CHECK, "a journal in memory".to_owned())];"; crates/mu-cli/src/doctor_verb.rs:225 — "Ok(JournalState::Current) => Finding::ok(CHECK, format!("{shown}: format {FORMAT}")),"; crates/mu-cli/src/doctor_verb.rs:228 — "format!("{shown}: format {from}, this build writes the format {to}: {MIGRATE}"),"; crates/mu-cli/src/doctor_verb.rs:241 — "format!("{shown}: not a journal file of mu; no command fixes it"),"; crates/mu-cli/tests/doctor.rs:221 — "&["problem", show(&journal), "format 2", "mu migrate --apply"],"; crates/mu-cli/tests/doctor.rs:242 — "&["problem", show(&journal), "format 6"],"; crates/mu-cli/tests/doctor.rs:257 — "holds(&line_of(&output, "journal"), &["problem", show(&journal)]);"; crates/mu-cli/tests/doctor.rs:271 — "holds(&line_of(&output, "journal"), &["ok", "format 5"]);"; crates/mu-cli/tests/doctor.rs:278 — "holds(&line_of(&output, "journal"), &["ok", "memory"]);"; crates/mu-cli/tests/doctor.rs:290 — "holds(&line_of(&output, "journal"), &["ok", "memory"]);" |  | 6 |
 | mu doctor --fix runs each fix that it can | MET | crates/mu-cli/src/doctor_verb.rs:152 — "pending(&target, &looked, true, &mut run)"; crates/mu-cli/src/doctor_verb.rs:160 — "findings = checks(&target, &looked, STEPS);"; crates/mu-cli/src/doctor_verb.rs:182 — "fs::set_permissions(dir, fs::Permissions::from_mode(0o700))"; crates/mu-core/src/journal/migrate.rs:148 — "M::up_with_hook(FORMAT_5, take_streams_out),"; crates/mu-cli/tests/doctor.rs:508 — "assert_eq!(user_version, 5);"; crates/mu-cli/tests/doctor.rs:509 — "assert!(path.join("j.db.format-1").exists());"; crates/mu-cli/tests/doctor.rs:519 — "assert_eq!(mode(&run), 0o700);"; crates/mu-cli/tests/doctor.rs:535 — "assert_eq!(fs::read_to_string(&journal).unwrap(), "keep");" |  | 5 |
 | A restore reads a version 1 backup | MET | crates/mu-server/src/backup.rs:88 — "0 \| 1 => Ok(Chain::V1),"; crates/mu-core/src/journal/migrate.rs:726 — "Chain::V1 => known.unwrap_or_else(Ulid::generate),"; crates/mu-core/src/journal/file.rs:1882 — "(chain, Chain::V3),"; crates/mu-cli/tests/journal_backup.rs:670 — ""{}: 5 events restored to the journal {id}\\n","; crates/mu-cli/tests/journal_backup.rs:715 — "assert_eq!(values[0]["version"].as_u64(), Some(3));"; crates/mu-cli/tests/journal_backup.rs:743 — "refused_version_1("text.jsonl", \|values\| values[3]["text"] = "changed".into()).await;" |  | 5 |
 | A restore reads a version 2 backup | MET | crates/mu-server/src/backup.rs:89 — "2 => Ok(Chain::V2),"; crates/mu-core/src/journal/file.rs:2002 — "metadata: Metadata::of_old_streams(&event.streams),"; crates/mu-core/src/journal/migrate.rs:731 — "let old = link_in(self.from, &self.old, event, key, origin);"; crates/mu-cli/tests/journal_backup.rs:796 — "line("Bob waves.", "main"),"; crates/mu-cli/tests/journal_backup.rs:804 — "assert_eq!((hello.journal_id, hello.last_seq), (id, 2));"; crates/mu-cli/tests/journal_backup.rs:821 — "values[3]["streams"] = vec!["other"].into();" |  | 5 |
@@ -74,15 +75,15 @@ judge: 0 questions, 0.000 USD
 | A restored journal has the identity of its backup | MET | crates/mu-core/src/journal/file.rs:1889 — "let started = make_new(&new, head.journal_id, head.created_ms).and_then(\|conn\| {"; crates/mu-core/src/journal/file.rs:2046 — "check(&conn, &self.new).map_err(opened)?;"; crates/mu-core/src/journal/file.rs:3224 — "assert_eq!(event.seq, Seq(6));"; crates/mu-core/src/journal/file.rs:3212 — "assert_eq!(backup_of(&path), (head, stored));"; crates/mu-cli/tests/journal_backup.rs:432 — "assert_eq!((new["seq"].as_u64(), &new["world_key"]), (Some(6), &key));" |  | 5 |
 | A restore refuses a backup that fails its check | MET | crates/mu-cli/src/backup_format.rs:249 — "if held != needed {"; crates/mu-cli/src/backup_format.rs:205 — "Some(version @ OLDEST_VERSION..=VERSION) => version,"; crates/mu-core/src/journal/migrate.rs:732 — "if old != *stored {"; crates/mu-core/src/journal/file.rs:2026 — "return Err(RestoreError::EndsEarly(self.head.last_seq));"; crates/mu-cli/tests/journal_backup.rs:1039 — "let output = refused("text.jsonl", \|values\| values[3]["text"] = "changed".into()).await;"; crates/mu-cli/tests/journal_backup.rs:1060 — "fails_with(&output, "names the worlds alpha/aria and beta/bryn");"; crates/mu-cli/tests/journal_backup.rs:1069 — "fails_with(&output, "the backup ends before event 5");"; crates/mu-cli/tests/journal_backup.rs:1077 — "stderr(&output).contains("version is 4"),"; crates/mu-core/src/journal/file.rs:3405 — "assert_eq!(error.to_string(), "the world alpha/aria has two ids");" |  | 5 |
 | An encrypted backup is an age file with the lines of a plain backup | MET | crates/mu-cli/src/journal_verb.rs:132 — "Some(encryptor) => encryptor.wrap_output(out).map(Self::Encrypted),"; crates/mu-cli/src/journal_verb.rs:88 — "Ok(_) => return Err(format!("{shown}: something is at the path")),"; crates/mu-cli/tests/journal_backup.rs:1595 — "(1, Some(3))"; crates/mu-cli/tests/journal_backup.rs:1553 — "same_lines(&decrypted(&file, &sealed.key), &sealed.text());"; crates/mu-cli/tests/journal_backup.rs:1609 — "assert_eq!(std::fs::read_to_string(&file).unwrap(), "keep");" |  | 5 |
-| The move to the format 5 takes the streams out | MET | crates/mu-core/src/journal/migrate.rs:470 — "let moved = copy_rows(tx, (Chain::V2, Chain::V3), "events_5", \|event, _\| {"; crates/mu-core/src/metadata.rs:89 — "if *streams == Streams::player_names() {"; crates/mu-server/src/serve.rs:166 — "portal.settle_streams().await;"; crates/mu-cli/tests/journal_migration.rs:369 — "line("Bob pages: hi", "new"),"; crates/mu-cli/tests/journal_migration.rs:383 — "assert_eq!(metadata, [(3, r#"{"mu.reply":"player_names"}"#.to_owned())]);"; crates/mu-core/src/journal/migrate.rs:1251 — "assert_eq!(rules.unwrap().as_bytes(), b"");" |  | 5 |
-| A journal file of a later format stops the start | MET | crates/mu-core/src/journal/file.rs:140 — "#[error("{} has the journal format {found}, and this build reads format {FORMAT}", path.display())]"; crates/mu-core/src/journal/file.rs:1255 — "Err(OpenError::Format {"; crates/mu-cli/tests/journal_migration.rs:876 — "let text = refused(on(&dir, &path), &path).await;"; crates/mu-cli/tests/journal_migration.rs:879 — "&& text.contains("format 6")" |  | 5 |
-| The server moves an older journal file to the current format | MET | crates/mu-core/src/journal/file.rs:40 — "pub const FORMAT: i64 = 5;"; crates/mu-core/src/journal/file.rs:911 — "migrate::run(path, &lock)?;"; crates/mu-core/src/journal/migrate.rs:148 — "M::up_with_hook(FORMAT_5, take_streams_out),"; crates/mu-cli/tests/journal_migration.rs:338 — "assert_eq!(hello(&server).await.journal_id, id);"; crates/mu-cli/tests/journal_migration.rs:274 — "assert_eq!("; crates/mu-cli/tests/journal_migration.rs:473 — "assert_eq!((sixth.seq, sixth.world.as_str()), (6, WORLD));" |  | 5 |
-| A migration keeps a copy of the old file | MET | crates/mu-core/src/journal/migrate.rs:394 — "format_copy::sync_and_rename(&to, part, copy)"; crates/mu-core/src/journal/migrate.rs:390 — ".mode(0o600)"; crates/mu-cli/tests/journal_migration.rs:530 — "assert_eq!(computed, row.hash, "event {}", row.seq);"; crates/mu-cli/tests/journal_migration.rs:544 — "journal_fixture("journal-format-2.db")"; crates/mu-cli/tests/journal_migration.rs:576 — "assert_eq!(fs::read(&copy).unwrap(), before);" |  | 5 |
-| The server reports a migration | MET | crates/mu-core/src/journal/migrate.rs:294 — ""the journal {} moved from format {from} to format {to},{removed} and the copy of the old file is {}","; crates/mu-cli/tests/journal_migration.rs:775 — "assert_eq!(lines.len(), 1, "{lines:?}");"; crates/mu-cli/tests/journal_migration.rs:858 — ".filter(\|line\| line.contains("moved from format"))" |  | 5 |
-| The move of a file before the format 4 removes each prompt with no visible text | MET | crates/mu-core/src/journal/migrate.rs:138 — "migrations_with(\|tx: &Transaction<'_>\| remove_empty_prompts(tx, Chain::V2, PAGE))"; crates/mu-core/src/journal/migrate.rs:624 — "hash = link_in(chain, &hash, &event, key, origin);"; crates/mu-core/src/journal/migrate.rs:638 — "fill_index(conn, chain)"; crates/mu-cli/tests/journal_migration.rs:398 — "held_by(&server, &kept).await;"; crates/mu-cli/tests/journal_migration.rs:450 — "assert_eq!(found, [(2, "Welcome, bryn.")]);"; crates/mu-core/src/journal/migrate.rs:1452 — "assert_eq!(numbers, [(4, 4, "a1"), (5, 6, "a2")]);" |  | 5 |
-| A move that removes a prompt gives the journal a new id | MET | crates/mu-core/src/journal/migrate.rs:629 — "set.execute(params!["journal_id", id.to_string()])?;"; crates/mu-cli/tests/journal_migration.rs:460 — "assert_ne!(new, id);"; crates/mu-cli/tests/journal_migration.rs:464 — "assert_eq!((origin.to_string(), second.origin_seq), (id, 3));" |  | 5 |
+| The move to the format 5 takes the streams out | MET | crates/mu-core/src/journal/migrate.rs:470 — "let moved = copy_rows(tx, (Chain::V2, Chain::V3), "events_5", \|event, _\| {"; crates/mu-core/src/metadata.rs:89 — "if *streams == Streams::player_names() {"; crates/mu-server/src/serve.rs:166 — "portal.settle_streams().await;"; crates/mu-cli/tests/journal_migration.rs:383 — "assert_eq!(metadata, [(3, r#"{"mu.reply":"player_names"}"#.to_owned())]);" |  | 6 |
+| A journal file of a later format stops the start | MET | crates/mu-core/src/journal/file.rs:140 — "has the journal format {found}, and this build reads format {FORMAT}"; crates/mu-core/src/journal/file.rs:1252 — "if format == wanted {"; crates/mu-cli/tests/journal_migration.rs:879 — "&& text.contains("format 6")"; crates/mu-cli/tests/journal_migration.rs:231 — "assert_eq!(fs::read(path).unwrap(), before, "{text}");" |  | 6 |
+| The server moves an older journal file to the current format | MET | crates/mu-core/src/journal/file.rs:40 — "pub const FORMAT: i64 = 5;"; crates/mu-core/src/journal/file.rs:911 — "migrate::run(path, &lock)?;"; crates/mu-core/src/journal/migrate.rs:148 — "M::up_with_hook(FORMAT_5, take_streams_out),"; crates/mu-cli/tests/journal_migration.rs:339 — "held_by(&server, &old).await;"; crates/mu-cli/tests/journal_migration.rs:473 — "assert_eq!((sixth.seq, sixth.world.as_str()), (6, WORLD));" |  | 6 |
+| A migration keeps a copy of the old file | MET | crates/mu-core/src/journal/migrate.rs:394 — "format_copy::sync_and_rename(&to, part, copy)"; crates/mu-core/src/journal/migrate.rs:397 — "fs::rename(new, path).map_err(io(path))?;"; crates/mu-cli/tests/journal_migration.rs:530 — "assert_eq!(computed, row.hash, "event {}", row.seq);"; crates/mu-cli/tests/journal_migration.rs:576 — "assert_eq!(fs::read(&copy).unwrap(), before);" |  | 6 |
+| The server reports a migration | MET | crates/mu-core/src/journal/migrate.rs:294 — "the journal {} moved from format {from} to format {to},{removed} and the copy of the old file is {}"; crates/mu-cli/tests/journal_migration.rs:775 — "assert_eq!(lines.len(), 1, "{lines:?}");"; crates/mu-cli/tests/journal_migration.rs:858 — ".filter(\|line\| line.contains("moved from format"))" |  | 6 |
+| The move of a file before the format 4 removes each prompt with no visible text | MET | crates/mu-core/src/journal/migrate.rs:563 — "remove_events(conn, chain, page, is_empty_prompt)"; crates/mu-core/src/journal/file.rs:1362 — "&& !has_visible_text(&event.text)"; crates/mu-cli/tests/journal_migration.rs:398 — "held_by(&server, &kept).await;"; crates/mu-cli/tests/journal_migration.rs:450 — "assert_eq!(found, [(2, "Welcome, bryn.")]);"; crates/mu-core/src/journal/migrate.rs:1452 — "assert_eq!(numbers, [(4, 4, "a1"), (5, 6, "a2")]);" |  | 6 |
+| A move that removes a prompt gives the journal a new id | MET | crates/mu-core/src/journal/migrate.rs:629 — "set.execute(params!["journal_id", id.to_string()])?;"; crates/mu-cli/tests/journal_migration.rs:460 — "assert_ne!(new, id);"; crates/mu-cli/tests/journal_migration.rs:464 — "assert_eq!((origin.to_string(), second.origin_seq), (id, 3));" |  | 6 |
 | A move that loses another event fails | MET | crates/mu-core/src/journal/migrate.rs:380 — "let dropped_prompts = file::compare(&before, &after, new)?;"; crates/mu-core/src/journal/file.rs:1441 — "} else if after.kept != before.kept {"; crates/mu-core/src/journal/migrate.rs:1297 — "assert!(matches!(error, OpenError::Migrated { .. }), "{error}");"; crates/mu-core/src/journal/migrate.rs:1398 — "assert_eq!(fs::read(&path).unwrap(), before);"; crates/mu-core/src/journal/migrate.rs:1330 — "assert_ne!(digest_after(sql), old.digest, "{sql}");" |  | 5 |
-| A move names the count of the removed prompts | MET | crates/mu-core/src/journal/migrate.rs:291 — "format!(" the move removed {},", empty_prompts(dropped_prompts))"; crates/mu-cli/src/migrate_verb.rs:399 — "let prompts = journal_migrate::empty_prompts(done.dropped_prompts);"; crates/mu-core/src/journal/migrate.rs:1475 — "assert_eq!(empty_prompts(1), "1 prompt with no visible text");"; crates/mu-cli/tests/journal_migration.rs:829 — "assert_eq!(moved.count(), 1, "{lines:?}");"; crates/mu-cli/tests/migrate.rs:128 — "assert_eq!(moved.count(), 1, "{out}");"; crates/mu-cli/tests/journal_migration.rs:841 — "!lines.iter().any(\|line\| line.contains("no visible text"))," |  | 5 |
+| A move names the count of the removed prompts | MET | crates/mu-core/src/journal/migrate.rs:291 — "format!(" the move removed {},", empty_prompts(dropped_prompts))"; crates/mu-cli/src/migrate_verb.rs:399 — "let prompts = journal_migrate::empty_prompts(done.dropped_prompts);"; crates/mu-core/src/journal/migrate.rs:1475 — "assert_eq!(empty_prompts(1), "1 prompt with no visible text");"; crates/mu-cli/tests/journal_migration.rs:829 — "assert_eq!(moved.count(), 1, "{lines:?}");"; crates/mu-cli/tests/migrate.rs:128 — "assert_eq!(moved.count(), 1, "{out}");" |  | 6 |
 | The rules in use decide the streams of each line | MET | crates/mu-core/src/judge.rs:190 — "journal.set_streams(&world, &change)?;"; crates/mu-core/src/session.rs:1253 — "if stored.as_ref() == Some(&fingerprint) && self.judge.fingerprint() == fingerprint"; crates/mu-core/src/portal.rs:866 — "turn.release();"; crates/mu-cli/tests/older_streams.rs:219 — "assert_eq!(rig.streams(BEEP).await, "pages,main");"; crates/mu-cli/tests/older_streams.rs:228 — "assert_eq!(rig.streams(BEEP).await, "main");"; crates/mu-cli/tests/older_streams.rs:238 — "assert_eq!(rig.streams(BEEP).await, "pages");"; crates/mu-cli/tests/older_streams.rs:246 — "assert_eq!(rig.streams(BEEP).await, "main");"; crates/mu-cli/tests/older_streams.rs:593 — "assert_eq!(streams(&server, BEEP).await, "pages");"; crates/mu-cli/tests/search.rs:1076 — "(vec!["Bob waves.", "Bob beeps you."], vec!["Bob waves."])" |  | 5 |
 | A change of the rules judges each line again | MET | crates/mu-core/src/judge.rs:124 — "let Some(route) = pass.judge.take_with(guard, event.into()) else {"; crates/mu-core/src/judge.rs:134 — "if route.streams != event.streams {"; crates/mu-cli/tests/older_streams.rs:540 — "assert_eq!(capture_over(&before, &after).await, ["who", "who"]);"; crates/mu-cli/tests/older_streams.rs:545 — "assert_eq!(capture_over(WHO, "").await, ["main", "main"]);" |  | 5 |
 | A change that moves no line keeps each capture | MET | crates/mu-core/src/session.rs:1255 — "self.judge.follow(next);"; crates/mu-core/src/judge.rs:86 — "self.state.follow(&self.rules, &next.rules);"; crates/mu-core/src/rules.rs:744 — ".filter_map(\|(old, new)\| Some((new.name.clone(), captures.remove(&old.name)?)))"; crates/mu-cli/tests/older_streams.rs:551 — "assert_eq!(capture_over(WHO, &after).await, ["who", "who"]);"; crates/mu-cli/tests/older_streams.rs:557 — "assert_eq!(capture_over(WHO, &after).await, ["who", "who"]);" |  | 5 |
@@ -129,51 +130,23 @@ judge: 0 questions, 0.000 USD
 | The streams change during an edit | [{"file":"crates/mu-model/tests/load.rs","test":"an_edit_of_the_layout_goes_on"},{"file":"crates/mu-tui/tests/app.rs","test":"a_change_of_the_streams_in_arrange_mode"}] | covered | pass | 5 |
 | A pending journal migration | [{"file":"crates/mu-cli/tests/migrate.rs","test":"a_pending_journal_migration"}] | covered | pass | 5 |
 | Nothing pending | [{"file":"crates/mu-cli/tests/migrate.rs","test":"nothing_pending"}] | covered | pass | 5 |
-| A journal of the format 1 | [{"file":"crates/mu-cli/tests/migrate.rs","test":"a_journal_of_the_format_1"},{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_1_opens"}] | covered | pass | 5 |
-| A journal that does not check | [{"file":"crates/mu-cli/tests/migrate.rs","test":"a_journal_that_does_not_check"}] | covered | pass | 5 |
 | A line that was read moves | [{"file":"crates/mu-server/src/presence/tests.rs","test":"presence::tests::a_line_that_was_read_moves"},{"file":"crates/mu-server/src/presence/tests.rs","test":"presence::tests::a_device_keeps_what_it_read"},{"file":"crates/mu-model/tests/load.rs","test":"a_moved_line_that_another_client_read"}] | covered | pass | 5 |
 | A line that was not read moves | [{"file":"crates/mu-server/src/presence/tests.rs","test":"presence::tests::a_line_that_was_not_read_moves"}] | covered | pass | 5 |
 | A line moves below a line that was read | [{"file":"crates/mu-server/src/presence/tests.rs","test":"presence::tests::a_line_moves_below_a_line_that_was_read"},{"file":"crates/mu-server/src/presence/tests.rs","test":"presence::tests::a_change_of_the_streams_lowers_no_position"}] | covered | pass | 5 |
 | An unread line that the change does not touch | [{"file":"crates/mu-server/src/presence/tests.rs","test":"presence::tests::an_unread_line_that_the_change_does_not_touch"},{"file":"crates/mu-core/src/judge.rs","test":"judge::tests::a_pass_moves_only_the_lines_that_change"}] | covered | pass | 5 |
 | A change while the server is stopped | [{"file":"crates/mu-cli/tests/older_streams.rs","test":"a_change_of_the_rules_while_the_server_is_stopped"}] | covered | pass | 5 |
-| A line of the game has no metadata | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_line_of_the_game_has_no_metadata"}] | covered | pass | 5 |
-| Metadata of 4096 bytes and one more | [{"file":"crates/mu-cli/tests/journal_backup.rs","test":"metadata_of_4096_bytes_and_one_more"}] | covered | pass | 5 |
-| A key that is there two times | [{"file":"crates/mu-cli/tests/journal_backup.rs","test":"a_key_two_times_in_a_backup_line"}] | covered | pass | 5 |
 | A key of a later build | [{"file":"crates/mu-cli/tests/journal_backup.rs","test":"a_key_of_a_later_build"}] | covered | pass | 5 |
 | A rule that changes the streams | [{"file":"crates/mu-cli/tests/older_streams.rs","test":"a_rule_that_changes_the_streams"}] | covered | pass | 5 |
 | A rule that changes only a color | [{"file":"crates/mu-cli/tests/older_streams.rs","test":"a_rule_that_changes_only_a_color"}] | covered | pass | 5 |
 | A restart with the same rules | [{"file":"crates/mu-cli/tests/older_streams.rs","test":"a_restart_with_the_same_rules"}] | covered | pass | 5 |
 | A world that leaves the configuration | [{"file":"crates/mu-cli/tests/older_streams.rs","test":"a_world_that_leaves_the_configuration"}] | covered | pass | 5 |
 | The rules changed while the client was away | [{"file":"crates/mu-cli/tests/resume.rs","test":"the_rules_changed_while_the_client_was_away"},{"file":"crates/mu-client/src/events.rs","test":"events::tests::another_version_of_the_streams_resets"}] | covered | pass | 5 |
-| A live event and a replay | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_live_event_and_a_replay"}] | covered | pass | 5 |
-| No event without a stream | [{"file":"crates/mu-cli/tests/journal.rs","test":"no_event_without_a_stream"}] | covered | pass | 5 |
 | Resume after a cut connection | [{"file":"crates/mu-cli/tests/resume.rs","test":"resume_after_cut_connection"}] | covered | pass | 5 |
 | Resume after a restart of the server | [{"file":"crates/mu-cli/tests/resume.rs","test":"resume_after_server_restart"},{"file":"crates/mu-cli/tests/resume.rs","test":"resume_after_clean_end"}] | covered | pass | 5 |
 | Resume after a restart of a server with a journal file | [{"file":"crates/mu-cli/tests/resume.rs","test":"resume_after_restart_with_a_journal_file"}] | covered | pass | 5 |
 | Resume after the journal dropped the next number | [{"file":"crates/mu-server/src/service.rs","test":"service::tests::a_resume_after_the_journal_dropped_the_next_number"}] | covered | pass | 5 |
 | The journal changes again before the new subscribe | [{"file":"crates/mu-client/src/events.rs","test":"events::tests::the_journal_changes_again_before_the_new_subscribe"}] | covered | pass | 5 |
 | A resume names the last number | [{"file":"crates/mu-client/src/events.rs","test":"events::tests::a_resume_names_the_last_number"}] | covered | pass | 5 |
-| A test recomputes the chain | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_test_recomputes_the_chain"}] | covered | pass | 5 |
-| Events outlive a restart | [{"file":"crates/mu-cli/tests/journal.rs","test":"events_outlive_a_restart"}] | covered | pass | 5 |
-| A read of one world after a restart | [{"file":"crates/mu-core/src/journal/file.rs","test":"journal::file::tests::a_read_of_one_world_after_a_restart"}] | covered | pass | 5 |
-| A file that is not a journal fails the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"the_check_of_a_restart_reads_the_file"}] | covered | pass | 5 |
-| A missing directory passes the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_missing_directory_passes_the_check"}] | covered | pass | 5 |
-| An older format passes the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"an_older_format_passes_the_check"}] | covered | pass | 5 |
-| The format 2 passes the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"the_format_2_passes_the_check"}] | covered | pass | 5 |
-| A later format fails the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_later_format_fails_the_check"}] | covered | pass | 5 |
-| The format 3 passes the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"the_format_3_passes_the_check"}] | covered | pass | 5 |
-| The format 4 passes the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"the_format_4_passes_the_check"}] | covered | pass | 5 |
-| The ids of two worlds | [{"file":"crates/mu-cli/tests/journal.rs","test":"the_ids_of_two_worlds"}] | covered | pass | 5 |
-| An id outlives a restart | [{"file":"crates/mu-cli/tests/journal.rs","test":"an_id_outlives_a_restart"}] | covered | pass | 5 |
-| A loaded world with no event | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_loaded_world_with_no_event"}] | covered | pass | 5 |
-| The first event stores the id of the load | [{"file":"crates/mu-core/src/journal/file.rs","test":"journal::file::tests::the_first_event_stores_the_id_of_the_load"},{"file":"crates/mu-core/src/journal.rs","test":"journal::tests::the_first_event_stores_the_id_of_the_load"},{"file":"crates/mu-core/src/journal/file.rs","test":"journal::file::tests::an_event_holds_the_id_of_its_world"},{"file":"crates/mu-core/src/journal.rs","test":"journal::tests::an_event_holds_the_id_of_its_world"}] | covered | pass | 5 |
-| A journal file of an older build | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_journal_file_of_an_older_build"}] | covered | pass | 5 |
-| A journal of an older format | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_journal_of_an_older_format"}] | covered | pass | 5 |
-| A journal of a later format | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_journal_of_a_later_format"}] | covered | pass | 5 |
-| A file that is not a journal | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_file_that_is_not_a_journal"}] | covered | pass | 5 |
-| A current journal | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_current_journal"}] | covered | pass | 5 |
-| A server with a memory journal | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_server_with_a_memory_journal"}] | covered | pass | 5 |
-| A memory journal with no server | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_memory_journal_with_no_server"}] | covered | pass | 5 |
 | A fix of an old journal | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_fix_of_an_old_journal"}] | covered | pass | 5 |
 | A fix of an open socket directory | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_fix_of_an_open_socket_directory"}] | covered | pass | 5 |
 | A problem that no fix solves | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_problem_that_no_fix_solves"}] | covered | pass | 5 |
@@ -199,33 +172,7 @@ judge: 0 questions, 0.000 USD
 | A world id with two names | [{"file":"crates/mu-cli/tests/journal_backup.rs","test":"an_id_with_two_world_names_is_refused"}] | covered | pass | 5 |
 | An encrypted backup of an empty journal | [{"file":"crates/mu-cli/tests/journal_backup.rs","test":"an_empty_journal_for_a_recipient"}] | covered | pass | 5 |
 | An encrypted backup to a file that exists | [{"file":"crates/mu-cli/tests/journal_backup.rs","test":"a_file_that_exists_asks_for_no_backup_passphrase"},{"file":"crates/mu-cli/tests/journal_backup.rs","test":"a_file_that_exists_is_kept"}] | covered | pass | 5 |
-| The lines of a file of the format 4 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_lines_of_a_file_of_the_format_4"}] | covered | pass | 5 |
-| A journal of a later format | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_a_later_format_stops_the_start"}] | covered | pass | 5 |
-| A journal of the format 1 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_1_opens"}] | covered | pass | 5 |
-| A journal of the format 2 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_2"}] | covered | pass | 5 |
-| The journal goes on after a migration | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_journal_goes_on_after_a_migration"}] | covered | pass | 5 |
-| An empty journal of the format 1 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"an_empty_journal_of_the_format_1_opens"}] | covered | pass | 5 |
-| A journal of the format 3 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_3"}] | covered | pass | 5 |
-| A journal of the format 4 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_4"}] | covered | pass | 5 |
-| The copy of a migration | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_copy_of_a_migration"}] | covered | pass | 5 |
-| The copy of a file of the format 2 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_copy_of_a_file_of_the_format_2"}] | covered | pass | 5 |
-| The copy outlives a restart | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_copy_outlives_a_restart"}] | covered | pass | 5 |
-| The copy keeps the removed prompts | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_copy_keeps_the_removed_prompts"}] | covered | pass | 5 |
-| The line of a migration | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_line_of_a_migration"}] | covered | pass | 5 |
-| The line of a move from the format 2 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_line_of_a_move_from_the_format_2"}] | covered | pass | 5 |
-| No line for a current file | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"no_line_for_a_current_file"}] | covered | pass | 5 |
-| A journal of the format 3 with empty prompts | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_3_with_empty_prompts"}] | covered | pass | 5 |
-| The next event after a removal | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_next_event_after_a_removal"}] | covered | pass | 5 |
-| A search after a removal | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_search_after_a_removal"}] | covered | pass | 5 |
-| A journal of only empty prompts | [{"file":"crates/mu-core/src/journal/migrate.rs","test":"journal::migrate::tests::a_journal_of_only_empty_prompts_becomes_empty"}] | covered | pass | 5 |
-| A journal of the format 1 with empty prompts | [{"file":"crates/mu-core/src/journal/migrate.rs","test":"journal::migrate::tests::a_journal_of_the_format_1_loses_its_empty_prompts"}] | covered | pass | 5 |
-| A journal that starts after its first event | [{"file":"crates/mu-core/src/journal/migrate.rs","test":"journal::migrate::tests::a_removal_keeps_the_hash_of_an_anchor_above_zero"}] | covered | pass | 5 |
-| The journal id after a removal | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_removal_gives_a_new_journal_id"}] | covered | pass | 5 |
 | A new file that lacks a line | [{"file":"crates/mu-core/src/journal/migrate.rs","test":"journal::migrate::tests::a_new_file_that_lacks_a_line_fails_the_comparison"}] | covered | pass | 5 |
-| The line of the server with a removal | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_line_of_the_server_with_a_removal"}] | covered | pass | 5 |
-| The line of the verb with a removal | [{"file":"crates/mu-cli/tests/migrate.rs","test":"the_line_of_the_verb_with_a_removal"}] | covered | pass | 5 |
-| The line of a move that removes one prompt | [{"file":"crates/mu-core/src/journal/migrate.rs","test":"journal::migrate::tests::the_words_of_the_count"},{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_line_of_the_server_with_a_removal"}] | covered | pass | 5 |
-| The line of a move with no removal | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_line_of_a_move_with_no_removal"}] | covered | pass | 5 |
 | A new rule | [{"file":"crates/mu-cli/tests/older_streams.rs","test":"a_new_rule"}] | covered | pass | 5 |
 | A rule that went | [{"file":"crates/mu-cli/tests/older_streams.rs","test":"a_rule_that_went"}] | covered | pass | 5 |
 | A change while the server is stopped | [{"file":"crates/mu-cli/tests/older_streams.rs","test":"a_change_while_the_server_is_stopped"}] | covered | pass | 5 |
@@ -288,6 +235,60 @@ judge: 0 questions, 0.000 USD
 | A hook puts a line break in a player line | [{"file":"crates/mu-core/tests/scripts.rs","test":"hook_line_break_is_dropped"}] | covered | pass | 5 |
 | A hook gags a player line | [{"file":"crates/mu-core/tests/scripts.rs","test":"hook_gags_player_line"}] | covered | pass | 5 |
 | A hook refuses a player line | [{"file":"crates/mu-core/tests/scripts.rs","test":"a_hook_refuses_a_player_line"}] | covered | pass | 5 |
+| A journal of the format 1 | [{"file":"crates/mu-cli/tests/migrate.rs","test":"a_journal_of_the_format_1"},{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_1_opens"}] | covered | pass | 6 |
+| A journal that does not check | [{"file":"crates/mu-cli/tests/migrate.rs","test":"a_journal_that_does_not_check"}] | covered | pass | 6 |
+| A line of the game has no metadata | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_line_of_the_game_has_no_metadata"}] | covered | pass | 6 |
+| Metadata of 4096 bytes and one more | [{"file":"crates/mu-cli/tests/journal_backup.rs","test":"metadata_of_4096_bytes_and_one_more"}] | covered | pass | 6 |
+| A key that is there two times | [{"file":"crates/mu-cli/tests/journal_backup.rs","test":"a_key_two_times_in_a_backup_line"}] | covered | pass | 6 |
+| A live event and a replay | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_live_event_and_a_replay"}] | covered | pass | 6 |
+| No event without a stream | [{"file":"crates/mu-cli/tests/journal.rs","test":"no_event_without_a_stream"}] | covered | pass | 6 |
+| A test recomputes the chain | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_test_recomputes_the_chain"}] | covered | pass | 6 |
+| Events outlive a restart | [{"file":"crates/mu-cli/tests/journal.rs","test":"events_outlive_a_restart"}] | covered | pass | 6 |
+| A read of one world after a restart | [{"file":"crates/mu-core/src/journal/file.rs","test":"journal::file::tests::a_read_of_one_world_after_a_restart"}] | covered | pass | 6 |
+| A file that is not a journal fails the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"the_check_of_a_restart_reads_the_file"}] | covered | pass | 6 |
+| A missing directory passes the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_missing_directory_passes_the_check"}] | covered | pass | 6 |
+| An older format passes the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"an_older_format_passes_the_check"}] | covered | pass | 6 |
+| The format 2 passes the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"the_format_2_passes_the_check"}] | covered | pass | 6 |
+| A later format fails the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_later_format_fails_the_check"}] | covered | pass | 6 |
+| The format 3 passes the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"the_format_3_passes_the_check"}] | covered | pass | 6 |
+| The format 4 passes the check | [{"file":"crates/mu-cli/tests/journal.rs","test":"the_format_4_passes_the_check"}] | covered | pass | 6 |
+| The ids of two worlds | [{"file":"crates/mu-cli/tests/journal.rs","test":"the_ids_of_two_worlds"}] | covered | pass | 6 |
+| An id outlives a restart | [{"file":"crates/mu-cli/tests/journal.rs","test":"an_id_outlives_a_restart"}] | covered | pass | 6 |
+| A loaded world with no event | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_loaded_world_with_no_event"}] | covered | pass | 6 |
+| The first event stores the id of the load | [{"file":"crates/mu-core/src/journal/file.rs","test":"journal::file::tests::the_first_event_stores_the_id_of_the_load"},{"file":"crates/mu-core/src/journal/file.rs","test":"journal::file::tests::an_event_holds_the_id_of_its_world"}] | covered | pass | 6 |
+| A journal file of an older build | [{"file":"crates/mu-cli/tests/journal.rs","test":"a_journal_file_of_an_older_build"}] | covered | pass | 6 |
+| A journal of an older format | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_journal_of_an_older_format"}] | covered | pass | 6 |
+| A journal of a later format | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_journal_of_a_later_format"}] | covered | pass | 6 |
+| A file that is not a journal | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_file_that_is_not_a_journal"}] | covered | pass | 6 |
+| A current journal | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_current_journal"}] | covered | pass | 6 |
+| A server with a memory journal | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_server_with_a_memory_journal"}] | covered | pass | 6 |
+| A memory journal with no server | [{"file":"crates/mu-cli/tests/doctor.rs","test":"a_memory_journal_with_no_server"}] | covered | pass | 6 |
+| The lines of a file of the format 4 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_lines_of_a_file_of_the_format_4"}] | covered | pass | 6 |
+| A journal of a later format | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_a_later_format_stops_the_start"}] | covered | pass | 6 |
+| A journal of the format 1 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_1_opens"}] | covered | pass | 6 |
+| A journal of the format 2 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_2"}] | covered | pass | 6 |
+| The journal goes on after a migration | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_journal_goes_on_after_a_migration"}] | covered | pass | 6 |
+| An empty journal of the format 1 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"an_empty_journal_of_the_format_1_opens"}] | covered | pass | 6 |
+| A journal of the format 3 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_3"}] | covered | pass | 6 |
+| A journal of the format 4 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_4"}] | covered | pass | 6 |
+| The copy of a migration | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_copy_of_a_migration"}] | covered | pass | 6 |
+| The copy of a file of the format 2 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_copy_of_a_file_of_the_format_2"}] | covered | pass | 6 |
+| The copy outlives a restart | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_copy_outlives_a_restart"}] | covered | pass | 6 |
+| The copy keeps the removed prompts | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_copy_keeps_the_removed_prompts"}] | covered | pass | 6 |
+| The line of a migration | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_line_of_a_migration"}] | covered | pass | 6 |
+| The line of a move from the format 2 | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_line_of_a_move_from_the_format_2"}] | covered | pass | 6 |
+| No line for a current file | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"no_line_for_a_current_file"}] | covered | pass | 6 |
+| A journal of the format 3 with empty prompts | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_journal_of_the_format_3_with_empty_prompts"}] | covered | pass | 6 |
+| The next event after a removal | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_next_event_after_a_removal"}] | covered | pass | 6 |
+| A search after a removal | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_search_after_a_removal"}] | covered | pass | 6 |
+| A journal of only empty prompts | [{"file":"crates/mu-core/src/journal/migrate.rs","test":"journal::migrate::tests::a_journal_of_only_empty_prompts_becomes_empty"}] | covered | pass | 6 |
+| A journal of the format 1 with empty prompts | [{"file":"crates/mu-core/src/journal/migrate.rs","test":"journal::migrate::tests::a_journal_of_the_format_1_loses_its_empty_prompts"}] | covered | pass | 6 |
+| A journal that starts after its first event | [{"file":"crates/mu-core/src/journal/migrate.rs","test":"journal::migrate::tests::a_removal_keeps_the_hash_of_an_anchor_above_zero"}] | covered | pass | 6 |
+| The journal id after a removal | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"a_removal_gives_a_new_journal_id"}] | covered | pass | 6 |
+| The line of the server with a removal | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_line_of_the_server_with_a_removal"}] | covered | pass | 6 |
+| The line of the verb with a removal | [{"file":"crates/mu-cli/tests/migrate.rs","test":"the_line_of_the_verb_with_a_removal"}] | covered | pass | 6 |
+| The line of a move that removes one prompt | [{"file":"crates/mu-core/src/journal/migrate.rs","test":"journal::migrate::tests::the_words_of_the_count"},{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_line_of_the_server_with_a_removal"}] | covered | pass | 6 |
+| The line of a move with no removal | [{"file":"crates/mu-cli/tests/journal_migration.rs","test":"the_line_of_a_move_with_no_removal"}] | covered | pass | 6 |
 
 ### Not run
 
@@ -295,240 +296,235 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-core --test scripts --test hook_contract --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/^metadata::tests/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/^journal::/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/^journal::file::/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/^journal::migrate::/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(migrate) or binary(doctor) or test(/passes_the_check|fails_the_check|span_of_a_m|no_migration_span/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/fingerprint/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/a_pass|slow_match_in_older|fails_in_a_pass/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/rules_match|character_rule|no_match|names_main|name_one_stream/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_rule_that_takes_a_line_out_of_the_ic_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core -p mu-cli -p mu-tui --locked -E 'test(/hidden_reply|of_a_reply|a_reply_of_a_world|internal_stream|typed_reply|a_hidden_line|shows_a_reply/)'` (round 5)
-- exit 0: `cargo run -p mu-core --release --locked --example ic_search_cost -- target/ic-search-cost` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test portal --locked -E 'test(=a_journal_that_fails_in_the_pass_of_a_start)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test portal --test connection --locked -E 'test(/in_the_pass_after_a_restore|names_the_rules_again|secret_ends_the_capture/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-client -p mu-cli --locked -E 'package(mu-client) or binary(resume) or test(=a_change_of_the_streams_counts_no_loss)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model -p mu-tui --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/^presence::tests/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(/while_the_server_is_stopped|came_back_stays_read/)'` (round 5)
-- exit 0: `mise run docs:check` (round 5)
-- exit 0: `mise run lint:changes` (round 5)
-- exit 0: `mise run check` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_rule_changes_while_a_client_reads)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_change_of_the_streams_counts_no_loss)'` (round 5)
-- exit 0: `cargo nextest run -p mu-client --locked -E 'test(=events::tests::a_change_of_the_streams_waits_for_nothing)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_stream_from_a_position_resumes)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_position_of_another_journal_starts_again)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_position_past_the_end_starts_again)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_position_at_the_largest_number_starts_again)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_stream_with_no_position_starts_from_the_first_event)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_position_with_another_version_of_the_streams)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_line_moves_to_another_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_change_of_the_streams_while_scrolled_back)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_scrolled_pane_goes_to_the_newest_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=the_lines_of_the_client_stay)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_load_gives_one_change_at_its_end)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_refused_text_during_a_load)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_snapshot_counts_the_load)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_snapshot_after_the_load_counts_it)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=the_first_line_after_the_load)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=an_edit_of_the_layout_goes_on)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=an_edit_ends_with_a_save)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=an_edit_ends_with_no_save)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=a_move_of_the_focus_ends_an_edit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=a_late_step_leaves_a_new_edit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=a_late_step_changes_nothing)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_change_of_the_streams_in_arrange_mode)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=a_pending_journal_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=nothing_pending)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=a_journal_of_the_format_1)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_1_opens)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=a_journal_that_does_not_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::a_line_that_was_read_moves)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::a_device_keeps_what_it_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_moved_line_that_another_client_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::a_line_that_was_not_read_moves)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::a_line_moves_below_a_line_that_was_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::a_change_of_the_streams_lowers_no_position)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::an_unread_line_that_the_change_does_not_touch)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=judge::tests::a_pass_moves_only_the_lines_that_change)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_change_of_the_rules_while_the_server_is_stopped)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_line_of_the_game_has_no_metadata)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=metadata_of_4096_bytes_and_one_more)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_key_two_times_in_a_backup_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_key_of_a_later_build)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_rule_that_changes_the_streams)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_rule_that_changes_only_a_color)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_restart_with_the_same_rules)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_world_that_leaves_the_configuration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=the_rules_changed_while_the_client_was_away)'` (round 5)
-- exit 0: `cargo nextest run -p mu-client --locked -E 'test(=events::tests::another_version_of_the_streams_resets)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_live_event_and_a_replay)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=no_event_without_a_stream)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=resume_after_cut_connection)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=resume_after_server_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=resume_after_clean_end)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=resume_after_restart_with_a_journal_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=service::tests::a_resume_after_the_journal_dropped_the_next_number)'` (round 5)
-- exit 0: `cargo nextest run -p mu-client --locked -E 'test(=events::tests::the_journal_changes_again_before_the_new_subscribe)'` (round 5)
-- exit 0: `cargo nextest run -p mu-client --locked -E 'test(=events::tests::a_resume_names_the_last_number)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_test_recomputes_the_chain)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=events_outlive_a_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::a_read_of_one_world_after_a_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_check_of_a_restart_reads_the_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_missing_directory_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=an_older_format_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_format_2_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_later_format_fails_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_format_3_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_format_4_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_ids_of_two_worlds)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=an_id_outlives_a_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_loaded_world_with_no_event)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::the_first_event_stores_the_id_of_the_load)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::tests::the_first_event_stores_the_id_of_the_load)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::an_event_holds_the_id_of_its_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::tests::an_event_holds_the_id_of_its_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_journal_file_of_an_older_build)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_journal_of_an_older_format)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_journal_of_a_later_format)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_file_that_is_not_a_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_current_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_server_with_a_memory_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_memory_journal_with_no_server)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_fix_of_an_old_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_fix_of_an_open_socket_directory)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_problem_that_no_fix_solves)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_of_a_version_1_backup)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_backup_of_the_restored_journal_has_the_version_3)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_changed_text_in_a_version_1_backup)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_of_a_version_2_backup)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_changed_stream_in_a_version_2_backup)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_header_names_the_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(=backup_format::tests::the_time_is_a_string)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=backup::tests::a_rename_between_two_pages_keeps_the_first_name)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_world_of_an_event_after_a_rename)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_metadata_of_an_event_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_backup_matches_its_schema)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(=backup_format::tests::each_kind_and_source_matches_the_schema)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::the_journal_goes_on_after_a_restore)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_journal_goes_on_after_a_restore)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restored_world_keeps_its_key)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_changed_text_names_its_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_backup_that_ends_early_fails)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_later_version_names_line_1)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_line_that_is_not_json_names_its_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_version_2_line_without_a_world_key_is_refused)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_version_1_line_with_a_world_key_is_refused)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=an_id_with_two_world_names_is_refused)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_lines_of_a_file_of_the_format_4)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::the_old_streams_become_rows)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_a_later_format_stops_the_start)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_journal_goes_on_after_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=an_empty_journal_of_the_format_1_opens)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_3)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_4)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_of_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_of_a_file_of_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_outlives_a_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_keeps_the_removed_prompts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_a_move_from_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=no_line_for_a_current_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_3_with_empty_prompts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_next_event_after_a_removal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_search_after_a_removal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::a_journal_of_only_empty_prompts_becomes_empty)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::a_journal_of_the_format_1_loses_its_empty_prompts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::a_removal_keeps_the_hash_of_an_anchor_above_zero)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_removal_gives_a_new_journal_id)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::a_new_file_that_lacks_a_line_fails_the_comparison)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::each_condition_of_the_comparison_refuses)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::a_move_that_loses_a_line_keeps_the_old_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_the_server_with_a_removal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=the_line_of_the_verb_with_a_removal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::the_words_of_the_count)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_a_move_with_no_removal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_new_rule)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_rule_that_went)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_change_while_the_server_is_stopped)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_world_that_left_the_configuration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_the_stream_main_and_another_stream)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_restored_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_change_of_another_rule_during_a_capture)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=the_rule_of_the_capture_goes)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=another_setting_during_a_capture)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_new_name_of_the_rule_during_a_capture)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_stream_from_the_middle_of_a_capture)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_bad_name_in_older_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=judge::tests::a_slow_match_in_older_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=judge::tests::a_connect_after_a_slow_match_in_older_lines)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_cannot_name_an_internal_stream)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_capture_cannot_name_an_internal_stream)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::an_internal_stream_outlives_a_reopen)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::each_read_gives_the_same_streams)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::tests::each_read_gives_the_same_streams)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=the_metadata_of_a_reply)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_line_matches_no_wildcard)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_line_gives_no_missing_output_notice)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_line_does_not_mark_its_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_exact_name_shows_a_reply)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=two_rules_match)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_character_rule_and_a_global_rule)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=no_match)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_that_names_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=two_rules_name_one_stream)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_hidden_reply_goes_to_its_stream)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_rule_does_not_run_on_a_hidden_reply)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_rule_that_matches_a_row_of_an_older_reply)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_typed_reply_after_the_hidden_one_shows)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_reply_of_a_world_that_left_the_configuration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_move_from_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=no_migration_span_for_a_current_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_move_from_the_format_3)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_move_from_the_format_4)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_stream_ends_while_lines_wait)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=lines_of_two_worlds_wait)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_server_resets_while_lines_wait)'` (round 5)
-- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_waiting_text_stays)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_replay_is_drawn_once)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_reset_in_the_middle_of_a_session)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_live_event_after_the_live_point_draws)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_worlds)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_empty_journal_starts_no_catch_up)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_reset_to_an_empty_journal_ends_the_catch_up)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_reset_in_arrange_mode)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_reset_during_a_drag)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_catch_up_gives_the_waiting_texts_back)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_reset_closes_the_list_of_commands)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_change_of_the_streams_with_the_list_of_commands_open)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=quit_during_a_catch_up)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_of_a_catch_up_asks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=input_during_a_catch_up_is_lost)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=no_input_acts_during_a_catch_up)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_key_sequence_quits_during_a_catch_up)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=esc_keeps_the_client_during_a_catch_up)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_letter_while_the_quit_of_a_catch_up_waits)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=keys_act_after_the_live_point)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_release_of_a_border_during_a_change_of_the_streams)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_release_of_a_border_while_a_quit_asks_during_a_change_of_the_streams)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_rule_and_a_script_leave_the_text_alone)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=hook_replaces_player_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=hook_line_break_is_dropped)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=hook_gags_player_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_hook_refuses_a_player_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=an_empty_journal_for_a_recipient)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_file_that_exists_asks_for_no_backup_passphrase)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_file_that_exists_is_kept)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --test scripts --test hook_contract --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/^metadata::tests/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/^journal::/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/^journal::file::/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/^journal::migrate::/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'binary(migrate) or binary(doctor) or test(/passes_the_check|fails_the_check|span_of_a_m|no_migration_span/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/fingerprint/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/a_pass|slow_match_in_older|fails_in_a_pass/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/rules_match|character_rule|no_match|names_main|name_one_stream/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_rule_that_takes_a_line_out_of_the_ic_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core -p mu-cli -p mu-tui --locked -E 'test(/hidden_reply|of_a_reply|a_reply_of_a_world|internal_stream|typed_reply|a_hidden_line|shows_a_reply/)'` (round 6)
+- exit 0: `cargo run -p mu-core --release --locked --example ic_search_cost -- target/ic-search-cost` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test portal --locked -E 'test(=a_journal_that_fails_in_the_pass_of_a_start)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test portal --test connection --locked -E 'test(/in_the_pass_after_a_restore|names_the_rules_again|secret_ends_the_capture/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-client -p mu-cli --locked -E 'package(mu-client) or binary(resume) or test(=a_change_of_the_streams_counts_no_loss)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model -p mu-tui --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/^presence::tests/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(/while_the_server_is_stopped|came_back_stays_read/)'` (round 6)
+- exit 0: `mise run docs:check` (round 6)
+- exit 0: `mise run lint:changes` (round 6)
+- exit 0: `mise run check` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_rule_changes_while_a_client_reads)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_change_of_the_streams_counts_no_loss)'` (round 6)
+- exit 0: `cargo nextest run -p mu-client --locked -E 'test(=events::tests::a_change_of_the_streams_waits_for_nothing)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_stream_from_a_position_resumes)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_position_of_another_journal_starts_again)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_position_past_the_end_starts_again)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_position_at_the_largest_number_starts_again)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_stream_with_no_position_starts_from_the_first_event)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=a_position_with_another_version_of_the_streams)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_line_moves_to_another_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_change_of_the_streams_while_scrolled_back)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_scrolled_pane_goes_to_the_newest_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=the_lines_of_the_client_stay)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_load_gives_one_change_at_its_end)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_refused_text_during_a_load)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_snapshot_counts_the_load)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_snapshot_after_the_load_counts_it)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=the_first_line_after_the_load)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=an_edit_of_the_layout_goes_on)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=an_edit_ends_with_a_save)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=an_edit_ends_with_no_save)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=a_move_of_the_focus_ends_an_edit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=a_late_step_leaves_a_new_edit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test layout_edit --locked -E 'test(=a_late_step_changes_nothing)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_change_of_the_streams_in_arrange_mode)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=a_pending_journal_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=nothing_pending)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=a_journal_of_the_format_1)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_1_opens)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=a_journal_that_does_not_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::a_line_that_was_read_moves)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::a_device_keeps_what_it_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_moved_line_that_another_client_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::a_line_that_was_not_read_moves)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::a_line_moves_below_a_line_that_was_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::a_change_of_the_streams_lowers_no_position)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=presence::tests::an_unread_line_that_the_change_does_not_touch)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=judge::tests::a_pass_moves_only_the_lines_that_change)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_change_of_the_rules_while_the_server_is_stopped)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_line_of_the_game_has_no_metadata)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=metadata_of_4096_bytes_and_one_more)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_key_two_times_in_a_backup_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_key_of_a_later_build)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_rule_that_changes_the_streams)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_rule_that_changes_only_a_color)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_restart_with_the_same_rules)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_world_that_leaves_the_configuration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=the_rules_changed_while_the_client_was_away)'` (round 6)
+- exit 0: `cargo nextest run -p mu-client --locked -E 'test(=events::tests::another_version_of_the_streams_resets)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_live_event_and_a_replay)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=no_event_without_a_stream)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=resume_after_cut_connection)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=resume_after_server_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=resume_after_clean_end)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(=resume_after_restart_with_a_journal_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=service::tests::a_resume_after_the_journal_dropped_the_next_number)'` (round 6)
+- exit 0: `cargo nextest run -p mu-client --locked -E 'test(=events::tests::the_journal_changes_again_before_the_new_subscribe)'` (round 6)
+- exit 0: `cargo nextest run -p mu-client --locked -E 'test(=events::tests::a_resume_names_the_last_number)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_test_recomputes_the_chain)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=events_outlive_a_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::a_read_of_one_world_after_a_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_check_of_a_restart_reads_the_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_missing_directory_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=an_older_format_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_format_2_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_later_format_fails_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_format_3_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_format_4_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_ids_of_two_worlds)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=an_id_outlives_a_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_loaded_world_with_no_event)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::the_first_event_stores_the_id_of_the_load)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::tests::the_first_event_stores_the_id_of_the_load)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::an_event_holds_the_id_of_its_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::tests::an_event_holds_the_id_of_its_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_journal_file_of_an_older_build)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_journal_of_an_older_format)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_journal_of_a_later_format)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_file_that_is_not_a_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_current_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_server_with_a_memory_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_memory_journal_with_no_server)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_fix_of_an_old_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_fix_of_an_open_socket_directory)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --locked -E 'test(=a_problem_that_no_fix_solves)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_of_a_version_1_backup)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_backup_of_the_restored_journal_has_the_version_3)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_changed_text_in_a_version_1_backup)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_of_a_version_2_backup)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_changed_stream_in_a_version_2_backup)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_header_names_the_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(=backup_format::tests::the_time_is_a_string)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(=backup::tests::a_rename_between_two_pages_keeps_the_first_name)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_world_of_an_event_after_a_rename)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_metadata_of_an_event_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_backup_matches_its_schema)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(=backup_format::tests::each_kind_and_source_matches_the_schema)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::the_journal_goes_on_after_a_restore)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_journal_goes_on_after_a_restore)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restored_world_keeps_its_key)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_changed_text_names_its_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_backup_that_ends_early_fails)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_later_version_names_line_1)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_line_that_is_not_json_names_its_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_version_2_line_without_a_world_key_is_refused)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_version_1_line_with_a_world_key_is_refused)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=an_id_with_two_world_names_is_refused)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=an_empty_journal_for_a_recipient)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_file_that_exists_asks_for_no_backup_passphrase)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_file_that_exists_is_kept)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_lines_of_a_file_of_the_format_4)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_a_later_format_stops_the_start)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_journal_goes_on_after_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=an_empty_journal_of_the_format_1_opens)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_3)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_4)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_of_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_of_a_file_of_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_outlives_a_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_copy_keeps_the_removed_prompts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_a_move_from_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=no_line_for_a_current_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_journal_of_the_format_3_with_empty_prompts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_next_event_after_a_removal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_search_after_a_removal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::a_journal_of_only_empty_prompts_becomes_empty)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::a_journal_of_the_format_1_loses_its_empty_prompts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::a_removal_keeps_the_hash_of_an_anchor_above_zero)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=a_removal_gives_a_new_journal_id)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::a_new_file_that_lacks_a_line_fails_the_comparison)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_the_server_with_a_removal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test migrate --locked -E 'test(=the_line_of_the_verb_with_a_removal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::migrate::tests::the_words_of_the_count)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked -E 'test(=the_line_of_a_move_with_no_removal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_new_rule)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_rule_that_went)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_change_while_the_server_is_stopped)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_world_that_left_the_configuration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test search --locked -E 'test(=a_line_with_the_stream_main_and_another_stream)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_restored_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_change_of_another_rule_during_a_capture)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=the_rule_of_the_capture_goes)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=another_setting_during_a_capture)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_new_name_of_the_rule_during_a_capture)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_stream_from_the_middle_of_a_capture)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_bad_name_in_older_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=judge::tests::a_slow_match_in_older_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=judge::tests::a_connect_after_a_slow_match_in_older_lines)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_cannot_name_an_internal_stream)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_capture_cannot_name_an_internal_stream)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(=journal::file::tests::an_internal_stream_outlives_a_reopen)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_line_matches_no_wildcard)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_line_gives_no_missing_output_notice)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_line_does_not_mark_its_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_exact_name_shows_a_reply)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=two_rules_match)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_character_rule_and_a_global_rule)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=no_match)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_that_names_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=two_rules_name_one_stream)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_hidden_reply_goes_to_its_stream)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_rule_does_not_run_on_a_hidden_reply)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_rule_that_matches_a_row_of_an_older_reply)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test player_list --locked -E 'test(=a_typed_reply_after_the_hidden_one_shows)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=the_metadata_of_a_reply)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test older_streams --locked -E 'test(=a_reply_of_a_world_that_left_the_configuration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_move_from_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=no_migration_span_for_a_current_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_move_from_the_format_3)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_move_from_the_format_4)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_stream_ends_while_lines_wait)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=lines_of_two_worlds_wait)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_server_resets_while_lines_wait)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --test load --locked -E 'test(=a_waiting_text_stays)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_replay_is_drawn_once)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_reset_in_the_middle_of_a_session)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_live_event_after_the_live_point_draws)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_worlds)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_empty_journal_starts_no_catch_up)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_reset_to_an_empty_journal_ends_the_catch_up)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_reset_in_arrange_mode)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_reset_during_a_drag)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_catch_up_gives_the_waiting_texts_back)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_reset_closes_the_list_of_commands)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_change_of_the_streams_with_the_list_of_commands_open)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=quit_during_a_catch_up)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=the_box_of_a_catch_up_asks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=input_during_a_catch_up_is_lost)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=no_input_acts_during_a_catch_up)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_key_sequence_quits_during_a_catch_up)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=esc_keeps_the_client_during_a_catch_up)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_letter_while_the_quit_of_a_catch_up_waits)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=keys_act_after_the_live_point)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_release_of_a_border_during_a_change_of_the_streams)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_release_of_a_border_while_a_quit_asks_during_a_change_of_the_streams)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_rule_and_a_script_leave_the_text_alone)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=hook_replaces_player_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=hook_line_break_is_dropped)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=hook_gags_player_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_hook_refuses_a_player_line)'` (round 6)
 
 ## Dropped
 
@@ -536,40 +532,10 @@ None.
 
 ## Lens notes
 
-- verify: The read checks of the tasks 1.1, 4.4, 5.2, 6.6 and 9.1 hold: each named document makes its statement at head.
-- verify: R-51 is gone: I7 of design.md now names crates/mu-core/src/judge.rs, and judge_older there builds the warning from the rule, the world and the kinds of the errors.
-- verify: The test a_position_with_another_version_of_the_streams keeps the position of event 1, and the scenario names event 3. The client takes the same path for both numbers, so the assertion proves the THEN.
-- verify: This batch read the code of the client resume, the subscription, the judge, the settle step, the presence raise, the fingerprint and the migration step against design.md, and found no drift. The tests of the other requirements belong to the other batches.
-- verify: The test an_edit_of_the_layout_goes_on starts from a count of 0 loads, because its rig resets to an empty journal. The scenario `Other streams of the same journal` starts from 1. The test finds a count that goes up, but not a count that goes back to 0. No code at head sets the count back.
-- verify: unlisted-edge: a world whose lines have more streams with no output than NO_OUTPUT_MAX of crates/mu-model/src/state/notices.rs. The memory of the pairs then dropped the oldest ones, so a change of the streams can give the warning about such a stream a second time.
-- verify: The rows R-27, R-28 and R-46 of the earlier rounds do not hold at head: the test in crates/mu-tui/tests/app.rs now asserts the rows of the pane and the text of the editor.
-- verify: The test a_journal_of_the_format_1 in crates/mu-cli/tests/migrate.rs reads only the Hello of the server after the move by the verb. The events themselves are compared in crates/mu-cli/tests/journal_migration.rs, where the open of the server runs the same function.
-- verify: R-47 is gone: a_pass_moves_only_the_lines_that_change asserts the list of the moved lines, so it fails without the comparison of the streams in the pass.
-- verify: R-51 is gone: I7 of design.md now names crates/mu-core/src/judge.rs, which builds the warning.
-- verify: In a_line_moves_below_a_line_that_was_read, the read check and the check that a position only goes up each give the position 70. The tests a_line_that_was_not_read_moves and a_change_of_the_streams_lowers_no_position prove each check alone, so this is no finding.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not judge them.
-- verify: unlisted-edge: a server of the older build still runs on a journal of the format 4. The new mu doctor names mu migrate --apply, but mu migrate and mu doctor --fix run no journal migration while a server answers (crates/mu-cli/src/migrate_verb.rs:282). The check of the server names mu server restart in the same report. No scenario covers this input, and the behavior is older than this change.
-- verify: The changed tests of crates/mu-cli/tests/doctor.rs wait only for the exit of the mu process, so they rely on no wait helper.
-- verify: The runs 8 and 103 to 111 of verification-runs.txt cover the nine scenarios, and each passed.
-- verify: Batch 6 read the specs installation-doctor, journal-migration and data-migration. The other delta specs belong to the other batches.
-- verify: unlisted-edge: a version 3 line with every field and also "streams": null is accepted, because serde reads null as an absent optional field in crates/mu-cli/src/backup_format.rs. The same holds for "metadata": null in a version 2 line and "world_key": null in a version 1 line. The chain still checks the event and nothing is lost, so no requirement gives a wrong result.
-- verify: The prior rows of prior.json that are about other requirements were not read again here, because the other batches grade them.
-- verify: The decisions that this batch checked against the code are D2, D3 (tables and rows), D11 and the text of the log lines of D5 and D14. The code that no requirement of this batch uses belongs to the other batches.
-- verify: No test moves a file with exactly one empty prompt and reads the line about it. The words come from one function with its own unit test, and the line with three prompts proves that the server uses that function.
-- verify: The comment at crates/mu-cli/tests/journal_migration.rs:386 still has the old name of the renamed requirement: The move to the format 4 removes each prompt with no visible text.
-- verify: R-29 and R-51 hold at head: the test of a current file looks for each line `moved from format` and for the copy `.format-5`, and I7 names judge.rs, which builds the warning.
-- verify: unlisted-edge: a journal in memory that already dropped the first line of a capture judges the rest of that capture without it, so after a change of the rules those lines can go to main.
-- verify: The mark of a world for an internal stream that an output shows by its exact name has no test. The code is right (crates/mu-model/src/server.rs:420), and no scenario asks for it. The mark test uses a layout that does not show the line, so it does not reach that filter.
-- verify: No test turns a rule that is off on again through a change that moves no line. The code does it in RuleState::follow, and no scenario asks for it.
-- verify: The restore cannot answer before the pass: Portal::release ends the hold at the call, before its future runs, so settle_streams after it finds no hold.
-- verify: Since this change, the metadata alone gives a reply its stream. So a_rule_does_not_run_on_a_hidden_reply (crates/mu-core/tests/player_list.rs:146, not in the diff) would still pass if the live session also ran the rules on the line. The scenario asks only for the stream, and the code at session.rs:2267 skips the rules, so this lowers no grade. A rule with `until` that starts on a row, with an assertion on the line `after`, would show it.
-- verify: The property test a_pass_gives_the_streams_of_the_live_lines in crates/mu-core/src/judge.rs fails if a pass runs a rule on an older reply, because the line WHO of a reply would then open a capture.
-- verify: The span of a failed move has the status ERROR in the test span_of_a_migration_that_fails. That test does not check that the span of a failed move holds no path. The code records only the status there, and the notices that name a path come after the span.
-- verify: The test a_reset_during_a_drag in crates/mu-tui/tests/arrange.rs stops its check of the notice before the words `with no save`, which the scenario names. The change did not touch this test, and crates/mu-model/src/state.rs:769 gives the whole text, so this is no finding.
-- verify: unlisted-edge: in arrange mode, a printable key such as `>` during a catch-up for changed streams counts as dropped text, because on_load_key reads the keymap of the panes. After the load the client then warns that typed text was dropped and holds the next send, though the key types nothing in arrange mode.
-- verify: The code follows decision D9 in the parts that this batch reads: the load, the count of the loads, the texts that wait, the kept modal and arrange mode, and the release of the left button before each other gate.
-- verify: The test a_hook_refuses_a_player_line sends `secret plan` and not the `x` of the scenario. The hook matches the whole line in both cases, so the assertions check the same THEN.
-- verify: The sentence `The hooks after it SHALL NOT run on that line` has no scenario and no test with two hooks. The code holds it: run_hooks in crates/mu-core/src/script.rs ends its loop at a refusal.
+- verify: The changed hunks of crates/mu-cli/tests/journal.rs and crates/mu-cli/tests/journal_migration.rs were read at head. Their assertions run the built binary on real files, and no wait in them races the state that the next step needs.
+- verify: Each read check of tasks.md was read against its document at head, and each one holds.
+- verify: No test asserts the words `no command fixes it` for a file of a later format or for a file that is not a journal. The code prints them at crates/mu-cli/src/doctor_verb.rs:234 and 241, and no THEN of a scenario names them.
+- verify: No test moves a file with exactly one empty prompt and reads the line about the move. The words for the count 1 have a unit test, and the line of the server and of the verb take them from the same function.
 
 ## Ledger
 
@@ -617,7 +583,7 @@ None.
 | path | content | patch |
 |---|---|---|
 | .changes/unreleased/Changed-20261231-144742.596.yaml | f9f8d698babb8f0f5e05fcb583991a40dc0082da | sha256:3cedbc4a7c8e6e0e4d180a5d445a0cba62b8ba129791f4a74fa5d3a1e749c61d |
-| Cargo.lock | 02f27ce4c0e4ed33c11c45b440e292f9004c38c6 | sha256:1b3df87db30bd7398bb9692a5236a341d491d8039be22bff359c512a20faff5f |
+| Cargo.lock | afc78b6a4e6a4d407480a1bd0e40ed7ac3126649 | sha256:1b3df87db30bd7398bb9692a5236a341d491d8039be22bff359c512a20faff5f |
 | architecture/target-views.c4 | af0cc98cfbe50e2d6f444c5151891be9876bab42 | sha256:be4277dcde0ca8f4b6a26a32c1b8e8558acaf65710018760d717324e107f1376 |
 | architecture/target.c4 | 92538c4a872d44e28a96ac7038e648d3b893b6c4 | sha256:efea3566e525c645acebb9613f81d87f51b977d1022dc2519683dfe5db98ae4e |
 | crates/mu-cli/schemas/journal-backup-v3.schema.json | d3e4177a6996f07dea209b4356ca058bbd970943 | sha256:6adaa9d389e990dbc1275290ca5964c045dc45d3ed2e37641922d48cb1f8a0c9 |
@@ -627,9 +593,9 @@ None.
 | crates/mu-cli/tests/doctor.rs | aff922dbd4911babf6cc7da0dbca5fd3a6a55429 | sha256:d3d71bda45ce37feb81b79e27d368ca453d09f7973c15743562e188695131791 |
 | crates/mu-cli/tests/fixtures/journal-backup-v2.jsonl | c567e5a00a2649eeb512b994b7dafcab16d48ed8 | sha256:4a753a66abb60acb28aa882f0446992c3d05ad11ae789aca55bbf907f15893e6 |
 | crates/mu-cli/tests/fixtures/journal-format-4-streams.db.hex | df4b30941a665096f066ab1240fecbacbf31047b | sha256:56db17dec88e22a97ba98a07e51f8a70a8a9a94a3f4273a3cbd71d2889fdaa36 |
-| crates/mu-cli/tests/journal.rs | a78fba284ebce21f881d6527b891cd15187330a7 | sha256:af17774c3bcc75b7bd1db50466b99cfc4dad34e7b5762a72187b7a34892a5401 |
+| crates/mu-cli/tests/journal.rs | 3f03ab0e1723e1d469691a9311cdffa5e854012a | sha256:2ec2a935d0c9f5171442257f6c6e26d519ffdeeecb35b227dce73e1d59cb583b |
 | crates/mu-cli/tests/journal_backup.rs | fe59d1dd74ef4a3e60a2ee541eef3776d4d83f15 | sha256:2e98ce2a579341d0f2ced5cbb97f965a83f23049257cbdcf1cbde9fbbf51f7c7 |
-| crates/mu-cli/tests/journal_migration.rs | a30d37c611d234e2db3e4514379e9bf0903bdffa | sha256:69b65db62cae2574752f787a73a6c04d4ddcaf68a7f0e8d6809661f5df45901a |
+| crates/mu-cli/tests/journal_migration.rs | b5397d79057779be3f33136f741d479384aa1fd0 | sha256:64092fdd5870a6fadbb032f06dca209ec6906b87446bf63981fb48fd274723cf |
 | crates/mu-cli/tests/live_settings.rs | e768af294f276470ab8bdf4595ed730541980aa9 | sha256:9cec603e5656da8a871d52d15d3127706161dcd8ae5276fd16b56c0d49f3cf38 |
 | crates/mu-cli/tests/migrate.rs | 26de2ca9d710530f682ff88408404289ca1da5af | sha256:be2b930d57efb9f4b70dce3fa15869e78a14d4ef08f8486dd30e1593d5260058 |
 | crates/mu-cli/tests/older_streams.rs | 0fe855456cb3f4076c4d90d102ff8d542a49a76d | sha256:dee92cf84e6176665a5447fff726af667fa4bb940eaac6ac4fcb9796979d48c7 |

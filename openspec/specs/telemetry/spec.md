@@ -519,22 +519,27 @@ WHEN the server moves a journal file to a new format, it SHALL make one span nam
 #### Scenario: The span of a migration
 - **GIVEN** `<dir>/j.db` is a journal file of the format 1, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
-- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 1 and `mu.journal.format.to` equal to 4
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 1 and `mu.journal.format.to` equal to 5
 
 #### Scenario: The span of a move from the format 2
 - **GIVEN** `<dir>/j.db` is a journal file of the format 2, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
-- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 2 and `mu.journal.format.to` equal to 4
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 2 and `mu.journal.format.to` equal to 5
 
 #### Scenario: No span for a current file
-- **GIVEN** `<dir>/j.db` is a journal file of the format 4, and a fake collector listens
+- **GIVEN** `<dir>/j.db` is a journal file of the format 5, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
 - **THEN** the collector got no span named `journal.migration`
 
 #### Scenario: The span of a move from the format 3
 - **GIVEN** `<dir>/j.db` is a journal file of the format 3, and a fake collector listens
 - **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
-- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 3 and `mu.journal.format.to` equal to 4
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 3 and `mu.journal.format.to` equal to 5
+
+#### Scenario: The span of a move from the format 4
+- **GIVEN** `<dir>/j.db` is a journal file of the format 4, and a fake collector listens
+- **WHEN** a server that exports to the collector starts with `--journal-file <dir>/j.db`, and gets SIGTERM
+- **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 4 and `mu.journal.format.to` equal to 5
 
 ### Requirement: A span and a metric for each fetch of a picture
 WHEN the server fetches a picture, it SHALL make one span `image.fetch` with `mu.world.name` and `mu.image.result`, and it SHALL add 1 to the sum `mu.image.fetches` with the same two attributes. The result SHALL be one of `ok`, `blocked`, `redirects`, `status`, `too-large`, `too-slow`, `not-a-picture`, `too-many-pixels` and `failed`. A result other than `ok` SHALL set the status `ERROR` on the span.
