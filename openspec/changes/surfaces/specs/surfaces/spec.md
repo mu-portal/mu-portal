@@ -362,13 +362,18 @@ WHERE a device has the scope `read`, `mu client` SHALL run with the settings of 
 - **THEN** the exit status is 1, and stderr contains `read` and `play`
 
 ### Requirement: A client on the host needs no device file for its screen
-IF the server cannot read its device file, THEN `mu client` on the Unix socket SHALL still run, with the shared settings and no surface. A command of that client that chooses a layout SHALL change nothing and show a warning that contains `no surface`. `mu client --surface <name>` and each verb of `mu surface` SHALL exit with status 1 and name the file.
+IF the server cannot read its device file, THEN `mu client` on the Unix socket SHALL still run, with the shared settings and no surface. A command of that client that chooses a layout SHALL change nothing and show a warning that contains `no surface`. `mu client --surface <name>`, each verb of `mu surface` and each other verb with `--surface <name>` SHALL exit with status 1 and name the file.
 
 #### Scenario: A damaged device file
 - **GIVEN** `<journal>.devices` holds the text `not a database`, and a server has the fake world `alpha/aria`
 - **WHEN** the user starts `mu client` on the host, and runs `mu client --surface chat` in a second terminal
 - **THEN** the first client shows the world tab of `alpha/aria`
 - **AND** the second one exits with status 1, and stderr contains `<journal>.devices`
+
+#### Scenario: A layout for a surface with a damaged device file
+- **GIVEN** the host `desk` has the surface `chat` and the layout file `bare.toml`, and the server cannot read `<journal>.devices`
+- **WHEN** the owner runs `mu layout use bare --surface chat`
+- **THEN** the command exits with status 1, and stderr holds the path `<journal>.devices` and no `no surface has this name`
 
 #### Scenario: A layout command with no surface
 - **GIVEN** `mu client` started on the host while `<journal>.devices` held `not a database`, it shows the tab of the fake world `alpha/aria`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and the user then deleted `<journal>.devices`

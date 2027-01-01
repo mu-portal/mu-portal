@@ -144,7 +144,9 @@ A delete of a surface removes its file or link, and then the directory of the de
 
 A removal of an entry that only the settings of the device hold is refused. The text of the server names `mu layout forget --world <world>`. The client shows it as the warning of a refused write, so it needs no rule of its own.
 
-`UseLayoutResponse` and `EditLayoutResponse` get `kept_by`: the names of the surfaces of the device whose settings hold the same field or the same entry. It is empty for a call that names a surface. The verb prints one line for each name.
+`UseLayoutResponse` and `EditLayoutResponse` get `kept_by`: the names of the surfaces of the device whose settings hold the same field or the same entry. It is empty for a call that names a surface. The verb prints one line for each name. The server finds these surfaces before the first write, so an error there writes nothing.
+
+The help text of the command `layout-use` says `set the layout of this surface`.
 
 ### D8: The policy asks about a call where a service has two scopes
 
@@ -170,7 +172,7 @@ The last one takes a list of surfaces with their devices and the name of the dev
 
 The server removes a surface in this order: the row and the check whether it runs, in one hold of the lock, then the record of the presence, then the settings in the write queue. If the last step fails, the answer says that the surface is gone and names the file that stays. The whole remove runs in a task of its own, as a revoke does.
 
-`mu layout --surface` and `mu config show --surface` must work for a device with the scope `play` or `read`, and `ListSurfaces` needs `owner`. They take the list from the first message of `WatchPresence`, which has the scope `read` and holds each surface (D5). The name of the device of the caller comes from `GetClientConfig`.
+`mu layout --surface` and `mu config show --surface` must work for a device with the scope `play` or `read`, and `ListSurfaces` needs `owner`. They take the list from the first message of `WatchPresence`, which has the scope `read` and holds each surface (D5). If the server cannot read its device file, that message holds no surface, so its field `records_error` gives the reason, and the verb ends with it. The name of the device of the caller comes from `GetClientConfig`.
 
 ### D10: The tests with two clients of one host name a surface
 
@@ -228,7 +230,8 @@ The settings of the devices stay where they are. Each surface gets them as the l
 | A surface that runs is not removed | D2, D9 |
 | A verb of a surface acts on the surface that it found | D9 |
 | A device with the scope read has no surfaces | D3, D8 |
-| A client on the host needs no device file for its screen | D3, D5 |
+| A client on the host needs no device file for its screen | D3, D5, D9 |
+| The detail area shows the selected entry | D7 |
 | A revoke of a device deletes its surfaces | D1, D5, D6 |
 | The presence holds each surface | D5 |
 | Each report names its surface | D5 |

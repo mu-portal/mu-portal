@@ -82,6 +82,7 @@ The dictionary of the commands in code gets no new word, because it holds the co
 - `device-management`: the settings of a surface come after the ones of the device, and the new formats.
 - `device-presence`: the new format and the surfaces.
 - `editor-drafts`: two clients of one machine are two surfaces.
+- `entry-view`: the help text of `layout-use` names the surface.
 - `layout-editing`: each layout command writes to the surface.
 - `server-process`: two clients that start at the same time are two surfaces.
 - `telemetry`: no name of a surface leaves the machine.
