@@ -471,6 +471,9 @@ pub struct Seen {
     /// The block in front of the pane that the scroll keys of the client move, or none for a client
     /// with no such pane. A tab step with no name takes this block, if it has tabs.
     pub scroll: Option<BlockName>,
+    /// The editor with the input focus, whose text a send takes, or none for a client with one
+    /// editor. An editor that the layout binds sends to its target.
+    pub editor: Option<BlockName>,
 }
 
 /// The tab in front of a pane with a group, as a client showed it.

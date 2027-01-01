@@ -186,6 +186,7 @@ impl Snapshot {
                 })
                 .collect(),
             scroll: None,
+            editor: None,
         }
     }
 

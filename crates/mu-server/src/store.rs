@@ -98,7 +98,7 @@ impl fmt::Display for Notice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum State {
     /// A good layer, its keys under their canonical names.
-    Good(ClientLayer),
+    Good(Box<ClientLayer>),
     /// A good layout file.
     Layout(Layout),
     /// A bad entry, with its notice.
@@ -581,7 +581,7 @@ fn layer_state(path: &str, entry: &SnapEntry) -> State {
     if let Err((path, error)) = check_fields(&layer) {
         return bad(&format!("{path}: {error}"));
     }
-    State::Good(layer)
+    State::Good(Box::new(layer))
 }
 
 /// Drops each key of `[keys]` that clashes with a key of a later layer, with its source, and
@@ -862,27 +862,7 @@ impl ClientPart {
                 Some(State::Layout(_)) | None => {}
             }
         }
-        let defaults = ClientLayer::defaults();
-        let mut layers = vec![&defaults];
-        layers.extend(good.iter().map(|(_, layer)| *layer));
-        let paths = merge_paths(&layers);
-        let (mut merged, places) = merge_layers(&layers, &paths).unwrap_or_else(|error| {
-            notices.push(Notice::new(
-                CLIENTS_DIR,
-                &format!("the merge of the layers failed, so the defaults apply: {error}"),
-            ));
-            (defaults.clone(), BTreeMap::new())
-        });
-        let mut sources: BTreeMap<String, String> = places
-            .iter()
-            .map(|(path, place)| {
-                let source = place
-                    .checked_sub(1)
-                    .and_then(|place| good.get(place))
-                    .map_or("default", |(path, _)| path);
-                (path.clone(), source.to_owned())
-            })
-            .collect();
+        let (mut merged, places, mut sources) = merged_layers(&good, &mut notices);
         let chosen = self.chosen(
             merged.layout.take(),
             merged.world_layouts.take().unwrap_or_default(),
@@ -950,6 +930,40 @@ impl ClientPart {
             notices,
         }
     }
+}
+
+/// The merge of the layers of `good` over the defaults, with the place of each field among the
+/// layers, the defaults first, and with the file that set it.
+fn merged_layers(
+    good: &[(&str, &ClientLayer)],
+    notices: &mut Vec<Notice>,
+) -> (
+    ClientLayer,
+    BTreeMap<String, usize>,
+    BTreeMap<String, String>,
+) {
+    let defaults = ClientLayer::defaults();
+    let mut layers = vec![&defaults];
+    layers.extend(good.iter().map(|(_, layer)| *layer));
+    let paths = merge_paths(&layers);
+    let (merged, places) = merge_layers(&layers, &paths).unwrap_or_else(|error| {
+        notices.push(Notice::new(
+            CLIENTS_DIR,
+            &format!("the merge of the layers failed, so the defaults apply: {error}"),
+        ));
+        (defaults.clone(), BTreeMap::new())
+    });
+    let sources = places
+        .iter()
+        .map(|(path, place)| {
+            let source = place
+                .checked_sub(1)
+                .and_then(|place| good.get(place))
+                .map_or("default", |(path, _)| path);
+            (path.clone(), source.to_owned())
+        })
+        .collect();
+    (merged, places, sources)
 }
 
 /// The theme of `table`. A bad table gives the built-in theme and a notice, and each of its fields

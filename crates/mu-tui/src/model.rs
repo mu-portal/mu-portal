@@ -457,6 +457,7 @@ impl Model {
     pub(crate) fn seen_now(&self) -> Seen {
         Seen {
             scroll: geometry::scroll_front(self),
+            editor: Some(self.input_block()),
             ..self.seen.seen()
         }
     }

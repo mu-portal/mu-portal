@@ -96,19 +96,26 @@ pub(crate) fn no_persons() -> String {
     "the tab in front names no person, so /pane-tab-send sent nothing".to_owned()
 }
 
-/// The warning of `/pane-tab-send` for a tab of the world `world`, which does not show.
-pub(crate) fn tab_world_gone(world: &str) -> String {
-    format!("{}, so /pane-tab-send sent nothing", unknown_world(world))
+/// The warning of a bound editor with no target.
+pub(crate) const NO_TARGET: &str = "the editor has no target, so nothing was sent";
+
+/// The warning of a bound editor for a text that starts no page with the tab `all` in front.
+pub(crate) const NO_NAME: &str =
+    "write `name=text` on the first line to start a page, so nothing was sent";
+
+/// The warning of `by` for a tab of the world `world`, which does not show.
+pub(crate) fn tab_world_gone(world: &str, by: &str) -> String {
+    format!("{}, so {by} sent nothing", unknown_world(world))
 }
 
-/// The warning of `/pane-tab-send` for the world `world` with no page form.
-pub(crate) fn no_page_form(world: &str) -> String {
-    format!("{world} has no page form in names.reply, so /pane-tab-send sent nothing")
+/// The warning of `by` for the world `world` with no page form.
+pub(crate) fn no_page_form(world: &str, by: &str) -> String {
+    format!("{world} has no page form in names.reply, so {by} sent nothing")
 }
 
-/// The warning of `/pane-tab-send` for a page form of `world` that breaks a rule for `reason`.
-pub(crate) fn bad_page_form(world: &str, reason: &str) -> String {
-    format!("the page form of {world} breaks a rule: {reason}, so /pane-tab-send sent nothing")
+/// The warning of `by` for a page form of `world` that breaks a rule for `reason`.
+pub(crate) fn bad_page_form(world: &str, reason: &str, by: &str) -> String {
+    format!("the page form of {world} breaks a rule: {reason}, so {by} sent nothing")
 }
 
 impl State {
@@ -140,12 +147,18 @@ impl State {
             SendMode::Whole => vec![text.to_owned()],
             SendMode::EachLine => text.split('\n').map(str::to_owned).collect(),
         };
+        self.deliver(&named, texts);
+        Ok(())
+    }
+
+    /// Gives `texts` to the server for the world `named`, after a paced send of it ends.
+    pub(crate) fn deliver(&mut self, named: &NamedWorld, texts: Vec<String>) {
+        let id = named.id();
         if self.paced.runs(id) {
             self.paced.keep(id, texts);
-        } else if let Some(send) = self.session.send(&named, texts) {
+        } else if let Some(send) = self.session.send(named, texts) {
             self.outbox.effect(Effect::Send(send));
         }
-        Ok(())
     }
 
     /// The text of a notice for the world `id`, which does not show: it names the world by the

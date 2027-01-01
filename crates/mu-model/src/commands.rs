@@ -385,8 +385,16 @@ impl State {
     pub(crate) fn send(&mut self, seen: &Seen, text: &str, mode: SendMode) -> Sent {
         let seen = &self.after_moves(seen);
         let world = seen.focus;
+        let bound = seen.editor.as_ref().and_then(|editor| {
+            let target = self.targets().remove(editor)?;
+            Some((editor, target))
+        });
         let sent = match command::parse(text, text.len()) {
-            None => self.send_text(world, text, mode).map(|()| Sent::Taken),
+            None => match &bound {
+                Some((editor, target)) => self.bound_send(seen, editor, target, text, mode),
+                None => self.send_text(world, text, mode),
+            }
+            .map(|()| Sent::Taken),
             Some(parse) => self.check(world, &parse).map(|checked| {
                 // The text of a command that stops stays in its editor.
                 if let Checked::Run(command) = &checked

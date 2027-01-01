@@ -1,11 +1,104 @@
-//! The target of each bound editor: where a send key in it sends its text.
+//! The target of each bound editor: where a send key in it sends its text, and what it sends.
 
 use std::collections::BTreeMap;
 
 use mu_config::layout::{BlockKind, BlockName, Group};
 
 use crate::WorldId;
+use crate::edge::{Seen, SendMode};
 use crate::state::{State, tab_lead};
+use crate::texts::{NO_NAME, NO_TARGET, TAB_CHANGED, no_world};
+
+/// One line that a send key of a bound editor sends.
+#[derive(Debug, PartialEq, Eq)]
+enum BoundLine<'a> {
+    /// A page command, which goes as typed.
+    Typed(&'a str),
+    /// A page of `text` for `names`.
+    Page { names: Vec<&'a str>, text: &'a str },
+}
+
+/// The names of the page command that the first line of `text` is: `p` or `page` in any case,
+/// spaces, names and `=`.
+fn page_command(text: &str) -> Option<&str> {
+    let (word, rest) = text.split('\n').next()?.split_once(' ')?;
+    let (names, _) = rest.split_once('=')?;
+    let names = names.trim();
+    let paged = word.eq_ignore_ascii_case("p") || word.eq_ignore_ascii_case("page");
+    (paged && !names.is_empty()).then_some(names)
+}
+
+/// The names and the text of a new page that `text` starts: `<names>=<text>`, with a comma between
+/// two names and with the `=` on the first line.
+fn new_page(text: &str) -> Option<(Vec<&str>, &str)> {
+    let (names, _) = text.split('\n').next()?.split_once('=')?;
+    let rest = &text[names.len() + 1..];
+    let names: Vec<&str> = names
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .collect();
+    let pose = names.iter().any(|name| name.starts_with([':', ';']));
+    (!names.is_empty() && !pose && !rest.trim().is_empty()).then_some((names, rest))
+}
+
+/// The lines of `text` that hold more than white space.
+fn lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split('\n').filter(|line| !line.trim().is_empty())
+}
+
+/// The lines that a send key with `mode` sends for `text` in a bound editor with `target`. A text
+/// of white space alone gives none.
+///
+/// # Errors
+///
+/// The text of a warning for no target, and with the tab `all` for a text that starts no page.
+fn bound_lines<'a>(
+    target: &'a Target,
+    text: &'a str,
+    mode: SendMode,
+) -> Result<Vec<BoundLine<'a>>, String> {
+    if text.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    if *target == Target::Missing {
+        return Err(NO_TARGET.to_owned());
+    }
+    if let Some(names) = page_command(text) {
+        return Ok(match mode {
+            SendMode::Whole => vec![BoundLine::Typed(text)],
+            SendMode::EachLine => {
+                let mut rest = lines(text);
+                let first = rest.next().map(BoundLine::Typed);
+                let pages = rest.map(|text| BoundLine::Page {
+                    names: vec![names],
+                    text,
+                });
+                first.into_iter().chain(pages).collect()
+            }
+        });
+    }
+    // A text that starts with `//` is page text that starts with `/`.
+    let text = text
+        .strip_prefix('/')
+        .filter(|rest| rest.starts_with('/'))
+        .unwrap_or(text);
+    let (names, text) = match target {
+        Target::Conversation(conversation) => {
+            let persons = conversation.persons.iter().map(String::as_str);
+            (persons.collect::<Vec<_>>(), text)
+        }
+        Target::All | Target::Missing => new_page(text).ok_or_else(|| NO_NAME.to_owned())?,
+    };
+    let page = |text| BoundLine::Page {
+        names: names.clone(),
+        text,
+    };
+    Ok(match mode {
+        SendMode::Whole => vec![page(text)],
+        SendMode::EachLine => lines(text).map(page).collect(),
+    })
+}
 
 /// Where the text of a bound editor goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +156,55 @@ impl PartialEq for Conversation {
 impl Eq for Conversation {}
 
 impl State {
+    /// Sends what a send key with `mode` gives for `text` in the bound editor `editor` with
+    /// `target`, of a client that showed `seen`. Nothing goes if one line of it cannot go.
+    ///
+    /// # Errors
+    ///
+    /// The text of a warning for a layout or a tab that is not the one that the client showed, and
+    /// for a text that cannot go.
+    pub(crate) fn bound_send(
+        &mut self,
+        seen: &Seen,
+        editor: &BlockName,
+        target: &Target,
+        text: &str,
+        mode: SendMode,
+    ) -> Result<(), String> {
+        let shown = self.layout().editors().get(editor).is_some_and(|output| {
+            let tab = seen.tabs.iter().find(|shown| shown.block == *output);
+            self.front_tab(output) == tab.map(|shown| shown.tab)
+        });
+        if !shown || !self.layouts.has_id(self.focused_name(), seen.layout) {
+            return Err(TAB_CHANGED.to_owned());
+        }
+        let lines = bound_lines(target, text, mode)?;
+        if lines.is_empty() {
+            return Ok(());
+        }
+        let nowhere = "the line goes nowhere";
+        let world = match target {
+            Target::Conversation(conversation) => Some(conversation.world),
+            Target::All | Target::Missing => seen.focus,
+        };
+        let world = world.ok_or_else(|| no_world(nowhere))?;
+        let named = self
+            .named(world)
+            .filter(|_| self.session.find_shown(world).is_some())
+            .ok_or_else(|| format!("{}, so {nowhere}", self.not_shown(world)))?;
+        let texts = lines
+            .into_iter()
+            .map(|line| match line {
+                BoundLine::Typed(line) => Ok(line.to_owned()),
+                BoundLine::Page { names, text } => {
+                    self.page_line(world, &names, text, "the editor")
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        self.deliver(&named, texts);
+        Ok(())
+    }
+
     /// The target of each editor of the layout on the screen that has a binding, by its block.
     pub(crate) fn targets(&self) -> BTreeMap<BlockName, Target> {
         let layout = self.layout();
@@ -109,6 +251,45 @@ impl State {
                     })
                 }),
             _ => Target::All,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{BoundLine, Conversation, Target, bound_lines, page_command};
+    use crate::WorldId;
+    use crate::edge::SendMode;
+
+    fn target() -> impl Strategy<Value = Target> {
+        let conversation = Target::Conversation(Conversation {
+            world: WorldId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("an id"),
+            persons: vec!["Bob".to_owned()],
+            tab: "Bob".to_owned(),
+        });
+        prop_oneof![Just(Target::Missing), Just(Target::All), Just(conversation),]
+    }
+
+    proptest! {
+        /// Each line goes by the page form, or is a page command as typed.
+        #[test]
+        fn each_bound_send_is_a_page(
+            target in target(),
+            text in "(p |page |//|:|;|Jo=|=|,| |\\n|[a-z]){0,8}",
+            each in any::<bool>(),
+        ) {
+            let mode = if each { SendMode::EachLine } else { SendMode::Whole };
+            for line in bound_lines(&target, &text, mode).unwrap_or_default() {
+                match line {
+                    BoundLine::Typed(line) => prop_assert!(page_command(line).is_some(), "{line}"),
+                    BoundLine::Page { names, text } => {
+                        prop_assert!(!names.is_empty() && !text.trim().is_empty());
+                    }
+                }
+                prop_assert!(target != Target::Missing);
+            }
         }
     }
 }

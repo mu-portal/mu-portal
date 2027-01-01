@@ -1547,12 +1547,12 @@ fn reply_target(rig: &Rig) -> Option<Target> {
 }
 
 /// The target of the conversation with `person` in `alpha/aria`.
-fn with(person: &str) -> Option<Target> {
-    Some(Target::Conversation(Conversation {
+fn with(person: &str) -> Target {
+    Target::Conversation(Conversation {
         world: id(ARIA),
         persons: vec![person.to_owned()],
         tab: person.to_owned(),
-    }))
+    })
 }
 
 #[test]
@@ -1560,9 +1560,9 @@ fn the_target_follows_a_click() {
     let rig = bound();
     assert_eq!(reply_target(&rig), Some(Target::All));
     show_tab(&rig, "pages", "Bob");
-    assert_eq!(reply_target(&rig), with("Bob"));
+    assert_eq!(reply_target(&rig), Some(with("Bob")));
     show_tab(&rig, "pages", "Joe");
-    assert_eq!(reply_target(&rig), with("Joe"));
+    assert_eq!(reply_target(&rig), Some(with("Joe")));
 }
 
 #[test]
@@ -1571,7 +1571,7 @@ fn a_hidden_output_keeps_the_target() {
     show_tab(&rig, "pages", "Bob");
     rig.run(Command::PaneNext);
     assert_eq!(rig.warnings(), Vec::<String>::new());
-    assert_eq!(reply_target(&rig), with("Bob"));
+    assert_eq!(reply_target(&rig), Some(with("Bob")));
 }
 
 #[test]

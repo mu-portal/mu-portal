@@ -6220,6 +6220,16 @@ async fn on_tabs_with(
     layout: Option<&[&str]>,
     rest: &str,
 ) -> (Session, PtyClient, (Vec<Listening>, ConfigDir)) {
+    on_tabs_of("tinymux", worlds, layout, rest).await
+}
+
+/// As [`on_tabs_with`], with worlds of the type `kind`.
+async fn on_tabs_of(
+    kind: &str,
+    worlds: &[TabWorld<'_>],
+    layout: Option<&[&str]>,
+    rest: &str,
+) -> (Session, PtyClient, (Vec<Listening>, ConfigDir)) {
     let mut config = ConfigDir::empty();
     if let Some(layout) = layout {
         config = config
@@ -6237,7 +6247,7 @@ async fn on_tabs_with(
         config = config
             .file(
                 &format!("games/{game}.toml"),
-                &support::game_file("127.0.0.1", port, each.game),
+                &support::game_file_of(kind, "127.0.0.1", port, each.game),
             )
             .file(
                 &format!("characters/{game}/{character}.toml"),
@@ -6530,6 +6540,58 @@ async fn a_layer_turns_a_default_key_off() {
     client.send(b"\x1b.");
     client.send(b"\x1b,");
     title_is(&client, "chat", "[chat] | all chan-public [chan-weather]").await;
+}
+
+/// A client on a world of the type `kind` whose only editor is bound to the output `pages`,
+/// with the tab `tab` of the page `line` in front.
+async fn with_bound_editor(
+    kind: &str,
+    line: &str,
+    tab: &str,
+) -> (Session, PtyClient, (Vec<Listening>, ConfigDir)) {
+    let mut layout = pages();
+    layout.extend(["[editors.editor]", r#"to = "pages""#]);
+    let (session, mut client, held) = on_tabs_of(kind, &[aria(&[line])], Some(&layout), "").await;
+    title_is(&client, "pages", &format!("[pages] | [all] {tab}")).await;
+    type_line(&mut client, "/pane-tab-next");
+    title_is(&client, "pages", &format!("[pages] | all [{tab}]")).await;
+    (session, client, held)
+}
+
+/// The text of the next input that the server records.
+async fn next_input(session: &mut Session) -> String {
+    let event = session
+        .until("the page", |event| {
+            event.kind == EventKind::EVENT_KIND_INPUT
+        })
+        .await;
+    event.text
+}
+
+#[tokio::test]
+async fn a_semipose_on_evennia() {
+    let (mut session, mut client, _held) =
+        with_bound_editor("evennia", "Account Bob pages: hi", "Bob").await;
+    type_line(&mut client, ";'s hand raises");
+    assert_eq!(next_input(&mut session).await, "page Bob = :'s hand raises");
+}
+
+#[tokio::test]
+async fn a_bound_reply_to_two_persons() {
+    let (mut session, mut client, _held) =
+        with_bound_editor("tinymux", "To (Aria, Jo Ann), Bob pages: hi", "Jo Ann+Bob").await;
+    type_line(&mut client, ":waves");
+    // The input script `mux-page` of the type writes the list in the form of the game.
+    assert_eq!(next_input(&mut session).await, "page \"Jo Ann\" Bob=:waves");
+}
+
+#[tokio::test]
+async fn one_page_with_breaks() {
+    let (mut session, mut client, _held) =
+        with_bound_editor("tinymux", "Bob pages: hi", "Bob").await;
+    // Ctrl+J adds a line to the editor, and Enter sends it.
+    client.send(b"one\n\ntwo\r");
+    assert_eq!(next_input(&mut session).await, "page Bob=one%r%rtwo");
 }
 
 #[tokio::test]

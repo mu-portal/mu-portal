@@ -1,0 +1,275 @@
+//! What a send key of a bound editor gives the server.
+
+mod support;
+
+use mu_model::{Command, Input, SendMode, Sent, TabFront};
+use support::{ARIA, Rig, block, id, listed, send_of};
+
+const LINES: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as pages right of main",
+    "editor as reply below pages",
+];
+
+/// The plan of [`LINES`] that binds `reply` to `to`.
+fn plan(to: &str) -> mu_proto::Plan {
+    let mut plan = support::grouped(LINES, &[("pages", &["pages"], &[], "player")]);
+    let table = mu_proto::EditorTable {
+        to: to.to_owned(),
+        ..Default::default()
+    };
+    plan.editors.insert("reply".to_owned(), table);
+    plan
+}
+
+/// A core that binds `reply` to `pages`, whose worlds have the page form `form`. The game of
+/// `alpha/aria` sent a page of Bob and one of Joe, and the tab `all` is in front.
+fn with_form(form: &str) -> Rig {
+    let rig = Rig::with_plan(plan("pages"));
+    let world = mu_proto::World {
+        reply_form: form.to_owned(),
+        ..listed(ARIA)
+    };
+    rig.port.feed(Input::Listed(Ok(vec![world])));
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+    rig.page(ARIA, "Joe pages: yo", &["pages"], &["Joe"]);
+    rig.take();
+    rig
+}
+
+fn bound() -> Rig {
+    with_form("page {names}={text}")
+}
+
+/// [`bound`] with the tab `name` in front.
+fn on(name: &str) -> Rig {
+    let rig = bound();
+    show(&rig, name);
+    rig
+}
+
+fn show(rig: &Rig, name: &str) {
+    let panes = rig.snapshot().panes;
+    let pane = panes
+        .iter()
+        .find(|pane| pane.key.block == block("pages") && !pane.tabs.is_empty())
+        .expect("the pane of the pages");
+    let tab = pane
+        .tabs
+        .iter()
+        .find(|tab| tab.name == name)
+        .expect("a tab");
+    rig.run(Command::TabFront(TabFront {
+        block: block("pages"),
+        tab: tab.id,
+    }));
+}
+
+/// Presses a send key with `mode` in `reply` with `text`, and gives the texts that the server
+/// then takes, one after the other.
+fn press(rig: &Rig, text: &str, mode: SendMode) -> (Sent, Vec<String>) {
+    let mut seen = rig.seen();
+    seen.editor = Some(block("reply"));
+    let sent = rig.core.send(seen, text.to_owned(), mode);
+    let mut texts = Vec::new();
+    while let Some(send) = send_of(&rig.take().0) {
+        texts.push(send.text().to_owned());
+        rig.accept(&send);
+    }
+    (sent, texts)
+}
+
+/// The texts of Enter with `text`, which the core takes.
+fn enter(rig: &Rig, text: &str) -> Vec<String> {
+    let (sent, texts) = press(rig, text, SendMode::Whole);
+    assert_eq!(sent, Sent::Taken, "{:?}", rig.warnings());
+    texts
+}
+
+/// The texts of Alt+Enter with `text`, which the core takes.
+fn each_line(rig: &Rig, text: &str) -> Vec<String> {
+    let (sent, texts) = press(rig, text, SendMode::EachLine);
+    assert_eq!(sent, Sent::Taken, "{:?}", rig.warnings());
+    texts
+}
+
+/// Enter with `text` sends nothing, keeps the text and gives one warning that holds `word`.
+fn refuses(rig: &Rig, text: &str, word: &str) {
+    assert_eq!(press(rig, text, SendMode::Whole), (Sent::Refused, vec![]));
+    let warnings = rig.warnings();
+    assert!(
+        matches!(warnings.as_slice(), [warning] if warning.contains(word)),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn a_reply_to_one_person() {
+    assert_eq!(
+        enter(&on("Bob"), "yes, one moment"),
+        ["page Bob=yes, one moment"]
+    );
+}
+
+#[test]
+fn a_pose() {
+    assert_eq!(
+        enter(&on("Joe"), ":jumps up and down"),
+        ["page Joe=:jumps up and down"]
+    );
+}
+
+#[test]
+fn a_semipose() {
+    assert_eq!(
+        enter(&on("Bob"), ";'s hand raises"),
+        ["page Bob=;'s hand raises"]
+    );
+}
+
+#[test]
+fn a_client_command() {
+    let rig = on("Bob");
+    assert_eq!(enter(&rig, "/pane-tab-prev pages"), Vec::<String>::new());
+    assert_eq!(rig.warnings(), Vec::<String>::new());
+}
+
+#[test]
+fn two_slashes() {
+    assert_eq!(enter(&on("Bob"), "//me waves"), ["page Bob=/me waves"]);
+}
+
+#[test]
+fn no_page_form() {
+    let rig = with_form("");
+    show(&rig, "Bob");
+    refuses(&rig, "hi", ARIA);
+}
+
+#[test]
+fn a_page_for_another_person() {
+    assert_eq!(enter(&on("Joe"), "p bob=hi"), ["p bob=hi"]);
+}
+
+#[test]
+fn an_equals_sign_on_the_second_line() {
+    assert_eq!(
+        enter(&on("Bob"), "page 3 is good\nx=1"),
+        ["page Bob=page 3 is good\nx=1"]
+    );
+}
+
+#[test]
+fn a_page_command_on_all() {
+    assert_eq!(enter(&bound(), "page bob=hi"), ["page bob=hi"]);
+}
+
+#[test]
+fn a_page_for_each_line() {
+    assert_eq!(
+        each_line(&on("Bob"), "one\ntwo"),
+        ["page Bob=one", "page Bob=two"]
+    );
+}
+
+#[test]
+fn a_blank_text() {
+    assert_eq!(enter(&on("Bob"), " \n\n"), Vec::<String>::new());
+}
+
+#[test]
+fn a_blank_line_between_two_pages() {
+    assert_eq!(
+        each_line(&on("Bob"), "one\n\ntwo"),
+        ["page Bob=one", "page Bob=two"]
+    );
+}
+
+#[test]
+fn a_page_for_each_line_of_a_new_page() {
+    assert_eq!(
+        each_line(&bound(), "Jo=one\ntwo"),
+        ["page Jo=one", "page Jo=two"]
+    );
+}
+
+#[test]
+fn a_page_command_of_two_lines() {
+    assert_eq!(
+        each_line(&on("Joe"), "p bob=one\ntwo"),
+        ["p bob=one", "page bob=two"]
+    );
+}
+
+#[test]
+fn a_bound_send_needs_the_shown_tab() {
+    let rig = on("Bob");
+    let mut seen = rig.seen();
+    seen.editor = Some(block("reply"));
+    show(&rig, "Joe");
+    rig.take();
+    let sent = rig.core.send(seen, "yes".to_owned(), SendMode::Whole);
+    assert_eq!(sent, Sent::Refused);
+    assert_eq!(send_of(&rig.take().0), None);
+    assert_eq!(
+        rig.warnings(),
+        ["the tab on the screen changed first, so this command sent nothing"]
+    );
+}
+
+#[test]
+fn a_new_page() {
+    let rig = bound();
+    assert_eq!(
+        enter(&rig, "Jo=meet at the inn"),
+        ["page Jo=meet at the inn"]
+    );
+    let front = rig.snapshot().targets.remove(&block("reply"));
+    assert_eq!(front, Some(mu_model::Target::All));
+}
+
+#[test]
+fn a_new_page_to_two_persons() {
+    // The input script of the type puts the names in the form of the game, on the server.
+    let rig = Rig::with_plan(plan("pages"));
+    let world = mu_proto::World {
+        reply_form: "page {names}={text}".to_owned(),
+        ..listed(ARIA)
+    };
+    rig.port.feed(Input::Listed(Ok(vec![world])));
+    rig.take();
+    assert_eq!(enter(&rig, "Jo Ann, Bob=hi"), ["page Jo Ann, Bob=hi"]);
+    assert_eq!(id(ARIA), rig.snapshot().focus.expect("a world"));
+}
+
+#[test]
+fn a_new_page_with_a_pose() {
+    assert_eq!(
+        enter(&bound(), "Joe=:jumps up and down"),
+        ["page Joe=:jumps up and down"]
+    );
+}
+
+#[test]
+fn a_pose_with_no_name() {
+    refuses(&bound(), ":smiles =)", "name=text");
+}
+
+#[test]
+fn an_equals_sign_after_the_first_line() {
+    refuses(&bound(), "Jo\nx=1", "name=text");
+}
+
+#[test]
+fn no_name() {
+    refuses(&bound(), "look", "name=text");
+}
+
+#[test]
+fn enter_with_no_target() {
+    let rig = Rig::with_plan(plan("none-placed"));
+    rig.port.feed(Input::Listed(Ok(vec![listed(ARIA)])));
+    rig.take();
+    refuses(&rig, "secret", "no target");
+}

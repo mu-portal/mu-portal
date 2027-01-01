@@ -82,7 +82,7 @@ impl State {
 
     /// The tab in front of the pane of the block `block` on the screen, or none for a pane with no
     /// tabs yet.
-    fn front_tab(&self, block: &BlockName) -> Option<TabId> {
+    pub(crate) fn front_tab(&self, block: &BlockName) -> Option<TabId> {
         self.tabs
             .get(&self.screen_key(block))
             .map(super::state::tabs::PaneTabs::front)
@@ -182,20 +182,35 @@ impl State {
         let world = world
             .or_else(|| self.focused())
             .ok_or_else(|| crate::texts::no_world("/pane-tab-send sent nothing"))?;
+        let line = self.page_line(world, persons, text, "/pane-tab-send")?;
+        Ok((world, line))
+    }
+
+    /// The line that pages `text` to `names` in the world `world`, by the page form of that world.
+    ///
+    /// # Errors
+    ///
+    /// The text of a warning of `by` for a world that does not show, and for one with no page form
+    /// or with one that breaks a rule.
+    pub(crate) fn page_line<S: AsRef<str>>(
+        &self,
+        world: WorldId,
+        names: &[S],
+        text: &str,
+        by: &str,
+    ) -> Result<String, String> {
         // The tab of a world stays after the world leaves the list.
         let index = self
             .session
             .find_shown(world)
-            .ok_or_else(|| tab_world_gone(self.session.name_of(world).unwrap_or_default()))?;
+            .ok_or_else(|| tab_world_gone(self.session.name_of(world).unwrap_or_default(), by))?;
         let of_world = self.session.at(index);
         let name = of_world.name();
         let form = of_world
             .reply()
-            .map_err(|reason| bad_page_form(name, reason))?;
-        let line = form
-            .write(persons, text)
-            .ok_or_else(|| no_page_form(name))?;
-        Ok((world, line))
+            .map_err(|reason| bad_page_form(name, reason, by))?;
+        form.write(names, text)
+            .ok_or_else(|| no_page_form(name, by))
     }
 
     /// Sends a reply with `text` to the persons of the tab in front, as a typed line of the world
