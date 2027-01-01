@@ -1,12 +1,14 @@
 //! The draft list: the content of the modal that lists the drafts of this device. A world and a
 //! typed text narrow them. It says which draft to pull or to delete.
 
+use mu_config::EditorTarget;
 use mu_model::rank::rank_words;
 use mu_model::{DraftAsk, DraftHolder, DraftId, ListedDraft, WorldId, clean};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::completion::{Anchor, NO_MATCH};
+use crate::drafts::target_words;
 use crate::entry_view::{Styles, erase_last};
 use crate::modal::ModalMove;
 use crate::model::{Owner, PaneKey};
@@ -78,6 +80,8 @@ pub struct DraftList {
     filter: String,
     /// Each draft but the one of the target, the newest first.
     drafts: Vec<ListedDraft>,
+    /// The target of each draft in the words of the label, or nothing for an unbound one.
+    targets: Vec<String>,
     /// The drafts of the scope that match, in the order of the screen: the best match last.
     rows: Vec<Row>,
     selected: Option<usize>,
@@ -103,6 +107,7 @@ impl DraftList {
             title: String::new(),
             filter: String::new(),
             drafts: Vec::new(),
+            targets: Vec::new(),
             rows: Vec::new(),
             selected: None,
             anchor,
@@ -119,13 +124,23 @@ impl DraftList {
         &self.target
     }
 
-    /// Follows the editor `from` to the key `to`, and the editor `to` to the key `from`.
+    /// Follows the editor `from` to the key `to`, and the editor `to` to the key `from`. The key
+    /// of the list keeps its tab, as the states of a bound editor do.
     pub(crate) fn swap(&mut self, from: &PaneKey, to: &PaneKey) {
-        if self.target == *from {
-            self.target = to.clone();
-        } else if self.target == *to {
-            self.target = from.clone();
-        }
+        let is =
+            |name: &PaneKey| self.target.owner == name.owner && self.target.block == name.block;
+        let name = if is(from) {
+            to
+        } else if is(to) {
+            from
+        } else {
+            return;
+        };
+        let tab = self.target.tab.take();
+        self.target = PaneKey {
+            tab,
+            ..name.clone()
+        };
     }
 
     /// Follows the world `from` to its new id `to`.
@@ -203,10 +218,20 @@ impl DraftList {
 
     /// Takes `drafts`, the newest first, without the draft `own` of the target. The selected draft
     /// stays selected. If it is gone, the row at its place is selected, or the last row.
-    pub(crate) fn set_drafts(&mut self, mut drafts: Vec<ListedDraft>, own: Option<DraftId>) {
+    pub(crate) fn set_drafts(
+        &mut self,
+        mut drafts: Vec<ListedDraft>,
+        own: Option<DraftId>,
+        words: &EditorTarget,
+    ) {
         let before = self.selected;
         let draft = self.selected_draft().map(|draft| draft.id);
         drafts.retain(|draft| Some(draft.id) != own);
+        let named = |draft: &ListedDraft| {
+            let target = draft.target.as_ref();
+            target.map_or_default(|target| one_line(&target_words(words, target)))
+        };
+        self.targets = drafts.iter().map(named).collect();
         self.drafts = drafts;
         self.state = State::Ready;
         self.build_at(before, draft);
@@ -266,6 +291,11 @@ impl DraftList {
             State::Ready => self.selected_draft().map(|draft| Choice::Pull(draft.id)),
             State::Asks(id) => Some(Choice::Delete(id)),
         }
+    }
+
+    /// The draft `id` of the list.
+    pub(crate) fn draft(&self, id: DraftId) -> Option<&ListedDraft> {
+        self.drafts.iter().find(|draft| draft.id == id)
     }
 
     /// The text of the draft `id` in the list.
@@ -409,10 +439,17 @@ impl DraftList {
         let age = |each: &ListedDraft| self.age_of(each);
         let columns = widest(&editor).min(quarter);
         let mut spans = column(&editor(draft), columns, styles.name, false, profile);
+        let target_widths = self.in_scope().map(|(at, _)| &self.targets[at]);
+        let target_widths = target_widths.map(|target| profile.width_of(target));
+        let targets = target_widths.max().unwrap_or_default().min(quarter);
+        if targets > 0 {
+            let target = &self.targets[row.draft];
+            spans.extend(column(target, targets, styles.argument, false, profile));
+        }
         if self.scope == Scope::All {
             let world = |each: &ListedDraft| self.name_of(each.world);
             // The name takes more than a quarter while the text keeps a quarter.
-            let others = columns + widest(&age) + 3 * GAP + quarter;
+            let others = columns + targets + widest(&age) + 3 * GAP + quarter;
             let columns = widest(&world).min(quarter.max(width.saturating_sub(others)));
             // The end of an unknown world tells it from the others.
             let keeps_end = self.known(draft.world).is_none();

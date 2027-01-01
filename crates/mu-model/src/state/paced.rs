@@ -8,6 +8,7 @@ use std::time::Duration;
 use mu_client::{SendId, WorldId};
 
 use crate::edge::PacedInfo;
+use crate::target::Line;
 
 /// The most texts of one paced send.
 pub(crate) const TEXTS_MAX: usize = 10_000;
@@ -29,7 +30,7 @@ struct Paced {
     /// The send of the text that is with the server.
     at_server: Option<SendId>,
     /// The typed texts for the world that wait for the end of the paced send, in their order.
-    kept: Vec<String>,
+    kept: Vec<Line>,
     /// The wait after an answer, before the next text goes.
     wait: Duration,
     /// Whether a stop came while a text was with the server. The paced send then ends at the
@@ -41,7 +42,7 @@ struct Paced {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Ended {
     world: WorldId,
-    kept: Vec<String>,
+    kept: Vec<Line>,
     taken: usize,
     total: usize,
 }
@@ -53,7 +54,7 @@ impl Ended {
     }
 
     /// The world of the paced send, and the typed texts that waited for its end, in their order.
-    pub(crate) fn into_kept(self) -> (WorldId, Vec<String>) {
+    pub(crate) fn into_kept(self) -> (WorldId, Vec<Line>) {
         (self.world, self.kept)
     }
 
@@ -163,7 +164,7 @@ impl PacedSends {
 
     /// Keeps the typed `texts` for `world` until its paced send ends. The caller makes sure that
     /// `world` has a paced send.
-    pub(crate) fn keep(&mut self, world: WorldId, texts: Vec<String>) {
+    pub(crate) fn keep(&mut self, world: WorldId, texts: Vec<Line>) {
         if let Some(paced) = self.worlds.get_mut(&world) {
             paced.kept.extend(texts);
         }

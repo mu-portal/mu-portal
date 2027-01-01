@@ -7,7 +7,7 @@ Keeps the unsent text of each editor of a client on the device, so that a quit, 
 ## Requirements
 
 ### Requirement: An editor gets its draft back
-A draft is the unsent text of one editor of one world. WHEN a client shows an editor of a world for the first time in its run, and a free draft of that world and that editor name exists, the client SHALL put the newest one in the editor, with the cursor at the end. A draft is free if no running client holds it. The client then holds the draft.
+A draft is the unsent text of one editor of one world, and for a bound editor of one target. WHEN a client shows an editor of a world for the first time in its run, and a free draft of that world, that editor name and that target exists, the client SHALL put the newest one in the editor, with the cursor at the end. A draft is free if no running client holds it. The client then holds the draft.
 
 #### Scenario: A quit and a restart
 - **GIVEN** the current world is `alpha/aria`, and its editor holds the two lines `one` and `two`
@@ -38,6 +38,11 @@ A draft is the unsent text of one editor of one world. WHEN a client shows an ed
 - **GIVEN** a free draft `two` of the editor `notes` of `alpha/aria`, and a layout with no `notes`
 - **WHEN** the user changes to a layout with `notes`
 - **THEN** `notes` holds `two`
+
+#### Scenario: A draft of a conversation after a restart
+- **GIVEN** the editor `reply`, bound to an output of pages, holds `yes, one mom` for the tab `Bob` of `alpha/aria`, and the draft is saved
+- **WHEN** the user quits, starts `mu client` again and clicks the tab `Bob`
+- **THEN** `reply` holds `yes, one mom`, and on the tab `all` it does not
 
 ### Requirement: Each running client holds its own drafts
 A client SHALL NOT read into an editor, change or remove a draft that another running client holds. The drafts of a client SHALL be free after its process ends, whatever ended it.

@@ -3,10 +3,11 @@
 
 use std::time::Duration;
 
+use mu_config::EditorTarget;
 use mu_config::layout::BlockKind;
 use mu_model::{
-    Draft, DraftAsk, DraftId, DraftRefusal, DraftReply, Level, ListedDraft, draft_too_large,
-    over_draft_max,
+    Draft, DraftAsk, DraftId, DraftRefusal, DraftReply, DraftTarget, Level, ListedDraft, TabKey,
+    TabPart, Target, WorldId, draft_too_large, other_target, over_draft_max, persons_key,
 };
 
 use crate::draft_list::DraftList;
@@ -23,6 +24,8 @@ const SAVE_PAUSE: Duration = Duration::from_secs(1);
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EditorDraft {
     id: Known,
+    /// The target of a bound editor, as a tab spells it, or none while no tab gave it.
+    target: Option<DraftTarget>,
     /// The last save, or none after an empty text. With none, the next save writes each text that is
     /// not empty, and an empty one ends the draft of the editor.
     saved: Option<Saved>,
@@ -77,6 +80,13 @@ struct Walk {
 }
 
 impl EditorDraft {
+    /// The target of the draft of the editor of `key`, or none for an editor with no binding. A
+    /// bound editor that no tab gave a target has the one of its key.
+    fn target_of(&self, key: &PaneKey) -> Option<DraftTarget> {
+        let of_key = || key.tab.as_ref().map(tab_target);
+        self.target.clone().or_else(of_key)
+    }
+
     /// Notes that the text, the world or the name of the editor can change now.
     pub(crate) const fn touch(&mut self) {
         self.touched = true;
@@ -139,7 +149,7 @@ impl EditorState {
     }
 
     /// The text that the client saves for the editor.
-    fn draft_text(&self) -> String {
+    pub(crate) fn draft_text(&self) -> String {
         match &self.draft.walk {
             Some(walk) if self.shows_entry() => walk.kept.clone(),
             _ => self.text(),
@@ -225,6 +235,32 @@ impl EditorState {
     }
 }
 
+/// The form of `target` that the file of the drafts keeps.
+fn draft_target(target: &Target) -> DraftTarget {
+    match target {
+        Target::Missing => DraftTarget::Missing,
+        Target::All => DraftTarget::Persons(Vec::new()),
+        Target::Conversation(conversation) => DraftTarget::Persons(conversation.persons.clone()),
+    }
+}
+
+/// The target of the editor with the tab key `tab`.
+fn tab_target(tab: &TabKey) -> DraftTarget {
+    match &tab.part {
+        TabPart::Stream(_) => DraftTarget::Missing,
+        TabPart::Persons(names) => DraftTarget::Persons(names.clone()),
+    }
+}
+
+/// What the row of the draft list says for `target`, in the words of the label.
+pub(crate) fn target_words(words: &EditorTarget, target: &DraftTarget) -> String {
+    match target {
+        DraftTarget::Missing => words.no_target.clone(),
+        DraftTarget::Persons(names) if names.is_empty() => words.new_page.clone(),
+        DraftTarget::Persons(names) => words.label.render(&names.join("+")),
+    }
+}
+
 /// When a save starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Save {
@@ -304,18 +340,48 @@ impl Model {
         })
     }
 
+    /// The editors of the layout of `world`, the current one, and their targets: each unbound
+    /// editor, and each bound one one time for each tab of its output and one for its target.
+    fn draft_places(&self, world: WorldId) -> Vec<(PaneKey, Option<DraftTarget>)> {
+        let layout = &self.seen.layout.layout;
+        let mut places = Vec::new();
+        for block in layout.names_of(BlockKind::Editor) {
+            let Some(target) = self.seen.targets.get(block) else {
+                places.push((PaneKey::new(Owner::World(world), block.clone()), None));
+                continue;
+            };
+            let output = layout.editors().get(block);
+            for tab in output.map_or(&[][..], |output| self.tabs_of_block(output)) {
+                let Some(persons) = &tab.persons else {
+                    continue;
+                };
+                let owner = Owner::World(tab.world.unwrap_or(world));
+                let key = PaneKey {
+                    tab: Some(persons_key(persons)),
+                    ..PaneKey::new(owner, block.clone())
+                };
+                places.push((key, Some(DraftTarget::Persons(persons.clone()))));
+            }
+            let key = self.editor_key(Some(world), block);
+            places.push((key, Some(draft_target(target))));
+        }
+        places
+    }
+
     fn ask_drafts(&mut self) {
         if let Some(world) = self.seen.focus {
-            for block in self.seen.layout.layout.names_of(BlockKind::Editor) {
-                let key = PaneKey::new(Owner::World(world), block.clone());
-                self.editors.at(key, &self.caps);
+            for (key, target) in self.draft_places(world) {
+                let state = self.editors.at(key, &self.caps);
+                if target.is_some() {
+                    state.draft.target = target;
+                }
             }
         }
         let core = self.core().clone();
         for (world, key, state) in self.editors.of_worlds() {
             if matches!(state.draft.id, Known::No) {
                 state.draft.id = Known::Asked {
-                    ask: core.ask_draft(world, key.block.clone()),
+                    ask: core.ask_draft(world, key.block.clone(), state.draft.target_of(key)),
                     of: key.clone(),
                 };
             }
@@ -334,8 +400,8 @@ impl Model {
     }
 
     /// The key of the editor with the input focus.
-    fn input_key(&self) -> PaneKey {
-        PaneKey::new(Owner::of(self.seen.focus), self.input_block())
+    pub(crate) fn input_key(&self) -> PaneKey {
+        self.editor_key(self.seen.focus, &self.input_block())
     }
 
     /// Gives `draft` to the editor that asked for it with `asked`.
@@ -393,7 +459,7 @@ impl Model {
         if let Ok(drafts) = result {
             let target = self.editors.get(list.target());
             let own = target.and_then(|state| state.draft.known_id());
-            list.set_drafts(drafts, own);
+            list.set_drafts(drafts, own, &self.seen.configuration.target);
         } else {
             self.modal = None;
         }
@@ -423,6 +489,18 @@ impl Model {
             self.say(Level::Warning, "a pull needs a current world", false);
             return;
         };
+        let state = self.editors.at(target.clone(), &self.caps);
+        let own = state.draft.target_of(&target);
+        let theirs = self.draft_list().and_then(|list| {
+            let draft = list.draft(id)?;
+            Some((draft.world, draft.target.clone()?))
+        });
+        if let Some((of, theirs)) = theirs
+            && (of != world || own.as_ref() != Some(&theirs))
+        {
+            self.say(Level::Warning, &other_target(theirs), false);
+            return;
+        }
         if self.waits_for_drafts() {
             return;
         }
@@ -437,7 +515,7 @@ impl Model {
         let leave = state.draft.known_id();
         let ask = self
             .core()
-            .pull_draft(id, world, target.block.clone(), leave);
+            .pull_draft(id, world, target.block.clone(), own, leave);
         self.begin_source(ask, id, None);
         self.editors.at(target, &self.caps).begin(Pending {
             ask,
@@ -520,10 +598,11 @@ impl Model {
             return;
         };
         let mut text = draft.text;
-        let mut walks = vec![world];
+        let mut walks = vec![(world, key.tab.clone())];
         // The texts that are still drafts after the pull.
         let mut drafts = Vec::new();
         if let Some((world, key)) = source {
+            let tab = key.tab.clone();
             let state = self.editors.at(key, &self.caps);
             let live = state.draft_text();
             state.lose_draft();
@@ -531,14 +610,14 @@ impl Model {
                 text = live;
             }
             drafts.push(text.clone());
-            walks.push(world);
+            walks.push((world, tab));
         }
         let has_input = key == focus;
         let state = self.editors.at(key, &self.caps);
         drafts.push(state.draft_text());
         state.take_pulled(draft.id, &text, &before);
-        for world in walks {
-            self.core().end_walk(world, drafts.clone());
+        for (world, tab) in walks {
+            self.core().end_walk(world, tab, drafts.clone());
         }
         if has_input {
             self.editors.completion_mut().edited();
@@ -550,7 +629,7 @@ impl Model {
     /// not work, no editor changes. An open list loads again.
     fn draft_deleted(&mut self, ask: DraftAsk, result: &Result<(), DraftRefusal>) {
         let mut emptied = None;
-        for (world, _, state) in self.editors.of_worlds() {
+        for (world, key, state) in self.editors.of_worlds() {
             let Some(shown) = state.end_pending(ask) else {
                 continue;
             };
@@ -559,13 +638,13 @@ impl Model {
             }
             if state.draft_text() == shown {
                 state.lose_draft();
-                emptied = Some((world, shown));
+                emptied = Some((world, key.tab.clone(), shown));
             } else {
                 state.renew_draft();
             }
         }
-        if let Some((world, deleted)) = emptied {
-            self.core().end_walk(world, vec![deleted]);
+        if let Some((world, tab, deleted)) = emptied {
+            self.core().end_walk(world, tab, vec![deleted]);
             self.editors.completion_mut().edited();
         }
         if self.draft_list().is_some_and(|list| list.waits()) {
@@ -595,7 +674,8 @@ impl Model {
                 continue;
             }
             let id = state.draft.known_id();
-            let id = core.save_draft(id, world, key.block.clone(), text.clone());
+            let target = state.draft.target_of(key);
+            let id = core.save_draft(id, world, key.block.clone(), target, text.clone());
             state.draft.id = Known::Yes(id);
             state.draft.saved = (!text.is_empty()).then(|| Saved {
                 key: key.clone(),

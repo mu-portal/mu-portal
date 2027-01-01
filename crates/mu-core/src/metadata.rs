@@ -21,6 +21,10 @@ const REPLY: &str = "mu.reply";
 /// The value of [`REPLY`] for a line of the list of players that mu asked for.
 const PLAYER_NAMES: &str = "player_names";
 
+/// The key of a `typed` event of a bound editor. Its value is a JSON array of the names of the
+/// persons that the text was for, and an empty array for the tab `all`.
+const TYPED_TO: &str = "mu.typed_to";
+
 /// Metadata that breaks a rule. The text names the key, if one key is the cause, and it never holds
 /// a value.
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
@@ -81,6 +85,23 @@ impl Metadata {
             REPLY.to_owned(),
             PLAYER_NAMES.to_owned(),
         )]))
+    }
+
+    /// The metadata of a `typed` event of a bound editor that had the text for `names`. No name
+    /// is the tab `all`.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError::Size`] if the names are too long.
+    pub fn typed_to(names: &[String]) -> Result<Self, MetadataError> {
+        let value = serde_json::Value::from(names).to_string();
+        Self::new([(TYPED_TO.to_owned(), value)])
+    }
+
+    /// The names that [`Metadata::typed_to`] got, or none for an event of no bound editor.
+    #[must_use]
+    pub fn destination(&self) -> Option<Vec<String>> {
+        serde_json::from_str(self.0.get(TYPED_TO)?).ok()
     }
 
     /// The metadata of an event that an older format stored with the streams `streams`.

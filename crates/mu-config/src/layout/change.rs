@@ -54,17 +54,6 @@ pub enum Leftover {
     Replaced,
 }
 
-/// The notice of a rename to `block` that met a leftover table.
-#[must_use]
-pub fn leftover_notice(block: &BlockName, leftover: Leftover) -> String {
-    match leftover {
-        Leftover::Taken => format!("{block} took the table [outputs.{block}] that no block used"),
-        Leftover::Replaced => {
-            format!("the table of {block} replaced a table [outputs.{block}] that no block used")
-        }
-    }
-}
-
 /// One line of a plan, by its number or by the name of its block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LineRef {
@@ -110,6 +99,8 @@ pub enum Change {
     Delete(LineRef),
     /// Change the table of this output.
     Output(BlockName, TableChange),
+    /// Bind this editor to this output, or remove its binding.
+    Editor(BlockName, Option<BlockName>),
     /// Set the quiet streams.
     Quiet(Patterns),
     /// Give the block of the first name the second name.
@@ -179,6 +170,26 @@ fn percent_range(total: u16, dir: Dir) -> Option<(u32, u32)> {
 }
 
 impl Layout {
+    /// The notice of a rename to `block`, a block of this layout, that met a leftover table.
+    #[must_use]
+    pub fn leftover_notice(&self, block: &BlockName, leftover: Leftover) -> String {
+        let tables = if self.holds(BlockKind::Editor, block) {
+            "editors"
+        } else {
+            "outputs"
+        };
+        match leftover {
+            Leftover::Taken => {
+                format!("{block} took the table [{tables}.{block}] that no block used")
+            }
+            Leftover::Replaced => {
+                format!(
+                    "the table of {block} replaced a table [{tables}.{block}] that no block used"
+                )
+            }
+        }
+    }
+
     /// Applies `change`.
     ///
     /// # Errors
@@ -201,6 +212,7 @@ impl Layout {
             Change::Delete(line) => self.delete(&line).map(edited),
             Change::Output(block, change) => self.set_table(&block, change).map(edited),
             Change::Quiet(quiet) => self.set_quiet(quiet).map(edited),
+            Change::Editor(editor, output) => self.set_editor(&editor, output).map(edited),
             Change::Rename(old, new) => self.rename(&old, &new),
         }
     }
@@ -289,9 +301,9 @@ impl Layout {
         self.with_steps(lines)
     }
 
-    /// Gives the block `old` the name `new`: on its line, in each anchor and for its table. The
-    /// order of the lines stays. An output keeps what it shows: unless mu gave `old`, a table
-    /// with no `show` gets the streams that `old` gave.
+    /// Gives the block `old` the name `new`: on its line, in each anchor, for its table and in
+    /// each `to` of an editor. The order of the lines stays. An output keeps what it shows: unless
+    /// mu gave `old`, a table with no `show` gets the streams that `old` gave.
     ///
     /// # Errors
     ///
@@ -322,13 +334,28 @@ impl Layout {
                 .collect();
             table.show = Some(table::list("show", &texts)?);
         }
-        let leftover = if table == OutputTable::default() {
+        let mut editors = self.editors.clone();
+        let leftover = if self.steps[index].kind == BlockKind::Editor {
+            match editors.remove(old) {
+                Some(output) => editors
+                    .insert(new.clone(), output)
+                    .map(|_| Leftover::Replaced),
+                None => editors.contains_key(new).then_some(Leftover::Taken),
+            }
+        } else if table == OutputTable::default() {
             outputs.contains_key(new).then_some(Leftover::Taken)
         } else {
             outputs
                 .insert(new.clone(), table)
                 .map(|_| Leftover::Replaced)
         };
+        // An editor renamed onto the name of a leftover table of an output is refused below.
+        if self.steps[index].kind == BlockKind::Output {
+            editors
+                .values_mut()
+                .filter(|output| *output == old)
+                .for_each(|output| output.clone_from(new));
+        }
         let renamed = |block: &mut BlockName| {
             if block == old {
                 block.clone_from(new);
@@ -344,7 +371,7 @@ impl Layout {
             }
         }
         Ok(Changed {
-            layout: Self::from_parts(steps, self.quiet.clone(), outputs)?,
+            layout: Self::from_parts(steps, self.quiet.clone(), outputs, editors)?,
             rewritten: false,
             lost: Vec::new(),
             leftover,

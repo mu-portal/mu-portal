@@ -40,12 +40,15 @@ pub use entries::{
 pub use field::{BadField, Field, field_text};
 pub use filter::{ControlMap, REPORT, STORE, filter};
 pub use key::{Key, KeyName, KeyNameError, KeySequence, LEADER, Modifiers, SEQUENCE_MAX, Step};
-pub use label::{CountPart, FieldError, LABEL_DEFAULT, LABEL_MAX, Label, LabelField, Segment};
+pub use label::{
+    CountPart, FieldError, LABEL_DEFAULT, LABEL_MAX, Label, LabelField, Segment, TargetLabel,
+};
 pub use layer::{
-    ANSWERS, Binding, ClientLayer, CountLabels, Echo, EditorCounts, EditorCountsTable, FIELD_PATHS,
-    IdleMinutes, KEYS_TABLE, KeyError, KeyTables, KeyValue, LEADER_ENTRY, NONE, NotifyTable, Seen,
-    SeenRules, Statusline, Tabs, TimeDividers, TimeDividersTable, WORLD_LAYOUTS_TABLE,
-    check_fields, check_keys, drop_shadowed, key_tables, keyed_path, no_way_out, world_of_binding,
+    ANSWERS, Binding, ClientLayer, CountLabels, Echo, EditorCounts, EditorCountsTable,
+    EditorTarget, EditorTargetTable, FIELD_PATHS, IdleMinutes, KEYS_TABLE, KeyError, KeyTables,
+    KeyValue, LEADER_ENTRY, NONE, NotifyTable, Seen, SeenRules, Statusline, Tabs, TimeDividers,
+    TimeDividersTable, WORLD_LAYOUTS_TABLE, check_fields, check_keys, drop_shadowed, key_tables,
+    keyed_path, no_way_out, world_of_binding,
 };
 pub use names::{
     DEVICE_MAX, DeviceName, Kind, LayoutName, NameError, Os, SurfaceName, free_name, listed,

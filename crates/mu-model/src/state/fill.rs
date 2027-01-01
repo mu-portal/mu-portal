@@ -11,12 +11,13 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use mu_client::{NamedWorld, WorldId};
 use mu_proto::{Event, SearchLinesResponse};
 
-use crate::edge::{Level, Owner, StatePart};
+use crate::edge::{Level, Owner, StatePart, TabKey};
 use crate::history::HISTORY_LIMIT;
 use crate::input::{CallError, Effect, FillKind, TypedId};
 use crate::state::State;
 use crate::state::search::{Answered, LineRules, sent_text};
 use crate::state::session::World;
+use crate::target::{Typed, persons_key};
 
 /// The most events of one step of a fill.
 const STEP: u32 = 200;
@@ -40,14 +41,8 @@ struct Recording {
     call: TypedId,
     /// The count of the Resets when the player typed the text of the call.
     resets: u64,
-    waiting: VecDeque<Typed>,
-}
-
-/// A typed text, and the count of the Resets when the player typed it.
-#[derive(Debug)]
-struct Typed {
-    text: String,
-    resets: u64,
+    /// Each text that waits, with the count of the Resets when the player typed it.
+    waiting: VecDeque<(Typed, u64)>,
 }
 
 /// What the answer of a call ends.
@@ -57,17 +52,17 @@ struct Recorded {
     /// The count of the Resets when the player typed the text of the call.
     resets: u64,
     /// The next call of the world and its text, which go now.
-    next: Option<(TypedId, String)>,
+    next: Option<(TypedId, Typed)>,
 }
 
 impl TypedQueue {
     /// Adds a text of `world`. Gives its call if it goes now, and none if the text waits.
     #[must_use = "the call that this gives must go"]
-    fn push(&mut self, world: WorldId, text: String, resets: u64) -> Option<(TypedId, String)> {
+    fn push(&mut self, world: WorldId, typed: Typed, resets: u64) -> Option<(TypedId, Typed)> {
         match self.worlds.entry(world) {
             Entry::Occupied(mut recording) => {
                 let waiting = &mut recording.get_mut().waiting;
-                waiting.push_back(Typed { text, resets });
+                waiting.push_back((typed, resets));
                 None
             }
             Entry::Vacant(free) => {
@@ -78,7 +73,7 @@ impl TypedQueue {
                     resets,
                     waiting: VecDeque::new(),
                 });
-                Some((call, text))
+                Some((call, typed))
             }
         }
     }
@@ -87,11 +82,11 @@ impl TypedQueue {
     fn answered(&mut self, call: TypedId) -> Option<Recorded> {
         let (&world, recording) = self.worlds.iter_mut().find(|(_, each)| each.call == call)?;
         let resets = recording.resets;
-        let next = if let Some(typed) = recording.waiting.pop_front() {
+        let next = if let Some((typed, typed_resets)) = recording.waiting.pop_front() {
             self.calls += 1;
             recording.call = TypedId(self.calls);
-            recording.resets = typed.resets;
-            Some((recording.call, typed.text))
+            recording.resets = typed_resets;
+            Some((recording.call, typed))
         } else {
             self.worlds.remove(&world);
             None
@@ -143,6 +138,13 @@ struct Own {
     held: VecDeque<Held>,
 }
 
+/// The part of the history of the `typed` event `event`: the tab of its destination, or none for
+/// a text of an editor with no binding.
+fn typed_tab(event: &Event) -> Option<TabKey> {
+    let to = event.typed_to.as_option()?;
+    Some(persons_key(&to.names))
+}
+
 /// Where the fill of a world is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Status {
@@ -159,7 +161,11 @@ enum Status {
 /// An item of the stream or of the fill that waits for the answers of `RecordTyped`.
 #[derive(Debug)]
 enum Held {
-    Event { seq: u64, text: String },
+    Event {
+        seq: u64,
+        tab: Option<TabKey>,
+        text: String,
+    },
     Step(Box<SearchLinesResponse>),
 }
 
@@ -169,8 +175,10 @@ struct Running {
     world: WorldId,
     bound: u64,
     kind: FillKind,
-    /// The kept texts, the newest first.
-    kept: Vec<String>,
+    /// The kept texts with their parts of the history, the newest first.
+    kept: Vec<(Option<TabKey>, String)>,
+    /// The place in `kept` of the text of each part that the read kept last.
+    last: HashMap<Option<TabKey>, usize>,
     /// Whether the read of the kind `Typed` found an event.
     found: bool,
     /// The next step reads the events below this number.
@@ -193,8 +201,8 @@ enum Step {
 enum Stepped {
     /// The fill reads on.
     More,
-    /// The fill ended with these texts, the newest first.
-    Done(WorldId, Vec<String>),
+    /// The fill ended with these texts and their parts of the history, the newest first.
+    Done(WorldId, Vec<(Option<TabKey>, String)>),
 }
 
 impl Fills {
@@ -303,12 +311,13 @@ impl Fills {
 
     /// Holds the `typed` event `seq` of `world` while a call of the world has no answer. `true` if
     /// it holds it.
-    fn hold_event(&mut self, world: WorldId, seq: u64, text: &str) -> bool {
+    fn hold_event(&mut self, world: WorldId, seq: u64, tab: Option<&TabKey>, text: &str) -> bool {
         let Some(own) = self.worlds.get_mut(&world).filter(|own| own.open > 0) else {
             return false;
         };
         own.held.push_back(Held::Event {
             seq,
+            tab: tab.cloned(),
             text: text.to_owned(),
         });
         true
@@ -346,6 +355,7 @@ impl Fills {
                     continue;
                 }
                 self.running = Some(Running {
+                    last: HashMap::new(),
                     world,
                     bound,
                     kind: FillKind::Typed,
@@ -408,12 +418,16 @@ impl Fills {
                 FillKind::Typed => event.text.clone(),
                 FillKind::Sent => convert(event),
             };
-            // A push in the order of the journal drops a text that equals the newest entry, so a
-            // read from the newest event drops a text that equals the one that it kept last.
-            if text.is_empty() || running.kept.last() == Some(&text) {
+            // A push in the order of the journal drops a text that equals the newest entry of its
+            // part, so a read from the newest event drops a text that equals the one that it kept
+            // last for the part.
+            let tab = typed_tab(event);
+            let last = running.last.get(&tab).map(|at| &running.kept[*at].1);
+            if text.is_empty() || last == Some(&text) {
                 continue;
             }
-            running.kept.push(text);
+            running.last.insert(tab.clone(), running.kept.len());
+            running.kept.push((tab, text));
             if running.kept.len() == HISTORY_LIMIT {
                 break;
             }
@@ -444,15 +458,19 @@ impl Fills {
 }
 
 impl State {
-    /// Records `text`, which the player typed for `world`. Its call goes after the answers for the
+    /// Records `typed`, which the player typed for `world`. Its call goes after the answers for the
     /// texts of that world before it.
-    pub(crate) fn record_typed(&mut self, world: &NamedWorld, text: String) {
+    pub(crate) fn record_typed(&mut self, world: &NamedWorld, typed: Typed) {
         self.fills.call(world.id());
         let resets = self.fills.resets();
-        if let Some((call, text)) = self.typed.push(world.id(), text, resets) {
+        if let Some((call, Typed { text, to })) = self.typed.push(world.id(), typed, resets) {
             let world = world.clone();
-            self.outbox
-                .effect(Effect::RecordTyped { call, world, text });
+            self.outbox.effect(Effect::RecordTyped {
+                call,
+                world,
+                text,
+                to,
+            });
         }
     }
 
@@ -471,15 +489,21 @@ impl State {
             self.warn_unlisted(world);
         }
         if let Some(index) = self.session.find(world)
-            && let Some((call, text)) = next
+            && let Some((call, Typed { text, to })) = next
         {
             let world = self.session.at(index).named().clone();
-            self.outbox
-                .effect(Effect::RecordTyped { call, world, text });
+            self.outbox.effect(Effect::RecordTyped {
+                call,
+                world,
+                text,
+                to,
+            });
         }
         for held in self.fills.answered(world, resets, result.ok()) {
             match held {
-                Held::Event { seq, text } => self.typed_event(world, seq, &text),
+                Held::Event { seq, tab, text } => {
+                    self.typed_event(world, seq, tab.as_ref(), &text);
+                }
                 Held::Step(answer) => self.fill_step(world, &answer),
             }
         }
@@ -492,19 +516,21 @@ impl State {
         if self.session.find(world).is_none() {
             return;
         }
-        if !self.fills.hold_event(world, event.seq, &event.text) {
-            self.typed_event(world, event.seq, &event.text);
+        let tab = typed_tab(event);
+        let tab = tab.as_ref();
+        if !self.fills.hold_event(world, event.seq, tab, &event.text) {
+            self.typed_event(world, event.seq, tab, &event.text);
         }
     }
 
     /// A `typed` event that no call holds: a text of another client, or a text that this client
     /// typed before the last Reset, joins the history.
-    fn typed_event(&mut self, world: WorldId, seq: u64, text: &str) {
+    fn typed_event(&mut self, world: WorldId, seq: u64, tab: Option<&TabKey>, text: &str) {
         if !self.fills.joins(world, seq) {
             return;
         }
         if let Some(index) = self.session.find(world)
-            && self.session.at_mut(index).history_mut().arrive(text)
+            && self.session.at_mut(index).history_mut().arrive(tab, text)
         {
             self.outbox.mark(StatePart::History);
         }
@@ -589,11 +615,12 @@ impl State {
             return;
         };
         let history = self.session.at_mut(index).history_mut();
-        // The newest text of the journal and the oldest entry are neighbors, so a text that
-        // equals that entry is one push.
-        if !kept.is_empty() && kept.first().map(String::as_str) == history.get(0) {
-            kept.remove(0);
-        }
+        // The newest text of the journal and the oldest entry of its part are neighbors, so a
+        // text that equals that entry is one push.
+        let mut newest = HashSet::new();
+        kept.retain(|(tab, text)| {
+            !newest.insert(tab.clone()) || history.get(tab.as_ref(), 0) != Some(text.as_str())
+        });
         kept.reverse();
         if history.prepend(kept) > 0 {
             self.outbox.mark(StatePart::History);
@@ -630,7 +657,7 @@ impl State {
         };
         let rules = LineRules::new(&line_break, self.game_blink);
         match self.searches.answered(result, rules) {
-            Answered::Next(next) => self.outbox.effects(next),
+            Answered::Next(next) => self.outbox.effects(next.map(|next| *next)),
             Answered::Fill(result) => self.on_fill(result, said),
         }
     }

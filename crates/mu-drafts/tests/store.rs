@@ -12,8 +12,8 @@ use std::thread;
 use mu_client::WorldId;
 use mu_config::layout::BlockName;
 use mu_drafts::{
-    DRAFTS_FILE, Draft, DraftHolder, DraftId, DraftStore, DraftsError, LOCKS_DIR, ListedDraft,
-    TakeError,
+    DRAFTS_FILE, Draft, DraftHolder, DraftId, DraftStore, DraftTarget, DraftsError, LOCKS_DIR,
+    ListedDraft, TakeError,
 };
 use mu_identity::private_file::PrivateFileError;
 use proptest::prelude::*;
@@ -43,14 +43,14 @@ fn data_dir() -> TempDir {
 fn put(store: &DraftStore, name: &str, text: &str, changed_ms: i64) -> DraftId {
     let id = DraftId::generate();
     store
-        .put(id, world(), &editor(name), text, changed_ms)
+        .put(id, world(), &editor(name), None, text, changed_ms)
         .unwrap();
     id
 }
 
 /// The text that `store` takes for the editor `name`.
 fn take(store: &mut DraftStore, name: &str) -> Option<String> {
-    let draft = store.take(world(), &editor(name)).unwrap();
+    let draft = store.take(world(), &editor(name), None).unwrap();
     draft.map(|draft| draft.text)
 }
 
@@ -61,7 +61,7 @@ fn pull(
     leave: Option<DraftId>,
     now_ms: i64,
 ) -> Result<Draft, TakeError> {
-    store.pull(id, world(), &editor("editor"), leave, now_ms)
+    store.pull(id, world(), &editor("editor"), None, leave, now_ms)
 }
 
 /// The text and the holder of each draft, as `store` lists them.
@@ -97,12 +97,14 @@ fn a_put_with_a_known_id_replaces_the_text() {
     let dir = data_dir();
     let store = DraftStore::open(dir.path()).unwrap();
     let id = put(&store, "editor", "one", 1);
-    store.put(id, world(), &editor("editor"), "two", 2).unwrap();
+    store
+        .put(id, world(), &editor("editor"), None, "two", 2)
+        .unwrap();
     drop(store);
     let mut next = DraftStore::open(dir.path()).unwrap();
     let text = "two".to_owned();
     assert_eq!(
-        next.take(world(), &editor("editor")).unwrap(),
+        next.take(world(), &editor("editor"), None).unwrap(),
         Some(Draft { id, text })
     );
     assert_eq!(take(&mut next, "editor"), None);
@@ -114,11 +116,13 @@ fn a_put_moves_a_draft_to_another_editor_and_world() {
     let store = DraftStore::open(dir.path()).unwrap();
     let id = put(&store, "notes", "one", 1);
     let other = WorldId::parse(OTHER_WORLD).unwrap();
-    store.put(id, other, &editor("log"), "one", 2).unwrap();
+    store
+        .put(id, other, &editor("log"), None, "one", 2)
+        .unwrap();
     drop(store);
     let mut next = DraftStore::open(dir.path()).unwrap();
     assert_eq!(take(&mut next, "notes"), None);
-    let moved = next.take(other, &editor("log")).unwrap();
+    let moved = next.take(other, &editor("log"), None).unwrap();
     assert_eq!(moved.map(|draft| draft.id), Some(id));
 }
 
@@ -181,6 +185,43 @@ fn a_file_of_the_format_1() {
 }
 
 #[test]
+fn a_draft_goes_only_to_its_target() {
+    let dir = data_dir();
+    let store = DraftStore::open(dir.path()).unwrap();
+    let persons = |names: &str| DraftTarget::Persons(names.split(' ').map(str::to_owned).collect());
+    let targets = [
+        (None, "plain"),
+        (Some(DraftTarget::Missing), "no target"),
+        (Some(DraftTarget::Persons(Vec::new())), "all"),
+        (Some(persons("Al Bo")), "two"),
+    ];
+    for (changed_ms, (target, text)) in (1..).zip(&targets) {
+        let id = DraftId::generate();
+        store
+            .put(
+                id,
+                world(),
+                &editor("reply"),
+                target.as_ref(),
+                text,
+                changed_ms,
+            )
+            .unwrap();
+    }
+    drop(store);
+    let mut next = DraftStore::open(dir.path()).unwrap();
+    let mut take = |target: Option<&DraftTarget>| {
+        let draft = next.take(world(), &editor("reply"), target).unwrap();
+        draft.map(|draft| draft.text)
+    };
+    assert_eq!(take(Some(&persons("bo AL"))).as_deref(), Some("two"));
+    assert_eq!(take(Some(&persons("Al"))), None);
+    for (target, text) in &targets[..3] {
+        assert_eq!(take(target.as_ref()).as_deref(), Some(*text));
+    }
+}
+
+#[test]
 fn the_newest_free_draft_comes_first_and_the_older_one_waits() {
     let dir = data_dir();
     let store = DraftStore::open(dir.path()).unwrap();
@@ -201,7 +242,10 @@ fn of_two_drafts_with_one_time_the_higher_id_comes_first() {
     ids.sort_by_key(ToString::to_string);
     drop(store);
     let mut next = DraftStore::open(dir.path()).unwrap();
-    let taken = next.take(world(), &editor("editor")).unwrap().unwrap();
+    let taken = next
+        .take(world(), &editor("editor"), None)
+        .unwrap()
+        .unwrap();
     assert_eq!(taken.id, ids[1]);
 }
 
@@ -226,7 +270,7 @@ fn a_held_draft_stays() {
     assert_eq!(take(&mut other, "editor"), None);
     assert!(!other.end(id).unwrap());
     let error = other
-        .put(id, world(), &editor("editor"), "two", 2)
+        .put(id, world(), &editor("editor"), None, "two", 2)
         .unwrap_err();
     assert!(matches!(error, DraftsError::Held(_)), "{error}");
     drop(holder);
@@ -329,7 +373,7 @@ fn a_holder_that_is_no_id_of_a_run_holds_nothing() {
     fs::write(&outside, "").unwrap();
     let _held = mu_config::lock::lock_file(&outside).unwrap();
     change(dir.path(), "UPDATE drafts SET holder = '../outside'");
-    let draft = store.take(world(), &editor("editor")).unwrap();
+    let draft = store.take(world(), &editor("editor"), None).unwrap();
     assert_eq!(draft.map(|draft| draft.id), Some(id));
 }
 
@@ -339,7 +383,7 @@ fn a_draft_with_a_wrong_id_gets_no_holder() {
     let mut store = DraftStore::open(dir.path()).unwrap();
     put(&store, "editor", "one", 1);
     change(dir.path(), "UPDATE drafts SET id = 'wrong', holder = NULL");
-    let error = store.take(world(), &editor("editor")).unwrap_err();
+    let error = store.take(world(), &editor("editor"), None).unwrap_err();
     assert!(matches!(error, DraftsError::WrongId { .. }), "{error}");
     // The row still has no holder, so this finds it.
     change(
@@ -359,12 +403,15 @@ fn a_list_holds_each_draft_with_its_place_and_its_holder() {
     let mut store = DraftStore::open(dir.path()).unwrap();
     let id = DraftId::generate();
     let other = WorldId::parse(OTHER_WORLD).unwrap();
-    store.put(id, other, &editor("say"), "own\ntwo", 2).unwrap();
+    store
+        .put(id, other, &editor("say"), None, "own\ntwo", 2)
+        .unwrap();
 
     let drafts = store.list().unwrap();
     assert_eq!(
         drafts[1],
         ListedDraft {
+            target: None,
             id,
             world: other,
             editor: editor("say"),
@@ -444,7 +491,7 @@ fn a_put_of_a_draft_that_a_pull_left() {
     let moved = put(&store, "notes", "two", 2);
     pull(&mut store, moved, Some(left), 3).unwrap();
     let error = store
-        .put(left, world(), &editor("editor"), "three", 4)
+        .put(left, world(), &editor("editor"), None, "three", 4)
         .unwrap_err();
     assert!(matches!(error, DraftsError::NotHeld(_)), "{error}");
 }
@@ -465,7 +512,9 @@ fn a_pull_moves_a_free_draft_and_keeps_its_id() {
     let ended = DraftStore::open(dir.path()).unwrap();
     let id = DraftId::generate();
     let other = WorldId::parse(OTHER_WORLD).unwrap();
-    ended.put(id, other, &editor("notes"), "one", 5).unwrap();
+    ended
+        .put(id, other, &editor("notes"), None, "one", 5)
+        .unwrap();
     drop(ended);
     let mut store = DraftStore::open(dir.path()).unwrap();
     let text = "one".to_owned();
@@ -502,11 +551,14 @@ fn taken_after_a_pull(
 ) -> DraftId {
     pull(&mut store, id, Some(leave), now_ms).unwrap();
     store
-        .put(id, world(), &editor("editor"), "two", saved_ms)
+        .put(id, world(), &editor("editor"), None, "two", saved_ms)
         .unwrap();
     drop(store);
     let mut next = DraftStore::open(dir).unwrap();
-    next.take(world(), &editor("editor")).unwrap().unwrap().id
+    next.take(world(), &editor("editor"), None)
+        .unwrap()
+        .unwrap()
+        .id
 }
 
 #[test]
@@ -527,9 +579,11 @@ fn a_pulled_draft_is_newer_than_a_draft_of_the_same_millisecond() {
     let mut ids = [DraftId::generate(), DraftId::generate()];
     ids.sort_by_key(ToString::to_string);
     let [id, leave] = ids;
-    store.put(id, world(), &editor("notes"), "two", 1).unwrap();
     store
-        .put(leave, world(), &editor("editor"), "one", 5)
+        .put(id, world(), &editor("notes"), None, "two", 1)
+        .unwrap();
+    store
+        .put(leave, world(), &editor("editor"), None, "one", 5)
         .unwrap();
     assert_eq!(taken_after_a_pull(dir.path(), store, ids, [5, 5]), id);
 }
@@ -564,7 +618,7 @@ fn a_pull_that_fails_changes_nothing() {
             TakeError::InUse => id == held,
             TakeError::Gone => id == gone,
             TakeError::Failed(DraftsError::NotHeld(_)) => id == moved,
-            TakeError::Changed | TakeError::Failed(_) => false,
+            TakeError::Changed | TakeError::OtherTarget(_) | TakeError::Failed(_) => false,
         };
         assert!(is_right, "{id} {leave}");
         assert_eq!(store.list().unwrap(), before);
@@ -687,7 +741,7 @@ fn run(
         Step::Put(at, text) => {
             let Some(id) = known(at) else { return };
             if store
-                .put(id, world(), &editor("notes"), &text, now_ms)
+                .put(id, world(), &editor("notes"), None, &text, now_ms)
                 .is_ok()
             {
                 texts.insert(id.to_string(), text);
@@ -738,4 +792,21 @@ proptest! {
             prop_assert_eq!(&found, &texts);
         }
     }
+}
+
+#[test]
+fn a_pull_refuses_a_draft_of_another_target() {
+    let dir = data_dir();
+    let ended = DraftStore::open(dir.path()).unwrap();
+    let id = DraftId::generate();
+    let bob = DraftTarget::Persons(vec!["Bob".to_owned()]);
+    ended
+        .put(id, world(), &editor("reply"), Some(&bob), "hello", 5)
+        .unwrap();
+    drop(ended);
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let refusal = pull(&mut store, id, None, 7).unwrap_err();
+    assert!(matches!(&refusal, TakeError::OtherTarget(target) if *target == bob));
+    let draft = store.list().unwrap().remove(0);
+    assert_eq!((draft.editor, draft.target), (editor("reply"), Some(bob)));
 }

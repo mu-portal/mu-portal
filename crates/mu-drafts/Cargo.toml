@@ -17,6 +17,7 @@ mu-config = { path = "../mu-config" }
 mu-identity = { path = "../mu-identity" }
 rusqlite = { workspace = true }
 rusqlite_migration = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 ulid = { workspace = true }
 

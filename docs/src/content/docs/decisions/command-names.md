@@ -50,6 +50,8 @@ The entries `block-rename`, `arrange-rename`, `arrange-show` and `arrange-save-a
 
 The entries `arrange-omit` and `arrange-list-unshown` came after this decision and follow its rules. `omit` is a new verb of the dictionary, the word of the field of an output that the entry sets. `list` is a verb of the dictionary, and `unshown` is the detail.
 
+The entry `editor-set` came after this decision and follows its rules. Its noun is `editor` and its verb is `set`. It binds an editor to an output of pages, or unbinds it.
+
 The entry `scroll-next` came after this decision too. It gives the scroll keys to the next output pane. Its noun is `scroll` and not `pane`, because it changes which pane the entries of the group Scroll move, and `pane-next` already steps the blocks of a stack. It does not change the focus, because the keys that you type still go to the editor.
 
 A later change let a binding give its entry an argument, such as `"f8" = "world-switch beta/bryn"`. The nine entries `world-switch-1` to `world-switch-9` then went away. `world-switch` takes a place from 1 to 9 in place of a name, and the default keys of a place are `leader w 1` to `leader w 9`. So an entry needs no detail for each value of its argument. The same change gave the two entries of a pane tab their names: `tab-next` is now `pane-tab-next`, and `tab-send` is now `pane-tab-send`. The configuration step `key-arguments` of `mu migrate` writes the new values into the client layers.
@@ -113,7 +115,7 @@ A rule that a test checks holds for each later command. The dictionary is in cod
 | `mu device edit` | The host, or a device with the scope `owner` | Opens the settings of a device in the editor of the person | "Edit" says that an editor opens |
 | `mu device get` | The host, or a device with the scope `owner` | Prints the value that a client of a device has for one field | "Get", "set" and "unset" are the common words for one setting, as in `git config` |
 | `mu device set` | The host, or a device with the scope `owner` | Sets one field in the settings of a device | It is the pair of `get` |
-| `mu device unset` | The host, or a device with the scope `owner` | Removes one field from the settings of a device | "Unset" takes back a `set`, so the value of an earlier layer applies again. "Remove" deletes a whole thing |
+| `mu device unset` | The host, or a device with the scope `owner` | Takes one field out of the settings of a device | "Unset" takes back a `set`, so the value of an earlier layer applies again. `remove` is the verb that deletes a whole world or surface |
 | `mu device revoke` | The host, or a device with the scope `owner` | Removes a paired device and its settings | "Revoke" says that the access ends, also for an open connection |
 
 `leave` and `revoke` are different things. `leave` changes only the device, and the server still accepts the key of the device. `revoke` changes only the server, and the device still has the server in its list.

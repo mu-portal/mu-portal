@@ -1,14 +1,15 @@
 //! The texts that a user typed: their way to a world, the ones that come back, and the walk
 //! through the history.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use mu_client::{NO_ID, NamedWorld, WorldId};
 use mu_config::layout::BlockName;
 
 use crate::edge::{
-    FoundLine, Held, Level, Owner, QuoteEnds, QuotePlan, Returned, SendMode, StatePart, WorldStatus,
+    FoundLine, Held, Level, Owner, Place, QuoteEnds, QuotePlan, Returned, SendMode, StatePart,
+    TabKey, WorldStatus,
 };
 use crate::history::History;
 use crate::input::Effect;
@@ -16,6 +17,7 @@ use crate::quote::{QuoteValues, quote};
 use crate::state::paced::{Ended, Stop, TEXTS_MAX, WAIT_MAX_MS};
 use crate::state::session::Returns;
 use crate::state::{State, line_count};
+use crate::target::{AS_TEXT, Line, Origin, Target, Typed, page_command};
 
 /// The text `there is no current world, so <what>`.
 pub(crate) fn no_world(what: &str) -> String {
@@ -96,19 +98,73 @@ pub(crate) fn no_persons() -> String {
     "the tab in front names no person, so /pane-tab-send sent nothing".to_owned()
 }
 
-/// The warning of `/pane-tab-send` for a tab of the world `world`, which does not show.
-pub(crate) fn tab_world_gone(world: &str) -> String {
-    format!("{}, so /pane-tab-send sent nothing", unknown_world(world))
+/// The warning of a bound editor with no target.
+pub(crate) const NO_TARGET: &str = "the editor has no target, so nothing was sent";
+
+/// The warning of a bound editor for a text that starts no page with the tab `all` in front.
+pub(crate) const NO_NAME: &str =
+    "write `name=text` on the first line to start a page, so nothing was sent";
+
+/// The warning of `by` for a tab of the world `world`, which does not show.
+pub(crate) fn tab_world_gone(world: &str, by: &str) -> String {
+    format!("{}, so {by} sent nothing", unknown_world(world))
 }
 
-/// The warning of `/pane-tab-send` for the world `world` with no page form.
-pub(crate) fn no_page_form(world: &str) -> String {
-    format!("{world} has no page form in names.reply, so /pane-tab-send sent nothing")
+/// The editors of one take of the returned texts.
+#[derive(Default)]
+struct Editors {
+    /// The text of each editor, by its world and its place.
+    held: HashMap<(WorldId, Option<Place>), String>,
+    /// The editors that took a returned text, in the order of the first one.
+    filled: Vec<(WorldId, Option<Place>)>,
 }
 
-/// The warning of `/pane-tab-send` for a page form of `world` that breaks a rule for `reason`.
-pub(crate) fn bad_page_form(world: &str, reason: &str) -> String {
-    format!("the page form of {world} breaks a rule: {reason}, so /pane-tab-send sent nothing")
+/// The texts that `lines` give back, for the editor of the texts that no bound editor sent, and
+/// for each place of a bound editor. The lines of one send of a bound editor give one text: the
+/// names that the typed text had, and then the page text of each line.
+fn typed_texts(lines: &[Line]) -> Vec<(Option<Place>, Vec<String>)> {
+    let mut places: Vec<(Option<Place>, Vec<String>)> = Vec::new();
+    let mut last = None;
+    for line in lines {
+        let origin = line.origin.as_ref();
+        let place = origin.map(|origin| &origin.place);
+        let at = places.iter().position(|(of, _)| of.as_ref() == place);
+        let at = at.unwrap_or_else(|| {
+            places.push((place.cloned(), Vec::new()));
+            places.len() - 1
+        });
+        let Some(origin) = origin else {
+            places[at].1.push(line.text.clone());
+            continue;
+        };
+        let press = Some((at, origin.press));
+        if let Some(text) = places[at].1.last_mut().filter(|_| last == press) {
+            text.push('\n');
+            text.push_str(&origin.page);
+        } else {
+            // Without names, a text that starts with `/` is a command, and a page command goes as
+            // typed, to the names that it holds.
+            let lead = match (origin.names.is_empty(), &origin.page) {
+                (true, page) if page.starts_with('/') => "/",
+                (true, page) if page_command(page).is_some() => AS_TEXT,
+                _ => "",
+            };
+            let text = format!("{lead}{}{}", origin.names, origin.page);
+            places[at].1.push(text);
+        }
+        last = press;
+    }
+    places
+}
+
+/// The warning of `by` for the world `world` with no page form.
+pub(crate) fn no_page_form(world: &str, by: &str) -> String {
+    format!("{world} has no page form in names.reply, so {by} sent nothing")
+}
+
+/// The warning of `by` for a page form of `world` that breaks a rule for `reason`.
+pub(crate) fn bad_page_form(world: &str, reason: &str, by: &str) -> String {
+    format!("the page form of {world} breaks a rule: {reason}, so {by} sent nothing")
 }
 
 impl State {
@@ -124,13 +180,29 @@ impl State {
         text: &str,
         mode: SendMode,
     ) -> Result<(), String> {
+        self.send_typed(world, text, mode, None)
+    }
+
+    /// [`Self::send_text`] for a text that a bound editor sent, if `origin` says where.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::send_text`].
+    pub(crate) fn send_typed(
+        &mut self,
+        world: Option<WorldId>,
+        text: &str,
+        mode: SendMode,
+        origin: Option<&Origin>,
+    ) -> Result<(), String> {
         let nowhere = "the line goes nowhere";
         let id = world.ok_or_else(|| no_world(nowhere))?;
         let index = self.session.find_shown(id);
         let index = index.ok_or_else(|| format!("{}, so {nowhere}", self.not_shown(id)))?;
         let named = self.session.at(index).named().clone();
-        if let Some(typed) = self.session.at_mut(index).record(text) {
-            self.record_typed(&named, typed);
+        // The page line of a bound editor goes into no history.
+        if origin.is_none() {
+            self.enter_history(Some(id), None, text);
         }
         let text = match text.strip_prefix('/') {
             Some(rest) if rest.starts_with('/') && !text.contains('\n') => rest,
@@ -140,12 +212,22 @@ impl State {
             SendMode::Whole => vec![text.to_owned()],
             SendMode::EachLine => text.split('\n').map(str::to_owned).collect(),
         };
+        let lines = texts.into_iter().map(|text| Line {
+            text,
+            origin: origin.cloned(),
+        });
+        self.deliver(&named, lines.collect());
+        Ok(())
+    }
+
+    /// Gives `texts` to the server for the world `named`, after a paced send of it ends.
+    pub(crate) fn deliver(&mut self, named: &NamedWorld, texts: Vec<Line>) {
+        let id = named.id();
         if self.paced.runs(id) {
             self.paced.keep(id, texts);
-        } else if let Some(send) = self.session.send(&named, texts) {
+        } else if let Some(send) = self.session.send(named, texts) {
             self.outbox.effect(Effect::Send(send));
         }
-        Ok(())
     }
 
     /// The text of a notice for the world `id`, which does not show: it names the world by the
@@ -276,7 +358,7 @@ impl State {
     pub(crate) fn send_paced_text(&mut self, world: WorldId, text: String) {
         if self.session.sends().released(world).is_none()
             && let Some(named) = self.named(world)
-            && let Some(send) = self.session.send(&named, [text])
+            && let Some(send) = self.session.send(&named, [Line::from(text)])
         {
             self.paced.sent(world, send.id());
             self.outbox.effect(Effect::Send(send));
@@ -330,28 +412,28 @@ impl State {
 
     /// Takes out the returned texts of the worlds of `held`, the texts of their editors. The first
     /// text of a world goes into its editor. The others and the text that the editor held go into
-    /// the history of the world, as `World::take_back` says.
+    /// the history of the world, as `World::take_back` says. The pages of a bound editor go to its
+    /// place in the same way, and wait while `held` does not give that place.
     /// During a walk, the held text is the draft of the walk. A notice names the reason, and the
     /// count of the entries that the history kept. Each result names its world by the id that
     /// `held` gave, which can be the id from before a move of the world.
     pub(crate) fn take_returned(&mut self, held: Vec<Held>) -> Vec<Returned> {
         let mut given = BTreeMap::new();
-        let mut editors = BTreeMap::new();
+        let mut editors = Editors::default();
         for held in held {
             let world = self.session.moved(held.world);
             given.insert(world, held.world);
-            editors.insert(world, held.text);
+            editors.held.insert((world, held.bound), held.text);
         }
-        let batches = self
-            .session
-            .take_returned(|world| editors.contains_key(&world));
-        let mut changed = Vec::new();
+        // A returned text stays until the client gave each editor that it goes to.
+        let batches = self.session.take_returned(|world, lines| {
+            let mut places = lines.iter().map(|line| line.origin.as_ref());
+            places.all(|origin| {
+                let place = origin.map(|origin| origin.place.clone());
+                editors.held.contains_key(&(world, place))
+            })
+        });
         for batch in batches {
-            for world in batch.worlds() {
-                if !changed.contains(&world) {
-                    changed.push(world);
-                }
-            }
             match batch {
                 Returns::Refused {
                     world,
@@ -391,68 +473,116 @@ impl State {
                 }
             }
         }
-        changed
+        editors
+            .filled
             .into_iter()
-            .filter_map(|world| {
-                let text = editors.remove(&world)?;
+            .filter_map(|key| {
+                let text = editors.held.remove(&key)?;
+                let (world, bound) = key;
                 let world = given.get(&world).copied().unwrap_or(world);
-                Some(Returned { world, text })
+                Some(Returned { world, bound, text })
             })
             .collect()
     }
 
-    /// Puts the first of `texts` into the editor of `world` in `editors`, and the others and the
-    /// text that the editor held into its history. Gives the count of entries that the history
-    /// kept.
-    fn put_back(
-        &mut self,
-        world: WorldId,
-        texts: &[String],
-        editors: &mut BTreeMap<WorldId, String>,
-    ) -> usize {
-        let (Some(index), [first, rest @ ..]) = (self.session.find(world), texts) else {
+    /// Puts the returned `lines` of `world` into `editors`: for each editor that they go to, the
+    /// first text into the editor, and the others and the text that it held into the history.
+    /// Gives the count of entries that the history kept.
+    fn put_back(&mut self, world: WorldId, lines: &[Line], editors: &mut Editors) -> usize {
+        let Some(index) = self.session.find(world) else {
             return 0;
         };
-        let typed = editors.insert(world, first.clone()).unwrap_or_default();
-        let world = self.session.at_mut(index);
-        let held = world.history_mut().end_walk().unwrap_or(typed);
-        world.take_back(&held, rest)
+        let mut kept = 0;
+        for (place, texts) in typed_texts(lines) {
+            let [first, rest @ ..] = texts.as_slice() else {
+                continue;
+            };
+            let tab = place.as_ref().map(|place| place.tab.clone());
+            let tab = tab.as_ref();
+            let key = (world, place);
+            let typed = editors.held.insert(key.clone(), first.clone());
+            let typed = typed.unwrap_or_default();
+            if !editors.filled.contains(&key) {
+                editors.filled.push(key);
+            }
+            let world = self.session.at_mut(index);
+            // The editor of an open walk shows an entry, and its own text is the draft of the walk.
+            let held = world.history_mut().end_walk(tab).unwrap_or(typed);
+            kept += world.take_back(tab, &held, rest);
+        }
+        kept
     }
 
-    /// The input history of `world`, the oldest entry first.
-    pub(crate) fn history(&self, world: WorldId) -> Vec<String> {
+    /// Puts `text`, which the player sent or ran, into the history of `target` of `world`, and
+    /// lets the server record it. No target is an editor with no binding. A text with a missing
+    /// target goes into no history.
+    pub(crate) fn enter_history(
+        &mut self,
+        world: Option<WorldId>,
+        target: Option<&Target>,
+        text: &str,
+    ) {
+        let to = match target {
+            None => None,
+            Some(Target::Missing) => return,
+            Some(Target::All) => Some(Vec::new()),
+            Some(Target::Conversation(conversation)) => Some(conversation.persons.clone()),
+        };
+        let tab = target.map(Target::tab_key);
+        if let Some(index) = world.and_then(|world| self.session.find(world))
+            && let Some(text) = self.session.at_mut(index).record(tab.as_ref(), text)
+        {
+            let named = self.session.at(index).named().clone();
+            self.record_typed(&named, Typed { text, to });
+        }
+    }
+
+    /// The input history of `tab` of `world`, the oldest entry first.
+    pub(crate) fn history(&self, world: WorldId, tab: Option<&TabKey>) -> Vec<String> {
         self.session.find(world).map_or_else(Vec::new, |index| {
             let history = self.session.at(index).history();
-            history.iter().map(str::to_owned).collect()
+            history.iter(tab).map(str::to_owned).collect()
         })
     }
 
-    /// The entry before the one of the walk of `world`. The first step keeps `draft`.
-    pub(crate) fn older(&mut self, world: WorldId, draft: String) -> Option<String> {
+    /// The entry before the one of the walk of `tab` of `world`. The first step keeps `draft`.
+    pub(crate) fn older(
+        &mut self,
+        world: WorldId,
+        tab: Option<&TabKey>,
+        draft: String,
+    ) -> Option<String> {
         let history = self.history_mut(world)?;
-        history.older(|| draft).map(str::to_owned)
+        history.older(tab, || draft).map(str::to_owned)
     }
 
-    /// The entry after the one of the walk of `world`, or its draft after the newest entry.
-    pub(crate) fn newer(&mut self, world: WorldId) -> Option<String> {
-        self.history_mut(world)?.newer()
+    /// The entry after the one of the walk of the part `tab` of `world`, or its draft after the
+    /// newest entry.
+    pub(crate) fn newer(&mut self, world: WorldId, tab: Option<&TabKey>) -> Option<String> {
+        self.history_mut(world)?.newer(tab)
     }
 
-    /// The entry at `place` of the history of `world`, where the walk then is. An open walk keeps
-    /// its draft, and a new one keeps `draft`.
-    pub(crate) fn walk_to(&mut self, world: WorldId, place: u32, draft: String) -> Option<String> {
+    /// The entry at `place` of the part `tab` of the history of `world`, where the walk then is. An
+    /// open walk keeps its draft, and a new one keeps `draft`.
+    pub(crate) fn walk_to(
+        &mut self,
+        world: WorldId,
+        tab: Option<&TabKey>,
+        place: u32,
+        draft: String,
+    ) -> Option<String> {
         let place = usize::try_from(place).ok()?;
         let history = self.history_mut(world)?;
-        history.walk_to(place, || draft).map(str::to_owned)
+        history.walk_to(tab, place, || draft).map(str::to_owned)
     }
 
-    /// Ends the walk of `world` through its history. The text that the walk kept goes into the
-    /// history, unless it is one of `known`.
-    pub(crate) fn end_walk(&mut self, world: WorldId, known: &[String]) {
+    /// Ends the walk through the part `tab` of the history of `world`. The text that the walk kept
+    /// goes into the history, unless it is one of `known`.
+    pub(crate) fn end_walk(&mut self, world: WorldId, tab: Option<&TabKey>, known: &[String]) {
         if let Some(history) = self.history_mut(world)
-            && let Some(draft) = history.end_walk()
+            && let Some(draft) = history.end_walk(tab)
             && !known.contains(&draft)
-            && history.push(&draft)
+            && history.push(tab, &draft)
         {
             self.outbox.mark(StatePart::History);
         }

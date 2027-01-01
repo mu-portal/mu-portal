@@ -31,7 +31,7 @@ use crate::text_row::ELLIPSIS;
 use crate::width::Profile;
 use crate::window::{Status, part_of};
 use crate::wrap::wrap;
-use mu_model::{LoadInfo, Snapshot};
+use mu_model::{LoadInfo, Snapshot, Target};
 use tui_big_text::{BigText, PixelSize};
 use unicode_width::UnicodeWidthStr;
 
@@ -79,8 +79,58 @@ fn draw_rules(model: &Model, solved: &Solved, frame: &mut Frame) {
     }
 }
 
+/// The label of the bound editor `name` of `columns` columns, with one blank cell on each side,
+/// and its style. None for an editor with no binding, for an empty label and for no room.
+fn target_label(model: &Model, name: &BlockName, columns: usize) -> Option<(String, Style)> {
+    let target = model.seen.targets.get(name)?;
+    let settings = &model.seen.configuration.target;
+    let profile = &model.caps.profile;
+    // One cell of the line on the left and the two blank cells take 3 columns.
+    let room = columns.checked_sub(3).filter(|room| *room > 0)?;
+    let open = || {
+        let info = model.added(Part::NoticeInfo);
+        info.patch(model.added(Part::EditorTargetOpen))
+    };
+    let (text, style) = match target {
+        Target::Conversation(conversation) => {
+            let mut text = settings.label.render(&conversation.tab);
+            if profile.width_of(&text) > room && conversation.persons.len() > 1 {
+                text = settings.label.render(&conversation.short_tab());
+            }
+            (text, model.added(Part::EditorTarget))
+        }
+        Target::All => (settings.new_page.clone(), open()),
+        Target::Missing => (settings.no_target.clone(), open()),
+    };
+    if text.is_empty() {
+        return None;
+    }
+    if profile.width_of(&text) <= room {
+        return Some((format!(" {text} "), style));
+    }
+    let short = room.saturating_sub(profile.width_of(ELLIPSIS));
+    let (kept, _) = profile.cut(&text, short, false);
+    Some((format!(" {kept}{ELLIPSIS} "), style))
+}
+
+/// Draws the label of each bound editor at the left end of the line below it.
+fn draw_editor_targets(model: &Model, solved: &Solved, frame: &mut Frame) {
+    for (pane, name) in editor_panes(solved) {
+        let Some(row) = line_below(solved, pane) else {
+            continue;
+        };
+        let Some((label, style)) = target_label(model, name, usize::from(pane.width)) else {
+            continue;
+        };
+        let width = model.caps.profile.width_of(&label);
+        frame
+            .buffer_mut()
+            .set_stringn(pane.x + 1, row, &label, width, style);
+    }
+}
+
 /// Draws the readout of each editor with text on the divider line below it, or else on the one
-/// above it, at the right end of the columns of the editor.
+/// above it, at the right end of the columns of the editor. A label takes its columns first.
 fn draw_editor_counts(model: &Model, solved: &Solved, frame: &mut Frame) {
     let settings = &model.seen.configuration.counts;
     for (pane, name) in editor_panes(solved) {
@@ -94,7 +144,13 @@ fn draw_editor_counts(model: &Model, solved: &Solved, frame: &mut Frame) {
             continue;
         };
         let columns = usize::from(pane.width);
-        let Some(readout) = counts.readout(settings, columns, &model.caps.profile) else {
+        // The label of a bound editor and the cell of the line left of it are on the line below.
+        let taken = line_below(solved, pane)
+            .filter(|below| *below == row)
+            .and_then(|_| target_label(model, name, columns))
+            .map_or(0, |(label, _)| model.caps.profile.width_of(&label) + 1);
+        let room = columns.saturating_sub(taken);
+        let Some(readout) = counts.readout(settings, room, &model.caps.profile) else {
             continue;
         };
         let style = if readout.over {
@@ -120,22 +176,32 @@ fn editor_panes(solved: &Solved) -> impl Iterator<Item = (Area, &BlockName)> {
     })
 }
 
+/// Whether a divider line spans the editor of `area` on the row `row`. A column line that holds
+/// one of its columns does not.
+fn spans(solved: &Solved, area: Area, row: u16) -> bool {
+    let right = (area.x + area.width).saturating_sub(1);
+    solved
+        .dividers
+        .iter()
+        .any(|line| line.holds(area.x, row) && line.holds(right, row))
+}
+
+/// The row of the divider line below the editor of `area`.
+fn line_below(solved: &Solved, area: Area) -> Option<u16> {
+    let below = area.y + area.height;
+    spans(solved, area, below).then_some(below)
+}
+
 /// The row of the divider line below the editor of `area`, or else of the one above it. A line
 /// that is below another editor is the line of that editor.
 fn counts_row(solved: &Solved, area: Area) -> Option<u16> {
-    // A line of the editor spans it. A column line that holds one of its columns does not.
-    let right = (area.x + area.width).saturating_sub(1);
-    let holds = |row| {
-        solved
-            .dividers
-            .iter()
-            .any(|line| line.holds(area.x, row) && line.holds(right, row))
-    };
-    let below = area.y + area.height;
-    if holds(below) {
+    if let Some(below) = line_below(solved, area) {
         return Some(below);
     }
-    let above = area.y.checked_sub(1).filter(|row| holds(*row))?;
+    let above = area
+        .y
+        .checked_sub(1)
+        .filter(|row| spans(solved, area, *row))?;
     let taken = editor_panes(solved).any(|(other, _)| {
         other.y + other.height == above
             && other.x < area.x + area.width
@@ -216,6 +282,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
         }
     }
     if !model.arranges() {
+        draw_editor_targets(model, &solved, frame);
         draw_editor_counts(model, &solved, frame);
     }
     draw_alert_bar(model, &solved, frame);
@@ -1427,7 +1494,12 @@ fn pane_tab_row(model: &Model, pane: &Placed) -> Line<'static> {
         } else {
             Part::Title
         };
-        spans.push(Span::styled(tab.text, model.added(part)));
+        let style = model.added(part);
+        spans.push(Span::styled(tab.text, style));
+        if !tab.mark.is_empty() {
+            let mark = style.patch(model.added(Part::TabDraft));
+            spans.push(Span::styled(tab.mark, mark));
+        }
     }
     Line::from(spans)
 }

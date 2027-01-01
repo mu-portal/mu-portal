@@ -18,7 +18,7 @@ Each term builds on the terms before it.
 3. A stream is a named set of lines. The line rules of the server put each line of a game in one or more streams.
 4. A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`.
 5. A pane is a rectangle of the screen. It holds one block, or a stack of blocks that shows one of them at a time.
-6. A layout is a plan that places the blocks, with its quiet streams and the tables of its outputs.
+6. A layout is a plan that places the blocks, with its quiet streams, the tables of its outputs and the tables of its bound editors.
 7. An output shows lines, and it is a filter with two parts. `show` and `omit` choose the streams, and `worlds` chooses the worlds. An output with no `worlds` shows the current world.
 8. A surface is one window of an app, or one running terminal client. It uses one layout at a time.
 9. The world tabs of a surface are the worlds that the surface lists. The block `tabs` shows them, and a layout with no block `tabs` has them too.
@@ -79,7 +79,14 @@ The defined worlds are all worlds that the configuration of the server holds. A 
 A layout can hold several editors, and each editor has a target. An editor shows where the layout places it, also while another block has the focus. So the person sees each editor and can go to it.
 
 - The default target is the current world. The text goes there as the person typed it.
-- The target can also be an output with the group `player`, such as an output of the pages. The text then goes to the persons of the pane tab in front of that output, in the world of that pane tab. mu writes the command of the game around the text, as the entry `pane-tab-send` does.
+- The target can also be an output with the group `player`, such as an output of the pages. A layout binds the editor to it. The text then goes to the persons of the pane tab in front of that output, in the world of that pane tab. mu writes the command of the game around the text, as the entry `pane-tab-send` does.
+
+An editor that is bound to such an output is a little different from the others:
+
+- The line below it names the persons that the next text goes to.
+- On the pane tab `all`, no persons are the target, and `name=text` starts a new page.
+- A client command and a page command of the game go as the person typed them.
+- Each conversation has its own unsent text and its own history.
 
 Each text goes to one world, whatever the target is.
 
@@ -91,13 +98,12 @@ Whether it is the turn of the person in a scene is another fact, and mu does not
 
 ### What is built
 
-The terminal client runs a surface, and `mu surface` lists, shows, renames, edits and removes them. The guide [The client configuration](/guides/client/#the-surfaces-of-a-device) shows how to use them. The server stores the id, the name, the settings, the time of the last use and the current world of each surface.
+The terminal client runs a surface, and `mu surface` lists, shows, renames, edits and removes them. The guide [The client configuration](/guides/client/#the-surfaces-of-a-device) shows how to use them. The server stores the id, the name, the settings, the time of the last use and the current world of each surface. A layout can bind an editor to an output of pages.
 
 These parts are not built yet:
 
 - The choice of the world tabs and their orders. Each surface has a world tab for each world that the server lists.
 - The focus of a surface. The server does not store it.
-- The target of an editor that is not the current world.
 - A surface with no name, such as a second window of an app. It goes when the person closes it. It comes with the app for the Mac.
 - The apps for the Mac, the iPad and the iPhone.
 

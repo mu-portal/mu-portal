@@ -25,6 +25,7 @@ pub mod rank;
 mod server;
 mod state;
 mod tab_commands;
+mod target;
 mod telemetry;
 mod text;
 mod texts;
@@ -40,10 +41,10 @@ pub use edge::{
     EntryCall, EntryInfo, FindResult, FoundLine, Front, Held, KeyBinding, LayoutId, LayoutInfo,
     Level, Line, LineKind, LoadInfo, Match, Matches, NewDay, NewLines, NoticeInfo, Notification,
     Owner, PacedInfo, Page, PaneId, PaneInfo, PaneKey, PaneSwap, Picture, PictureAnswer,
-    PictureFailure, PictureResult, QuoteEnds, QuotePlan, Reconnect, Returned, ReturnedFor,
+    PictureFailure, PictureResult, Place, QuoteEnds, QuotePlan, Reconnect, Returned, ReturnedFor,
     SearchInfo, SearchKinds, Seen, SendMode, Sender, Sent, ShownTab, Snapshot, StatePart, StyleRun,
     StyledText, TabFront, TabId, TabInfo, TabKey, TabPart, TextStyle, Toward, WorldInfo, WorldMove,
-    WorldStatus,
+    WorldStatus, other_target,
 };
 pub use input::{
     CallError, ControlError, DraftAnswer, DraftStep, Effect, FillKind, Input, LayoutError,
@@ -51,9 +52,10 @@ pub use input::{
 };
 pub use mu_client::{NamedWorld, OpenedSurface, Surface, SurfaceId, SurfaceNews, WorldId};
 pub use mu_convert::{layout_file, output_group, plan_message};
-pub use mu_drafts::{Draft, DraftHolder, DraftId, ListedDraft};
+pub use mu_drafts::{Draft, DraftHolder, DraftId, DraftTarget, ListedDraft};
 pub use state::drafts::{DRAFT_MAX, draft_too_large, over_draft_max};
 pub use state::line_count;
 pub use state::lines::CAPACITY;
 pub use state::notices::NO_OUTPUT_MAX;
+pub use target::{Conversation, Target, persons_key};
 pub use text::{clean, clean_styled, echo_rows};

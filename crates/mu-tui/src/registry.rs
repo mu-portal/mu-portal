@@ -331,6 +331,7 @@ pub static ENTRIES: &[Entry] = &[
         false,
         Action::EditorNext,
     ),
+    shared(Group::Editor, "editor-set"),
     Entry {
         group: Group::Editor,
         name: "draft-list",

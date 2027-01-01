@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use mu_config::line_style::StyleRules;
 use tokio::sync::{mpsc, oneshot, watch};
 
+use crate::Metadata;
 use crate::command::{Command, Envelope};
 use crate::connection::{Immediate, LoginMoment};
 use crate::error::PortalError;
@@ -715,7 +716,8 @@ impl Portal {
     }
 
     /// Records a text that the player typed in a client for `world`, and sends nothing to the
-    /// game. The world can be disconnected.
+    /// game. The world can be disconnected. `metadata` names the persons of a text of a bound
+    /// editor, as [`Metadata::typed_to`] gives it.
     ///
     /// # Errors
     ///
@@ -724,10 +726,12 @@ impl Portal {
         &self,
         world: &WorldName,
         text: &str,
+        metadata: Metadata,
     ) -> Result<Option<Seq>, PortalError> {
         self.submit(Envelope::player(Command::Typed {
             world: world.clone(),
             text: text.to_owned(),
+            metadata,
         }))
         .await
     }

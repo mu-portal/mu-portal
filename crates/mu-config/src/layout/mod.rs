@@ -19,7 +19,7 @@ pub use block::{BLOCKS, BlockKind, BlockRow, SizeRule};
 pub use builtin::{BUILT_IN, BuiltIn, DEFAULT_LAYOUT, LayoutFile};
 pub use change::{
     Change, Changed, FILL, Leftover, LineRef, PANE_COLUMNS_MIN, PANE_ROWS_MIN, RESIZE_STEP,
-    REWRITTEN, leftover_notice, lost_notice, new_block_name,
+    REWRITTEN, lost_notice, new_block_name,
 };
 pub use parse::{LINE_MAX, LineError};
 pub use solve::{Area, Border, Placed, RuleCell, Solved, preview, rule_cells, solve};
@@ -30,7 +30,8 @@ pub use step::{
 };
 pub(crate) use step::{is_name_byte, name_chars};
 pub use table::{
-    GROUP_NONE, Group, OutputTable, TABLES_MAX, TableChange, TableFile, group_value, list_text,
+    EditorFile, GROUP_NONE, Group, OutputTable, TABLES_MAX, TableChange, TableFile, group_value,
+    list_text,
 };
 pub use tree::{Block, LostSize, Node, Part};
 
@@ -109,12 +110,14 @@ pub struct UnshownStream {
 }
 
 /// A checked layout: its plan, the tree that the plan builds, the quiet streams and the tables
-/// of the outputs.
+/// of the outputs and the editors.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
     steps: Vec<Step>,
     quiet: Patterns,
     outputs: BTreeMap<BlockName, OutputTable>,
+    /// Each editor with a binding, and the output that it names.
+    editors: BTreeMap<BlockName, BlockName>,
     tree: Node,
 }
 
@@ -139,7 +142,8 @@ impl Layout {
         let quiet = table::list("quiet", &file.quiet)?;
         let (tables, blocks) = table::read(&file.outputs)?;
         table::check_kinds(&steps, blocks.iter())?;
-        Self::from_parts(steps, quiet, tables)
+        let editors = table::read_editors(&file.editors)?;
+        Self::from_parts(steps, quiet, tables, editors)
     }
 
     /// Checks a plan of steps with no quiet stream and no table, and builds its tree.
@@ -149,7 +153,7 @@ impl Layout {
     /// A [`LayoutError`] that names the line and its block. An error about the plan as a whole
     /// names no line.
     pub fn from_steps(steps: Vec<Step>) -> Result<Self, LayoutError> {
-        Self::from_parts(steps, Patterns::default(), BTreeMap::new())
+        Self::from_parts(steps, Patterns::default(), BTreeMap::new(), BTreeMap::new())
     }
 
     /// Checks the steps with the tables, and builds the tree.
@@ -157,6 +161,7 @@ impl Layout {
         steps: Vec<Step>,
         quiet: Patterns,
         outputs: BTreeMap<BlockName, OutputTable>,
+        editors: BTreeMap<BlockName, BlockName>,
     ) -> Result<Self, LayoutError> {
         count_lines(steps.len())?;
         let mut root = None;
@@ -189,6 +194,7 @@ impl Layout {
         }
         let tree = root.ok_or_else(|| LayoutError::whole("", "a layout has at least 1 line"))?;
         table::check(&steps, &outputs)?;
+        table::check_editors(&steps, &editors)?;
         for row in BLOCKS {
             let held = steps.iter().filter(|step| step.kind == row.kind).count();
             if held < row.min {
@@ -202,6 +208,7 @@ impl Layout {
             steps,
             quiet,
             outputs,
+            editors,
             tree,
         })
     }
@@ -234,6 +241,55 @@ impl Layout {
     #[must_use]
     pub fn table(&self, block: &BlockName) -> OutputTable {
         self.outputs.get(block).cloned().unwrap_or_default()
+    }
+
+    /// The output that each bound editor names. A table can name an editor or an output that no
+    /// line places.
+    #[must_use]
+    pub fn editors(&self) -> &BTreeMap<BlockName, BlockName> {
+        &self.editors
+    }
+
+    /// The layout with the editor `editor` bound to `output`, or with no binding of it.
+    ///
+    /// # Errors
+    ///
+    /// A [`LayoutError`] for an editor that no line places, and for an output that no line
+    /// places or whose table has no `group = "player"`.
+    pub(crate) fn set_editor(
+        &self,
+        editor: &BlockName,
+        output: Option<BlockName>,
+    ) -> Result<Self, LayoutError> {
+        if !self.holds(BlockKind::Editor, editor) {
+            return Err(LayoutError::whole(
+                editor.as_str(),
+                "no editor of the layout has this name",
+            ));
+        }
+        let mut editors = self.editors.clone();
+        match output {
+            Some(output) => {
+                if !self.holds(BlockKind::Output, &output)
+                    || self.table(&output).group != Some(Group::Player)
+                {
+                    return Err(LayoutError::whole(
+                        output.as_str(),
+                        "an editor takes an output of the layout with `group = \"player\"`",
+                    ));
+                }
+                editors.insert(editor.clone(), output);
+            }
+            None => {
+                editors.remove(editor);
+            }
+        }
+        Self::from_parts(
+            self.steps.clone(),
+            self.quiet.clone(),
+            self.outputs.clone(),
+            editors,
+        )
     }
 
     /// The `output` blocks that show a line of `world`, or of no world, in `streams`, in the
@@ -352,6 +408,16 @@ impl Layout {
                 .iter()
                 .map(|(block, table)| (block.to_string(), table.file()))
                 .collect(),
+            editors: self
+                .editors
+                .iter()
+                .map(|(editor, output)| {
+                    let table = EditorFile {
+                        to: output.to_string(),
+                    };
+                    (editor.to_string(), table)
+                })
+                .collect(),
         }
     }
 
@@ -366,6 +432,11 @@ impl Layout {
                 self.outputs
                     .iter()
                     .flat_map(|(block, table)| table.text(block)),
+            )
+            .chain(
+                self.editors
+                    .iter()
+                    .flat_map(|(editor, output)| table::editor_text(editor, output)),
             )
             .collect()
     }
@@ -427,7 +498,12 @@ impl Layout {
 
     /// The layout of `steps` with the quiet streams and the tables of this layout.
     pub(crate) fn with_steps(&self, steps: Vec<Step>) -> Result<Self, LayoutError> {
-        Self::from_parts(steps, self.quiet.clone(), self.outputs.clone())
+        Self::from_parts(
+            steps,
+            self.quiet.clone(),
+            self.outputs.clone(),
+            self.editors.clone(),
+        )
     }
 
     /// The layout with the quiet streams `quiet`.
@@ -436,7 +512,12 @@ impl Layout {
     ///
     /// A [`LayoutError`] if the layout does not build, which no quiet list causes.
     pub(crate) fn set_quiet(&self, quiet: Patterns) -> Result<Self, LayoutError> {
-        Self::from_parts(self.steps.clone(), quiet, self.outputs.clone())
+        Self::from_parts(
+            self.steps.clone(),
+            quiet,
+            self.outputs.clone(),
+            self.editors.clone(),
+        )
     }
 
     /// The layout with `change` to the table of the output `block`.
@@ -463,7 +544,12 @@ impl Layout {
         } else {
             outputs.insert(block.clone(), table);
         }
-        Self::from_parts(self.steps.clone(), self.quiet.clone(), outputs)
+        Self::from_parts(
+            self.steps.clone(),
+            self.quiet.clone(),
+            outputs,
+            self.editors.clone(),
+        )
     }
 }
 

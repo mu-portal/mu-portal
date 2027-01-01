@@ -62,14 +62,67 @@ impl LabelField {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Piece {
+enum Piece<F> {
     Text(String),
-    Field(LabelField),
+    Field(F),
+}
+
+/// Splits a template into its text and the fields of `fields`, each by the name that `name` gives.
+/// `{{` gives `{`, and `}}` gives `}`.
+fn pieces<F: Copy>(
+    text: &str,
+    fields: &[F],
+    name: fn(F) -> &'static str,
+) -> Result<Vec<Piece<F>>, FieldError> {
+    let count = text.chars().count();
+    if !(1..=LABEL_MAX).contains(&count) {
+        return bad(format!(
+            "a label has 1 to {LABEL_MAX} characters, and this one has {count}"
+        ));
+    }
+    let mut pieces = Vec::new();
+    let mut plain = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(['{', '}']) {
+        plain.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        if let Some(after) = tail.strip_prefix("{{") {
+            plain.push('{');
+            rest = after;
+        } else if let Some(after) = tail.strip_prefix("}}") {
+            plain.push('}');
+            rest = after;
+        } else if tail.starts_with('}') {
+            return bad("a lone `}`: write `}}` for the character");
+        } else {
+            let Some(end) = tail.find('}') else {
+                return bad("a `{` with no closing `}`: write `{{` for the character");
+            };
+            let written = &tail[1..end];
+            let Some(field) = fields.iter().copied().find(|each| name(*each) == written) else {
+                let names: Vec<&str> = fields.iter().map(|each| name(*each)).collect();
+                return bad(format!(
+                    "no field is named {written}: the fields are {}",
+                    listed(&names)
+                ));
+            };
+            if !plain.is_empty() {
+                pieces.push(Piece::Text(std::mem::take(&mut plain)));
+            }
+            pieces.push(Piece::Field(field));
+            rest = &tail[end + 1..];
+        }
+    }
+    plain.push_str(rest);
+    if !plain.is_empty() {
+        pieces.push(Piece::Text(plain));
+    }
+    Ok(pieces)
 }
 
 /// A checked label: text with fields in braces. `{{` gives `{`, and `}}` gives `}`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Label(Vec<Piece>);
+pub struct Label(Vec<Piece<LabelField>>);
 
 impl Label {
     /// Checks `text`.
@@ -79,51 +132,7 @@ impl Label {
     /// A [`FieldError`] for an empty label, a label of more than [`LABEL_MAX`] characters, an
     /// unknown field, a `{` with no closing `}`, and a lone `}`.
     pub fn parse(text: &str) -> Result<Self, FieldError> {
-        let count = text.chars().count();
-        if !(1..=LABEL_MAX).contains(&count) {
-            return bad(format!(
-                "a label has 1 to {LABEL_MAX} characters, and this one has {count}"
-            ));
-        }
-        let mut pieces = Vec::new();
-        let mut plain = String::new();
-        let mut rest = text;
-        while let Some(at) = rest.find(['{', '}']) {
-            plain.push_str(&rest[..at]);
-            let tail = &rest[at..];
-            if let Some(after) = tail.strip_prefix("{{") {
-                plain.push('{');
-                rest = after;
-            } else if let Some(after) = tail.strip_prefix("}}") {
-                plain.push('}');
-                rest = after;
-            } else if tail.starts_with('}') {
-                return bad("a lone `}`: write `}}` for the character");
-            } else {
-                let Some(end) = tail.find('}') else {
-                    return bad("a `{` with no closing `}`: write `{{` for the character");
-                };
-                let name = &tail[1..end];
-                let Some(field) = LabelField::ALL.into_iter().find(|each| each.name() == name)
-                else {
-                    let names: Vec<&str> = LabelField::ALL.iter().map(|each| each.name()).collect();
-                    return bad(format!(
-                        "no field is named {name}: the fields are {}",
-                        listed(&names)
-                    ));
-                };
-                if !plain.is_empty() {
-                    pieces.push(Piece::Text(std::mem::take(&mut plain)));
-                }
-                pieces.push(Piece::Field(field));
-                rest = &tail[end + 1..];
-            }
-        }
-        plain.push_str(rest);
-        if !plain.is_empty() {
-            pieces.push(Piece::Text(plain));
-        }
-        Ok(Self(pieces))
+        pieces(text, &LabelField::ALL, LabelField::name).map(Self)
     }
 
     /// The label of the world `world`, which is tab `number` from 1.
@@ -149,6 +158,86 @@ impl Default for Label {
     fn default() -> Self {
         Self(vec![Piece::Field(LabelField::World)])
     }
+}
+
+/// The label of a bound editor whose target is a conversation: text with one `{tab}`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TargetLabel {
+    source: String,
+    before: String,
+    after: String,
+}
+
+impl TargetLabel {
+    /// Checks `text`.
+    ///
+    /// # Errors
+    ///
+    /// A [`FieldError`] as for [`Label::parse`] with the one field `tab`, for a text that does
+    /// not hold `{tab}` one time, and for a control character.
+    pub fn parse(text: &str) -> Result<Self, FieldError> {
+        words(text)?;
+        let mut parts = [String::new(), String::new()];
+        let mut fields = 0;
+        for piece in pieces(text, &[()], |()| "tab")? {
+            match piece {
+                Piece::Text(plain) => parts[fields.min(1)].push_str(&plain),
+                Piece::Field(()) => fields += 1,
+            }
+        }
+        if fields != 1 {
+            return bad(format!(
+                "the text holds `{{tab}}` one time, and this one holds it {fields} times"
+            ));
+        }
+        let [before, after] = parts;
+        let source = text.to_owned();
+        Ok(Self {
+            source,
+            before,
+            after,
+        })
+    }
+
+    /// The text that the label was made from.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.source
+    }
+
+    /// The label of the tab with the name `tab`.
+    #[must_use]
+    pub fn render(&self, tab: &str) -> String {
+        format!("{}{tab}{}", self.before, self.after)
+    }
+}
+
+impl Default for TargetLabel {
+    fn default() -> Self {
+        Self {
+            source: "to {tab}".to_owned(),
+            before: "to ".to_owned(),
+            after: String::new(),
+        }
+    }
+}
+
+/// Checks the words of a setting that shows on the screen.
+///
+/// # Errors
+///
+/// A [`FieldError`] for more than [`LABEL_MAX`] characters, and for a control character.
+pub(crate) fn words(text: &str) -> Result<(), FieldError> {
+    let count = text.chars().count();
+    if count > LABEL_MAX {
+        return bad(format!(
+            "the text has at most {LABEL_MAX} characters, and this one has {count}"
+        ));
+    }
+    if text.chars().any(char::is_control) {
+        return bad("the text has no control character");
+    }
+    Ok(())
 }
 
 /// One segment of the statusline, about the current world.

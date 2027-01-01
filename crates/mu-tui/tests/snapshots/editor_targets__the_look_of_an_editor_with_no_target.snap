@@ -1,0 +1,27 @@
+---
+source: crates/mu-tui/tests/editor_targets.rs
+expression: screen(&mut app)
+---
+🔶  no output of the layout of alpha/aria shows the stream pages, so its lines do
+▎do not show                                                                    
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+────────────────────────────────────────────────────────────────────────────────
+                                                                                
+─ no target ────────────────────────────────────────────────────────────────────

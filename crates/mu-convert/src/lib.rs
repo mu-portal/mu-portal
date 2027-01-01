@@ -1,7 +1,7 @@
 //! The conversions between a layout file and the API message that carries it. The server and each
 //! client use them, so both read a layout the same way.
 
-use mu_config::layout::{Group, LayoutFile, TableFile};
+use mu_config::layout::{EditorFile, Group, LayoutFile, TableFile};
 use mu_proto as proto;
 
 /// The content of a layout file that the API message `plan` holds. An empty `show` is the
@@ -25,6 +25,16 @@ pub fn layout_file(plan: &proto::Plan) -> LayoutFile {
                 (name.clone(), file)
             })
             .collect(),
+        editors: plan
+            .editors
+            .iter()
+            .map(|(name, table)| {
+                let file = EditorFile {
+                    to: table.to.clone(),
+                };
+                (name.clone(), file)
+            })
+            .collect(),
     }
 }
 
@@ -43,6 +53,17 @@ pub fn plan_message(file: LayoutFile) -> proto::Plan {
                     omit: table.omit,
                     worlds: table.worlds.unwrap_or_default(),
                     group: output_group(table.group.as_deref()).into(),
+                    ..Default::default()
+                };
+                (name, table)
+            })
+            .collect(),
+        editors: file
+            .editors
+            .into_iter()
+            .map(|(name, table)| {
+                let table = proto::EditorTable {
+                    to: table.to,
                     ..Default::default()
                 };
                 (name, table)

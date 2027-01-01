@@ -79,6 +79,8 @@ The client saves a change within about 1 second, and it saves again when you qui
 
 A draft belongs to one world and to the name of one editor, such as `editor` or `notes`. When you go to a world for the first time after a start, each editor on the screen gets its newest draft. The cursor is at the end. If you typed text before the draft came, the draft goes first and your text goes on the line below it. A new name of the world does not lose the draft.
 
+An editor that a layout [binds to an output of pages](/guides/layouts/#an-editor-for-the-pages) has one draft for each tab. Its draft also belongs to the persons of the tab, in any order and any case. So a text for Bob comes back on the tab of Bob, and on no other tab. The client loads these drafts when it shows the pane, and [a mark on the tab](#the-label-of-a-bound-editor) shows them before you visit the tab.
+
 Each running client has its own drafts. A second client on the same device, which runs another [surface](#the-surfaces-of-a-device), does not change the drafts of the first one, and its list shows them as `in use`. After a client ends, its drafts are free, and the next client that you start gets them.
 
 These are the limits:
@@ -114,6 +116,8 @@ Each row shows the name of the editor, the age of the draft and the start of its
 | Ctrl+W | Show the next world: the current world, all worlds, then each other world that has a draft |
 | Ctrl+X | Ask whether to delete the selected draft |
 | Esc | Close the list |
+
+The row of a draft from a bound editor also shows where that draft goes, in the words of [the label](#the-label-of-a-bound-editor), such as `to Bob`. You can pull it only into an editor with the same target in the same world. In another editor, no editor changes, the list stays open, and a warning names the target.
 
 A pull moves the draft. The editor gets the text, and the draft now belongs to this editor and the current world. If the editor held a text, that text stays a draft, and the list shows it. So you can pull it back. If the draft came from another editor of this client, that editor is empty after the pull.
 
@@ -280,6 +284,7 @@ A layer holds only these fields:
 | `[notify]` | The table of the [notifications](#notifications), with the fields `notice`, `bell` and `desktop` |
 | `[time-dividers]` | The table of the [time dividers](#time-dividers), with the fields `date` and `reconnect` |
 | `[editor-counts]` | The table of the [counts of an editor](#the-counts-of-an-editor), with the fields `show` and `labels` |
+| `[editor-target]` | The table of the [words of a bound editor](#the-label-of-a-bound-editor), with the fields `label`, `new-page`, `no-target` and `draft-mark` |
 | `[world-layouts]` | A table from a world name or a game name to the name of a layout |
 | `[theme]` | A table of the style of each part of the chrome |
 | `[keys]` | A table from a key name to the name of an entry, to an entry with an argument, or to `none` |
@@ -541,6 +546,47 @@ A layer that sets one field keeps the other field of an earlier layer. A layer t
 
 The parts `editor-count` and `editor-count-over` of [the theme](#the-theme) set the style of the counts. With no field, the counts have the style of the line. Above 1 MiB, they have the style of `notice-warning`.
 
+## The label of a bound editor
+
+An editor that a layout [binds to an output of pages](/guides/layouts/#an-editor-for-the-pages) shows where its text goes, at the left end of the line below it:
+
+```text
+yes, one moment
+─ to Bob ─────────────────────── 15 chars · 3 words · 1 line · <1% of 1 MiB ─
+```
+
+The label sits one cell from the left end of the line below the editor. A bound editor at the bottom edge of the screen gets one more row, with a line for the label. The label takes its columns before the [counts](#the-counts-of-an-editor) do. Arrange mode shows no label.
+
+A bound editor holds one text for each tab. When you put another tab in front, the editor shows the text of that tab. While a tab that is not in front has a text that you did not send, the title row shows a mark after its name, which is `~` by default:
+
+```text
+[pages] | [Joe] Bob~
+```
+
+The part `tab-draft` of [the theme](#the-theme) sets the style of the mark. Its fields add to the style of the name of the tab, and the built-in theme sets none.
+
+For a tab of several persons that does not fit, the label names the first person and counts the others, such as `to Bartholomew+2`. A label that still does not fit ends with `…`.
+
+The parts `editor-target` and `editor-target-open` of [the theme](#the-theme) set the style of the label. `editor-target` is for a person or a group, and `editor-target-open` is for the tab `all` and for no target.
+
+The table `[editor-target]` sets the words:
+
+```toml
+# clients/global.toml
+[editor-target]
+label = "> {tab}"
+draft-mark = "✎"
+```
+
+| Field | Meaning |
+|---|---|
+| `label` | The label with the tab of a person in front. It holds `{tab}` one time, for the name of the tab. `{{` gives `{`. The default is `to {tab}` |
+| `new-page` | The label with the tab `all` in front. The default is `no target · name=text starts a page` |
+| `no-target` | The label of an editor with no target. The default is `no target` |
+| `draft-mark` | The mark after the name of a tab whose editor holds text that you did not send. The default is `~`. With `""`, no tab has a mark |
+
+Each field has at most 64 characters and no control character. A layer that sets one field keeps the other fields of an earlier layer.
+
 ## Notices
 
 A notice is a line from the client about the client itself, such as a refused send or a bad command. Each notice has a level:
@@ -730,6 +776,8 @@ Press Ctrl+R to search the texts and commands that you sent in the current world
 
 The server keeps the texts and the commands that you typed in each world, in its journal. So each client has the same history, also after you start a client again or the server restarts. A text comes back as you typed it: a text of two lines keeps its line break, and `//me waves` keeps both slashes. A text that you type in another client joins the history of the world as its newest text, also while the search is open. A journal that an older server wrote holds only the lines that went to the game, so the history then holds those lines.
 
+An editor that a layout [binds to an output of pages](/guides/layouts/#an-editor-for-the-pages) has its own history for each tab. Up, Down and the history search in it take only the texts that you sent or ran for that tab. An editor with no binding does not offer those texts. A text that a bound editor holds with no target goes into no history. The journal keeps with each text the persons of its tab, so the histories come back after a restart and reach your other clients. An older server does not keep them, and a text of a bound editor then joins the history of the editors with no binding.
+
 The last row of the search is the search row. If the editor holds one line, the search starts with that line as the search text. Otherwise the search text is empty. The text of the editor stays in the editor.
 
 ### What matches
@@ -911,6 +959,9 @@ underline = true
 | `time-divider` | Each cell of a [time divider](#time-dividers), except the sign in the status column |
 | `editor-count` | The [counts of an editor](#the-counts-of-an-editor). Its fields add to the style of the line |
 | `editor-count-over` | The counts of a text over 1 MiB. Its fields add to the style of `notice-warning` |
+| `editor-target` | The [label of a bound editor](#the-label-of-a-bound-editor) with a person or a group in front. Its fields add to the style of the line |
+| `editor-target-open` | The label with the tab `all` or no target. Its fields add to the style of `notice-info` |
+| `tab-draft` | The mark of [a tab with unsent text](#the-label-of-a-bound-editor). Its fields add to the style of the name of the tab |
 | `statusline` | Each cell of the statusline. A notice in it adds its fields to it |
 | `hint` | The hint when the server has no world |
 | `notice-info` | A notice of the level info |
@@ -988,6 +1039,9 @@ The built-in theme sets a background color on three kinds of row only: the world
 | `time-divider` | `fg = "#7f848e"` |
 | `editor-count` | No field, so the counts look like the line |
 | `editor-count-over` | No field, so the counts look like a warning |
+| `editor-target` | No field, so the label looks like the line |
+| `editor-target-open` | No field, so the label looks like an info notice |
+| `tab-draft` | No field, so the mark looks like the name of its tab |
 | `statusline` | `fg = "#9da5b4"`, `bg = "#342c42"` |
 | `hint` | `fg = "#7f848e"`, `italic = true` |
 | `notice-info` | `fg = "#61afef"`, `leader = "💬"` |

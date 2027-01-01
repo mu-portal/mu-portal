@@ -48,7 +48,7 @@ This table shows how the terms for the screen relate. Each term has an entry bel
 | [stack](#stack) | Two or more outputs | One pane |
 | [output](#output) | A block | A pane |
 | [editor](#editor) | A block | A pane |
-| [draft](#draft) | The text that you did not send yet | An editor, in one world |
+| [draft](#draft) | The text that you did not send yet | An editor, in one world or for one conversation |
 | [editor counts](#editor-counts) | Counts of the text of an editor | A line between two panes |
 | [statusline](#statusline) | A block | A pane |
 | [world tab row](#world-tab-row) | A row of tabs, the block `tabs` | A pane |
@@ -249,14 +249,14 @@ A touch point is one cell of a pane that a click runs in arrange mode, while a b
 
 ## editor
 
-An editor is the [block](#block) `editor`: the place where you type. A layout can hold up to four editors, and the [focus](#focus) is in one of them. A text that you send goes to the [current world](#current-world). `editor-send` sends the text, and `editor-next` gives the focus to the next editor. The guide [Layouts](/guides/layouts/#several-editors) describes several editors.
+An editor is the [block](#block) `editor`: the place where you type. A layout can hold up to four editors, and the [focus](#focus) is in one of them. A text that you send goes to the [current world](#current-world), unless the editor is bound to an output of pages. A bound editor sends a page to the persons of the pane tab in front of that output, and `editor-set` binds it. The target of an editor is where its text goes. `editor-send` sends the text, and `editor-next` gives the focus to the next editor. The guide [Layouts](/guides/layouts/#several-editors) describes several editors.
 
 - Not: the [echo line](#echo-line), which shows each text that you sent.
 - Do not say: "prompt" for the editor, "composer".
 
 ## draft
 
-A draft is the text in an [editor](#editor) that you did not send yet, for one [world](#world). The [client](#client) saves it on the [device](#device), so it comes back after a restart of the client. The draft ends when you send the text or delete it. The command `draft-list` lists the drafts of the device, from each of its surfaces. To pull a draft is to move it from that list into the editor with the input focus. The guide [The client configuration](/guides/client/#the-drafts) describes the drafts.
+A draft is the text in an [editor](#editor) that you did not send yet, for one [world](#world). An editor that is bound to an output has one draft for each conversation. The [client](#client) saves it on the [device](#device), so it comes back after a restart of the client. The draft ends when you send the text or delete it. The command `draft-list` lists the drafts of the device, from each of its surfaces. To pull a draft is to move it from that list into the editor with the input focus. The guide [The client configuration](/guides/client/#the-drafts) describes the drafts.
 
 - Not: the [history](#history), which holds the texts that you sent. The server keeps the history, and the client keeps a draft.
 
@@ -382,7 +382,7 @@ The journal is the file where the [server](#server) records each [event](#event)
 
 ## history
 
-The history is the list of the texts and the commands that you typed in one [world](#world). The server keeps it in the [journal](#journal), so each client and each editor has the same history of a world. `history-search` finds a text in it. The guide [The client configuration](/guides/client/#the-history-search) describes the search.
+The history is the list of the texts and the commands that you typed in one [world](#world). The server keeps it in the [journal](#journal), so each client has the same history of a world. The editors of a world share it, but an editor that is bound to an output takes only the texts of the conversation in front. `history-search` finds a text in it. The guide [The client configuration](/guides/client/#the-history-search) describes the search.
 
 - Not: the lines of a world. Those are its log.
 

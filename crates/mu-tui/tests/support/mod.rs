@@ -13,8 +13,8 @@ use mu_client::{
     WorldId,
 };
 use mu_config::KeyContext;
-use mu_config::layout::LayoutFile;
 use mu_config::layout::{BlockKind, BlockName};
+use mu_config::layout::{EditorFile, LayoutFile};
 use mu_proto::{Binding, Event, EventKind, GetClientConfigResponse, Source, World};
 use mu_tui::view;
 use ratatui::Terminal;
@@ -85,7 +85,16 @@ pub fn layout_file(lines: &[&str]) -> LayoutFile {
             file.outputs.entry(name.clone()).or_default();
             continue;
         }
+        if let Some(header) = line.strip_prefix("[editors.") {
+            header.trim_end_matches(']').clone_into(&mut name);
+            continue;
+        }
         let (key, value) = line.split_once(" = ").expect("a field and a value");
+        if key == "to" {
+            let to = value.trim_matches('"').to_owned();
+            file.editors.insert(name.clone(), EditorFile { to });
+            continue;
+        }
         if key == "quiet" {
             file.quiet = list(value);
             continue;

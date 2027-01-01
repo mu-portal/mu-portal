@@ -324,6 +324,8 @@ message Event {
   // server sends at the moment it records the line has them. The journal stores none, so an event
   // that a client reads later has an empty list. A client skips a value that it does not know.
   repeated Way ways = 14;
+  // The persons of a `typed` event of a bound editor, as the request of its record gave them.
+  TypedTo typed_to = 15;
 }
 
 // One way in which a client notifies the player about a line.
@@ -462,6 +464,15 @@ message RecordTypedRequest {
   string text = 2;
   // The id of the world: a ULID as text.
   string world_id = 3 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  // The persons that a bound editor had the text for. No message is an editor with no binding.
+  // The names as a JSON array and the 11 bytes of their key have at most 4096 bytes together.
+  // Longer names are `invalid_argument`.
+  TypedTo to = 4;
+}
+
+// The persons that a typed text was for. An empty list is the tab `all`.
+message TypedTo {
+  repeated string names = 1;
 }
 
 message RecordTypedResponse {
@@ -571,6 +582,8 @@ message GetClientConfigResponse {
   string surface_name = 26;
   // The ways in which the client notifies about a line. A way that is off does not show.
   Notify notify = 27;
+  // The words that a bound editor shows about its target, and the draft mark.
+  EditorTarget editor_target = 28;
 }
 
 // The table `[notify]` of a client: the ways in which it notifies about a line.
@@ -581,6 +594,18 @@ message Notify {
   bool bell = 2;
   // Whether the client shows a notification of the desktop.
   bool desktop = 3;
+}
+
+// The table `[editor-target]` of a client.
+message EditorTarget {
+  // The label of a conversation, with `{tab}` for the name of its tab.
+  string label = 1;
+  // The label of the tab `all`.
+  string new_page = 2;
+  // The label of no target.
+  string no_target = 3;
+  // The mark of a tab with unsent text. Empty shows no mark.
+  string draft_mark = 4;
 }
 
 // The table `[editor-counts]` of a client: the readout of the text of an editor.
@@ -630,7 +655,7 @@ message LayoutStep {
   repeated Rename renames = 4;
 }
 
-// A whole layout: its lines, its quiet streams and the tables of its outputs.
+// A whole layout: its lines, its quiet streams and the tables of its outputs and editors.
 message Plan {
   // The lines of the plan, in order.
   repeated string lines = 1;
@@ -638,6 +663,14 @@ message Plan {
   repeated string quiet = 2;
   // The table of each output that has one, by its name.
   map<string, OutputTable> outputs = 3;
+  // The table of each editor that has one, by its name.
+  map<string, EditorTable> editors = 4;
+}
+
+// The table of one editor.
+message EditorTable {
+  // The output whose tab in front is the target of the editor.
+  string to = 1;
 }
 
 // The table of one output.

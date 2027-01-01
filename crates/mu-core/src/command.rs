@@ -1,5 +1,6 @@
 //! Commands: the only way to act on a world.
 
+use crate::Metadata;
 use crate::world_name::WorldName;
 
 /// Who made a command.
@@ -56,6 +57,8 @@ pub enum Command {
         world: WorldName,
         /// The text, as the editor of the client held it.
         text: String,
+        /// The persons that the text was for, or no key.
+        metadata: Metadata,
     },
     /// Records a custom event.
     Emit {
@@ -178,6 +181,7 @@ mod tests {
             Command::Typed {
                 world: world.clone(),
                 text: text.clone(),
+                metadata: Metadata::default(),
             },
             Command::Emit { world, text },
         ];
