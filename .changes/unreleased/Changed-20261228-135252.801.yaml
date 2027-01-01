@@ -1,3 +1,0 @@
-kind: Changed
-body: 'Each request of the API names a world by its id, so a client and a server must be the same build. If a call fails with "the request does not fit this server", stop the server and start it and each client from one build. `mu world remove` now needs a world that the server lists: for a character file with an error, correct the file and run `mu config reload` first, or delete the file by hand.'
-time: 2026-12-28T13:52:52.801954-05:00

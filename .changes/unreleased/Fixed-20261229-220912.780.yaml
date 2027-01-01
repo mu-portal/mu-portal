@@ -1,3 +1,0 @@
-kind: Fixed
-body: A list of tables with an action inside a rule, such as `[[rules.chan.public]]`, is an error. The server ignored such a list before, with no message.
-time: 2026-12-29T22:09:12.780987-05:00

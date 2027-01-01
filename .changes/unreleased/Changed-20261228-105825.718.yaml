@@ -1,3 +1,0 @@
-kind: Changed
-body: When `mu world rename` gives a world another name, a client that is attached keeps the lines, the input history and the text in the editor of that world, and shows them under the new name.
-time: 2026-12-28T10:58:25.718795-05:00

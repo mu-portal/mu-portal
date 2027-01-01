@@ -1,3 +1,0 @@
-kind: Fixed
-body: In a line longer than 8 KiB, the server now finds a picture whose URL ends at a sign such as `|`, not only at a space. It also reads a `#` part directly after a host as a part of that URL, as the client does, so a picture URL in that part gets no picture.
-time: 2026-12-29T20:46:05.007546-05:00

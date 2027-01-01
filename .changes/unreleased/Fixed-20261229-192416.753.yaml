@@ -1,3 +1,0 @@
-kind: Fixed
-body: A client that is older than its server keeps the theme of the server. It skips a part or a field of the theme that it does not know, and shows no error for it.
-time: 2026-12-29T19:24:16.753339-05:00
