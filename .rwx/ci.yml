@@ -1,0 +1,301 @@
+# The checks of ci.yml of GitHub Actions, without macOS, for a trial of RWX. `rwx run .rwx/ci.yml --wait`
+# runs them on the files of a worktree, with no commit. A task with the same inputs as an earlier run
+# is a cache hit, so no script decides which checks a change needs.
+on:
+  cli:
+    init:
+      ref: ${{ event.git.sha }}
+      # Each trigger must give each parameter.
+      <<: &no-pull-request { pool: '', head: '', pr-number: '', pr-title: '', pr-body: '', pr-base: '' }
+  github:
+    pull_request:
+      # An edit of the title or the description runs only the task commits again.
+      actions: [opened, edited, synchronize, reopened]
+      init:
+        # The merge with the base, as in GitHub Actions. `event.git.sha` is the head of the branch.
+        ref: refs/pull/${{ event.github.pull_request.number }}/merge
+        head: ${{ event.git.sha }}
+        pool: pr-${{ event.github.pull_request.number }}
+        pr-number: ${{ event.github.pull_request.number }}
+        pr-title: ${{ event.github.pull_request.pull_request.title }}
+        pr-body: ${{ event.github.pull_request.pull_request.body }}
+        pr-base: ${{ event.github.pull_request.pull_request.base.sha }}
+    push:
+      if: ${{ event.git.branch == 'main' }}
+      init:
+        <<: *no-pull-request
+        ref: ${{ event.git.sha }}
+        pool: ${{ event.git.sha }}
+  # RWX fills the cache again after a change of its runners, so no pull request waits for it.
+  cache-rebuild:
+    init:
+      <<: *no-pull-request
+      ref: ${{ event.git.sha }}
+
+concurrency-pools:
+  - id: mu-portal/mu-portal:ci-${{ init.pool }}
+    if: ${{ init.pool != '' }}
+    capacity: 1
+    on-overflow: cancel-running
+
+base:
+  image: ubuntu:26.04
+  config: rwx/base 1.2.4
+
+tool-cache:
+  vault: mu_portal_ci_trial
+
+aliases:
+  # The files that the compiler reads. A change outside them compiles nothing.
+  rust-sources: &rust-sources
+    - crates
+    - Cargo.toml
+    - Cargo.lock
+    - .cargo
+    - rust-toolchain.toml
+  cargo-env: &cargo-env
+    CARGO_INCREMENTAL: '0'
+    CARGO_TERM_COLOR: never
+    CARGO_PROFILE_DEV_DEBUG: '0'
+    # The build stamp of mu-cli. With a fixed time and no git directory, the same sources give the
+    # same bytes, and the tests of an unchanged program stay in the cache.
+    SOURCE_DATE_EPOCH: '1767225600'
+
+tasks:
+  - key: code
+    call: git/clone 2.5.0
+    with:
+      repository: https://github.com/mu-portal/mu-portal.git
+      ref: ${{ init.ref }}
+
+  - key: setup
+    use: code
+    call: ${{ run.dir }}/packages/rust.yml
+
+  - key: names
+    use: code
+    run: find crates -name '*.rs' -exec truncate -s 0 {} +
+    outputs:
+      filesystem:
+        filter: { workspace: [crates], system: [] }
+
+  - key: deps-lint
+    use: [setup.cargo-helpers, setup.recipe]
+    runner: { cpus: 16 }
+    env: *cargo-env
+    run: |
+      mkdir target # See deps-test.
+      cargo chef cook --locked --workspace --all-targets --all-features --clippy --recipe-path recipe.json
+    filter: [recipe.json]
+    outputs: &target-only { filesystem: { filter: [target] } }
+    timeout: 20m
+
+  - key: fmt
+    use: [code, setup.rust]
+    run: cargo fmt --check
+    filter: [*rust-sources, .rustfmt.toml]
+
+  - key: lint
+    use: [code, deps-lint, setup.sums]
+    runner: { cpus: 16 }
+    env: *cargo-env
+    run: |
+      sha256sum --quiet -c .sources.sha256
+      timelord sync --source-dir crates --cache-dir target/timelord
+      cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    filter: [*rust-sources, target, .sources.sha256]
+    tool-cache: ci-lint
+    outputs:
+      problems:
+        - matcher: clippy
+
+  # One task for each crate, and a few for mu-cli. A task reads only its own programs and data, so a
+  # change runs the tests of the crates that it reaches.
+  - key: shards
+    use: setup.build-tests
+    run: cp .shards/tasks.json "$RWX_DYNAMIC_TASKS/shards.yml"
+    filter: [.shards/tasks.json]
+    outputs: { filesystem: false }
+
+  - key: doc-tests
+    use: setup.build-tests
+    runner: { cpus: 8 }
+    env: *cargo-env
+    run: cargo test --workspace --doc --locked
+    filter: [*rust-sources, target]
+    outputs: { filesystem: false }
+
+  # mu alone, with the features that it has outside the workspace build.
+  - key: deps-build
+    use: [setup.cargo-helpers, setup.recipe]
+    runner: { cpus: 16 }
+    env: *cargo-env
+    run: |
+      mkdir target
+      cargo chef cook --locked --package mu-cli --bin mu --recipe-path recipe.json
+    filter: [recipe.json]
+    outputs: *target-only
+
+  - key: build
+    use: [code, deps-build, setup.sums]
+    runner: { cpus: 8 }
+    env:
+      <<: *cargo-env
+      MISE_TRUSTED_CONFIG_PATHS: /var/mint-workspace
+      MISE_TASK_RUN_AUTO_INSTALL: 'false'
+    run: |
+      sha256sum --quiet -c .sources.sha256
+      mise run build
+      target/local/mu --version
+    filter: [*rust-sources, target, .sources.sha256, mise.toml]
+    outputs: { filesystem: false }
+
+  - key: doc
+    use: [code, deps-lint, setup.sums]
+    runner: { cpus: 8 }
+    env:
+      <<: *cargo-env
+      RUSTDOCFLAGS: -D warnings
+    run: |
+      sha256sum --quiet -c .sources.sha256
+      cargo doc --workspace --no-deps --locked
+    filter: [*rust-sources, target, .sources.sha256]
+    outputs: { filesystem: false }
+
+  - key: deny
+    use: [code, setup.rust]
+    run: cargo deny --locked check
+    filter: [*rust-sources, deny.toml]
+    cache: { ttl: 1 day }
+    outputs: { filesystem: false }
+
+  - key: tools-docs
+    use: [setup.mise, setup.pins]
+    run: |
+      export MISE_TRUSTED_CONFIG_PATHS="$PWD"
+      cd .pins/docs && mise install
+      mise bin-paths | paste -sd: - > "$RWX_ENV/PATH"
+    filter: [.pins/docs]
+
+  - key: docs-packages
+    use: [code, tools-docs]
+    run: cd docs && pnpm install --frozen-lockfile
+    filter: [docs/package.json, docs/pnpm-lock.yaml, docs/pnpm-workspace.yaml, docs/.npmrc]
+
+  - key: docs
+    use: [code, docs-packages]
+    runner: { cpus: 4, memory: 16gb }
+    env: &mise-env
+      MISE_TRUSTED_CONFIG_PATHS: /var/mint-workspace
+      MISE_TASK_RUN_AUTO_INSTALL: 'false'
+    run: mise run docs:check
+    filter: ['*', '!crates/**/*.rs', '!openspec', '!scripts', '!.agents', '!.claude', '!spikes', '!packaging', '!.rwx']
+    outputs:
+      filesystem:
+        filter: { workspace: [docs/dist], system: [] }
+
+  - key: tools-lint
+    use: [setup.mise, setup.pins]
+    run: |
+      export MISE_TRUSTED_CONFIG_PATHS="$PWD"
+      cd .pins/lint && mise install
+      mise bin-paths | paste -sd: - > "$RWX_ENV/PATH"
+    filter: [.pins/lint]
+
+  - key: lint-files
+    use: [code, tools-lint]
+    env: *mise-env
+    # hk asks git for the files.
+    run: |
+      git init -q . && git add -A
+      mise run lint:files
+    filter: ['**/*.toml', '**/*.yml', '**/*.yaml', '**/*.md', '**/*.rs', hk.pkl]
+    outputs: { filesystem: false }
+
+  - key: lint-actions
+    use: [code, tools-lint]
+    env: *mise-env
+    # actionlint looks for the root of a repository.
+    run: |
+      git init -q .
+      mise run lint:actions
+    filter: [mise.toml, .github]
+    outputs: { filesystem: false }
+
+  - key: lint-changes
+    use: [code, tools-lint]
+    env: *mise-env
+    run: mise run lint:changes
+    filter: [mise.toml, .changes, .changie.yaml, CHANGELOG.md, Cargo.toml]
+    outputs: { filesystem: false }
+
+  - key: lint-specs
+    use: [code, tools-lint]
+    env: *mise-env
+    run: mise run lint:specs
+    filter: [mise.toml, openspec]
+    outputs: { filesystem: false }
+
+  - key: tools-scripts
+    use: [setup.system, setup.mise, setup.pins]
+    run: |
+      export MISE_TRUSTED_CONFIG_PATHS="$PWD"
+      cd .pins/scripts && mise install
+      mise bin-paths | paste -sd: - > "$RWX_ENV/PATH"
+    filter: [.pins/scripts]
+
+  - key: lint-release
+    use: [code, names, tools-scripts]
+    env: *mise-env
+    run: mise run lint:release
+    filter: [mise.toml, dist-workspace.toml, .github, Cargo.toml, Cargo.lock, .cargo, crates, rust-toolchain.toml]
+    outputs: { filesystem: false }
+
+  - key: test-audit
+    use: [code, tools-scripts]
+    env: *mise-env
+    run: mise run test:audit
+    filter: [mise.toml, .agents/skills/tracking-audit]
+    outputs: { filesystem: false }
+
+  - key: test-scripts
+    use: [code, names, tools-scripts]
+    runner: { cpus: 8 }
+    env: *mise-env
+    run: pytest scripts --junitxml=junit.xml
+    filter: ['*', '!openspec', '!docs', '!.rwx']
+    outputs:
+      filesystem: false
+      test-results: [{ path: junit.xml }]
+
+  - key: history
+    if: ${{ init.pr-number != '' }}
+    call: git/clone 2.5.0
+    with:
+      repository: https://github.com/mu-portal/mu-portal.git
+      ref: ${{ init.head }}
+      preserve-git-dir: true
+      fetch-full-depth: true
+
+  - key: commits
+    if: ${{ init.pr-number != '' }}
+    use: [history, tools-lint]
+    env:
+      <<: *mise-env
+      PR_TITLE: ${{ init.pr-title }}
+      PR_BODY: ${{ init.pr-body }}
+      CHANGE_NOTE_BASE: ${{ init.pr-base }}
+    run: |
+      mise run lint:pr-title
+      mise run lint:change-note
+    outputs: { filesystem: false }
+
+  # The docs of a pull request, at mu-portal-docs-pr-<number>. It runs only while somebody reads it.
+  - key: docs-preview
+    if: ${{ init.pr-number != '' }}
+    use: docs
+    app:
+      endpoint: mu-portal-docs-pr-${{ init.pr-number }}
+      port: 3000
+    run: python3 -m http.server 3000 --directory docs/dist
+    filter: [docs/dist]

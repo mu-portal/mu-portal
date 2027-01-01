@@ -1,0 +1,114 @@
+# The Rust tools and the test build. ci.yml and sandbox.yml share them, so they share the cache.
+package: true
+
+tool-cache:
+  vault: mu_portal_ci_trial
+
+aliases:
+  # The files that the compiler reads. A change outside them compiles nothing.
+  rust-sources: &rust-sources
+    - crates
+    - Cargo.toml
+    - Cargo.lock
+    - .cargo
+    - rust-toolchain.toml
+  cargo-env: &cargo-env
+    CARGO_INCREMENTAL: '0'
+    CARGO_TERM_COLOR: never
+    # Debug data is 80% of a test program, and a panic names its line without it.
+    CARGO_PROFILE_DEV_DEBUG: '0'
+    # The build stamp of mu-cli. With a fixed time and no git directory, the same sources give the
+    # same bytes, and the tests of an unchanged program stay in the cache.
+    SOURCE_DATE_EPOCH: '1767225600'
+
+tasks:
+  - key: mise
+    call: mise/install 1.1.2
+    with:
+      mise-version: 2026.12.21
+      install: 'false'
+
+  - key: pins
+    use: package.use
+    run: python3 .rwx/scripts/pins.py
+    filter: [mise.toml, rust-toolchain.toml, .rwx/scripts/pins.py]
+    outputs:
+      filesystem:
+        filter: [.pins]
+
+  - key: system
+    run: |
+      sudo apt-get update
+      sudo apt-get install -y --no-install-recommends build-essential pkg-config zstd
+      sudo apt-get clean
+
+  - key: rust
+    use: [pins, system, mise]
+    run: |
+      export MISE_TRUSTED_CONFIG_PATHS="$PWD"
+      cd .pins/rust
+      mise install
+      mise bin-paths | paste -sd: - > "$RWX_ENV/PATH"
+    filter: [.pins/rust]
+
+  - key: cargo-helpers
+    use: rust
+    runner: { cpus: 8 }
+    run: |
+      curl -fsSLo chef.tar.xz https://github.com/LukeMathWalker/cargo-chef/releases/download/v0.1.79/cargo-chef-x86_64-unknown-linux-gnu.tar.xz
+      curl -fsSLo chef.sha256 https://github.com/LukeMathWalker/cargo-chef/releases/download/v0.1.79/cargo-chef-x86_64-unknown-linux-gnu.tar.xz.sha256
+      echo "$(cut -d' ' -f1 chef.sha256)  chef.tar.xz" | sha256sum -c
+      mkdir -p x && tar -xJf chef.tar.xz -C x && sudo install "$(find x -type f -name cargo-chef)" /usr/local/bin/
+      cargo install --locked --version 3.0.1 --root /tmp/timelord timelord-cli
+      sudo install /tmp/timelord/bin/timelord /usr/local/bin/
+      rm -rf x chef.* /tmp/timelord ~/.cargo/registry target
+    filter: []
+
+  - key: sums
+    use: package.use
+    run: find crates Cargo.toml Cargo.lock -type f -print0 | sort -z | xargs -0 sha256sum > .sources.sha256
+    filter: *rust-sources
+    outputs:
+      filesystem:
+        filter: { workspace: [.sources.sha256], system: [] }
+
+  - key: recipe
+    use: [package.use, cargo-helpers]
+    run: cargo chef prepare --recipe-path recipe.json
+    filter: *rust-sources
+    outputs:
+      filesystem:
+        filter: { workspace: [recipe.json], system: [] }
+
+  - key: deps-test
+    use: [cargo-helpers, recipe]
+    runner: { cpus: 16 }
+    env: *cargo-env
+    run: |
+      # cargo makes `target` under another name and renames it. That marks the directory opaque in the
+      # layer, and it then hides the files of a tool cache below it.
+      mkdir target
+      cargo chef cook --locked --workspace --tests --recipe-path recipe.json
+    filter: [recipe.json]
+    outputs: { filesystem: { filter: [target] } }
+    timeout: 20m
+
+  # A later task reads these programs from a layer, and cargo then needs 17 s to look at each file of
+  # `target`. So this one task builds the programs of both test runs and sorts them into shards.
+  - key: build-tests
+    use: [package.use, deps-test, sums]
+    runner: { cpus: 16 }
+    env: *cargo-env
+    run: |
+      sha256sum --quiet -c .sources.sha256
+      timelord sync --source-dir crates --cache-dir target/timelord
+      # cargo looks at these files one by one, and RWX still unpacks the layers.
+      find target -type f -size -1000k -print0 | xargs -0 -P 64 -n 64 cat > /dev/null
+      python3 .rwx/scripts/shards.py
+    filter: [*rust-sources, target, .sources.sha256, .config/nextest.toml, .rwx/scripts/shards.py]
+    tool-cache: ci-build-tests
+    # The key of a shard also has each system file, and cargo writes the time of each use to ~/.cargo.
+    outputs:
+      filesystem:
+        filter: { workspace: [target, crates, .shards], system: [] }
+    timeout: 20m

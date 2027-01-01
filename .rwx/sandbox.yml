@@ -1,0 +1,35 @@
+# A build machine for one worktree: `rwx sandbox exec -- cargo nextest run -p mu-tui`. It starts from
+# the test build of ci.yml, so a new worktree compiles only what it changed.
+on:
+  cli:
+    init:
+      commit-sha: ${{ event.git.sha }}
+
+base:
+  image: ubuntu:26.04
+  config: rwx/base 1.2.4
+
+tasks:
+  - key: code
+    call: git/clone 2.5.0
+    with:
+      preserve-git-dir: true
+      repository: https://github.com/mu-portal/mu-portal.git
+      ref: ${{ init.commit-sha }}
+
+  - key: setup
+    use: code
+    call: ${{ run.dir }}/packages/rust.yml
+
+  - key: sandbox
+    use: [setup.build-tests, code]
+    runner: { cpus: 8 }
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      SOURCE_DATE_EPOCH: '1767225600'
+    run: |
+      timelord sync --source-dir crates --cache-dir target/timelord
+      # The first command copies each new file back to the worktree, so remove those of the setup.
+      rm -rf .pins .shards .sources.sha256 recipe.json
+      rwx-sandbox --inactivity-timeout 10m

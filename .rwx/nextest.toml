@@ -1,0 +1,6 @@
+# The settings of nextest on RWX. `.config/nextest.toml` still gives the limits of each test.
+[profile.rwx]
+fail-fast = false
+
+[profile.rwx.junit]
+path = "junit.xml"
