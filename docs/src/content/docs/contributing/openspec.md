@@ -63,7 +63,7 @@ The workflows of the Project set most of the status. You set the rest by hand.
 | A pull request links to the issue | In review |
 | The issue closes | Done |
 | The issue opens again | Next |
-| You choose the next item. For a change, it is the next change of the plan | Next, by hand |
+| You choose the next item. For a change, it is the next change in the order of the plans | Next, by hand |
 | The work starts | In progress, by hand |
 
 To set a field from the shell, use `gh project item-edit` with the id of the item, the field and the option. `gh project field-list` prints the ids of the fields and their options.
@@ -111,7 +111,7 @@ A review can defer rows to follow-up issues. Each follow-up issue gets the label
 
 ### The end of a phase
 
-When every change of each plan of the phase is closed, the owner triages the open issues before the phase closes:
+When every change in each plan of the phase closes, the owner triages the open issues before the phase closes:
 
 1. Run the audit.
 2. Read each open issue of the milestone of the phase, and each Parked issue with no milestone.

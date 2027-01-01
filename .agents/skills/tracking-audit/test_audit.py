@@ -84,6 +84,10 @@ class PlanGaps(unittest.TestCase):
         bug = {"number": 2, "labels": [{"name": "bug"}], "milestone": PHASE}
         self.assertEqual(plan_gaps([bug], {}, [plan()]), [])
 
+    def test_a_plan_without_a_milestone_takes_no_change(self) -> None:
+        loose = {**plan(), "milestone": None}
+        self.assertEqual(plan_gaps([change(3, None)], {}, [loose]), [])
+
     def test_next_is_the_first_open_unblocked_sub_issue(self) -> None:
         subs = plan(
             (1, False, False), (2, True, True), (3, True, False), (4, True, False)

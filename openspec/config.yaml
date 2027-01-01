@@ -162,7 +162,7 @@ operations:
         changes-requested; the gate of the plugin refuses otherwise
       - After the archive, label each follow-up issue that its reviews opened
         with kind:followup, and run the tracking-audit skill. The archive does
-        not edit the plan issue, because the Project holds the status
+        not edit a plan issue, because the Project holds the status
 
 lifecycle:
   actions:
