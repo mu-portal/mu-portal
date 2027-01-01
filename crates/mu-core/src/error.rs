@@ -1,6 +1,7 @@
 //! Errors that the engine returns to the API.
 
 use thiserror::Error;
+use ulid::Ulid;
 
 use crate::event::Seq;
 use crate::world_name::WorldName;
@@ -47,6 +48,8 @@ pub enum PortalError {
         first: Seq,
         /// The last number in the journal.
         last: Seq,
+        /// The version of the streams of the events.
+        streams_version: Ulid,
     },
     /// The journal failed. The text is the cause.
     #[error("the journal failed: {0}")]

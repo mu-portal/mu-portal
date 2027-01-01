@@ -26,29 +26,6 @@ const RATE: usize = 20;
 /// The depth limit of the spec.
 const DEPTH: usize = 8;
 
-struct GameHook {
-    on: &'static str,
-    action: HookAction,
-}
-
-impl Hook for GameHook {
-    fn on_game_line(&self, line: &str) -> HookAction {
-        if line.contains(self.on) {
-            self.action.clone()
-        } else {
-            HookAction::Pass
-        }
-    }
-}
-
-/// Gags each game line that contains `on`.
-fn game_gag(on: &'static str) -> GameHook {
-    GameHook {
-        on,
-        action: HookAction::Gag,
-    }
-}
-
 struct PlayerHook {
     from: &'static str,
     action: HookAction,
@@ -87,29 +64,11 @@ fn count_lines(lines: &[String], text: &str) -> usize {
 }
 
 #[tokio::test(start_paused = true)]
-async fn hook_gags_game_line() {
-    let (aria, game) = world("alpha/aria", PW);
-    let portal = started(vec![aria.with_hook(Arc::new(game_gag("spam")))]).await;
-    assert!(game.say("buy spam now"));
-    assert!(game.say("hello"));
-    wait_event(&portal, |event| {
-        event.kind == EventKind::Line && event.text == "hello"
-    })
-    .await;
-    assert!(
-        events(&portal)
-            .iter()
-            .all(|event| !event.text.contains("spam"))
-    );
-}
-
-#[tokio::test(start_paused = true)]
 async fn hook_replaces_player_line() {
     let hook = PlayerHook {
         from: "hi",
         action: HookAction::Change {
-            text: Some("say hi".to_owned()),
-            streams: None,
+            text: "say hi".to_owned(),
         },
     };
     let (aria, game) = world("alpha/aria", PW);
@@ -336,8 +295,7 @@ async fn line_break_from_hook(text: &str) {
     let hook = PlayerHook {
         from: "hi",
         action: HookAction::Change {
-            text: Some(text.to_owned()),
-            streams: None,
+            text: text.to_owned(),
         },
     };
     let (aria, game) = world("alpha/aria", PW);
@@ -631,7 +589,6 @@ async fn wait_covers_server_handler_loop() {
     .await;
 }
 
-/// A hook that gives `action` to each game line that contains `on`.
 fn streams(names: &[&str]) -> mu_config::stream::Streams {
     mu_config::stream::Streams::new(
         names
@@ -639,13 +596,6 @@ fn streams(names: &[&str]) -> mu_config::stream::Streams {
             .map(|name| mu_config::stream::StreamName::stored(name).unwrap()),
     )
     .unwrap()
-}
-
-fn set_streams(names: &[&str]) -> HookAction {
-    HookAction::Change {
-        text: None,
-        streams: Some(streams(names)),
-    }
 }
 
 /// The game line `text` of `alpha/aria`, once the portal records it.
@@ -656,13 +606,6 @@ async fn game_line(portal: &Portal, text: &str) -> Event {
     .await
 }
 
-const WHO_RULE: &str = r#"
-[rules.who]
-pattern = '^You say, "WHO'
-until = 'End"$'
-stream = "who"
-"#;
-
 #[tokio::test(start_paused = true)]
 async fn a_wider_cut_in_the_session() {
     let rules = "match_kib = 32\n[rules.end]\npattern = 'b\"$'\nstream = \"x\"\n";
@@ -672,65 +615,6 @@ async fn a_wider_cut_in_the_session() {
     portal.send(&world_name("alpha/aria"), &text).await.unwrap();
     let event = game_line(&portal, &format!("You say, \"{text}\"")).await;
     assert_eq!(event.streams, streams(&["x"]));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_hook_sets_the_streams() {
-    let rule = "[rules.chat]\npattern = 'hi'\nstream = \"chat\"\n";
-    let (aria, _game) = world_with_rules("alpha/aria", PW, rule);
-    let hook = GameHook {
-        on: "hi",
-        action: set_streams(&["pages"]),
-    };
-    let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    portal.send(&world_name("alpha/aria"), "hi").await.unwrap();
-    let event = game_line(&portal, "You say, \"hi\"").await;
-    assert_eq!(event.streams, streams(&["pages"]));
-}
-
-/// Runs a hook that gives each game line with `hi` the streams `names`, on two lines. Asserts
-/// that both lines go to `main`, and that the one script error names `reserved`.
-async fn refuses_the_stream_of_a_hook(names: &[&str], reserved: &str) {
-    let (aria, _game) = world_with_rules("alpha/aria", PW, "");
-    let hook = GameHook {
-        on: "hi",
-        action: set_streams(names),
-    };
-    let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    portal
-        .send(&world_name("alpha/aria"), "hi one")
-        .await
-        .unwrap();
-    portal
-        .send(&world_name("alpha/aria"), "hi two")
-        .await
-        .unwrap();
-    let first = game_line(&portal, "You say, \"hi one\"").await;
-    let second = game_line(&portal, "You say, \"hi two\"").await;
-    assert_eq!(
-        (first.streams, second.streams),
-        (streams(&["main"]), streams(&["main"]))
-    );
-    let errors = of_kind(&portal, EventKind::ScriptError);
-    assert!(
-        errors.len() == 1 && errors[0].text.contains(reserved),
-        "{errors:?}"
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_hook_cannot_name_the_notices() {
-    refuses_the_stream_of_a_hook(&["notices", "pages"], "notices").await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_hook_cannot_name_sent() {
-    refuses_the_stream_of_a_hook(&["pages", "sent"], "sent").await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_hook_cannot_name_an_internal_stream() {
-    refuses_the_stream_of_a_hook(&["pages", "__player_names"], "__player_names").await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -766,78 +650,6 @@ async fn a_rule_never_puts_the_password_in_a_stream() {
         event.text.contains(PW) || event.streams.names().iter().any(|name| name.as_str() == PW)
     });
     assert_eq!((event.streams, leaked), (streams(&["main"]), false));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_hook_rewrites_and_sets_the_streams() {
-    let (aria, _game) = world("alpha/aria", PW);
-    let hook = GameHook {
-        on: "hi",
-        action: HookAction::Change {
-            text: Some("HI".to_owned()),
-            streams: Some(streams(&["pages", "main"])),
-        },
-    };
-    let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    portal.send(&world_name("alpha/aria"), "hi").await.unwrap();
-    let event = game_line(&portal, "HI").await;
-    assert_eq!(event.streams, streams(&["pages", "main"]));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_player_hook_with_streams_keeps_main() {
-    let (aria, _game) = world("alpha/aria", PW);
-    let hook = PlayerHook {
-        from: "hi",
-        action: set_streams(&["pages"]),
-    };
-    let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    let seq = portal
-        .send(&world_name("alpha/aria"), "hi")
-        .await
-        .unwrap()
-        .unwrap();
-    let event = wait_event(&portal, |event| event.seq == seq).await;
-    assert_eq!(
-        (event.kind, event.streams),
-        (EventKind::Input, mu_config::stream::Streams::main())
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_hook_during_a_capture_keeps_its_streams() {
-    let (aria, _game) = world_with_rules("alpha/aria", PW, WHO_RULE);
-    let hook = GameHook {
-        on: "mid",
-        action: set_streams(&["pages"]),
-    };
-    let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    for text in ["WHO", "mid", "after"] {
-        portal.send(&world_name("alpha/aria"), text).await.unwrap();
-    }
-    let after = game_line(&portal, "You say, \"after\"").await;
-    let mid = game_line(&portal, "You say, \"mid\"").await;
-    assert_eq!(
-        (mid.streams, after.streams),
-        (streams(&["pages"]), streams(&["who"]))
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_gagged_line_ends_a_capture() {
-    let (aria, _game) = world_with_rules("alpha/aria", PW, WHO_RULE);
-    let portal = started(vec![aria.with_hook(Arc::new(game_gag("End")))]).await;
-    for text in ["WHO", "End", "after"] {
-        portal.send(&world_name("alpha/aria"), text).await.unwrap();
-    }
-    let after = game_line(&portal, "You say, \"after\"").await;
-    let ended = events(&portal)
-        .iter()
-        .any(|event| event.kind == EventKind::Line && event.text.contains("End"));
-    assert_eq!(
-        (after.streams, ended),
-        (mu_config::stream::Streams::main(), false)
-    );
 }
 
 fn refuse(text: &str) -> HookAction {
@@ -876,22 +688,6 @@ async fn a_hook_refuses_a_player_line() {
     );
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_hook_refuses_a_line_from_the_game() {
-    let hook = GameHook {
-        on: "spam",
-        action: refuse("not here"),
-    };
-    let (aria, game) = world("alpha/aria", PW);
-    let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    assert!(game.say("buy spam now"));
-    wait_event(&portal, |event| {
-        event.kind == EventKind::Line && event.text == "buy spam now"
-    })
-    .await;
-    assert_eq!(input_kinds(&portal), []);
-}
-
 /// The host of the Lua scripts `scripts`, each a name and a text, with the notes of its load.
 fn lua_host(scripts: &[(&str, &str)]) -> (Arc<dyn Hook>, Vec<Note>) {
     let scripts = scripts.iter().map(|(name, text)| Script {
@@ -908,6 +704,34 @@ fn lua_host(scripts: &[(&str, &str)]) -> (Arc<dyn Hook>, Vec<Note>) {
         &mu_core::IdCell::fixed(world.name.clone(), mu_core::Ulid::nil()),
     );
     (Arc::new(host), notes)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rule_and_a_script_leave_the_text_alone() {
+    let rule = "[rules.beep]\npattern = 'beeps'\nstream = \"pages\"\nstyle = { fg = \"cyan\" }\n";
+    let (aria, game) = world_with_rules("alpha/aria", PW, rule);
+    let (hook, notes) = lua_host(&[("a", "mu.on_input(function() return 'say x' end)")]);
+    assert_eq!(notes, []);
+    let portal = started(vec![aria.with_hook(hook)]).await;
+    let text = "Bob \u{1b}[31mbeeps\u{1b}[0m you.";
+    assert!(game.say(text));
+    let line = wait_event(&portal, |event| {
+        event.kind == EventKind::Line && event.text.contains("beeps")
+    })
+    .await;
+    assert_eq!(
+        (line.text.as_str(), line.streams),
+        (text, streams(&["pages"]))
+    );
+    assert_eq!(count_beeps(&portal), 1);
+}
+
+/// The count of the lines of the game with the word `beeps`.
+fn count_beeps(portal: &Portal) -> usize {
+    of_kind(portal, EventKind::Line)
+        .iter()
+        .filter(|event| event.text.contains("beeps"))
+        .count()
 }
 
 /// The world `alpha/aria` of [`world`] with the one Lua script `a`.

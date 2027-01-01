@@ -9,17 +9,18 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use mu_core::connection::Quiet;
+use mu_core::rules::Rules;
 use mu_core::telnet::{IAC, MARK, NOP, WILL, opt};
 use mu_core::transport::Refused;
 use mu_core::world::{
-    ConfigError, Hidden, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource, Trust, parse_toml,
-    resolve,
+    ConfigError, Entry, Hidden, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource, Trust,
+    parse_toml, resolve,
 };
 use mu_core::{
     AntiIdle, AntiIdleMode, Backoff, ByteStream, Command, EnvSecretStore, Envelope, Event,
-    EventKind, Keepalive, LineBreak, MemoryJournal, Portal, PortalError, QuitPattern, Reconnect,
-    ResolvedWorld, Secret, SecretError, SecretRef, SecretSource, SecretStore, Source, Transport,
-    WorldName, WorldSetup, WorldState,
+    EventKind, Journal, Keepalive, LineBreak, MemoryJournal, Metadata, NewEvent, Portal,
+    PortalError, QuitPattern, Reconnect, ResolvedWorld, Secret, SecretError, SecretRef,
+    SecretSource, SecretStore, Source, Transport, WorldName, WorldSetup, WorldState,
 };
 use mu_fake_server::{Script, ScriptedGame};
 use tokio::sync::watch;
@@ -1114,6 +1115,54 @@ async fn a_failed_read_at_the_start_gets_more_attempts() {
     game_connects(&game, 1).await;
     let first = store.wait_after(1).await;
     assert!(is_first(first), "{first:?}");
+}
+
+/// The journal ends in a capture, as after a kill of the server. A failed read of the secret records
+/// a disconnect, which ends the capture for the next line and for a later pass.
+#[tokio::test(start_paused = true)]
+async fn a_failed_read_of_the_secret_ends_the_capture() {
+    let aria = world_name("alpha/aria");
+    let journal = Arc::new(MemoryJournal::new(mu_core::journal::DEFAULT_CAPACITY).unwrap());
+    for (kind, source, text) in [
+        (EventKind::Connected, Source::System, "connected"),
+        (EventKind::Line, Source::Game, "WHO"),
+    ] {
+        let event = NewEvent {
+            world: aria.clone(),
+            kind,
+            source,
+            text: text.to_owned(),
+            depth: 0,
+            streams: mu_config::stream::Streams::main(),
+            metadata: Metadata::default(),
+        };
+        journal.append(&event).unwrap();
+    }
+    let who = "pattern = '^WHO'\nuntil = '^End'\nstream = 'who'";
+    let rules = Rules::new(vec![Entry {
+        name: "who".to_owned(),
+        table: who.parse().unwrap(),
+        origin: LayerOrigin::Default,
+    }]);
+    let world = ResolvedWorld {
+        autoconnect: true,
+        reconnect: backoff(30),
+        rules: rules.unwrap(),
+        ..ResolvedWorld::with_default_login(aria, pw())
+    };
+    let game = ScriptedGame::new(Script::new().send("Hello.\r\n").wait_for(LOGIN));
+    let store = ScriptedStore::new(|n| match n {
+        1 => unreachable(),
+        _ => Read::Gives(PW),
+    });
+    // The line of the game comes before the login.
+    let setup = on_store(world, &game, &store).with_login_moment(Arc::new(Quiet::default()));
+    let portal = Portal::start(journal, vec![setup], Vec::new());
+    portal.connect_at_start().await;
+    let hello = later_event(&portal, |event| event.text == "Hello.").await;
+    assert_eq!(hello.streams.to_string(), "main");
+    let captured = later_event(&portal, |event| event.text == "WHO").await;
+    assert_eq!(captured.streams.to_string(), "who");
 }
 
 #[tokio::test(start_paused = true)]

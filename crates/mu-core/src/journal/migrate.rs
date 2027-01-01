@@ -18,14 +18,16 @@ use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 use rusqlite_migration::{HookError, HookResult, M, MigrationHook, Migrations};
 use ulid::Ulid;
 
+use super::Chain;
 use super::file::{
-    self, APPLICATION_ID, COLUMNS, FORMAT, Hash, OpenError, Origin, TABLES, beside, genesis,
-    hash_of, is_empty_prompt, leftover, link, link_v1, open_flags, plain_file, pragma, private,
-    remove, remove_new, sql_seq, sync_dir,
+    self, APPLICATION_ID, FORMAT, Hash, OpenError, Origin, beside, genesis_in, hash_of,
+    is_empty_prompt, leftover, link_in, open_flags, plain_file, pragma, private, remove,
+    remove_new, sql_seq, streams_text, sync_dir,
 };
 use crate::event::{Event, Seq};
 use crate::world_name::WorldName;
 use mu_config::lock::FileLock;
+use mu_config::stream::Streams;
 
 /// The schema of the format 1.
 const FORMAT_1: &str = "
@@ -93,12 +95,47 @@ CREATE VIRTUAL TABLE line_index USING fts5(
 /// with no visible text.
 const FORMAT_4: &str = "-- The format 4 changes no table.";
 
+/// The tables of the format 5, before the hook moves the rows: the events with their metadata in
+/// the place of their streams, the streams of the lines that are not in `main` alone, and the rules
+/// that gave them. The chain and a backup hold only the events.
+const FORMAT_5: &str = "
+CREATE TABLE events_5 (
+    seq INTEGER PRIMARY KEY,
+    id BLOB NOT NULL UNIQUE,
+    origin_journal BLOB NOT NULL,
+    origin_seq INTEGER NOT NULL,
+    world_key BLOB NOT NULL,
+    kind TEXT NOT NULL,
+    source TEXT NOT NULL,
+    text TEXT NOT NULL,
+    time_ns INTEGER NOT NULL,
+    depth INTEGER NOT NULL,
+    metadata TEXT,
+    hash BLOB NOT NULL
+) STRICT;
+CREATE TABLE line_streams (
+    seq INTEGER PRIMARY KEY,
+    streams TEXT NOT NULL
+) STRICT;
+CREATE TABLE stream_rules (
+    world_key BLOB PRIMARY KEY NOT NULL CHECK (length(world_key) = 16),
+    rules BLOB NOT NULL
+) STRICT, WITHOUT ROWID;
+";
+
+/// The end of the move to the format 5, after the hook moved the rows.
+const FORMAT_5_END: &str = "
+DROP TABLE events;
+ALTER TABLE events_5 RENAME TO events;
+CREATE INDEX events_world ON events (world_key, seq);
+";
+
 /// The count of the events that [`remove_empty_prompts`] holds in memory at a time.
 pub(super) const PAGE: usize = 1000;
 
 /// The migrations of a journal file, one for each format.
 pub(super) fn migrations() -> Migrations<'static> {
-    migrations_with(|tx: &Transaction<'_>| remove_empty_prompts(tx, PAGE))
+    migrations_with(|tx: &Transaction<'_>| remove_empty_prompts(tx, Chain::V2, PAGE))
 }
 
 /// The migrations with `removal` as the hook of the format 4. A test gives another one.
@@ -106,8 +143,9 @@ fn migrations_with(removal: impl MigrationHook + 'static) -> Migrations<'static>
     Migrations::new(vec![
         M::up(FORMAT_1),
         M::up_with_hook(FORMAT_2, rekey_rows),
-        M::up_with_hook(FORMAT_3, |tx: &Transaction<'_>| fill_index(tx)),
+        M::up_with_hook(FORMAT_3, |tx: &Transaction<'_>| fill_index(tx, Chain::V2)),
         M::up_with_hook(FORMAT_4, removal),
+        M::up_with_hook(FORMAT_5, take_streams_out),
     ])
 }
 
@@ -408,6 +446,54 @@ fn same_bytes(one: &Path, other: &Path) -> Result<bool, OpenError> {
 /// The hook of the migration to the format 2. It gives each world an id, writes each event
 /// with the hash of the format 2, and puts the new table in the place of the old one.
 fn rekey_rows(tx: &Transaction<'_>) -> HookResult {
+    let mut world = tx.prepare("INSERT INTO worlds (key, name) VALUES (?1, ?2)")?;
+    copy_rows(tx, (Chain::V1, Chain::V2), "events_2", |event, rekeyed| {
+        if rekeyed.fresh {
+            world.execute(params![
+                &rekeyed.key.to_bytes()[..],
+                event.world.to_string()
+            ])?;
+        }
+        Ok(())
+    })?;
+    drop(world);
+    tx.execute_batch(FORMAT_2_END)?;
+    Ok(())
+}
+
+/// The hook of the migration to the format 5. It writes each event with its metadata and the hash
+/// of the format 5, and puts the new table in the place of the old one. Each line that is not a
+/// reply and not in `main` alone keeps its old streams in the table beside the events. The name of
+/// the rules of each world is empty, as no real one is, so the server judges each line again.
+fn take_streams_out(tx: &Transaction<'_>) -> HookResult {
+    let mut streams = tx.prepare("INSERT INTO line_streams (seq, streams) VALUES (?1, ?2)")?;
+    let moved = copy_rows(tx, (Chain::V2, Chain::V3), "events_5", |event, _| {
+        if event.metadata.is_empty() && event.streams != Streams::main() {
+            streams.execute(params![sql_seq(event.seq), streams_text(&event.streams)])?;
+        }
+        Ok(())
+    })?;
+    drop(streams);
+    if moved {
+        tx.execute("INSERT INTO stream_rules SELECT key, x'' FROM worlds", [])?;
+        tx.execute(
+            "INSERT INTO meta (key, value) VALUES ('streams_version', ?1)",
+            [Ulid::generate().to_string()],
+        )?;
+    }
+    tx.execute_batch(FORMAT_5_END)?;
+    Ok(())
+}
+
+/// Copies each event of the file from the table `events` to `table`, from the first chain of
+/// `chains` to the second one, gives it to `beside`, and moves the hashes of `meta`. False for a
+/// new journal file, which has no `meta` row yet, and no event.
+fn copy_rows(
+    tx: &Transaction<'_>,
+    chains: (Chain, Chain),
+    table: &str,
+    mut beside: impl FnMut(&Event, &Rekeyed) -> HookResult,
+) -> Result<bool, HookError> {
     let bad = |reason: String| HookError::Hook(reason);
     let meta = |key: &str| {
         tx.query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
@@ -415,55 +501,54 @@ fn rekey_rows(tx: &Transaction<'_>) -> HookResult {
         })
         .optional()
     };
-    // A new journal file has no `meta` row yet, and no event.
-    if let Some(rusqlite::types::Value::Text(id)) = meta("journal_id")? {
-        let id = Ulid::from_string(&id).map_err(|error| bad(format!("the journal id: {error}")))?;
-        let Some(rusqlite::types::Value::Integer(anchor_seq)) = meta("anchor_seq")? else {
-            return Err(bad("the meta row anchor_seq does not read".to_owned()));
-        };
-        let Some(rusqlite::types::Value::Blob(anchor_hash)) = meta("anchor_hash")? else {
-            return Err(bad("the meta row anchor_hash does not read".to_owned()));
-        };
-        let anchor_seq = u64::try_from(anchor_seq)
-            .map_err(|_| bad(format!("the anchor number {anchor_seq}")))?;
-        let mut rekey = Rekey::new(id, Seq(anchor_seq), hash_of(&anchor_hash).map_err(bad)?);
+    let Some(rusqlite::types::Value::Text(id)) = meta("journal_id")? else {
+        return Ok(false);
+    };
+    let id = Ulid::from_string(&id).map_err(|error| bad(format!("the journal id: {error}")))?;
+    let Some(rusqlite::types::Value::Integer(anchor_seq)) = meta("anchor_seq")? else {
+        return Err(bad("the meta row anchor_seq does not read".to_owned()));
+    };
+    let Some(rusqlite::types::Value::Blob(anchor_hash)) = meta("anchor_hash")? else {
+        return Err(bad("the meta row anchor_hash does not read".to_owned()));
+    };
+    let anchor_seq =
+        u64::try_from(anchor_seq).map_err(|_| bad(format!("the anchor number {anchor_seq}")))?;
+    let mut rekey = Rekey::new(
+        chains,
+        id,
+        Seq(anchor_seq),
+        hash_of(&anchor_hash).map_err(bad)?,
+    );
+    let set = |key: &str, hash: Hash| {
         tx.execute(
-            "UPDATE meta SET value = ?1 WHERE key = 'anchor_hash'",
-            params![&rekey.hash()[..]],
-        )?;
-        let mut select = tx.prepare(file::SELECT_V1)?;
-        let mut world = tx.prepare("INSERT INTO worlds (key, name) VALUES (?1, ?2)")?;
-        let mut insert = tx.prepare(&file::insert_sql("events_2"))?;
-        let mut rows = select.query([])?;
-        while let Some(row) = rows.next()? {
-            let (event, origin, stored) = file::stored_of(row)?.map_err(bad)?;
-            let rekeyed = rekey
-                .next(&event, origin, &stored)
-                .ok_or_else(|| bad(format!("the hash chain breaks at event {}", event.seq)))?;
-            if rekeyed.fresh {
-                world.execute(params![
-                    &rekeyed.key.to_bytes()[..],
-                    event.world.to_string()
-                ])?;
-            }
-            file::insert_event(&mut insert, &event, rekeyed.key, origin, &rekeyed.hash)?;
-        }
-        tx.execute(
-            "UPDATE meta SET value = ?1 WHERE key = 'last_hash'",
-            params![&rekey.hash()[..]],
-        )?;
+            "UPDATE meta SET value = ?1 WHERE key = ?2",
+            params![&hash[..], key],
+        )
+    };
+    set("anchor_hash", rekey.hash())?;
+    let (from, to) = chains;
+    let mut select = tx.prepare(&file::select_stored(from, "ORDER BY e.seq"))?;
+    let mut insert = tx.prepare(&file::insert_sql(to, table))?;
+    let mut rows = select.query([])?;
+    while let Some(row) = rows.next()? {
+        let (event, origin, stored) = file::stored_in(from, row)?.map_err(bad)?;
+        let rekeyed = rekey
+            .next(&event, event.world_id, origin, &stored)
+            .map_err(bad)?;
+        beside(&event, &rekeyed)?;
+        file::insert_event(to, &mut insert, &event, rekeyed.key, origin, &rekeyed.hash)?;
     }
-    tx.execute_batch(FORMAT_2_END)?;
-    Ok(())
+    set("last_hash", rekey.hash())?;
+    Ok(true)
 }
 
 /// Writes the entry of each line that the file holds into the index, which must be empty. The
 /// hook of the migration to the format 3 and [`remove_events`] use it.
-fn fill_index(tx: &Connection) -> HookResult {
-    let mut select = tx.prepare(&format!("SELECT {COLUMNS} FROM {TABLES} ORDER BY e.seq"))?;
+fn fill_index(tx: &Connection, chain: Chain) -> HookResult {
+    let mut select = tx.prepare(&file::select_stored(chain, "ORDER BY e.seq"))?;
     let mut rows = select.query([])?;
     while let Some(row) = rows.next()? {
-        let event = file::event_of(row)?.map_err(|bad| HookError::Hook(bad.to_string()))?;
+        let event = file::event_in(chain, row)?.map_err(|bad| HookError::Hook(bad.to_string()))?;
         file::index_line(tx, &event)?;
     }
     Ok(())
@@ -472,14 +557,16 @@ fn fill_index(tx: &Connection) -> HookResult {
 /// Removes each prompt of a game with no visible text from the journal of `conn`, `page` events at
 /// a time. If one goes, the other events get numbers with no gap and new hashes, and the journal
 /// gets a new id, so a client that read the old numbers starts again. The caller holds a
-/// transaction. The hook of the migration to the format 4 and the restore of a backup use it.
-pub(super) fn remove_empty_prompts(conn: &Connection, page: usize) -> HookResult {
-    remove_events(conn, page, is_empty_prompt)
+/// transaction, and the file has the chain `chain`. The hook of the migration to the format 4 and
+/// the restore of a backup use it. No row of `line_streams` moves, because neither of them has one.
+pub(super) fn remove_empty_prompts(conn: &Connection, chain: Chain, page: usize) -> HookResult {
+    remove_events(conn, chain, page, is_empty_prompt)
 }
 
 /// The steps of [`remove_empty_prompts`] for each event that `gone` names.
 pub(super) fn remove_events(
     conn: &Connection,
+    chain: Chain,
     page: usize,
     gone: fn(&Event) -> bool,
 ) -> HookResult {
@@ -488,18 +575,21 @@ pub(super) fn remove_events(
     if !conn.prepare("SELECT 1 FROM meta")?.exists([])? {
         return Ok(());
     }
-    if !holds(conn, gone)? {
+    if !holds(conn, chain, gone)? {
         return Ok(());
     }
     let path = conn.path().unwrap_or_default().to_owned();
     let meta = file::read_meta(conn, Path::new(&path)).map_err(|error| bad(error.to_string()))?;
     let id = Ulid::generate();
     let anchor_hash = if meta.anchor_seq == 0 {
-        genesis(id)
+        genesis_in(chain, id)
     } else {
         meta.anchor_hash
     };
-    let mut select = conn.prepare(&file::select_v2("WHERE e.seq > ?1 ORDER BY e.seq LIMIT ?2"))?;
+    let mut select = conn.prepare(&file::select_stored(
+        chain,
+        "WHERE e.seq > ?1 ORDER BY e.seq LIMIT ?2",
+    ))?;
     let mut delete = conn.prepare("DELETE FROM events WHERE seq = ?1")?;
     let mut update = conn.prepare("UPDATE events SET seq = ?1, hash = ?2 WHERE seq = ?3")?;
     let limit = i64::try_from(page).unwrap_or(i64::MAX);
@@ -511,7 +601,7 @@ pub(super) fn remove_events(
         let mut events = Vec::new();
         let mut rows = select.query(params![sql_seq(read), limit])?;
         while let Some(row) = rows.next()? {
-            let (event, origin, _) = file::stored_of(row)?.map_err(bad)?;
+            let (event, origin, _) = file::stored_in(chain, row)?.map_err(bad)?;
             let key = event
                 .world_id
                 .ok_or_else(|| bad(format!("event {} has no id of its world", event.seq)))?;
@@ -531,7 +621,7 @@ pub(super) fn remove_events(
             // The new number is at most the old one, and each event before it moved already.
             last = last.next();
             event.seq = last;
-            hash = link(&hash, &event, key, origin);
+            hash = link_in(chain, &hash, &event, key, origin);
             update.execute(params![sql_seq(last), &hash[..], sql_seq(old)])?;
         }
     }
@@ -545,15 +635,15 @@ pub(super) fn remove_events(
         "INSERT INTO line_index (line_index) VALUES ('delete-all')",
         [],
     )?;
-    fill_index(conn)
+    fill_index(conn, chain)
 }
 
 /// Whether the journal of `conn` holds an event that `gone` names.
-fn holds(conn: &Connection, gone: fn(&Event) -> bool) -> Result<bool, HookError> {
-    let mut select = conn.prepare(&file::select_v2("ORDER BY e.seq"))?;
+fn holds(conn: &Connection, chain: Chain, gone: fn(&Event) -> bool) -> Result<bool, HookError> {
+    let mut select = conn.prepare(&file::select_stored(chain, "ORDER BY e.seq"))?;
     let mut rows = select.query([])?;
     while let Some(row) = rows.next()? {
-        let event = file::event_of(row)?.map_err(|bad| HookError::Hook(bad.to_string()))?;
+        let event = file::event_in(chain, row)?.map_err(|bad| HookError::Hook(bad.to_string()))?;
         if gone(&event) {
             return Ok(true);
         }
@@ -561,11 +651,15 @@ fn holds(conn: &Connection, gone: fn(&Event) -> bool) -> Result<bool, HookError>
     Ok(false)
 }
 
-/// The move of a chain of the format 1 to the format 2, one event at a time. It checks each
-/// event against the old chain, gives each world one new id, and computes the new chain. The
-/// migration of a journal file and the restore of a backup of the version 1 both use it.
+/// The move of a hash chain to another encoding, one event at a time. It checks each event against
+/// the old chain and computes the new one. The chain of the format 1 names no id of a world, so
+/// each world of it gets a new one. The migrations of a journal file and the restore of a backup
+/// use it, also for a backup that has the chain of this format.
 pub(super) struct Rekey {
+    from: Chain,
+    to: Chain,
     keys: HashMap<WorldName, Ulid>,
+    names: HashMap<Ulid, WorldName>,
     old: Hash,
     new: Hash,
 }
@@ -576,54 +670,93 @@ pub(super) struct Rekeyed {
     pub key: Ulid,
     /// Whether this event is the first of its world.
     pub fresh: bool,
-    /// The hash of the event in the chain of the format 2.
+    /// The hash of the event in the new chain.
     pub hash: Hash,
 }
 
 impl Rekey {
-    /// The move of the chain of the journal `journal`, which starts after `anchor_seq` with the
-    /// hash `anchor_hash` of the format 1. An anchor above 0 keeps its hash.
-    pub(super) fn new(journal: Ulid, anchor_seq: Seq, anchor_hash: Hash) -> Self {
+    /// The move of the chain of the journal `journal` from the first encoding of `chains` to the
+    /// second one. The chain starts after `anchor_seq` with the hash `anchor_hash`. An anchor above
+    /// 0 keeps its hash.
+    pub(super) fn new(
+        (from, to): (Chain, Chain),
+        journal: Ulid,
+        anchor_seq: Seq,
+        anchor_hash: Hash,
+    ) -> Self {
         Self {
+            from,
+            to,
             keys: HashMap::new(),
+            names: HashMap::new(),
             old: anchor_hash,
             new: if anchor_seq == Seq(0) {
-                genesis(journal)
+                genesis_in(to, journal)
             } else {
                 anchor_hash
             },
         }
     }
 
-    /// The hash of the format 2 at the last event, or at the anchor before the first.
+    /// The hash of the new chain at the last event, or at the anchor before the first.
     pub(super) const fn hash(&self) -> Hash {
         self.new
     }
 
-    /// The hash of the format 1 at the last event, or at the anchor before the first.
+    /// The hash of the old chain at the last event, or at the anchor before the first.
     pub(super) const fn old_hash(&self) -> Hash {
         self.old
     }
 
-    /// The id of the world and the new hash of `event`, or none if `stored` is not its hash in
-    /// the chain of the format 1.
-    pub(super) fn next(&mut self, event: &Event, origin: Origin, stored: &Hash) -> Option<Rekeyed> {
-        let old = link_v1(&self.old, event, origin);
-        if old != *stored {
-            return None;
-        }
+    /// The id of the world and the new hash of `event`, whose world has the id `world_id` and whose
+    /// hash in the old chain is `stored`.
+    ///
+    /// # Errors
+    ///
+    /// The reason that the event does not fit into the old chain.
+    pub(super) fn next(
+        &mut self,
+        event: &Event,
+        world_id: Option<Ulid>,
+        origin: Origin,
+        stored: &Hash,
+    ) -> Result<Rekeyed, String> {
         let known = self.keys.get(&event.world).copied();
-        let key = known.unwrap_or_else(Ulid::generate);
-        if known.is_none() {
-            self.keys.insert(event.world.clone(), key);
+        let key = match self.from {
+            Chain::V1 => known.unwrap_or_else(Ulid::generate),
+            Chain::V2 | Chain::V3 => {
+                world_id.ok_or_else(|| "the event has no id of its world".to_owned())?
+            }
+        };
+        let old = link_in(self.from, &self.old, event, key, origin);
+        if old != *stored {
+            return Err(format!(
+                "the hash of event {} does not match the chain",
+                event.seq
+            ));
         }
-        let hash = link(&self.new, event, key, origin);
+        match (known, self.names.get(&key)) {
+            (Some(known), _) if known != key => {
+                return Err(format!("the world {} has two ids", event.world));
+            }
+            (None, Some(other)) => {
+                return Err(format!(
+                    "the id {key} names the worlds {other} and {}",
+                    event.world
+                ));
+            }
+            (Some(_), _) => {}
+            (None, None) => {
+                self.keys.insert(event.world.clone(), key);
+                self.names.insert(key, event.world.clone());
+            }
+        }
         self.old = old;
-        self.new = hash;
-        Some(Rekeyed {
+        self.new = link_in(self.to, &self.new, event, key, origin);
+        Ok(Rekeyed {
             key,
             fresh: known.is_none(),
-            hash,
+            hash: self.new,
         })
     }
 }
@@ -640,9 +773,11 @@ mod tests {
     use crate::event::NewEvent;
     use crate::event::{EventKind, Source};
     use crate::journal::contract::new_event;
-    use crate::journal::file::{Content, compare, content_of, genesis_v1, time_ns};
+    use crate::journal::file::{Content, compare, content_of, time_ns};
     use crate::journal::{FileJournal, Journal, LineKinds, StoredEvent};
+    use crate::metadata::Metadata;
     use mu_config::lock::lock_file;
+    use mu_config::stream::StreamName;
 
     /// What [`format_1`] wrote.
     struct Old {
@@ -677,6 +812,21 @@ mod tests {
         format_1_of(anchor_seq, &lines, in_wal)
     }
 
+    /// Names `seq` with `hash` as the last event of a file.
+    fn set_last(conn: &Connection, seq: Seq, hash: &Hash) {
+        let seq = i64::try_from(seq.0).unwrap();
+        for (key, value) in [
+            ("last_seq", params![seq]),
+            ("last_hash", params![&hash[..]]),
+        ] {
+            conn.execute(
+                &format!("UPDATE meta SET value = ?1 WHERE key = '{key}'"),
+                value,
+            )
+            .unwrap();
+        }
+    }
+
     /// The file of [`format_1`] with events of any kind of the game.
     fn format_1_of(anchor_seq: u64, events: &[(&str, EventKind, &str)], in_wal: usize) -> Old {
         let dir = tempfile::tempdir().unwrap();
@@ -689,7 +839,7 @@ mod tests {
             .unwrap();
         let id = Ulid::generate();
         let anchor_hash = if anchor_seq == 0 {
-            genesis_v1(id)
+            genesis_in(Chain::V1, id)
         } else {
             [7; 64]
         };
@@ -736,10 +886,11 @@ mod tests {
                 text: new.text,
                 time: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + seq.0),
                 depth: 0,
+                metadata: new.metadata,
                 streams: new.streams,
             };
             let origin = Origin { journal: id, seq };
-            hash = link_v1(&hash, &event, origin);
+            hash = link_in(Chain::V1, &hash, &event, Ulid::nil(), origin);
             conn.execute(
                 "INSERT INTO events (seq, id, origin_journal, origin_seq, world, kind, source, \
                  text, time_ns, depth, streams, hash) \
@@ -760,16 +911,7 @@ mod tests {
                 ],
             )
             .unwrap();
-            conn.execute(
-                "UPDATE meta SET value = ?1 WHERE key = 'last_seq'",
-                [i64::try_from(seq.0).unwrap()],
-            )
-            .unwrap();
-            conn.execute(
-                "UPDATE meta SET value = ?1 WHERE key = 'last_hash'",
-                params![&hash[..]],
-            )
-            .unwrap();
+            set_last(&conn, seq, &hash);
             written.push(event);
         }
         conn.close().unwrap();
@@ -820,6 +962,9 @@ mod tests {
         drop(FileJournal::open(&new).unwrap());
         assert_eq!(schema(&old.path), schema(&new));
         assert_eq!((format_of(&old.path), format_of(&new)), (FORMAT, FORMAT));
+        let (_dir, path, ..) = old_file(4, 0, &[line("1")]);
+        drop(FileJournal::open(&path).unwrap());
+        assert_eq!(schema(&path), schema(&new));
     }
 
     #[test]
@@ -868,6 +1013,13 @@ mod tests {
             with_ids(&journal, &old.events)
         );
         assert_eq!((head.last_seq, journal.last()), (Seq(8), Seq(8)));
+
+        let (_dir, path, _, stored) = old_file(4, 3, &[line("1"), line("2")]);
+        let journal = FileJournal::open(&path).unwrap();
+        let head = journal.head().unwrap();
+        assert_eq!((head.anchor_seq, head.anchor_hash), (Seq(3), [7; 64]));
+        let kept: Vec<_> = stored.into_iter().map(|row| row.event).collect();
+        assert_eq!(journal.read(Seq(1), 100).unwrap().events, kept);
     }
 
     #[test]
@@ -952,23 +1104,161 @@ mod tests {
         event_with(EventKind::Prompt, Source::Game, text)
     }
 
-    /// A journal file of the format 3 with `events`, and its stored events. The format 4 has the
-    /// schema of the format 3, so a file of this build with the older number is one.
-    fn format_3(events: &[NewEvent]) -> (TempDir, PathBuf, Ulid, Vec<StoredEvent>) {
+    /// A journal file of the format `format`, which is 2, 3 or 4, with `events` after the anchor
+    /// `anchor_seq`, and its stored events. The file comes from the migrations up to its format
+    /// and from the chain of the format 2.
+    fn old_file(
+        format: usize,
+        anchor_seq: u64,
+        events: &[NewEvent],
+    ) -> (TempDir, PathBuf, Ulid, Vec<StoredEvent>) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("j.db");
-        let journal = FileJournal::open(&path).unwrap();
-        for event in events {
-            journal.append(event).unwrap();
-        }
-        let id = journal.journal_id();
-        let stored = journal.stored(Seq(1), 1000).unwrap();
-        drop(journal);
-        Connection::open(&path)
-            .unwrap()
-            .pragma_update(None, "user_version", 3)
+        let mut conn = Connection::open(&path).unwrap();
+        conn.pragma_update(None, "application_id", APPLICATION_ID)
             .unwrap();
+        migrations().to_version(&mut conn, format).unwrap();
+        let id = Ulid::generate();
+        let anchor_hash = if anchor_seq == 0 {
+            genesis_in(Chain::V2, id)
+        } else {
+            [7; 64]
+        };
+        let mut hash = anchor_hash;
+        let mut worlds: HashMap<WorldName, Ulid> = HashMap::new();
+        let mut stored = Vec::new();
+        for (new, number) in events.iter().zip(anchor_seq + 1..) {
+            let key = *worlds.entry(new.world.clone()).or_insert_with(|| {
+                let key = Ulid::generate();
+                conn.execute(
+                    "INSERT INTO worlds (key, name) VALUES (?1, ?2)",
+                    params![&key.to_bytes()[..], new.world.to_string()],
+                )
+                .unwrap();
+                key
+            });
+            let seq = Seq(number);
+            let event = Event {
+                seq,
+                id: Ulid::generate(),
+                world: new.world.clone(),
+                world_id: Some(key),
+                kind: new.kind,
+                source: new.source,
+                text: new.text.clone(),
+                time: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + number),
+                depth: new.depth,
+                metadata: Metadata::of_old_streams(&new.streams),
+                streams: new.streams.clone(),
+            };
+            let origin = Origin { journal: id, seq };
+            hash = link_in(Chain::V2, &hash, &event, key, origin);
+            let mut insert = conn
+                .prepare(&file::insert_sql(Chain::V2, "events"))
+                .unwrap();
+            file::insert_event(Chain::V2, &mut insert, &event, key, origin, &hash).unwrap();
+            if format > 2 {
+                file::index_line(&conn, &event).unwrap();
+            }
+            stored.push(StoredEvent {
+                event,
+                origin_journal: id,
+                origin_seq: seq,
+                hash,
+                world_id: Some(key),
+            });
+        }
+        let last = anchor_seq + events.len() as u64;
+        for (key, value) in [
+            ("journal_id", rusqlite::types::Value::Text(id.to_string())),
+            ("created_ms", rusqlite::types::Value::Integer(1)),
+            ("anchor_seq", sql_seq(Seq(anchor_seq)).into()),
+            ("anchor_hash", anchor_hash.to_vec().into()),
+            ("last_seq", sql_seq(Seq(last)).into()),
+            ("last_hash", hash.to_vec().into()),
+        ] {
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES (?1, ?2)",
+                params![key, value],
+            )
+            .unwrap();
+        }
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        conn.close().unwrap();
         (dir, path, id, stored)
+    }
+
+    fn format_3(events: &[NewEvent]) -> (TempDir, PathBuf, Ulid, Vec<StoredEvent>) {
+        old_file(3, 0, events)
+    }
+
+    /// The number of each entry of the index of the file at `path` that holds `window`.
+    fn index_rows(path: &Path, window: &str) -> Vec<i64> {
+        Connection::open(path)
+            .unwrap()
+            .prepare("SELECT rowid FROM line_index WHERE line_index MATCH ?1 ORDER BY rowid")
+            .unwrap()
+            .query_map([window], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_move_from_the_format_2_fills_the_index() {
+        let events = [
+            line("A D\u{1b}[31mRA\u{1b}[0mgon"),
+            event_with(EventKind::Input, Source::Player, "look dragon"),
+            prompt("dragon>"),
+        ];
+        let (_dir, path, ..) = old_file(2, 0, &events);
+        drop(FileJournal::open(&path).unwrap());
+        assert_eq!(index_rows(&path, "dra"), [1, 2]);
+    }
+
+    #[test]
+    fn the_old_streams_become_rows() {
+        let in_streams = |text: &str, names: &[&str]| NewEvent {
+            streams: Streams::new(names.iter().map(|name| StreamName::new(name).unwrap())).unwrap(),
+            ..line(text)
+        };
+        let events = [
+            line("Bob waves."),
+            in_streams("Bob pages: hi", &["pages"]),
+            in_streams("Bob says hi", &["main", "talk"]),
+            NewEvent {
+                streams: Streams::player_names(),
+                ..line("Bob")
+            },
+        ];
+        let (_dir, path, _, old) = old_file(4, 0, &events);
+        let journal = FileJournal::open(&path).unwrap();
+        let read = journal.read(Seq(1), 10).unwrap().events;
+        assert_eq!(
+            read,
+            old.into_iter().map(|row| row.event).collect::<Vec<_>>()
+        );
+        let metadata: Vec<_> = read.into_iter().map(|event| event.metadata).collect();
+        let none = Metadata::default();
+        assert_eq!(
+            metadata,
+            [none.clone(), none.clone(), none, Metadata::player_names()]
+        );
+        // No fingerprint of real rules is empty, so the server judges each line again.
+        let rules = journal
+            .stream_rules(&"alpha/aria".parse().unwrap())
+            .unwrap();
+        assert_eq!(rules.unwrap().as_bytes(), b"");
+        drop(journal);
+        let rows: Vec<(i64, String)> = Connection::open(&path)
+            .unwrap()
+            .prepare("SELECT seq, streams FROM line_streams ORDER BY seq")
+            .unwrap()
+            .query_map([], |row| Ok((row.get("seq")?, row.get("streams")?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(rows, [(2, "pages".to_owned()), (3, "main talk".to_owned())]);
     }
 
     /// Moves the file at `path` with `migrations`. Gives the count of the removed prompts.
@@ -980,7 +1270,7 @@ mod tests {
 
     /// A move that holds `page` events in memory at a time.
     fn paged(page: usize) -> Migrations<'static> {
-        migrations_with(move |tx: &Transaction<'_>| remove_empty_prompts(tx, page))
+        migrations_with(move |tx: &Transaction<'_>| remove_empty_prompts(tx, Chain::V2, page))
     }
 
     /// The texts of the journal at `path`, whose open checks the chain.
@@ -990,21 +1280,20 @@ mod tests {
         events.into_iter().map(|event| event.text).collect()
     }
 
-    fn content(path: &Path) -> Content {
-        content_of(&Connection::open(path).unwrap(), path, FORMAT).unwrap()
+    fn content(path: &Path, format: i64) -> Content {
+        content_of(&Connection::open(path).unwrap(), path, format).unwrap()
     }
 
     #[test]
     fn a_new_file_that_lacks_a_line_fails_the_comparison() {
         let events: Vec<_> = ["1", "2", "3", "4", "5"].map(line).into();
         let (_dir, path, ..) = format_3(&events);
-        let old = content(&path);
+        let old = content(&path, 3);
         let conn = Connection::open(&path).unwrap();
-        remove_events(&conn, PAGE, |event| event.text == "3").unwrap();
-        conn.pragma_update(None, "user_version", FORMAT).unwrap();
+        remove_events(&conn, Chain::V2, PAGE, |event| event.text == "3").unwrap();
         drop(conn);
         assert_eq!(texts(&path), ["1", "2", "4", "5"]);
-        let error = compare(&old, &content(&path), &path).unwrap_err();
+        let error = compare(&old, &content(&path, FORMAT), &path).unwrap_err();
         assert!(matches!(error, OpenError::Migrated { .. }), "{error}");
         assert!(
             error.to_string().contains(&path.display().to_string()),
@@ -1015,7 +1304,8 @@ mod tests {
     #[test]
     fn each_field_changes_the_content() {
         let (_dir, path, ..) = format_3(&[line("1"), line("2")]);
-        let old = content(&path);
+        drop(FileJournal::open(&path).unwrap());
+        let old = content(&path, FORMAT);
         let digest_after = |sql: &str| {
             let conn = Connection::open(&path).unwrap();
             conn.execute_batch(&format!("BEGIN; {sql}")).unwrap();
@@ -1033,7 +1323,7 @@ mod tests {
             "UPDATE events SET text = 'x' WHERE seq = 1",
             "UPDATE events SET time_ns = time_ns + 1 WHERE seq = 1",
             "UPDATE events SET depth = 1 WHERE seq = 1",
-            "UPDATE events SET streams = 'main chat' WHERE seq = 1",
+            "UPDATE events SET metadata = '{\"x.a\":\"1\"}' WHERE seq = 1",
             // Another order of the two events.
             "UPDATE events SET seq = 3 WHERE seq = 1",
         ] {
@@ -1099,7 +1389,7 @@ mod tests {
         let (_dir, path, ..) = format_3(&[line("1"), prompt(RESET), line("3"), line("4")]);
         let before = fs::read(&path).unwrap();
         let wrong = migrations_with(|tx: &Transaction<'_>| {
-            remove_events(tx, PAGE, |event| {
+            remove_events(tx, Chain::V2, PAGE, |event| {
                 is_empty_prompt(event) || event.text == "3"
             })
         });
@@ -1244,14 +1534,7 @@ mod tests {
             prop_assert_eq!(journal.journal_id() == id, dropped == 0);
             drop(journal);
 
-            let conn = Connection::open(&path).unwrap();
-            let found: Vec<i64> = conn
-                .prepare("SELECT rowid FROM line_index WHERE line_index MATCH 'wel' ORDER BY rowid")
-                .unwrap()
-                .query_map([], |row| row.get(0))
-                .unwrap()
-                .collect::<Result<_, _>>()
-                .unwrap();
+            let found = index_rows(&path, "wel");
             let lines: Vec<i64> = kept
                 .iter()
                 .filter(|(event, ..)| LineKinds::BOTH.holds(event) && !event.text.trim().is_empty())

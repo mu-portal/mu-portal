@@ -194,6 +194,7 @@ fn game_line(world: &str, text: &str) -> NewEvent {
         source: From::Game,
         text: text.to_owned(),
         depth: 0,
+        metadata: mu_core::Metadata::default(),
         streams: Streams::main(),
     }
 }
@@ -1060,6 +1061,20 @@ async fn a_line_with_another_stream() {
     let (_games, session) = a_page_and_a_pose().await;
     let reply = search(&session.server, Some(ARIA), ic_lines_of("")).await;
     assert_eq!(texts(&reply), ["Bob waves."]);
+}
+
+#[tokio::test]
+async fn a_rule_that_takes_a_line_out_of_the_ic_lines() {
+    let rule = "[rules.beep]\npattern = 'beeps you'\nstream = 'pages'\n";
+    let (games, session) = with_global("", &["Bob beeps you.", "Bob waves."]).await;
+    let before = search(&session.server, Some(ARIA), ic_lines_of("")).await;
+    write_global(&games, rule);
+    support::succeeded(&reload(session.server.socket()).await);
+    let after = search(&session.server, Some(ARIA), ic_lines_of("")).await;
+    assert_eq!(
+        (texts(&before), texts(&after)),
+        (vec!["Bob waves.", "Bob beeps you."], vec!["Bob waves."])
+    );
 }
 
 #[tokio::test]

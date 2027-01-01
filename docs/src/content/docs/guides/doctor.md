@@ -18,7 +18,7 @@ If no server answers, the verbs choose the paths as `mu server` does: from `--co
 `mu doctor` runs five checks in this order, and prints one line for each finding. A line starts with the name of the check, then `ok`, `note` or `problem`, then the text:
 
 ```text
-journal: ok: /home/aria/.local/share/mu/journal.db: format 4
+journal: ok: /home/aria/.local/share/mu/journal.db: format 5
 pictures: ok: /home/aria/.cache/mu/images.db: current
 configuration: problem: characters/alpha/aria.toml: port: must be from 1 to 65535; no command fixes it: edit the file
 socket: ok: /run/user/1000/mu: private, mode 0700
@@ -51,7 +51,7 @@ A fix that fails prints its error, and the next fix still runs. The exit status 
 With no flag, `mu migrate` only lists what waits: one line for each journal file and each configuration file in an old form. It then prints a line that says that it wrote nothing. If nothing waits, it prints `nothing to migrate`.
 
 ```text
-/home/aria/.local/share/mu/journal.db: journal format 3 to format 4
+/home/aria/.local/share/mu/journal.db: journal format 4 to format 5
 nothing written: run mu migrate --apply to write
 ```
 
@@ -66,7 +66,7 @@ The migration checks the old file first, and keeps a copy of it as `<file>.forma
 A move from the format 3 or an older one removes each prompt of a game with no visible text. A prompt of only a color code is an example. If the move removes one, the line of the migration names the count:
 
 ```text
-/home/aria/.local/share/mu/journal.db: journal format 3 to format 4, removed 3 prompts with no visible text, copy /home/aria/.local/share/mu/journal.db.format-3
+/home/aria/.local/share/mu/journal.db: journal format 3 to format 5, removed 3 prompts with no visible text, copy /home/aria/.local/share/mu/journal.db.format-3
 ```
 
 The other events stay, but they get new numbers, and the journal gets a new journal id. So each client reads the journal again from its start. The copy still holds the removed prompts.

@@ -57,15 +57,21 @@ impl Attached {
     /// Reports that the person saw the event `seq` of the stream `main` of `alpha/aria`, and waits
     /// until the server has it.
     pub async fn sees(&self, list: &PortalClient, seq: u64) {
+        self.sees_in(list, "main", seq).await;
+    }
+
+    /// Reports that the person saw the event `seq` of `stream` of `alpha/aria`, and waits until the
+    /// server has it.
+    pub async fn sees_in(&self, list: &PortalClient, stream: &str, seq: u64) {
         let mut answers = Box::pin(list.presence());
         let answer = wait_until(BOUND, "the presence", answers.next()).await;
         let journal = answer.expect("a first answer").journal_id;
-        let key = (named(list, "alpha/aria").await.id(), "main".to_owned());
+        let key = (named(list, "alpha/aria").await.id(), stream.to_owned());
         self.states.send_modify(|state| {
             state.journal_id = journal.into();
             state.positions = Arc::new(ReadPositions::from([(key, seq)]));
         });
-        wait_position(list, "alpha/aria", "main", seq).await;
+        wait_position(list, "alpha/aria", stream, seq).await;
     }
 }
 

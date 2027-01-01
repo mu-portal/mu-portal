@@ -17,7 +17,7 @@ Each journal has a journal id, a ULID. A ULID is an id of 26 characters, and ULI
 
 ## The file
 
-The file is a SQLite database. Its `application_id` is `0x6d756a6c`, the bytes `mujl`, and its `user_version` is 4, the format. The server refuses a database with another application id or a later format. It moves a file of an older format to the format 4 before it serves, as [The move of an older format](#the-move-of-an-older-format) tells.
+The file is a SQLite database. Its `application_id` is `0x6d756a6c`, the bytes `mujl`, and its `user_version` is 5, the format. The server refuses a database with another application id or a later format. It moves a file of an older format to the format 5 before it serves, as [The move of an older format](#the-move-of-an-older-format) tells.
 
 The format is the count of the schema migrations that the file holds. The crate `rusqlite_migration` runs the migrations and keeps that count in `user_version`. A new file runs each migration on an empty database, so a new file and a moved file have the same schema.
 
@@ -31,6 +31,7 @@ The table `meta` holds one row for each key:
 | `anchor_hash` | The hash at `anchor_seq`, 64 bytes. With `anchor_seq` 0, it is the genesis hash |
 | `last_seq` | The number of the last event, or `anchor_seq` with no event |
 | `last_hash` | The hash of the last event, or `anchor_hash` with no event |
+| `streams_version` | The version of the streams, a ULID as 26 characters. It is new after each change of the streams |
 
 The table `worlds` holds one row for each world that has an id:
 
@@ -53,10 +54,10 @@ The table `events` holds one row for each event:
 | `text` | The text, with the configured login password of the world masked |
 | `time_ns` | Nanoseconds since the Unix epoch |
 | `depth` | The depth of the command chain that made the event |
-| `streams` | The stream names, joined by one space |
+| `metadata` | The [metadata](#the-metadata-of-an-event) as a JSON object of strings, or NULL with no metadata |
 | `hash` | The SHA3-512 hash of the chain, 64 bytes |
 
-The three tables are `STRICT`, and no column can be empty. The index `events_world` on `world_key` and `seq` serves the read of one world.
+The three tables are `STRICT`, and only the column `metadata` can be NULL. The index `events_world` on `world_key` and `seq` serves the read of one world.
 
 The journal holds the [id of each world](/decisions/ids-and-names/). A world gets its id when the server loads it for the first time, so a world with no event has a row in `worlds` too. The two columns keep the names `key` and `world_key`, because a column name is stored data.
 
@@ -67,6 +68,46 @@ The file stores the kind and the source by name, and not by number. So a new ord
 An event that the server records has its own journal id and its own number as its origin. An import keeps the origin of the source, so the hash of an imported event still names where it came from.
 
 Each append writes the event, `last_seq`, `last_hash` and the entry of the index in one transaction. So a deleted last row breaks the check at the next start.
+
+### The metadata of an event
+
+The metadata of an event holds what mu knows about the event and cannot find out again from its text. It has zero or more keys, each with a text as its value. A key has 1 to 64 characters in parts with a `.` between them, and a part has lower-case letters, digits, `-` and `_`. The keys and the values of one event have at most 4096 bytes of UTF-8 together. The journal refuses an event that breaks a rule, and it never cuts a value.
+
+A key that starts with `mu.` belongs to mu. Today mu writes one key: `mu.reply` with the value `player_names` marks a line that answers the command with which mu asks for the [list of players](/decisions/internal-streams/). The player did not send that command, and the text of the line does not show it. So nothing else in the file says it.
+
+A later build can write a key that an older build of the same format does not know. The older build keeps that key, and the key changes nothing else. The hash of the event covers it, and a backup holds it.
+
+### The streams of a line
+
+An event does not store its streams, because they are a result and not a fact. The server can find them again from the text of the line and the line rules. So an event of the file never goes out of date after a change of the rules.
+
+Two tables beside the events keep the result, so that a read does not match each pattern again:
+
+| Table | Column | Holds |
+|---|---|---|
+| `line_streams` | `seq` | The sequence number of a line |
+| `line_streams` | `streams` | The names of its streams, joined by one space |
+| `stream_rules` | `world_key` | The id of a world, 16 bytes |
+| `stream_rules` | `rules` | The fingerprint of the rules that gave the streams of its lines |
+
+A line with no row in `line_streams` is in the stream `main`. The metadata alone gives the stream of a line that answers a command of mu, so such a line has no row.
+
+The hash chain does not cover the two tables, and a backup does not hold them. The server can build them again from the events and the rules.
+
+### What a change of the line rules costs
+
+If a change of the line rules or of `match_kib` can change the streams of a line, the server judges each line of the world again. The session of the world waits for the end. In that time it reads nothing from the game, and `mu config reload` gives no answer.
+
+The example `ic_search_cost` of `mu-core` measures such a change on a journal file with 1 million lines of 80 characters. These numbers come from a release build on a laptop with an Apple M4 Max. Each one is the longest of three changes.
+
+| Rules | Time to judge the lines | Time to write the streams |
+|---|---|---|
+| 3 | 1.3 seconds | 0.6 seconds |
+| 63 | 5.6 seconds | 0.5 seconds |
+
+Only the last rule matched, so each line went through every rule. Each line got another stream than `main`, so `line_streams` held 1 million rows. They made the file 9 megabytes larger, from 335 to 344 megabytes.
+
+A pattern can be much slower than these. A rule with one match above 250 milliseconds is off for the rest of the older lines.
 
 ## The index of the lines
 
@@ -124,7 +165,7 @@ A search for IC lines reads the lines of `main` from the journal. For each line,
 
 Each read holds the lock of the journal. The matches and the decision run between the reads, without the lock.
 
-The example `ic_search_cost` of `mu-core` measures five calls. Each call reads from the newest line, with the step of 20,000 rows. These numbers come from a release build on a laptop with an Apple M4 Max. Each journal file held 1 million events of one world.
+The example `ic_search_cost` also measures five calls of a search. Each call reads from the newest line, with the step of 20,000 rows. These numbers come from a release build on a laptop with an Apple M4 Max. Each journal file held 1 million events of one world.
 
 | Call | Time | Rows examined |
 |---|---|---|
@@ -155,14 +196,14 @@ A second thread appended lines to the journal while the second and the fifth cal
 
 So a search makes an append wait no longer than the journal does by itself. The other direction has a limit: if a thread appends with no pause at all, it takes the lock again before the search can take it. The fifth call then took more than a minute. No game sends lines in that way.
 
-To measure again, run `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory> 30`. The program keeps its three journal files in the directory. The appended lines stay in the files, so delete the files before you measure the fourth call again.
+To measure again, run `cargo run -p mu-core --release --locked --example ic_search_cost -- <directory> 30`. The program keeps its four journal files in the directory. The appended lines stay in the files, so delete the files before you measure the fourth call again.
 
 ## The hash chain
 
 The genesis hash is the hash before the first event:
 
 ```text
-genesis = SHA3-512("mu-journal-v2" || 0x00 || journal id)
+genesis = SHA3-512("mu-journal-v3" || 0x00 || journal id)
 ```
 
 The journal id here is the 16 bytes of the ULID.
@@ -186,14 +227,17 @@ The encoding writes these fields in this order. A number is a signed 64-bit inte
 8. `text`, a text
 9. `time_ns`, a number
 10. `depth`, a number
-11. the count of the stream names, a number
-12. each stream name, a text
+11. the count of the keys of the metadata, a number
+12. each key and then its value, two texts, in the order of the bytes of the keys
 
 The hash covers `seq`, so a deleted, added or moved row breaks the chain. The genesis covers the journal id, so the chain of one journal does not pass the check as the chain of another.
 
 The hash covers the id of the world, and not the world name, so a rename breaks no hash. The check of the chain also refuses an event whose id has no row in `worlds`.
 
-The format 1 had another chain. Its genesis text was `mu-journal-v1`, and its field 5 was the world name as a text. The server keeps that encoding only to check a file of the format 1 and a backup of the version 1.
+Two older chains exist, and the server keeps them only to check old data. In both, the fields 11 and 12 were the count of the stream names and each stream name.
+
+- The formats 2 to 4 and the version 2 of a backup have the genesis text `mu-journal-v2`.
+- The format 1 and the version 1 of a backup have the genesis text `mu-journal-v1`, and their field 5 was the world name as a text.
 
 The owner chose SHA-3 over SHA-512. Speed does not matter at the rate of play. The later signatures with ML-DSA and the later encryption with ML-KEM use the Keccak family inside. SHA-3 also resists length extension.
 
@@ -224,14 +268,14 @@ The server writes in WAL mode with `synchronous = NORMAL`. A crash of the proces
 
 ## The move of an older format
 
-The server moves a file of the format 1, 2 or 3 to the format 4 at its open, with no flag and no question. It holds the lock of the file for the whole move. In the steps, `<n>` is the format of the old file. The move has these steps:
+The server moves a file of the format 1, 2, 3 or 4 to the format 5 at its open, with no flag and no question. It holds the lock of the file for the whole move. In the steps, `<n>` is the format of the old file. The move has these steps:
 
 1. The server checks the chain of the old file by the rules of the format `<n>`. A chain that does not check stops the start, and the server writes nothing.
 2. The server copies the WAL of the old file into the file, and closes it.
 3. The server removes a `<file>.new` and a `<file>.format-<n>.part` that an earlier try left.
 4. If a `<file>.format-<n>` exists, the server compares its bytes with the old file. If they differ, the start stops, and the error says to move the copy away. The server never replaces a copy.
 5. The server copies the old file to `<file>.new`, and runs each migration that the file lacks there, in one transaction. The creation time, each event id and each origin stay. The journal id and each number stay too, if the move removes no event.
-6. The server checks the chain of `<file>.new`. A good chain does not prove that the new file holds each event. So the server also compares the two files. It computes one SHA3-512 hash over the events of each file, without the prompts that the move removes. That hash covers each field but the number, the hash and the id of the world, which a move can change. The two hashes, the counts and the numbers before the first event must be equal. The new file must hold no prompt with no visible text. The journal id must differ if a prompt went, and must be the same if none did. If a check fails, the move fails.
+6. The server checks the chain of `<file>.new`. A good chain does not prove that the new file holds each event. So the server also compares the two files. It computes one SHA3-512 hash over the events of each file, without the prompts that the move removes. That hash covers each field but the number, the hash and the id of the world, which a move can change, and the streams, which the format 5 does not store. For an older file, it covers the metadata that its streams give. The two hashes, the counts and the numbers before the first event must be equal. The new file must hold no prompt with no visible text. The journal id must differ if a prompt went, and must be the same if none did. If a check fails, the move fails.
 7. If no copy exists, the server copies the old file to `<file>.format-<n>.part` with the mode 0600, and renames it to `<file>.format-<n>`.
 8. The server renames `<file>.new` to the file. This rename is the only step that changes the journal file.
 9. The server writes one line to stderr. The line names the file, the two formats and the copy. If the move removed prompts, it also names their count.
@@ -241,6 +285,8 @@ The migration to the format 2 gives each world name a new id, and it writes each
 The migration to the format 4 changes no table. It removes each prompt of a game with no visible text, such as a prompt of only a color code or of spaces. Older builds recorded these prompts, which a game can send to keep the connection open. This build drops them before the journal. If the file holds one, the migration deletes it, and gives the other events numbers with no gap from the first number of the file. It computes each hash again and fills the index again. It also gives the journal a new journal id, because a client that read the old numbers must read the journal from its start. The origin of each event still names the old journal id and the old number. If the file holds no such prompt, the migration changes nothing.
 
 This is the one migration that removes events. The copy of the old file keeps them. A restore of a backup removes the same prompts by the same routine, and makes the same comparison.
+
+The migration to the format 5 takes the streams out of the events. A line with the one stream `__player_names` gets the metadata `mu.reply` = `player_names`, and each other event gets no metadata. Each event gets a new hash. The old streams go into `line_streams`, with a fingerprint in `stream_rules` that no rules have. So the server judges each line again with the rules in use before it serves.
 
 A file of an older format runs each migration that it lacks in one move.
 
@@ -304,4 +350,4 @@ The check of the chain reads the whole file at each start. SHA3-512 hashes hundr
 
 ## Source
 
-The OpenSpec change `journal-on-disk` recorded it. The OpenSpec change `world-rename` recorded the format 2, the ids of the worlds and the move of an older format. The OpenSpec change `world-id` recorded that a world gets its id at its load. The OpenSpec change `search` recorded the format 3 and the index of the lines. The OpenSpec change `empty-prompt` recorded the format 4 and the comparison of a move. The OpenSpec change `journal-backup-age` recorded the encryption of a backup.
+The OpenSpec change `journal-on-disk` recorded it. The OpenSpec change `world-rename` recorded the format 2, the ids of the worlds and the move of an older format. The OpenSpec change `world-id` recorded that a world gets its id at its load. The OpenSpec change `search` recorded the format 3 and the index of the lines. The OpenSpec change `empty-prompt` recorded the format 4 and the comparison of a move. The OpenSpec change `journal-backup-age` recorded the encryption of a backup. The OpenSpec change `older-streams` recorded the format 5, the metadata and the tables of the streams.

@@ -26,7 +26,9 @@ Every layer, from global to character, can have a TOML file, a Lua file or both.
 
 ### Hooks and handlers
 
-A hook runs inside the pipeline, before an event is final. It can pass, replace or gag a line from the game or an input from the player. It can also refuse an input with a text, which each client shows with the refused line. A hook must finish within a small budget, because the session waits for it. A hook that ends with an error holds its line. A hook that passes the step limit or the memory limit holds its line too, and goes off until the world connects again. A hook that takes too long also goes off.
+The page [The path of a line](/decisions/path-of-a-line/) states the four jobs on a line: input, record, view and reaction. A hook does the input job, and a handler does the reaction job.
+
+A hook runs on a line from the player, before the game gets it. It can pass, replace, drop or refuse the line. A refusal has a text, which each client shows with the refused line. No hook runs on a line from the game, because the journal holds that line as the game sent it. A script that hides or rewrites a line from the game takes part in the view, and it is planned. A hook must finish within a small budget, because the session waits for it. A hook that ends with an error holds its line. A hook that passes the step limit or the memory limit holds its line too, and goes off until the world connects again. A hook that takes too long also goes off.
 
 A handler runs after the event is in the journal. It cannot change the event. It returns commands, for example send a line, echo, notify, emit a custom event, set a variable or start a timer.
 

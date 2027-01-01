@@ -57,7 +57,7 @@ async fn a_pending_journal_migration() {
     assert!(
         out.lines().any(|line| line.contains(&shown)
             && line.contains("format 1")
-            && line.contains("format 4")),
+            && line.contains("format 5")),
         "{out}"
     );
     assert!(
@@ -91,7 +91,7 @@ async fn a_journal_of_the_format_1() {
     )
     .await;
     support::succeeded(&output);
-    assert_eq!(format_of(&path), 4);
+    assert_eq!(format_of(&path), 5);
     let copy = dir.path().join("copy.db");
     fs::copy(beside(&path, ".format-1"), &copy).unwrap();
     assert_eq!(format_of(&copy), 1);
@@ -121,7 +121,7 @@ async fn the_line_of_the_verb_with_a_removal() {
     .await;
     support::succeeded(&output);
     let out = stdout(&output);
-    let parts = ["format 3", "format 4", "3 prompts with no visible text"];
+    let parts = ["format 3", "format 5", "3 prompts with no visible text"];
     let moved = out
         .lines()
         .filter(|line| parts.iter().all(|part| line.contains(part)));
@@ -294,7 +294,7 @@ async fn a_failed_directory_keeps_the_line_of_the_journal() {
     )
     .await;
     fs::set_permissions(&conf, fs::Permissions::from_mode(0o700)).unwrap();
-    assert_eq!(format_of(&path), 4);
+    assert_eq!(format_of(&path), 5);
     assert!(
         stdout(&output).contains(&path.display().to_string())
             && stderr(&output).contains(&conf.display().to_string())

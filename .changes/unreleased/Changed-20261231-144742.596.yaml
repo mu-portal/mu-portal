@@ -1,0 +1,3 @@
+kind: Changed
+body: A line rule now also acts on the lines that the journal already holds. After `mu config reload`, the older lines go to the streams of the changed rules, and a line that no rule names is in `main`. An open client reads the lines again and shows them in the right panes, and a line that you read stays read. At its first start, the server moves the journal file to a new format and keeps a copy of the old file beside it. `mu journal backup` writes a new version of the backup file, so restore it with a `mu` of the same version or a newer one.
+time: 2026-12-31T14:47:42.59647-05:00
