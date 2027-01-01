@@ -513,6 +513,18 @@ message GetClientConfigResponse {
   EditorCounts editor_counts = 24;
   // The name of the device of the caller, also in an answer about another device.
   string device_name = 25;
+  // The ways in which the client notifies about a line. A way that is off does not show.
+  Notify notify = 26;
+}
+
+// The table `[notify]` of a client: the ways in which it notifies about a line.
+message Notify {
+  // Whether the client shows a notice.
+  bool notice = 1;
+  // Whether the client rings the bell.
+  bool bell = 2;
+  // Whether the client shows a notification of the desktop.
+  bool desktop = 3;
 }
 
 // The table `[editor-counts]` of a client: the readout of the text of an editor.

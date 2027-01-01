@@ -450,6 +450,13 @@ pub fn client_config(
             ..Default::default()
         }
         .into(),
+        notify: proto::Notify {
+            notice: config.notify.notice,
+            bell: config.notify.bell,
+            desktop: config.notify.desktop,
+            ..Default::default()
+        }
+        .into(),
         time_dividers: proto::TimeDividers {
             date: config.time_dividers.date,
             reconnect: config.time_dividers.reconnect,

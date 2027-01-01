@@ -14,6 +14,7 @@ use crate::key::{Key, KeySequence};
 use crate::label::{CountPart, FieldError, LABEL_DEFAULT, Label, Segment};
 use crate::layout::DEFAULT_LAYOUT;
 use crate::theme::{Theme, ThemeTable};
+use crate::ways::Ways;
 use crate::world_name::WorldKey;
 
 /// How the client shows the echo line of a send.
@@ -137,6 +138,9 @@ pub struct ClientLayer {
     /// The table `[seen]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<Seen>,
+    /// The table `[notify]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<NotifyTable>,
     /// The table `[time-dividers]`.
     #[serde(
         default,
@@ -380,6 +384,33 @@ impl Default for SeenRules {
     }
 }
 
+/// The table `[notify]` of a client layer: the ways in which a client notifies about a line.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotifyTable {
+    /// Whether the client shows a notice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<bool>,
+    /// Whether the client rings the bell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bell: Option<bool>,
+    /// Whether the client shows a notification of the desktop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop: Option<bool>,
+}
+
+impl NotifyTable {
+    /// The ways of the table. Each way that no layer sets is on.
+    #[must_use]
+    pub fn ways(&self) -> Ways {
+        Ways {
+            notice: self.notice.unwrap_or(Ways::ALL.notice),
+            bell: self.bell.unwrap_or(Ways::ALL.bell),
+            desktop: self.desktop.unwrap_or(Ways::ALL.desktop),
+        }
+    }
+}
+
 /// The table `[time-dividers]` of a client layer: which kinds of time divider a client shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -541,6 +572,11 @@ impl ClientLayer {
                 idle_minutes: Some(seen.idle_minutes),
                 terminal_focus: Some(seen.terminal_focus),
             }),
+            notify: Some(NotifyTable {
+                notice: Some(Ways::ALL.notice),
+                bell: Some(Ways::ALL.bell),
+                desktop: Some(Ways::ALL.desktop),
+            }),
             time_dividers: Some(TimeDividersTable {
                 date: Some(dividers.date),
                 reconnect: Some(dividers.reconnect),
@@ -578,6 +614,9 @@ pub const FIELD_PATHS: &[&str] = &[
     "statusline.right",
     "seen.idle-minutes",
     "seen.terminal-focus",
+    "notify.notice",
+    "notify.bell",
+    "notify.desktop",
     "time-dividers.date",
     "time-dividers.reconnect",
     "editor-counts.show",

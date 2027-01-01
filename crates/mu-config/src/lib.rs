@@ -41,9 +41,9 @@ pub use key::{Key, KeyName, KeyNameError, KeySequence, LEADER, Modifiers, SEQUEN
 pub use label::{CountPart, FieldError, LABEL_DEFAULT, LABEL_MAX, Label, LabelField, Segment};
 pub use layer::{
     Binding, ClientLayer, CountLabels, Echo, EditorCounts, EditorCountsTable, FIELD_PATHS,
-    IdleMinutes, KEYS_TABLE, KeyError, KeyTables, KeyValue, LEADER_ENTRY, NONE, Seen, SeenRules,
-    Statusline, Tabs, TimeDividers, TimeDividersTable, WORLD_LAYOUTS_TABLE, check_fields,
-    check_keys, drop_shadowed, key_tables, keyed_path, world_of_binding,
+    IdleMinutes, KEYS_TABLE, KeyError, KeyTables, KeyValue, LEADER_ENTRY, NONE, NotifyTable, Seen,
+    SeenRules, Statusline, Tabs, TimeDividers, TimeDividersTable, WORLD_LAYOUTS_TABLE,
+    check_fields, check_keys, drop_shadowed, key_tables, keyed_path, world_of_binding,
 };
 pub use names::{DEVICE_MAX, DeviceName, Kind, LayoutName, NameError, Os, free_name, listed};
 pub use player_name::{NameList, PLAYER_NAME_MAX, PlayerName, is_name_space};

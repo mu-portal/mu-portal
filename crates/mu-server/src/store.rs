@@ -15,8 +15,8 @@ use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
     Choice, ClientLayer, Echo, EditorCounts, FIELD_PATHS, KeyContext, KeyError, KeyTables,
     KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules,
-    Segment, TimeDividers, WORLD_LAYOUTS_TABLE, WorldKey, WorldName, check_fields, check_keys,
-    drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
+    Segment, TimeDividers, WORLD_LAYOUTS_TABLE, Ways, WorldKey, WorldName, check_fields,
+    check_keys, drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
 };
 use mu_core::rules::Rules;
 use mu_core::world::{
@@ -212,6 +212,8 @@ pub struct ClientConfig {
     pub statusline_right: Vec<String>,
     /// When a line on the screen of the client counts as seen.
     pub seen: SeenRules,
+    /// The ways in which the client notifies about a line.
+    pub notify: Ways,
     /// Which kinds of time divider the client shows.
     pub time_dividers: TimeDividers,
     /// The readout that each editor shows about its text.
@@ -931,6 +933,7 @@ impl ClientPart {
             statusline_left: segments(statusline.left, &Segment::LEFT_DEFAULT),
             statusline_right: segments(statusline.right, &Segment::RIGHT_DEFAULT),
             seen: merged.seen.unwrap_or_default().rules(),
+            notify: merged.notify.unwrap_or_default().ways(),
             time_dividers: merged.time_dividers.unwrap_or_default().kinds(),
             // Each good layer passed `check_fields`, so the merged table is good too.
             editor_counts: merged
