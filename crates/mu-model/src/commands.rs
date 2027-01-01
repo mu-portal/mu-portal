@@ -395,7 +395,8 @@ impl State {
 
     /// Runs `text`, which the editor of `seen` held, as a command, or sends it: to the target of a
     /// bound editor, and else to the current world of `seen`. A text that the state took goes into
-    /// the history of that target or world. A bound editor with no target has no history.
+    /// the history of that target or world. A bound editor with no target has no history. A command
+    /// goes into no history if the target is not the one that the client showed.
     pub(crate) fn send(&mut self, seen: &Seen, text: &str, mode: SendMode) -> Sent {
         let seen = &self.after_moves(seen);
         let world = seen.focus;
@@ -424,7 +425,13 @@ impl State {
                     self.hint(Level::Warning, &reason);
                     return Sent::Refused;
                 }
-                let target = bound.as_ref().map(|(_, target)| target);
+                let target = bound.as_ref().map(|(editor, target)| {
+                    if self.shows_its_target(seen, editor) {
+                        target
+                    } else {
+                        &Target::Missing
+                    }
+                });
                 let typed_in = target.map_or(world, |target| target.world_or(world));
                 self.enter_history(typed_in, target, text);
                 match checked {

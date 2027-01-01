@@ -4,7 +4,7 @@ mod support;
 
 use mu_client::Send;
 use mu_model::{Command, Effect, Held, Input, SendMode, Sent, TabFront, persons_key};
-use support::{ARIA, Rig, block, id, listed, send_of};
+use support::{ARIA, BRYN, Rig, block, id, listed, send_of};
 
 const LINES: &[&str] = &[
     "output",
@@ -217,6 +217,61 @@ fn a_bound_send_needs_the_shown_tab() {
         rig.warnings(),
         ["the tab on the screen changed first, so this command sent nothing"]
     );
+}
+
+#[test]
+fn a_command_after_another_tab_came_to_the_front() {
+    let rig = on("Bob");
+    let mut seen = rig.seen();
+    seen.editor = Some(block("reply"));
+    show(&rig, "Joe");
+    let sent = rig
+        .core
+        .send(seen, "/layout-list".to_owned(), SendMode::Whole);
+    assert_eq!(sent, Sent::Taken);
+    let of_joe = persons_key(&["Joe".to_owned()]);
+    assert_eq!(
+        rig.core.history(id(ARIA), Some(of_joe)),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_tab_of_a_stream_in_a_shared_pane() {
+    let shared = |group: &str| {
+        let mut plan = support::grouped(LINES, &[("pages", &["pages"], &[], group)]);
+        let pages = plan.outputs.get_mut("pages").expect("the table of pages");
+        pages.worlds = vec!["*".to_owned()];
+        plan
+    };
+    let mut of_aria = shared("player");
+    of_aria.editors = plan("pages").editors;
+    let rig = Rig::with_config(mu_proto::GetClientConfigResponse {
+        layout_name: "mine".to_owned(),
+        layout: of_aria.into(),
+        world_layouts: vec![mu_proto::NamedLayout {
+            key: BRYN.to_owned(),
+            name: "theirs".to_owned(),
+            plan: shared("stream").into(),
+            ..Default::default()
+        }],
+        ..support::reply("1")
+    });
+    let worlds = [ARIA, BRYN].map(|world| mu_proto::World {
+        reply_form: "page {names}={text}".to_owned(),
+        ..listed(world)
+    });
+    rig.port.feed(Input::Listed(Ok(worlds.into())));
+    rig.line_in(BRYN, "Ann pages: hi", &["pages"]);
+    let panes = rig.snapshot().panes;
+    let tabs = panes.iter().flat_map(|pane| &pane.tabs);
+    let stream = tabs
+        .into_iter()
+        .find(|tab| tab.persons.is_none())
+        .expect("the tab of the stream");
+    show(&rig, &stream.name);
+    rig.take();
+    refuses(&rig, "Jo=hello", "no target");
 }
 
 #[test]

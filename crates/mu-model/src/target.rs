@@ -113,7 +113,7 @@ fn bound_lines<'a>(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
     /// No line of the layout places the output of the binding with `group = "player"`, or the tab
-    /// in front has no world.
+    /// in front has no world or names no person.
     Missing,
     /// The tab `all` is in front of the output, or the output has no tab yet.
     All,
@@ -244,11 +244,7 @@ impl State {
         text: &str,
         mode: SendMode,
     ) -> Result<(), String> {
-        let shown = self.layout().editors().get(editor).is_some_and(|output| {
-            let tab = seen.tabs.iter().find(|shown| shown.block == *output);
-            self.front_tab(output) == tab.map(|shown| shown.tab)
-        });
-        if !shown || !self.layouts.has_id(self.focused_name(), seen.layout) {
+        if !self.shows_its_target(seen, editor) {
             return Err(TAB_CHANGED.to_owned());
         }
         let lines = bound_lines(target, text, mode)?;
@@ -289,6 +285,16 @@ impl State {
         self.enter_history(Some(world), Some(target), text);
         self.deliver(&named, texts);
         Ok(())
+    }
+
+    /// Whether the layout and the tab that give the bound editor `editor` its target are still the
+    /// ones of `seen`.
+    pub(crate) fn shows_its_target(&self, seen: &Seen, editor: &BlockName) -> bool {
+        self.layouts.has_id(self.focused_name(), seen.layout)
+            && self.layout().editors().get(editor).is_some_and(|output| {
+                let tab = seen.tabs.iter().find(|shown| shown.block == *output);
+                self.front_tab(output) == tab.map(|shown| shown.tab)
+            })
     }
 
     /// Where the next send of the bound editor `editor` with `target` was typed, with the names
@@ -340,7 +346,6 @@ impl State {
                 )
             });
         match front {
-            // A shared pane can hold the tab of a stream, which names no person.
             Some((persons, world, tab)) if !persons.is_empty() => world
                 .or_else(|| self.focused())
                 .map_or(Target::Missing, |world| {
@@ -350,7 +355,9 @@ impl State {
                         tab,
                     })
                 }),
-            _ => Target::All,
+            // A shared pane can hold the tab of a stream, which names no person.
+            Some(_) => Target::Missing,
+            None => Target::All,
         }
     }
 }
