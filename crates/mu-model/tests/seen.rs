@@ -6,7 +6,7 @@ use mu_client::ClientEvent;
 use mu_config::{Choice, Kind};
 use mu_model::{
     AlertId, Changed, Command, ControlError, Conversation, Effect, Front, Input, Level, NextLayout,
-    NoticeInfo, Seen, Sent, Setup, ShownTab, StatePart, TabFront, TabId, TabInfo, Target,
+    NoticeInfo, Seen, Sent, Setup, ShownTab, StatePart, TabFront, TabInfo, Target,
 };
 use mu_proto::{GetClientConfigResponse, NamedLayout};
 use support::{
@@ -900,12 +900,18 @@ fn a_new_layout_drops_the_tabs() {
 fn a_new_layout_gives_new_tab_ids() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
-    let before: Vec<TabId> = tabs(&rig, "comms").iter().map(|tab| tab.id).collect();
+    assert_eq!(tabs(&rig, "comms").len(), 2);
+    // Other `worlds` give the pane another owner, so only the way back shows that its tabs went.
     another_comms_layout(&rig, |comms| comms.worlds = vec!["*".to_owned()]);
-    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
-    let after = tabs(&rig, "comms");
-    assert_eq!(after.len(), 2);
-    assert!(after.iter().all(|tab| !before.contains(&tab.id)));
+    rig.snapshot();
+    let first = support::grouped(COMMS, &[("comms", &["chan-*"], &[], "stream")]);
+    let back = GetClientConfigResponse {
+        layout_name: "mine".to_owned(),
+        layout: first.into(),
+        ..reply("3")
+    };
+    apply(&rig, back);
+    assert_eq!(tab_names(&rig, "comms"), ["[all]"]);
 }
 
 #[test]
@@ -1568,10 +1574,20 @@ fn the_target_follows_a_click() {
 #[test]
 fn a_hidden_output_keeps_the_target() {
     let rig = bound();
+    let world = mu_proto::World {
+        reply_form: FORM.to_owned(),
+        ..listed(ARIA)
+    };
+    rig.port.feed(Input::Listed(Ok(vec![world])));
     show_tab(&rig, "pages", "Bob");
     rig.run(Command::PaneNext);
     assert_eq!(rig.warnings(), Vec::<String>::new());
     assert_eq!(reply_target(&rig), Some(with("Bob")));
+    let mut seen = rig.seen();
+    seen.editor = Some(block("reply"));
+    rig.take();
+    assert_eq!(rig.send_seen(&seen, "yes"), Sent::Taken);
+    assert_eq!(sends(&rig), [(ARIA.to_owned(), "page Bob=yes".to_owned())]);
 }
 
 #[test]
