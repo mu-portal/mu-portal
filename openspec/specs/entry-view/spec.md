@@ -97,7 +97,7 @@ The entry view SHALL have a detail area at its bottom, inside the frame. The are
 #### Scenario: An entry with no key
 - **GIVEN** the client runs with the built-in keys on a screen of 80 columns and 24 rows
 - **WHEN** the user presses Ctrl+Shift+P and types `layout-use`
-- **THEN** the detail area starts with `no key · set the layout of this device`
+- **THEN** the detail area starts with `no key · set the layout of this surface`
 
 ### Requirement: The detail area follows the step and the size
 In the argument step, the detail area SHALL show the entry of the step. With no entry selected, its rows SHALL be empty. IF the box has fewer than 2 rows for the list, THEN the view SHALL have no detail area.

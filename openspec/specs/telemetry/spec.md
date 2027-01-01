@@ -695,12 +695,12 @@ The span of `ReportPresence` SHALL end when the server took the first report, an
 - **THEN** the span of `ReportPresence` has the status `error` and `rpc.connect_rpc.error_code` equal to `invalid_argument`
 
 ### Requirement: The telemetry holds no presence
-No span, metric or log line of the presence SHALL hold a read position, a current world, a time of the last use, or the name of the host. For a paired device, `mu.device` of the span is the only trace.
+No span, metric or log line of the presence SHALL hold a read position, a current world, a time of the last use, the name of the host, or the name of a surface. For a paired device, `mu.device` of the span is the only trace.
 
 #### Scenario: A report in the export
 - **GIVEN** a server that exports to a fake collector, with its log at the level `debug`, and a journal with 4711 events
-- **WHEN** a client on the host, which is a device with the name `quiet-otter`, reports the position 4711 and a current world, another client reads it from `WatchPresence`, and the server stops
-- **THEN** no name, no value and no log line of the export holds `quiet-otter`, or `4711` as a whole number
+- **WHEN** a client on the host, which is a device with the name `quiet-otter` and runs the surface `amber-den`, reports the position 4711 and a current world, another client reads it from `WatchPresence`, and the server stops
+- **THEN** no name, no value and no log line of the export holds `quiet-otter`, `amber-den`, or `4711` as a whole number
 - **AND** the span of `ReportPresence` has no `mu.world.name` and no `mu.world.id`
 
 ### Requirement: The telemetry of the server names a world by its id too
