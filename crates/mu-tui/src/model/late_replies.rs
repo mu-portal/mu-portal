@@ -75,13 +75,17 @@ fn text(key: KeyEvent) -> Option<char> {
     }
 }
 
-/// Alt+`start`, the keys of `text` and `key`, when `key` shows that they are no answer.
-fn no_answer(start: char, text: &[u8], key: KeyEvent) -> Taken {
-    let first = KeyEvent::new(KeyCode::Char(start), Modifiers::ALT);
-    let text = text
-        .iter()
-        .map(|&byte| KeyCode::Char(char::from(byte)).into());
-    Taken::Keys(std::iter::once(first).chain(text).chain([key]).collect())
+/// Alt+`_` and `key`, when `key` shows that they are no graphics answer.
+fn no_graphics(key: KeyEvent) -> Taken {
+    Taken::Keys(vec![KeyEvent::new(KeyCode::Char('_'), Modifiers::ALT), key])
+}
+
+/// Alt+`]` and the first `count` keys of [`ANSWER_START`], when they are no answer about OSC 99.
+fn no_osc(count: usize) -> Vec<KeyEvent> {
+    let text = ANSWER_START.iter().take(count);
+    std::iter::once(KeyEvent::new(KeyCode::Char(']'), Modifiers::ALT))
+        .chain(text.map(|&byte| KeyCode::Char(char::from(byte)).into()))
+        .collect()
 }
 
 impl LateReplies {
@@ -100,14 +104,20 @@ impl LateReplies {
     }
 
     /// Takes the answer to one DA1. It ends an answer that did not end, and the wait if no other
-    /// answer to DA1 has to come.
-    pub(crate) fn end(&mut self) {
+    /// answer to DA1 has to come. Gives the held keys back that only looked like the start of an
+    /// answer about OSC 99.
+    pub(crate) fn end(&mut self) -> Vec<KeyEvent> {
+        let held = match self.late {
+            Late::Osc { keys } if keys < ANSWER_START.len() => no_osc(keys),
+            _ => Vec::new(),
+        };
         self.attributes = self.attributes.saturating_sub(1);
         self.late = if self.attributes == 0 {
             Late::None
         } else {
             Late::Waiting
         };
+        held
     }
 
     /// Holds `bytes`, the start of an answer that the probe cut. It rebuilds a CSI answer from the
@@ -167,15 +177,21 @@ impl LateReplies {
                     }
                     (Late::Graphics(body), Taken::Part)
                 }
-                _ => (Late::Waiting, no_answer('_', b"", key)),
+                _ => (Late::Waiting, no_graphics(key)),
             },
-            Late::GraphicsEscape(_) => (Late::Waiting, no_answer('_', b"", key)),
+            Late::GraphicsEscape(_) => (Late::Waiting, no_graphics(key)),
             Late::Osc { keys } if keys < ANSWER_START.len() => {
                 if text(key) == Some(char::from(ANSWER_START[keys])) {
                     (Late::Osc { keys: keys + 1 }, Taken::Part)
                 } else {
-                    // The player pressed Alt+`]` at the end of the probe, and then these keys.
-                    (Late::Waiting, no_answer(']', &ANSWER_START[..keys], key))
+                    // The player pressed Alt+`]` at the end of the probe, and then the held keys.
+                    // `key` can still start a graphics answer.
+                    self.late = Late::Waiting;
+                    let mut given = no_osc(keys);
+                    if let Taken::Keys(next) = self.take(key) {
+                        given.extend(next);
+                    }
+                    return Taken::Keys(given);
                 }
             }
             Late::Osc { .. } if alt('\\') || bell => (Late::Waiting, Taken::Part),

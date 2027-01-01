@@ -303,6 +303,26 @@ fn text_after_alt_right_bracket_at_the_end_of_the_probe_stays() {
 }
 
 #[test]
+fn a_late_graphics_answer_after_alt_right_bracket_is_not_typed() {
+    for text in ["", "9"] {
+        let mut model = model();
+        cut_at(&mut model, &[b"\x1b]", text.as_bytes()].concat());
+        feed(&mut model, b"\x1b_Gi=31;OK\x1b\\\x1b[?62;22c");
+        type_text(&mut model, "x");
+        assert_eq!(model.input(), format!("{text}x"));
+    }
+}
+
+#[test]
+fn a_late_da1_gives_back_the_text_after_alt_right_bracket() {
+    let mut model = model();
+    cut_at(&mut model, b"\x1b]");
+    type_text(&mut model, "9");
+    feed(&mut model, b"\x1b[?62;22c");
+    assert_eq!(model.input(), "9");
+}
+
+#[test]
 fn a_cut_osc_answer_with_no_end_takes_256_characters() {
     let mut model = model();
     cut_at(&mut model, b"\x1b]");

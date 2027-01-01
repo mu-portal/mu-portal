@@ -352,8 +352,8 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
         Msg::Terminal(TermEvent::Mouse(mouse)) => on_mouse(model, mouse),
         Msg::Terminal(TermEvent::Paste(text)) => on_paste(model, &text),
         Msg::Terminal(TermEvent::Csi(Csi::Device(Device::DeviceAttributes(())))) => {
-            model.late.end();
-            Vec::new()
+            let held = model.late.end();
+            on_input_keys(model, held)
         }
         Msg::Terminal(TermEvent::Csi(Csi::Mode(Mode::ReportDecPrivateMode {
             mode: DecPrivateMode::Code(DecPrivateModeCode::GraphemeClustering),
@@ -399,6 +399,16 @@ fn on_probe(model: &mut Model, outcome: &Outcome) {
     }
 }
 
+/// Handles `keys`, which the player pressed in this order.
+fn on_input_keys(model: &mut Model, keys: Vec<KeyEvent>) -> Vec<Effect> {
+    if !keys.is_empty() {
+        model.core().used();
+    }
+    keys.into_iter()
+        .flat_map(|key| on_input_key(model, key))
+        .collect()
+}
+
 /// Handles a press of `key`, unless it is a part of a late answer of the terminal. The events of
 /// an answer that the key ends act as terminal events.
 fn on_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
@@ -407,12 +417,7 @@ fn on_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     }
     match model.late.take(key) {
         Taken::Part => Vec::new(),
-        Taken::Keys(keys) => {
-            model.core().used();
-            keys.into_iter()
-                .flat_map(|key| on_input_key(model, key))
-                .collect()
-        }
+        Taken::Keys(keys) => on_input_keys(model, keys),
         Taken::Graphics(text) => {
             if let Some((id, message)) = probe::graphics_answer(&text)
                 && message != probe::GRAPHICS_OK
