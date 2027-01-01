@@ -139,7 +139,8 @@ pub(crate) enum Request {
     /// world is up, after the game answers a mark. It is not a command and no event records it.
     Frame(oneshot::Sender<Reply>),
     /// New settings. An open connection or a connect takes at once each one that it can, and the
-    /// session holds the rest for the next connect. With no connection, it takes them all.
+    /// session holds the rest for the next connect. With no connection and no connect, it takes
+    /// them all.
     Replace(Box<Settings>),
     /// Asks whether settings of a replace wait for the next connect.
     Waits(oneshot::Sender<bool>),
@@ -709,8 +710,8 @@ struct Session {
     halted: Option<Halt>,
     /// The notes of the loads during a hold, which the session records at the release.
     held_notes: Vec<Note>,
-    /// The requests that came during the read of the password of a connect, which the session
-    /// takes after that connect, in their order.
+    /// The requests that `read_for_connect` does not take. `run` takes them, in their order,
+    /// before it reads the channel or polls the connection.
     deferred: VecDeque<Request>,
     /// The id under which the session recorded the gauge of its state last.
     gauge_id: Ulid,
@@ -1171,9 +1172,10 @@ impl Session {
     }
 
     /// Takes the settings of a replace. An open connection takes at once each setting that it
-    /// can, and the rest waits for the next connect. With no connection, the session takes
-    /// them all, and an attempt that reads the secret starts again. It then records the notes of
-    /// their load. A connect that reads its password, which `connect_reads` says, is a connect.
+    /// can, and the rest waits for the next connect. The same is true with `connect_reads`, while
+    /// a connect reads its password. With no connection and no connect, the session takes them
+    /// all, and an attempt that reads the secret starts again. It then records the notes of
+    /// their load.
     async fn on_replace(&mut self, mut settings: Box<Settings>, connect_reads: bool) {
         let notes = std::mem::take(&mut settings.notes);
         let applied = settings.world.changes_from(&self.settings.world).live;
@@ -1771,7 +1773,8 @@ impl Session {
     /// Connects the world for a `Connect` of `origin`. A refusal starts nothing, and an attempt
     /// that runs or waits goes on. The same is true for a failed read of the secret, with one
     /// exception: no person repeats a connect of the server, so after a read that can work later
-    /// the world waits for its first attempt, and the error says so.
+    /// the world waits for its first attempt, and the error says so. Settings that came during a
+    /// failed read can end an attempt that runs or waits, or start its read again.
     async fn connect(&mut self, origin: Origin, depth: u8) -> Result<(), PortalError> {
         self.prepare()?;
         let mut failure = match self.read_for_connect().await {
@@ -1794,9 +1797,9 @@ impl Session {
     }
 
     /// Reads the password of a connect. The read can take long, for example while a password
-    /// manager waits for a person. Meanwhile the session takes each change of the configuration
-    /// and answers for it, so the start of the server, a reload and a rename do not wait for the
-    /// read. Each other request waits for the connect.
+    /// manager waits for a person. Meanwhile the session takes new settings and hooks, and
+    /// answers whether settings wait and for the streams. Each other request, a retire too,
+    /// waits for the connect. A halt of the journal ends the read.
     async fn read_for_connect(&mut self) -> SecretRead {
         let read = self.read_secret();
         tokio::pin!(read);
@@ -1815,6 +1818,13 @@ impl Session {
                     let _ = reply.send(self.on_streams(left).await);
                 }
                 other => self.deferred.push_back(other),
+            }
+            // A record of a change can halt the session. The read then ends, so `run` can halt.
+            if let Some(halt) = &self.halted {
+                return Err(SecretFailure {
+                    error: PortalError::Journal(halt.cause.clone()),
+                    needs_person: true,
+                });
             }
         }
     }

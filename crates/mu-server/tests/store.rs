@@ -3073,7 +3073,7 @@ async fn a_reload_during_the_start_of_a_connect_says_that_the_port_waits() {
 }
 
 /// The worlds `alpha/aria` and `alpha/bryn` of the port 4201, with `alpha/aria` in the read of
-/// the password of a connect that never ends.
+/// the password of a connect that the store never answers.
 async fn reading_aria() -> (
     tempfile::TempDir,
     Arc<Store>,

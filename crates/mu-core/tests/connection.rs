@@ -1333,6 +1333,69 @@ async fn reconnect_off_during_the_read_of_a_connect_ends_the_wait() {
     assert_eq!(state(&portal), WorldState::Disconnected);
 }
 
+#[tokio::test(start_paused = true)]
+async fn the_commands_during_the_read_of_a_connect_follow_it_in_their_order() {
+    let gate = Arc::new(Notify::new());
+    let opened = Arc::clone(&gate);
+    let store = ScriptedStore::new(move |_| Read::Gate(Arc::clone(&opened), Ok(PW)));
+    let portal = portal(
+        vec![stored_setup(&closing_game(), &store, Reconnect::Off)],
+        Vec::new(),
+    );
+    let aria = world_name("alpha/aria");
+    let during = async {
+        store.started(1).await;
+        let echo = portal.submit(Envelope::system(Command::Echo {
+            world: aria.clone(),
+            text: "queued".to_owned(),
+        }));
+        let disconnect = portal.disconnect(&aria);
+        tokio::pin!(echo, disconnect);
+        assert!(futures::poll!(&mut echo).is_pending());
+        assert!(futures::poll!(&mut disconnect).is_pending());
+        gate.notify_one();
+        echo.await.unwrap();
+        disconnect.await.unwrap();
+    };
+    let (connected, ()) = tokio::join!(portal.connect(&aria), during);
+    connected.unwrap();
+    assert_eq!(state(&portal), WorldState::Disconnected);
+    let events = events(&portal);
+    let echoed = events.iter().position(|event| event.text == "queued");
+    let ended = events
+        .iter()
+        .position(|event| event.kind == EventKind::Disconnected);
+    assert!(echoed.unwrap() < ended.unwrap(), "{events:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_halt_during_the_read_of_a_connect_ends_it() {
+    let journal = FlakyJournal::new();
+    let game = closing_game();
+    let store = ScriptedStore::new(|_| Read::Hangs);
+    let portal = Portal::start(
+        journal.clone(),
+        vec![stored_setup(&game, &store, Reconnect::Off)],
+        Vec::new(),
+    );
+    let connect = tokio::spawn({
+        let portal = portal.clone();
+        async move { portal.connect(&world_name("alpha/aria")).await }
+    });
+    store.started(1).await;
+    journal.fail_after(0);
+    // The record of the applied settings fails on each try.
+    portal
+        .replace(stored_setup(&game, &store, backoff(30)))
+        .unwrap();
+    assert_eq!(
+        connect.await.unwrap(),
+        Err(PortalError::Journal("the disk is full".to_owned()))
+    );
+    assert_eq!(store.ended(), 1);
+    assert_eq!(game.connects(), 0);
+}
+
 /// A game that closes each connection after its login line.
 fn closing_game() -> ScriptedGame {
     ScriptedGame::new(Script::new().wait_for(LOGIN).close())
