@@ -18,6 +18,9 @@ enum BoundLine<'a> {
     Page { names: Vec<&'a str>, text: &'a str },
 }
 
+/// What a returned page command starts with in an editor, so that it stays page text.
+pub(crate) const AS_TEXT: &str = "/pane-tab-send ";
+
 /// The names of the page command that the first line of `text` is: `p` or `page` in any case,
 /// spaces, names and `=`.
 pub(crate) fn page_command(text: &str) -> Option<&str> {
@@ -95,7 +98,12 @@ fn bound_lines<'a>(
     let (names, text) = match target {
         Target::Conversation(conversation) => {
             let persons = conversation.persons.iter().map(String::as_str);
-            (persons.collect::<Vec<_>>(), text)
+            // A text of several lines is no client command, so the start of a returned page
+            // command is still there.
+            let page = text
+                .strip_prefix(AS_TEXT)
+                .filter(|rest| page_command(rest).is_some());
+            (persons.collect::<Vec<_>>(), page.unwrap_or(text))
         }
         Target::All | Target::Missing => new_page(text).ok_or_else(|| NO_NAME.to_owned())?,
     };

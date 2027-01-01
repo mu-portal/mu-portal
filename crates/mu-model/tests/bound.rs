@@ -444,6 +444,22 @@ fn a_refused_page_command() {
 }
 
 #[test]
+fn a_returned_page_command_with_a_line_after_it() {
+    let rig = on("Bob");
+    let one = first_send(&rig, "one\np Al=two\nthree", SendMode::EachLine);
+    rig.accept(&one);
+    let two = send_of(&rig.take().0).expect("the second line");
+    assert_eq!(two.text(), "page Bob=p Al=two");
+    rig.refuse(&two, "the world is disconnected");
+    let back = returned(&rig);
+    assert_eq!(back, ["/pane-tab-send p Al=two\nthree"]);
+    assert_eq!(
+        each_line(&rig, &back[0]),
+        ["page Bob=p Al=two", "page Bob=three"]
+    );
+}
+
+#[test]
 fn two_returned_pages_stay_apart() {
     let rig = on("Bob");
     let one = first_send(&rig, "one", SendMode::Whole);

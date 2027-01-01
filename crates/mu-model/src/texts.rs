@@ -17,8 +17,7 @@ use crate::quote::{QuoteValues, quote};
 use crate::state::paced::{Ended, Stop, TEXTS_MAX, WAIT_MAX_MS};
 use crate::state::session::Returns;
 use crate::state::{State, line_count};
-use crate::target::page_command;
-use crate::target::{Line, Origin, Target, Typed};
+use crate::target::{AS_TEXT, Line, Origin, Target, Typed, page_command};
 
 /// The text `there is no current world, so <what>`.
 pub(crate) fn no_world(what: &str) -> String {
@@ -147,7 +146,7 @@ fn typed_texts(lines: &[Line]) -> Vec<(Option<Place>, Vec<String>)> {
             // typed, to the names that it holds.
             let lead = match (origin.names.is_empty(), &origin.page) {
                 (true, page) if page.starts_with('/') => "/",
-                (true, page) if page_command(page).is_some() => "/pane-tab-send ",
+                (true, page) if page_command(page).is_some() => AS_TEXT,
                 _ => "",
             };
             let text = format!("{lead}{}{}", origin.names, origin.page);
