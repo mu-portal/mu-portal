@@ -43,14 +43,15 @@ pub enum Owner {
 }
 
 /// The key of an output pane or an editor: its owner and the name of its block, and for the pane
-/// of a tab, the key of the tab.
+/// of a tab or a bound editor, the key of the tab.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PaneKey {
     /// The owner.
     pub owner: Owner,
     /// The name of the block.
     pub block: BlockName,
-    /// The key of the tab, or none for the pane of the output, which is the tab `all`.
+    /// For an output, the key of the tab, or none for the pane of the output, which is the tab
+    /// `all`. For an editor, the key that [`Target::tab_key`] gives, or none with no binding.
     pub tab: Option<TabKey>,
 }
 
@@ -67,7 +68,8 @@ pub struct TabKey {
 /// The part of a tab key that its group gives.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TabPart {
-    /// The name of a stream, for `group = "stream"`.
+    /// The name of a stream, for `group = "stream"`. The empty name is a bound editor with no
+    /// target.
     Stream(String),
     /// The names of the other persons in lower case and in sorted order, for `group = "player"`.
     Persons(Vec<String>),
@@ -454,8 +456,8 @@ pub enum Toward {
 
 /// What a client showed when its user gave a command. The state of the core can be newer, and a
 /// command acts on what the user saw. So a client takes this value from the snapshot that it
-/// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it with no block in
-/// [`Seen::scroll`], and the client fills that field.
+/// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it with none in
+/// [`Seen::scroll`] and [`Seen::editor`], and the client fills both fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
     /// The current world.
@@ -469,10 +471,11 @@ pub struct Seen {
     /// The tab in front of each pane with a group that showed.
     pub tabs: Vec<ShownTab>,
     /// The block in front of the pane that the scroll keys of the client move, or none for a client
-    /// with no such pane. A tab step with no name takes this block, if it has tabs.
+    /// with no such pane. [`Command::TabNext`] says when a tab step takes this block.
     pub scroll: Option<BlockName>,
-    /// The editor with the input focus, whose text a send takes, or none for a client with one
-    /// editor. An editor that the layout binds sends to its target.
+    /// The editor with the input focus, whose text a send takes. An editor that the layout binds
+    /// sends to its target. With none, a text goes to the current world, and the core refuses it
+    /// if [`Seen::bound`] holds an editor.
     pub editor: Option<BlockName>,
     /// The editors that showed as bound. A send from one of them never goes as an ordinary line,
     /// also after its binding went.
@@ -496,7 +499,9 @@ pub struct ReturnedFor {
     pub world: WorldId,
     /// The name of the world.
     pub name: String,
-    /// The editors of the layout of the world, in the order of the plan.
+    /// The editors of the layout of the world with no binding, in the order of the plan. A text
+    /// that no bound editor sent goes to one of them. If each editor has a binding, this holds
+    /// each editor.
     pub editors: Vec<BlockName>,
     /// The places of bound editors that a returned text goes to.
     pub bound: Vec<Place>,
@@ -635,8 +640,8 @@ pub struct TabInfo {
     pub name: String,
     /// The world of the key, in a pane of an output with `worlds`.
     pub world: Option<WorldId>,
-    /// The other persons of the tab, as they were spelled first. None is a person in the tab `all`,
-    /// and the tab of a stream gives none at all.
+    /// The other persons of the tab, as they were spelled first. An empty list is the tab `all`.
+    /// `None` is the tab of a stream.
     pub persons: Option<Vec<String>>,
     /// Whether the tab is in front.
     pub front: bool,
@@ -957,8 +962,9 @@ pub enum Command {
     /// Remove the layout of the current world, so the layout of its game or device shows.
     LayoutForget,
     /// Show the next tab of the pane of this block, after the last tab the tab `all`. With no name,
-    /// the pane is the one of [`Seen::scroll`]. If that is none or has no tabs, it is the first pane
-    /// with tabs, in the order of the lines of the plan.
+    /// the pane is the one of the output of [`Seen::editor`] if that editor is bound, and else the
+    /// one of [`Seen::scroll`]. If that is none or has no tabs, it is the first pane with tabs, in
+    /// the order of the lines of the plan.
     TabNext(Option<String>),
     /// Show the tab before in the pane that [`Command::TabNext`] takes, and before the tab `all` the
     /// last tab.
@@ -1081,7 +1087,8 @@ pub enum DraftRefusal {
     Gone,
     /// The text of the draft is not the one that the list showed. Only a delete gives it.
     Changed,
-    /// The draft is of this target, which is not that of the editor. Only a pull gives it.
+    /// The draft is of this target, and the target of the editor or its world is another one. Only
+    /// a pull gives it.
     OtherTarget(DraftTarget),
     /// The file did not work, for this reason.
     Failed(String),

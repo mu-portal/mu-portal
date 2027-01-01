@@ -1,4 +1,4 @@
-//! The label of a bound editor on the line below it, read from the drawn screen.
+//! A bound editor in the client: its label, its unsent texts, its history and its commands.
 
 mod support;
 
@@ -74,7 +74,7 @@ fn config(lines: &[&str], theme: &[(&str, &str)]) -> GetClientConfigResponse {
     reply
 }
 
-/// The layout with the unbound editor `editor` above `reply`.
+/// The layout with the unbound editor `editor` beside `reply`.
 const BOTH: [&str; 4] = [
     "output",
     "output as pages right of main",
@@ -336,6 +336,35 @@ fn a_refused_page() {
 }
 
 #[test]
+fn a_refused_line_of_another_world() {
+    let mut app = support::clocked(Client::new(["alpha/aria", "beta/bryn"].map(str::to_owned)));
+    let tables = [
+        "[outputs.pages]",
+        r#"show = ["pages"]"#,
+        r#"group = "player""#,
+        "[editors.reply]",
+        r#"to = "pages""#,
+    ];
+    let lines: Vec<&str> = BOTH.iter().chain(&tables).copied().collect();
+    set_up(&mut app, &lines, &[]);
+    focus(&mut app, "editor");
+    type_text(&mut app, "look");
+    let send = support::send_of(&press(&mut app, KeyCode::Enter, Modifiers::NONE));
+    support::run_command(&mut app, "/world-next");
+    focus(&mut app, "reply");
+    update(
+        &mut app,
+        Msg::Reply(support::refused(&send, "not connected")),
+    );
+    support::run_command(&mut app, "/world-next");
+    let editor = app.editor(&support::block("editor"));
+    assert_eq!(
+        editor.map(mu_tui::EditorState::text).as_deref(),
+        Some("look")
+    );
+}
+
+#[test]
 fn the_binding_goes() {
     let place = [
         "output",
@@ -560,7 +589,6 @@ fn two_persons(place: &[&str]) -> Client {
     app
 }
 
-/// Clicks the editor `block`.
 fn focus(app: &mut Client, block: &str) {
     // A click finds its pane on the screen of the last draw.
     draw(app, 80);

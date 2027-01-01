@@ -425,7 +425,7 @@ impl State {
     }
 
     /// The id of the layout on the screen. A new id drops the tabs of each pane whose output
-    /// changed or left the screen, with their lines.
+    /// changed or left the layout, with their lines.
     pub(crate) fn layout_id(&mut self) -> LayoutId {
         self.layout_id_after(&[])
     }
@@ -506,7 +506,7 @@ impl State {
                 .map(|world| ReturnedFor {
                     world,
                     name: self.session.name_of(world).unwrap_or_default().to_owned(),
-                    editors: self.editors_of(world),
+                    editors: self.plain_editors_of(world),
                     bound: self.session.returned_places(world),
                 })
                 .collect(),
@@ -588,6 +588,19 @@ impl State {
         layout.names_of(BlockKind::Editor).cloned().collect()
     }
 
+    /// The editors of the layout of `world` that take a text that no bound editor sent, as
+    /// [`ReturnedFor::editors`] says.
+    fn plain_editors_of(&self, world: WorldId) -> Vec<BlockName> {
+        let bound = self.layouts.of(self.session.name_of(world)).editors();
+        let all = self.editors_of(world);
+        if all.iter().all(|editor| bound.contains_key(editor)) {
+            return all;
+        }
+        all.into_iter()
+            .filter(|editor| !bound.contains_key(editor))
+            .collect()
+    }
+
     /// Takes out the effects, and the next change.
     pub(crate) fn take_out(&mut self) -> Taken {
         line_styles::start_passes(&mut self.session);
@@ -607,7 +620,7 @@ impl State {
         .collect()
     }
 
-    /// The place of the open walk of `world` in its history.
+    /// The place of the open walk of the editors of `world` with no binding in their history.
     pub(crate) fn walk_place(&self, world: WorldId) -> Option<usize> {
         let world = self.session.at(self.session.find(world)?);
         world.history().walk_place(None)
