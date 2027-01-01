@@ -56,6 +56,7 @@ fn journal(count: usize) -> MemoryJournal {
             depth: 0,
             metadata: mu_core::Metadata::default(),
             streams: Streams::main(),
+            ways: mu_config::Ways::NONE,
         };
         journal.append(&event).unwrap();
     }
