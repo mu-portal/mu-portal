@@ -103,8 +103,9 @@ impl Reporter {
     }
 
     /// Keeps a call with the reports of `states` open through `call`. After each end it waits by
-    /// [`backoff`](crate::backoff) and calls again. It ends after the sender of `states` is gone:
-    /// with the answer to the last report, or after [`END_WAIT`]. A server that refuses the scope of
+    /// [`backoff`](crate::backoff) and calls again. The end of the sender of `states` ends a wait, and
+    /// the backoff starts again. The future ends after the sender is gone: with the answer to the last
+    /// report, or after [`END_WAIT`]. A server that refuses the scope of
     /// the client, or does not accept the client, gets no more calls.
     async fn run<F>(
         self,
@@ -137,8 +138,16 @@ impl Reporter {
         F: Future<Output = Result<(), ClientError>>,
     {
         let mut reopen = Reopen::new();
+        let mut is_ending = false;
         loop {
-            reopen.pause().await;
+            tokio::select! {
+                biased;
+                () = reopen.pause() => {}
+                () = gone(states.clone()), if !is_ending => {
+                    is_ending = true;
+                    reopen = Reopen::new();
+                }
+            }
             let start = Instant::now();
             let end = call(self.clone().reports(states.clone()).boxed()).await;
             match end {
@@ -402,6 +411,35 @@ mod tests {
         let current = Some(Current::CurrentWorldId(bryn.to_string()));
         assert_eq!((last.current, seconds), (current, 0));
         assert!(reports.next().await.is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_end_during_a_long_wait_sends_the_last_report_at_once() {
+        let (states, receiver) = watch::channel(at(1));
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&calls);
+        let run = tokio::spawn(reporter().run(receiver, move |mut reports| {
+            let calls = Arc::clone(&kept);
+            async move {
+                let first = reports.next().await.expect("the first report");
+                calls.lock().unwrap().push((first.current, Instant::now()));
+                Err(ClientError::Failed {
+                    code: crate::Code::Unavailable,
+                    message: String::new(),
+                })
+            }
+        }));
+        // The fifth call is due 1500 milliseconds after the first one.
+        tokio::time::sleep(Duration::from_millis(750)).await;
+        assert_eq!(calls.lock().unwrap().len(), 4);
+        let bryn = WorldId::from_number(2);
+        states.send_modify(|state| state.current_world = Some(bryn));
+        let end = Instant::now();
+        drop(states);
+        run.await.expect("the end of the reports");
+        assert_eq!(end.elapsed(), END_WAIT);
+        let current = Some(Current::CurrentWorldId(bryn.to_string()));
+        assert_eq!(calls.lock().unwrap().get(4), Some(&(current, end)));
     }
 
     #[tokio::test(start_paused = true)]
