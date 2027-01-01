@@ -571,7 +571,7 @@ For each world with texts that wait behind the text with the server, the top row
 - **AND** after the server takes both texts and `look`, the top row shows `[alpha/aria]` with no count
 
 ### Requirement: Each world keeps an input history
-The client SHALL keep an input history for each world, in memory. Each key that sends SHALL add its whole text to the history of the world that it goes to. The client SHALL NOT add an empty text, or a text equal to the newest entry. A history SHALL keep at most 1000 entries, and drop the oldest first. A command of the client SHALL go into the history of the current world.
+The client SHALL keep an input history in memory for each world, with one part for the editors with no binding and one for each target. A send SHALL add its whole text to the part of its editor in the world that it goes to. A command of the client SHALL go to the current world, or to the world of a bound editor's target, but to none if its layout or tab changed first. An empty text, or the newest of its part again, SHALL NOT go in. A world SHALL keep at most 1000 entries and drop the oldest.
 
 #### Scenario: A send enters the history
 - **GIVEN** the current world is the fake world `alpha/aria`
@@ -608,6 +608,11 @@ The client SHALL keep an input history for each world, in memory. Each key that 
 - **GIVEN** the current world is the fake world `alpha/aria`, and its history holds `one`
 - **WHEN** the user types `draft` and presses Down
 - **THEN** the editor holds `draft`
+
+#### Scenario: A command for a conversation of another world
+- **GIVEN** the current world is `alpha/aria`, and the editor `reply` is bound to an output that shows the pages of `alpha/aria` and `beta/bryn`, with the tab of `Bob` of `beta/bryn` in front
+- **WHEN** the user sends `/search-open dragon` from `reply`, presses Escape, then presses Up in `reply`
+- **THEN** `reply` holds `/search-open dragon`
 
 ### Requirement: Up and Down walk the history
 A line here is a line between line breaks, not a wrapped row. If the cursor is on the first line of the editor, Up SHALL replace the text with the next older entry of the current world. If the cursor is on the last line, Down SHALL replace it with the next newer entry. Past the newest entry, Down SHALL bring back the text that the editor held before the first Up. On other lines, Up and Down SHALL move the cursor. With no older entry, Up SHALL NOT change the text.

@@ -311,3 +311,16 @@ The list SHALL use the modal context for its keys and the mouse wheel, and SHALL
 - **GIVEN** the user ran `draft-list`, and the file did not answer yet
 - **WHEN** the user presses Enter
 - **THEN** the list is open and shows `reading the drafts`, and the editor does not change
+
+### Requirement: A draft of a conversation goes only to that conversation
+The list SHALL show the target of a draft of a bound editor on its row, as the label shows it. IF the user pulls such a draft into an editor whose target is not the same, THEN the client SHALL change no editor and give a warning that names the target.
+
+#### Scenario: Pull a page into an ordinary editor
+- **GIVEN** a free draft `secret` of the conversation with `Bob`, and the main editor, with no binding, has the input focus
+- **WHEN** the user runs `draft-list`, selects `secret` and presses Enter
+- **THEN** the main editor is empty, the list is still open, and a warning line holds `Bob`
+
+#### Scenario: Pull a page into its conversation
+- **GIVEN** a free draft `secret` of the conversation with `Bob`, and an editor bound to an output of pages with the tab `Bob` in front has the input focus
+- **WHEN** the user runs `draft-list`, selects `secret` and presses Enter
+- **THEN** that editor holds `secret`

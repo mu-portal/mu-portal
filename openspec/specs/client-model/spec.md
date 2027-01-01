@@ -1366,7 +1366,7 @@ IF the layout on the screen has another id than the client showed, or if another
 - **THEN** the first tab beside `all` stays in front in `dm`
 
 ### Requirement: The entry pane-tab-send writes a page for the tab
-WHEN the client runs `pane-tab-send` with a text, the core SHALL take the one pane on the screen whose block in front has `group = "player"`, and the tab in front of it. It SHALL write the page form of the world of that tab, with `{names}` replaced by the names of the tab joined by `, `, and `{text}` replaced by the text. It SHALL send the result to that world as a typed text, as the editor sends a line. The core SHALL check no part of the text.
+WHEN the client runs `pane-tab-send` with a text, the core SHALL take the output of a focused bound editor, or else the one pane on the screen whose block in front has `group = "player"`, and the tab in front of it. It SHALL write the page form of the world of that tab, with `{names}` replaced by the names of the tab joined by `, `, and `{text}` replaced by the text. It SHALL send the result to that world as a typed text, as the editor sends a line. The core SHALL check no part of the text.
 
 #### Scenario: A reply to one person
 - **GIVEN** a configured world `alpha/aria` of the type `tinymux`, whose layout has the output `pages` with `show = ["pages"]` and `group = "player"`, whose game sent `Bob pages: hi`, and the tab `Bob` is in front
@@ -1384,8 +1384,13 @@ WHEN the client runs `pane-tab-send` with a text, the core SHALL take the one pa
 - **WHEN** the user types `/pane-tab-send hi` and presses Enter
 - **THEN** the server records the player event `page Bob=hi` for `beta/bryn`, and no player event for `alpha/aria`
 
+#### Scenario: A bound editor picks the pane
+- **GIVEN** the layout holds two outputs with `group = "player"`, `pages` and `friends`, and the editor `reply` bound to `pages`, whose tab `Bob` is in front, and `reply` has the input focus
+- **WHEN** the user types `/pane-tab-send hi` and presses Enter
+- **THEN** the server records the player event `page Bob=hi`
+
 ### Requirement: The entry pane-tab-send refuses with a reason
-IF `pane-tab-send` has no text, if no pane on the screen has a block in front with `group = "player"`, if two such panes are on the screen, if the tab `all` is in front, if the world of the tab left the list of the worlds, or if that world has no page form, THEN the core SHALL send nothing and give a warning that names the reason, and the text SHALL stay in the editor.
+IF `pane-tab-send` has no text, if no pane on the screen has a block in front with `group = "player"`, if two such panes are on the screen and the editor with the input focus is not bound, if the tab `all` is in front, if the world of the tab left the list of the worlds, or if that world has no page form, THEN the core SHALL send nothing and give a warning that names the reason, and the text SHALL stay in the editor.
 
 #### Scenario: The tab all
 - **GIVEN** a configured world `alpha/aria` of the type `tinymux`, whose layout has the output `pages` with `show = ["pages"]` and `group = "player"`, and the tab `all` is in front

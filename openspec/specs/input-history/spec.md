@@ -104,7 +104,7 @@ WHEN the list of the worlds first gives a world after a start of the client or a
 - **THEN** the core reads the `typed` events of `beta/bryn`, and its history holds `look`
 
 ### Requirement: The fill keeps the rules of the history
-The fill SHALL keep at most 1000 texts, the newest ones. It SHALL drop an empty text and a text equal to the text that the read kept last. It SHALL stop at 1000 kept texts or at the oldest event of the world.
+The fill SHALL keep at most 1000 texts, the newest ones. It SHALL drop an empty text, and a text equal to the text that the read kept last for the same destination. It SHALL stop at 1000 kept texts or at the oldest event of the world.
 
 #### Scenario: More than 1000 texts
 - **GIVEN** the journal holds 1001 `typed` events `t1` to `t1001` for `alpha/aria`
@@ -115,6 +115,11 @@ The fill SHALL keep at most 1000 texts, the newest ones. It SHALL drop an empty 
 - **GIVEN** the journal holds the `typed` events `a`, `a` and `b` for `alpha/aria`, in this order
 - **WHEN** the fill ends
 - **THEN** the history of `alpha/aria` holds `a` and then `b`
+
+#### Scenario: The same text to two persons
+- **GIVEN** the journal holds the `typed` events `yes` with the destination `Bob` and then `yes` with the destination `Joe`, and a bound editor has the tab `Bob` in front
+- **WHEN** the client starts, the fill ends, and the user presses Up, then clicks the tab `Joe` and presses Up
+- **THEN** that editor holds `yes` each time
 
 ### Requirement: A journal with no typed text fills from the sent lines
 IF the journal holds no `typed` event of a world, THEN the fill SHALL read its sent lines with the rules of the fill. It SHALL replace each `line_break` of the world with LF, and SHALL put a second `/` before a text of one line that starts with `/`. A world with one `typed` event or more SHALL get no sent line.
@@ -221,3 +226,16 @@ WHILE a request of the search view or of the lines around a line waits, the core
 - **GIVEN** a call of the fill of `alpha/aria` runs, and the fill of `beta/bryn` waits
 - **WHEN** the user starts a search, and the call of the fill ends
 - **THEN** the next call is the call of the search
+
+### Requirement: A typed record keeps the destination
+WHEN the core records a text of a bound editor, the call SHALL give the target of the editor: the names of the conversation, or the tab `all`. The server SHALL keep it with the `typed` event and give it back with that event. It SHALL change no `input` event and no line of the game. A `typed` event with no destination SHALL belong to the history of the editors with no binding.
+
+#### Scenario: A reply leaves two records
+- **GIVEN** an editor bound to an output of pages of `alpha/aria` has the tab `Bob` in front
+- **WHEN** the user sends `yes` from it
+- **THEN** the journal holds the `input` event `page Bob=yes`, and a `typed` event `yes` with the destination `Bob`
+
+#### Scenario: The history after a restart
+- **GIVEN** the journal holds a `typed` event `look` with no destination, and after it a `typed` event `yes` with the destination `Bob`
+- **WHEN** the client starts, the fill ends and the user presses Up in an editor with no binding
+- **THEN** that editor holds `look`

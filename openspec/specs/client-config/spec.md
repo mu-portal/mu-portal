@@ -69,7 +69,7 @@ The field `echo` SHALL be one of `show`, `dim` and `hide`, and its default SHALL
 - **THEN** stderr holds one line that contains `clients/global.toml` and `echo`
 
 ### Requirement: The fields of a client layer
-A client layer SHALL hold only the fields `echo`, `game-blink` and `layout`, and the tables `[keys]`, `[tabs]`, `[statusline]`, `[theme]`, `[seen]`, `[notify]`, `[time-dividers]`, `[world-layouts]` and `[editor-counts]`. Each SHALL be optional. An unknown field or table SHALL make the layer bad. So SHALL a value of the wrong type. The notice SHALL name the file and the field.
+A client layer SHALL hold only the fields `echo`, `game-blink` and `layout`, and the tables `[keys]`, `[tabs]`, `[statusline]`, `[theme]`, `[seen]`, `[notify]`, `[time-dividers]`, `[world-layouts]`, `[editor-counts]` and `[editor-target]`. Each SHALL be optional. An unknown field or table SHALL make the layer bad. So SHALL a value of the wrong type. The notice SHALL name the file and the field.
 
 #### Scenario: A server table
 - **GIVEN** `clients/global.toml` holds `[server]` with `connect_wait_seconds = 2`, and a server serves that directory on `<dir>/s.sock`
@@ -920,3 +920,16 @@ IF, after the layers merge, no key of the confirm context runs `modal-run`, or n
 - **GIVEN** a running client whose configuration has `notify.bell = true`, and a line of `alpha/aria` with the one way `bell` that the client got 1 second ago and that nobody saw
 - **WHEN** the client gets a configuration with `notify.bell = false`, and 1 more second passes
 - **THEN** the client rings no bell for the line
+
+### Requirement: The table editor-target sets the label and the mark
+`[editor-target]` SHALL hold `label`, `new-page`, `no-target` and `draft-mark`, each optional, from the last layer that sets it. The defaults SHALL be `to {tab}`, `no target · name=text starts a page`, `no target` and `~`. Each SHALL have at most 64 characters and no control character, and `label` SHALL hold `{tab}` one time. An empty `draft-mark` SHALL show no mark. Another value or field SHALL make the layer bad.
+
+#### Scenario: Other words and a mark
+- **GIVEN** `clients/global.toml` holds `[editor-target]` with `label = "> {tab}"` and `draft-mark = "✎"`
+- **WHEN** an editor bound to an output of pages holds unsent text for the tab `Bob`, and the user clicks the tab `Joe`
+- **THEN** the line below that editor holds `> Joe`, and the title row holds `Bob✎`
+
+#### Scenario: A label with no tab name
+- **GIVEN** `clients/global.toml` holds `[editor-target]` with `label = "reply"`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stderr holds one line that contains `clients/global.toml` and `editor-target.label`
