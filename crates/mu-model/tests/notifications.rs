@@ -288,6 +288,21 @@ fn a_world_goes() {
 }
 
 #[test]
+fn a_list_that_is_older_than_a_change() {
+    for (next, want) in [(vec![ARIA, BRYN], vec!["Hi"]), (vec![BRYN], vec![])] {
+        let rig = away(Rig::new());
+        line(&rig, ARIA, 1, "Hi", BELL);
+        rig.feed(ClientEvent::ListChanges {
+            instance_id: "one".to_owned().into(),
+            count: 1,
+        });
+        rig.list(&[BRYN]);
+        rig.list(&next);
+        assert_eq!(bodies(&rig, 2000), want, "{next:?}");
+    }
+}
+
+#[test]
 fn a_world_gets_another_name() {
     let rig = away(Rig::new());
     line(&rig, ARIA, 1, "Hi", &[Way::Desktop]);

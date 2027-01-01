@@ -81,7 +81,7 @@ pub enum Input {
     },
     /// The answer to an [`Effect::Draft`].
     Draft(DraftAnswer),
-    /// Time passed, so a notice can go.
+    /// Time passed, so a notice can go and a notification can show.
     Tick,
 }
 

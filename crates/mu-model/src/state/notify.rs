@@ -180,7 +180,7 @@ impl NotifyQueue {
         }
     }
 
-    /// Drops the lines of `world`, which left the list of the worlds. The time of its last
+    /// Drops the lines of `world`, which a current list of the worlds does not hold. The time of its last
     /// notification stays.
     pub(crate) fn forget(&mut self, world: WorldId) {
         if let Some(world) = self.worlds.get_mut(&world) {
@@ -188,7 +188,7 @@ impl NotifyQueue {
         }
     }
 
-    /// Drops each line after the event `last`, the last one of the journal.
+    /// Drops each line after the event `last` of the journal. With 0, it drops each line.
     pub(crate) fn keep_up_to(&mut self, last: u64) {
         for world in self.worlds.values_mut() {
             world.lines.retain(|line| line.number <= last);
@@ -234,24 +234,30 @@ impl Sink for Text {
 }
 
 /// The text `line` of the game for a notification: with no color, a space for each tab, and
-/// without each other control character and each hidden character. A text that is longer than
-/// [`TEXT_MAX`] ends with `…`.
+/// without each other control character, each placeholder of a kitty image and each hidden
+/// character. A text that is longer than [`TEXT_MAX`] ends with `…`.
 fn text_of(line: &str) -> String {
     let mut plain = Text(String::with_capacity(line.len()));
     walk(line, &SCREEN, &mut plain);
-    let hidden = hidden_in(&plain.0);
-    let mut text: String = plain
-        .0
-        .char_indices()
+    let text = visible(&plain.0);
+    if text.chars().count() <= TEXT_MAX {
+        return text;
+    }
+    let end = text.char_indices().nth(TEXT_MAX - 1);
+    // A cut inside a flag leaves characters that are hidden without the rest of the flag. The copy
+    // also frees the memory of the whole line.
+    let mut cut = visible(&text[..end.map_or(text.len(), |(at, _)| at)]);
+    cut.push('…');
+    cut
+}
+
+/// `text` without each hidden character.
+fn visible(text: &str) -> String {
+    let hidden = hidden_in(text);
+    text.char_indices()
         .filter(|(at, _)| hidden.binary_search(at).is_err())
         .map(|(_, c)| c)
-        .collect();
-    if text.chars().count() > TEXT_MAX {
-        let end = text.char_indices().nth(TEXT_MAX - 1);
-        text.truncate(end.map_or(text.len(), |(at, _)| at));
-        text.push('…');
-    }
-    text
+        .collect()
 }
 
 #[cfg(test)]
@@ -281,13 +287,23 @@ mod tests {
         assert_eq!(text_of("Hi\u{202e} Aria"), "Hi Aria");
     }
 
-    /// A part of a line: a color, a control character, a hidden character, or other text.
+    /// The flag of England, which is one character on the screen and seven in the text.
+    const FLAG: &str = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}";
+
+    #[test]
+    fn a_flag_at_the_cut() {
+        let text = text_of(&format!("{}{FLAG}", "a".repeat(195)));
+        assert_eq!(text, format!("{}\u{1f3f4}…", "a".repeat(195)));
+    }
+
+    /// A part of a line: a color, a control character, a hidden character, a flag, or other text.
     fn part() -> impl Strategy<Value = String> {
         prop_oneof![
             (30..38u8).prop_map(|color| format!("\x1b[{color}m")),
             prop::char::range('\0', '\u{9f}').prop_map(String::from),
             prop::char::range('\u{202a}', '\u{202e}').prop_map(String::from),
             prop::char::range('\u{e0000}', '\u{e007f}').prop_map(String::from),
+            Just(FLAG.to_owned()),
             "[a-z]{0,40}",
             any::<char>().prop_map(String::from),
         ]
@@ -391,7 +407,7 @@ mod tests {
                     }
                     Step::Wait(halves) => for _ in 0..halves {
                         now += 500;
-                        // The client asks the queue only when it is due.
+                        // The state can also ask when no world is due, and then gets nothing.
                         let due = if queue.next_due().is_some_and(|due| due <= now) {
                             queue.take_due(now, Ways::ALL, |_| String::new())
                         } else {

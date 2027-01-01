@@ -109,7 +109,8 @@ impl Port {
         self.shared.state().take_out()
     }
 
-    /// The time of the next end of a notice, when the core needs an [`Input::Tick`].
+    /// The time of the next end of a notice or of the next notification, when the core needs an
+    /// [`Input::Tick`].
     #[must_use]
     pub fn next_end(&self) -> Option<i64> {
         self.shared.state().next_end()
@@ -260,7 +261,8 @@ where
 }
 
 impl Port {
-    /// Waits until the next end of a notice. With none, it waits with no end.
+    /// Waits until the next end of a notice or the next notification. With none, it waits with no
+    /// end.
     async fn ends(&self) {
         let Some(end) = self.next_end() else {
             return pending().await;

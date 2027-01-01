@@ -552,8 +552,7 @@ impl State {
         };
         match listed {
             Ok(_) if age == ListAge::DuringLoss => {}
-            // Only a reply that can be older than a Reset can hold the ids of another journal.
-            Ok(worlds) => self.learn(worlds, age != ListAge::BeforeReset),
+            Ok(worlds) => self.learn(worlds, age),
             Err(reason) if self.session.first_list() && !again => self.notice(
                 Level::Error,
                 &format!("could not list the worlds: {reason}"),
@@ -575,14 +574,16 @@ impl State {
     /// 2. An entry with a held id gives its world its name and its facts.
     /// 3. An entry with a new id and the name of an open world moves that world to the id.
     /// 4. Each other entry is a new world.
-    /// 5. A world whose id the list does not hold is gone until a later list holds it.
+    /// 5. A world whose id the list does not hold is gone until a later list holds it. Its lines
+    ///    that wait to notify go only with a current list, because an older one can lack a new world.
     ///
     /// The entries of step 2 go before the others, so each world that keeps its id has the name
-    /// of its entry before step 3 looks for an open world by name. With `closes` on, such a world
-    /// is also not open then. With `closes` off, the list can be older than a Reset, so it ends
-    /// the open state of a world only when it moves that world: the next list can still give
+    /// of its entry before step 3 looks for an open world by name. Such a world is also not open
+    /// then. Only a list that can be older than a Reset can hold the ids of another journal, so it
+    /// ends the open state of a world only when it moves that world: the next list can still give
     /// another name another id.
-    fn learn(&mut self, worlds: Vec<ProtoWorld>, closes: bool) {
+    fn learn(&mut self, worlds: Vec<ProtoWorld>, age: ListAge) {
+        let closes = age != ListAge::BeforeReset;
         let count = worlds.len();
         let with_id = |world: ProtoWorld| Some((WorldId::parse(&world.id)?, world));
         let listed: Vec<(WorldId, ProtoWorld)> = worlds.into_iter().filter_map(with_id).collect();
@@ -620,7 +621,9 @@ impl State {
             .collect();
         for world in gone {
             self.sight.forget(world);
-            self.notify.forget(world);
+            if age == ListAge::Current {
+                self.notify.forget(world);
+            }
             self.fill_unlisted(world);
         }
         self.follow_shown();
