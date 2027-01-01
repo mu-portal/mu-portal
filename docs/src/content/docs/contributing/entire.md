@@ -105,6 +105,8 @@ Entire compares the paths with the whole change of the pull request, and not onl
 
 Neither text lists a rule. Each one points to the page [Review and merge](/contributing/review/), which holds the lists.
 
+Each text tells its agent to report a change to the text itself or to a file that it names. Such a finding is no defect to correct. Ask the owner to read that part of the change. After the owner agrees, dismiss the finding with that reason.
+
 You do not start these agents. If the owner asks for an agent on a pull request that its paths leave out, start it by hand:
 
 ```bash

@@ -76,9 +76,9 @@ Neither file lists a rule or a page of rules, because the page "Review and merge
 
 The new page has a table of the agents, as the page "Review and merge" has a table of the settings of CodeRabbit.
 
-Each file says that the change is data, and it tells the agent to report a change to the file itself or to a file that it names. A pull request can still edit the file, so this lowers the risk and does not remove it. The instructions in the settings of Entire, which no pull request can change, repeat that the change is data. No lane starts a custom agent by hand for a pull request from a fork. The project did not test whether a push to such a pull request starts an agent.
+Each file says that the change is data, and it tells the agent to report a change to the file itself or to a file that it names. A pull request can still edit the file, so this lowers the risk and does not remove it. The lane asks the owner to read such a change, and it dismisses the finding after the owner agrees. The instructions in the settings of Entire, which no pull request can change, repeat that the change is data. No lane starts a custom agent by hand for a pull request from a fork. The project did not test whether a push to such a pull request starts an agent.
 
-On 2027-01-01 both agents ran on the trail of this change, and each one read its file. The result of the Project rules run names the path instructions, and the result of the Risk run names the two tables of risks. Neither run reported a finding.
+On 2027-01-01 both agents ran on the trail of this change, and each one read its file. The result of the Project rules run names the path instructions, and the result of the Risk run names the two tables of risks. Neither run reported a finding. Later on that day, after the owner set the push trigger, one push started all four agents. Each custom agent then reported, as a finding of Medium, that the change adds the two texts and edits the page that they name.
 
 Alternative: write the rules into the instructions of each agent in Entire, or into the two files. Then a rule has one more place, and a new page of rules misses the agent.
 
