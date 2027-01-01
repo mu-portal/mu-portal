@@ -192,10 +192,13 @@ pub(crate) fn watch_stream(
                 let seen = last.map(|(seen, _)| seen);
                 let snapshot = presence.snapshot(seen, journal.as_ref());
                 let next = (snapshot.revision, Instant::now());
+                let records = record_messages(&devices, snapshot.records);
+                let error = records.as_ref().err().map(ToString::to_string);
                 let message = proto::WatchPresenceResponse {
                     journal_id: snapshot.journal.to_string(),
                     whole: snapshot.is_whole,
-                    records: record_messages(&devices, snapshot.records).unwrap_or_default(),
+                    records: records.unwrap_or_default(),
+                    records_error: error.unwrap_or_default(),
                     positions: snapshot
                         .positions
                         .into_iter()

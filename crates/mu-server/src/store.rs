@@ -264,9 +264,8 @@ impl NamedLayout {
     }
 }
 
-/// The version of a layout file or of the settings of a device, which comes from its bytes alone.
-/// Two files with the same bytes
-/// have the same version.
+/// The version of a layout file, or of the settings of a device or of a surface, which comes from its
+/// bytes alone. Two files with the same bytes have the same version.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileVersion(String);
 
@@ -1435,8 +1434,8 @@ impl Store {
     }
 
     /// The store of [`Self::open`], whose errors and notices name each step of `steps` that
-    /// finds an old form in a bad file. A notice of the settings of a device takes the name of the
-    /// device from `names_of`.
+    /// finds an old form in a bad file. A notice of the settings of a device or of a
+    /// surface takes its name from `names_of`.
     ///
     /// # Errors
     ///
@@ -2335,9 +2334,11 @@ impl Store {
                 return Err(no_layout(part, name));
             }
             let text = with_choice(root, part, &of, &choice, name.as_deref())?;
+            let keeps = |text: &str| holds_choice(text, &choice).unwrap_or(false);
+            let kept_by = of.surfaces_that(root, keeps)?;
             ensure_dirs(root, Some(&of))?;
             write_settings(root, of.made()?, &text)?;
-            of.surfaces_that(root, |text| holds_choice(text, &choice).unwrap_or(false))
+            Ok(kept_by)
         })
         .await
     }
@@ -2411,7 +2412,9 @@ impl Store {
                     .map_err(|error| refused(&error))?;
                 let new = target.name().as_str();
                 let text = with_choice(root, part, &of, &choice, Some(new))?;
-                (target, Some((choice, text)))
+                let keeps = |text: &str| holds_choice(text, &choice).unwrap_or(false);
+                let kept_by = of.surfaces_that(root, keeps)?;
+                (target, Some((text, kept_by)))
             } else {
                 let target = LayoutName::new(&name).map_err(|error| refused(&error))?;
                 (SaveTarget::Same(target), None)
@@ -2426,7 +2429,7 @@ impl Store {
             check_base(root, target.name(), base.as_ref())?;
             ensure_dirs(root, chosen.is_some().then_some(&of))?;
             let chosen = chosen
-                .map(|(choice, text)| Ok((of.made()?, choice, text)))
+                .map(|(text, kept_by)| Ok((of.made()?, text, kept_by)))
                 .transpose()?;
             let version = put_layout(root, target.name(), &changed.layout)?;
             let step = LayoutStep {
@@ -2437,10 +2440,9 @@ impl Store {
             };
             keep_step(&steps, target.name().as_str(), step);
             let mut kept_by = Vec::new();
-            if let Some((id, choice, text)) = chosen {
+            if let Some((id, text, surfaces)) = chosen {
                 write_choice(root, id, &text, target.name())?;
-                let keeps = |text: &str| holds_choice(text, &choice).unwrap_or(false);
-                kept_by = of.surfaces_that(root, keeps)?;
+                kept_by = surfaces;
             }
             let saved = target.name().as_str().to_owned();
             Ok(Edited {

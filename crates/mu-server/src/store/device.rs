@@ -161,10 +161,7 @@ impl SettingsOf {
         if self.existing()?.has(id) {
             return Ok(Some(id));
         }
-        Err(match id {
-            SettingsId::Device(_) => WriteError::UnknownDevice,
-            SettingsId::Surface(_) => WriteError::UnknownSurface,
-        })
+        Err(gone(id))
     }
 
     fn existing(&self) -> Result<Existing, WriteError> {
@@ -195,7 +192,7 @@ impl SettingsOf {
         let Some(id) = self.id else {
             return Ok(self.devices.name_of(None).to_string());
         };
-        self.existing()?.shown(id).ok_or(WriteError::UnknownDevice)
+        self.existing()?.shown(id).ok_or_else(|| gone(id))
     }
 
     /// The first part of the name of a new layout, as [`base_name`] says.
@@ -221,7 +218,7 @@ impl SettingsOf {
     ///
     /// # Errors
     ///
-    /// [`WriteError::State`] if the server cannot read its device file.
+    /// The errors of [`Self::known`].
     pub(super) fn surfaces_that(
         &self,
         root: &Path,
@@ -246,6 +243,14 @@ impl SettingsOf {
             .collect();
         names.sort_by(|a, b| a.as_str().cmp(b.as_str()));
         Ok(names)
+    }
+}
+
+/// The error for `id`, a device or a surface that is gone.
+const fn gone(id: SettingsId) -> WriteError {
+    match id {
+        SettingsId::Device(_) => WriteError::UnknownDevice,
+        SettingsId::Surface(_) => WriteError::UnknownSurface,
     }
 }
 
@@ -405,7 +410,7 @@ impl Store {
         if self.root().is_none() {
             return Ok(());
         }
-        // A write that began before the revoke ends first, because it can make the file.
+        // A write that began before the revoke or the remove ends first, because it can make the file.
         drop(self.reload.lock().await);
         ids.retain(|id| self.has_settings(*id));
         if ids.is_empty() {

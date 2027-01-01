@@ -12,7 +12,9 @@ use support::pairing::{
     Device, Verb, client_on, config_in, desk, entries, has_mode, host, joined_host, on,
     paired_with, yes_after,
 };
-use support::presence::{Attached, attach_surface, position, wait_tabs, wait_text, wait_world};
+use support::presence::{
+    Attached, attach_surface, position, wait_free, wait_tabs, wait_text, wait_world,
+};
 use support::process::{
     Answers, BOUND, PtyClient, PtyVerb, Relay, ServerBuilder, ServerProcess, Session, TWO_WORLDS,
     named, private_tempdir, restart, server_url, wait_until,
@@ -26,7 +28,7 @@ mod support;
 
 use support::SendText as _;
 
-/// The first part of the message for a surface that another client runs.
+/// The message for a surface that another client runs, after the name of the surface.
 const IN_USE: &str = "is in use on this device. Start another one with mu client --surface <name>";
 
 /// The one fake world of most tests.
@@ -202,6 +204,7 @@ async fn the_first_start_makes_a_surface() {
     let mut first = start(&server, Some("chat"));
     wait_text(&first, "new surface chat").await;
     first.quit().await;
+    wait_free(&server.client(), "chat").await;
     let second = start(&server, Some("chat"));
     second.wait_greeting().await;
     assert!(!second.contents().contains("new surface"));
@@ -403,6 +406,7 @@ async fn the_last_world_comes_back() {
         .await;
     // No wait for a report: the client tells its last world at its end.
     client.quit().await;
+    wait_free(&server.client(), "chat").await;
     let again = start(&server, Some("chat"));
     again
         .wait_top("beta/bryn", |top| top.contains("[beta/bryn]"))
@@ -577,6 +581,7 @@ async fn the_layout_of_a_surface_comes_back() {
     chat.send(b"/layout-use bare\r");
     wait_no_tab(&chat).await;
     chat.quit().await;
+    wait_free(&server.client(), "chat").await;
     wait_no_tab(&start(&server, Some("chat"))).await;
 }
 
@@ -1092,6 +1097,27 @@ async fn a_client_with_a_damaged_device_file() {
     assert!(text.contains("j.db.devices"), "{text}");
     let list = on(&server, &["surface", "list"]).await;
     fails_naming(&list, &["j.db.devices"]);
+}
+
+#[tokio::test]
+async fn a_verb_for_a_surface_with_a_damaged_device_file() {
+    let server = with_bare(desk()).start().await;
+    drop(server.client().open_surface("chat").await.unwrap());
+    // The server holds the old file until the restart.
+    let file = server.dir().path().join("j.db.devices");
+    fs::remove_file(&file).unwrap();
+    fs::write(&file, "not a database").unwrap();
+    restart(server.socket()).await;
+
+    for args in [
+        &["layout", "use", "bare", "--surface", "chat"][..],
+        &["config", "show", "--surface", "chat"],
+    ] {
+        let output = on(&server, args).await;
+        fails_naming(&output, &[file.to_str().unwrap()]);
+        let error = stderr(&output);
+        assert!(!error.contains("no surface has this name"), "{error}");
+    }
 }
 
 #[tokio::test]

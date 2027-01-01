@@ -144,6 +144,21 @@ async fn attach_as(
     }
 }
 
+/// Waits until no client runs a surface with the name `name`.
+pub async fn wait_free(list: &PortalClient, name: &str) {
+    wait_until(BOUND, format_args!("the surface {name} is free"), async {
+        loop {
+            let surfaces = list.list_surfaces().await.unwrap().surfaces;
+            let mut runs = surfaces.iter().filter(|surface| surface.attached);
+            if runs.all(|surface| surface.name != name) {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+}
+
 /// Waits until the surface with the id `surface` has the current world `world`.
 pub async fn wait_world(list: &PortalClient, surface: SurfaceId, world: WorldId) {
     wait_until(

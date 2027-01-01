@@ -206,10 +206,10 @@ service DeviceService {
   // that changed since `base_version` are `failed_precondition`. Both write nothing.
   rpc SaveDeviceSettings(SaveDeviceSettingsRequest) returns (SaveDeviceSettingsResponse);
 
-  // Removes a paired device with its settings, and ends its connections. The host and the device of
-  // the caller are `failed_precondition`, and they stay. If a copy of the device file from an older
-  // format or the settings stay, the device is revoked, and the answer is `failed_precondition`
-  // with a text that says so and names the file.
+  // Removes a paired device with its surfaces and the settings of each, and ends its connections.
+  // The host and the device of the caller are `failed_precondition`, and they stay. If a copy of the
+  // device file from an older format or the settings stay, the device is revoked, and the answer is
+  // `failed_precondition` with a text that says so and names the file.
   rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
 }
 
@@ -1093,8 +1093,8 @@ message Device {
   bool on_host = 6;
   // Whether a client of the device reports now.
   bool attached = 7;
-  // The time of the last use, in milliseconds since the Unix epoch. None for a paired device that
-  // never attached.
+  // The time of the last use, in milliseconds since the Unix epoch. None for a device with no record
+  // of its use.
   optional int64 last_used_ms = 8;
   // The current world of the client that was used last.
   optional string current_world = 9;
@@ -1285,6 +1285,8 @@ message WatchPresenceResponse {
   repeated PresenceRecord records = 3;
   // The read positions of the person that changed since the message before.
   repeated ReadPosition positions = 4;
+  // Why the server cannot read the file of the devices, with the path of the file. Empty if it can.
+  string records_error = 5;
 }
 
 // What the server keeps about the use of one device.

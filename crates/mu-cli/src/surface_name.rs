@@ -23,7 +23,8 @@ pub(crate) fn unknown(typed: &str) -> String {
 ///
 /// # Errors
 ///
-/// The text of a failed call, or an error of [`find`].
+/// The text of a failed call, the reason of a server that cannot read its device file, or an error
+/// of [`find`].
 pub(crate) async fn find_on(
     server: &Server,
     client: &PortalClient,
@@ -32,6 +33,9 @@ pub(crate) async fn find_on(
     let config = client.client_config(Kind::Tui.name(), Os::current().name(), ConfigScope::Own);
     let own = Box::pin(answered(server, config)).await?.device_name;
     let presence = Box::pin(answered(server, client.presence_now())).await?;
+    if !presence.records_error.is_empty() {
+        return Err(presence.records_error);
+    }
     let records = presence.records.into_iter();
     find(records.flat_map(|record| record.surfaces), &own, typed)
 }
