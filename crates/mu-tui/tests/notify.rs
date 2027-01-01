@@ -13,7 +13,12 @@ const ARIA: &str = "alpha/aria";
 
 /// A client whose terminal knows `desktop`, and whose window has no focus.
 fn away(desktop: Desktop) -> Client {
-    let mut client = clocked(Client::new([ARIA.to_owned()]));
+    away_from(ARIA, desktop)
+}
+
+/// The client of [`away`], whose one world has the name `world`.
+fn away_from(world: &str, desktop: Desktop) -> Client {
+    let mut client = clocked(Client::new([world.to_owned()]));
     let outcome = Outcome {
         complete: true,
         measured: true,
@@ -28,7 +33,12 @@ fn away(desktop: Desktop) -> Client {
 
 /// The game sends the line `text` with the number `seq`, and it notifies in the way `way`.
 fn line(client: &mut Client, seq: u64, text: &str, way: Way) {
-    let ClientEvent::Event(event) = game_event(ARIA, text, &["main"]) else {
+    line_of(ARIA, client, seq, text, way);
+}
+
+/// The [`line`] of the world `world`.
+fn line_of(world: &str, client: &mut Client, seq: u64, text: &str, way: Way) {
+    let ClientEvent::Event(event) = game_event(world, text, &["main"]) else {
         unreachable!("a game event is an event");
     };
     let event = Event {
@@ -68,6 +78,17 @@ fn the_sequence_osc_9() {
     assert_eq!(
         written(&mut client, 2000),
         [b"\x1b]9;alpha/aria: 4;1;50\x1b\\"]
+    );
+}
+
+#[test]
+fn a_bad_name_from_the_server_does_not_end_the_sequence() {
+    let name = "alpha/aria\x1b\\\x07\u{9c}\x1b]52;c;eA==";
+    let mut client = away_from(name, Desktop::Osc9);
+    line_of(name, &mut client, 1, "Hi", Way::WAY_DESKTOP);
+    assert_eq!(
+        written(&mut client, 2000),
+        [b"\x1b]9;alpha/aria\\]52;c;eA==: Hi\x1b\\"]
     );
 }
 

@@ -39,10 +39,17 @@ pub fn bytes(notification: &Notification, desktop: Desktop, number: u64) -> Vec<
         return bell.into();
     }
     let (name, body) = (&notification.name, notification.body());
-    // The text holds no control character, so it cannot end the sequence. A name starts with a
-    // letter, so no text of OSC 9 is the command of a progress bar.
     let sequence = match desktop {
-        Desktop::Osc9 => format!("{bell}\x1b]9;{name}: {body}\x1b\\"),
+        // A name starts with a letter, so the text is no command of a progress bar.
+        Desktop::Osc9 => {
+            // The client does not check a name that the server sends. A control character in the
+            // text could end the sequence and start another one.
+            let text: String = format!("{name}: {body}")
+                .chars()
+                .filter(|c| !c.is_control())
+                .collect();
+            format!("{bell}\x1b]9;{text}\x1b\\")
+        }
         Desktop::Osc99 => {
             let (title, body) = (STANDARD.encode(name), STANDARD.encode(body));
             format!(
