@@ -421,11 +421,12 @@ impl State {
         }
     }
 
-    /// The id of the layout on the screen. A new id drops each tab beside `all`, with its lines.
+    /// The id of the layout on the screen. A new id drops the tabs of each pane whose output
+    /// changed or left the screen, with their lines.
     pub(crate) fn layout_id(&mut self) -> LayoutId {
         let world = self.session.focused().map(World::name);
         let id = self.layouts.stamp(world);
-        let (dropped, alls) = self.tabs.keep_layout(id);
+        let (dropped, alls) = self.tabs.keep_layout(id, self.layouts.of(world));
         for pane in dropped {
             self.panes.remove(pane);
         }

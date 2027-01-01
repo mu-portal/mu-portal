@@ -277,7 +277,7 @@ To step the tabs of one pane at all times, give the name of its block, such as `
 
 `pane-next` steps only the blocks of a stack, never a tab.
 
-A pane keeps at most 32 tabs beside `all`. A line whose key gets no tab past that limit shows only in `all` and in the other tabs of its keys. The tabs stay until the client stops or the layout on the screen changes. Each change of the layout on the screen drops each tab but `all`, with its lines. An edit such as `/output-set` changes the layout, and so do `/layout-use` and a current world with another layout. Later lines make new tabs. A new client makes the tabs from the lines that it loads from the journal.
+A pane keeps at most 32 tabs beside `all`. A line whose key gets no tab past that limit shows only in `all` and in the other tabs of its keys. The tabs of a pane stay until the client stops, or the layout on the screen loses the output of the pane or changes its `group`, `show`, `omit` or `worlds`. Then the pane drops each tab but `all`, with its lines, and later lines make new tabs. Another change keeps the tabs, such as a new size or an editor that you bind. The rule is the same for `/output-set`, for `/layout-use` and for a current world with another layout. A new client makes the tabs from the lines that it loads from the journal.
 
 `/output-set pages group player` sets the field, and `/output-set pages group none` removes it. `mu layout output-set` takes the same values with the flag `--group`.
 

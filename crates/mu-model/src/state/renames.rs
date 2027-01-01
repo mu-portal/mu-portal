@@ -250,8 +250,9 @@ impl State {
             self.layouts.swap_fronts(old, new);
         }
         if only_renames(&before, self.layout(), &renames) {
-            let id = self.layouts.stamp(self.session.focused().map(World::name));
-            self.tabs.adopt(id);
+            let world = self.session.focused().map(World::name);
+            let id = self.layouts.stamp(world);
+            self.tabs.adopt(id, self.layouts.of(world));
         }
     }
 

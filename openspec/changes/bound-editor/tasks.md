@@ -16,7 +16,7 @@ modified requirement keeps the test that it has today.
 
 ## 3. Tabs that stay
 
-- [ ] 3.1 Keep the tabs of each pane whose output has the same `group`, `show`, `omit` and `worlds` (D4), with the new tests `a_resize_keeps_the_tabs` and `a_binding_keeps_the_tabs`. Change the tests `a_new_layout_drops_the_tabs`, `a_new_layout_gives_new_tab_ids`, `a_line_after_a_layout_change_keeps_its_tab` and `a_new_layout_drops_the_state_of_each_tab`, which exist, so that each new layout changes `group`, `show`, `omit` or `worlds` or removes the output, and each of the five cases has one. Write the rule into the guide of layouts. Verify with `cargo nextest run -p mu-model -p mu-tui`. Covers: A tab lasts until the layout on the screen changes
+- [x] 3.1 Keep the tabs of each pane whose output has the same `group`, `show`, `omit` and `worlds` (D4), with the new tests `a_resize_keeps_the_tabs` and `a_binding_keeps_the_tabs`. Change the tests `a_new_layout_drops_the_tabs`, `a_new_layout_gives_new_tab_ids`, `a_line_after_a_layout_change_keeps_its_tab` and `a_new_layout_drops_the_state_of_each_tab`, which exist, so that each new layout changes `group`, `show`, `omit` or `worlds` or removes the output, and each of the five cases has one. Write the rule into the guide of layouts. Verify with `cargo nextest run -p mu-model -p mu-tui`. Covers: A tab lasts until the layout on the screen changes
 
 ## 4. The target and what a bound editor shows
 

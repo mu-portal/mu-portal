@@ -871,11 +871,11 @@ fn a_full_pane_keeps_a_line_in_its_existing_tab() {
     assert!(!tab_names(&rig, "comms").contains(&"chan-c40".to_owned()));
 }
 
-/// The layout `mine` of `comms` with one more line, as a new configuration.
-fn another_comms_layout(rig: &Rig) {
-    let mut lines = COMMS.to_vec();
-    lines.push("output as notes below comms");
-    let plan = support::grouped(&lines, &[("comms", &["chan-*"], &[], "stream")]);
+/// The layout `mine` of `comms` whose output `comms` has the table that `change` gives, as a new
+/// configuration.
+fn another_comms_layout(rig: &Rig, change: impl FnOnce(&mut mu_proto::OutputTable)) {
+    let mut plan = support::grouped(COMMS, &[("comms", &["chan-*"], &[], "stream")]);
+    change(plan.outputs.get_mut("comms").expect("the table of comms"));
     apply(
         rig,
         GetClientConfigResponse {
@@ -891,7 +891,7 @@ fn a_new_layout_drops_the_tabs() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
     rig.run(Command::TabNext(None));
-    another_comms_layout(&rig);
+    another_comms_layout(&rig, |comms| comms.show = vec!["chan-p*".to_owned()]);
     assert_eq!(tab_names(&rig, "comms"), ["[all]"]);
     assert_eq!(tab_texts(&rig, "comms", "all"), ["[Public] Bob: hi"]);
 }
@@ -901,7 +901,7 @@ fn a_new_layout_gives_new_tab_ids() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
     let before: Vec<TabId> = tabs(&rig, "comms").iter().map(|tab| tab.id).collect();
-    another_comms_layout(&rig);
+    another_comms_layout(&rig, |comms| comms.worlds = vec!["*".to_owned()]);
     rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
     let after = tabs(&rig, "comms");
     assert_eq!(after.len(), 2);
@@ -913,10 +913,40 @@ fn a_line_after_a_layout_change_keeps_its_tab() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
     rig.snapshot();
-    another_comms_layout(&rig);
+    another_comms_layout(&rig, |comms| comms.omit = vec!["chan-public".to_owned()]);
     rig.line_in(ARIA, "[Weather] Rain", &["chan-weather"]);
     assert_eq!(tab_names(&rig, "comms"), ["[all]", "chan-weather"]);
     assert_eq!(tab_texts(&rig, "comms", "chan-weather"), ["[Weather] Rain"]);
+}
+
+#[test]
+fn a_resize_keeps_the_tabs() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.run(Command::TabNext(None));
+    rig.run(Command::PaneSize("comms 40%".to_owned()));
+    assert_eq!(tab_names(&rig, "comms"), ["all", "[chan-public]"]);
+    assert_eq!(
+        tab_texts(&rig, "comms", "chan-public"),
+        ["[Public] Bob: hi"]
+    );
+}
+
+#[test]
+fn a_binding_keeps_the_tabs() {
+    let lines = [
+        "output",
+        "output as pages right of main",
+        "editor as reply below pages",
+    ];
+    let rig = Rig::with_groups(&lines, &[("pages", &["pages"], &[], "player")]);
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+    rig.run(Command::TabNext(None));
+    let before = tab_names(&rig, "pages");
+    rig.run(Command::EditorSet("reply to pages".to_owned()));
+    assert_eq!(rig.layout().editors().len(), 1);
+    assert_eq!(tab_names(&rig, "pages"), before);
+    assert_eq!(before.len(), 2);
 }
 
 #[test]
@@ -1024,8 +1054,8 @@ fn the_layout_changed_before_a_tab_step() {
         block: block("comms"),
         tab: tab(&rig, "comms", "chan-weather").id,
     };
-    // No snapshot follows the new configuration, so no client saw the new layout yet.
-    another_comms_layout(&rig);
+    // No snapshot follows the new layout, so no client saw it yet. A size keeps the tabs.
+    rig.run(Command::PaneSize("comms 40%".to_owned()));
     rig.take();
     for command in [
         Command::TabNext(None),
