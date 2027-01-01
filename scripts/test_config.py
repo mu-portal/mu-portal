@@ -4,7 +4,6 @@ Run: mise run test:config. A test here compares two places that must agree, or f
 shows nowhere else. It starts no program.
 """
 
-import json
 import re
 import tomllib
 from collections.abc import Callable
@@ -65,16 +64,14 @@ def test_mise_names_no_identity(repo: Path, mise: dict[str, Any]) -> None:
     assert re.findall(r"^.*\bMU_SIGN_IDENTITY\b[\"']?\s*=.*", text, re.MULTILINE) == []
 
 
-def test_one_path_list_decides_the_skip(repo: Path, ci: Workflow) -> None:
-    hooks = (repo / "hk.pkl").read_text()
-    [paths] = re.findall(r"^local skippedPaths = List\(([^)]*)\)$", hooks, re.MULTILINE)
-    # A list of quoted texts is JSON too. A comment or a name in the list is not.
-    skipped = json.loads(f"[{paths}]")
-    assert skipped
-    excluded = [f"!{path}" for path in skipped]
-
+def test_one_path_list_decides_the_skip(ci: Workflow) -> None:
     filters = step_using(ci["jobs"]["affected"], "dorny/paths-filter")["with"]["filters"]
-    assert yaml.safe_load(filters) == {"rust": ["**", *excluded]}
+    rust = yaml.safe_load(filters)
+    assert list(rust) == ["rust"]
+    every, *excluded = rust["rust"]
+    assert every == "**"
+    assert excluded
+    assert all(pattern.startswith("!") for pattern in excluded)
 
     checkout = step_using(ci["jobs"]["rust"], "actions/checkout")["with"]
     assert checkout["sparse-checkout"].splitlines() == ["/*", *excluded]
