@@ -68,7 +68,7 @@ fn asked(rig: &Rig) -> Vec<Asked> {
                 name, plan, base, ..
             } => Asked::Save(name, plan.place, base),
             Effect::UseLayout { name, .. } => Asked::Use(name),
-            Effect::FetchConfig => Asked::Config,
+            Effect::FetchConfig { .. } => Asked::Config,
             Effect::RetryConfig { .. } => Asked::Wait,
             other => panic!("{other:?}"),
         })

@@ -116,3 +116,16 @@ A rule that a test checks holds for each later command. The dictionary is in cod
 | `mu device revoke` | The host, or a device with the scope `owner` | Removes a paired device and its settings | "Revoke" says that the access ends, also for an open connection |
 
 `leave` and `revoke` are different things. `leave` changes only the device, and the server still accepts the key of the device. `revoke` changes only the server, and the device still has the server in its list.
+
+## The verbs for surfaces
+
+The verbs of `mu surface` take their names from the verbs of `mu device`, so one word has one meaning for both. They run on the host, or on a device with the scope `owner`.
+
+| Verb | What it does | Why this name |
+|---|---|---|
+| `mu surface list`, `mu surface show` | Shows each [surface](/glossary/#surface), or one surface with its settings | They are the verbs of `mu device` |
+| `mu surface rename` | Gives a surface another name | It is the verb of `mu device rename` |
+| `mu surface edit` | Opens the settings of a surface in the editor of the person | It is the verb of `mu device edit` |
+| `mu surface remove` | Deletes a surface that no client runs, and its settings | It is the verb of `mu world remove`. "Revoke" ends an access, and a surface gives none |
+
+No verb makes a surface, because the first start of a client with a new name makes it. The flag that names a surface is `--surface` for each verb that has such a flag. A verb of `mu surface` takes the name as its argument.

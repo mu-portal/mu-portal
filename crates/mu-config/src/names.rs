@@ -1,11 +1,11 @@
-//! The names of a client: its kind, its OS and its device.
+//! The names of a client: its kind, its OS, its device and its surface.
 
 use std::fmt;
 
 /// A name that a check refuses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NameError {
-    /// What the name is for: `kind`, `os`, `device` or `layout`.
+    /// What the name is for: `kind`, `os`, `device`, `surface` or `layout`.
     pub what: &'static str,
     /// The name.
     pub name: String,
@@ -146,12 +146,26 @@ impl Os {
 /// The longest device name, in characters.
 pub const DEVICE_MAX: usize = 64;
 
-/// The rule of the characters of a device name and of a layout name, as the end of a sentence.
+/// The rule of the characters of a device name, a surface name and a layout name, as the end of a
+/// sentence.
 const NAME_RULE: &str = "1 to 64 characters from a to z, 0 to 9, -, _ and .";
 
 /// Whether a device name can hold `byte`.
 const fn is_device_byte(byte: u8) -> bool {
     matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.')
+}
+
+/// `name`, if it fits the rule of a `what`, which is `device` or `surface`.
+fn checked(what: &'static str, name: &str) -> Result<String, NameError> {
+    if (1..=DEVICE_MAX).contains(&name.len()) && name.bytes().all(is_device_byte) {
+        Ok(name.to_owned())
+    } else {
+        Err(NameError {
+            what,
+            name: name.to_owned(),
+            reason: format!("a {what} name has {NAME_RULE}"),
+        })
+    }
 }
 
 /// The name of a device: 1 to [`DEVICE_MAX`] characters from `a` to `z`, `0` to `9`, `-`, `_`
@@ -166,16 +180,7 @@ impl DeviceName {
     ///
     /// A [`NameError`] that names the device name and the rule.
     pub fn new(name: &str) -> Result<Self, NameError> {
-        let good = (1..=DEVICE_MAX).contains(&name.len()) && name.bytes().all(is_device_byte);
-        if good {
-            Ok(Self(name.to_owned()))
-        } else {
-            Err(NameError {
-                what: "device",
-                name: name.to_owned(),
-                reason: format!("a device name has {NAME_RULE}"),
-            })
-        }
+        checked("device", name).map(Self)
     }
 
     /// The name.
@@ -201,6 +206,43 @@ impl DeviceName {
 }
 
 impl fmt::Display for DeviceName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The name of a surface: 1 to [`DEVICE_MAX`] characters of the rule of a [`DeviceName`]. Two
+/// surfaces of one device never have the same name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SurfaceName(String);
+
+impl SurfaceName {
+    /// The name of the surface of a client that names none.
+    pub const DEFAULT: &str = "default";
+
+    /// Checks `name`.
+    ///
+    /// # Errors
+    ///
+    /// A [`NameError`] that names the surface name and the rule.
+    pub fn new(name: &str) -> Result<Self, NameError> {
+        checked("surface", name).map(Self)
+    }
+
+    /// The name.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Default for SurfaceName {
+    fn default() -> Self {
+        Self(Self::DEFAULT.to_owned())
+    }
+}
+
+impl fmt::Display for SurfaceName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }

@@ -88,7 +88,7 @@ A world type is the kind of server software of a [game](#game), such as `tinymux
 
 ## name
 
-A name is a word that a person chose for a thing, and the person can change it. A [game](#game), a [character](#character), a [world](#world), a [block](#block), a [stream](#stream), a [layout](#layout), a [line rule](#line-rule), a script and a [device](#device) each have a name. A command that acts on one of these things takes its name, and the screen shows the name. A rename, such as `mu world rename` or `block-rename`, changes the name, and the thing stays the same thing.
+A name is a word that a person chose for a thing, and the person can change it. A [game](#game), a [character](#character), a [world](#world), a [block](#block), a [stream](#stream), a [layout](#layout), a [line rule](#line-rule), a script and a [device](#device) each have a name, and so does a [surface](#surface). A command that acts on one of these things takes its name, and the screen shows the name. A rename, such as `mu world rename` or `block-rename`, changes the name, and the thing stays the same thing.
 
 - Not: an [id](#id), which `mu` gave and which never changes.
 - Do not say: "id" for a name.
@@ -255,7 +255,7 @@ An editor is the [block](#block) `editor`: the place where you type. A layout ca
 
 ## draft
 
-A draft is the text in an [editor](#editor) that you did not send yet, for one [world](#world). An editor that is bound to an output has one draft for each conversation. The [client](#client) saves it on the [device](#device), so it comes back after a restart of the client. The draft ends when you send the text or delete it. The command `draft-list` lists the drafts of the device. To pull a draft is to move it from that list into the editor with the input focus. The guide [The client configuration](/guides/client/#the-drafts) describes the drafts.
+A draft is the text in an [editor](#editor) that you did not send yet, for one [world](#world). An editor that is bound to an output has one draft for each conversation. The [client](#client) saves it on the [device](#device), so it comes back after a restart of the client. The draft ends when you send the text or delete it. The command `draft-list` lists the drafts of the device, from each of its surfaces. To pull a draft is to move it from that list into the editor with the input focus. The guide [The client configuration](/guides/client/#the-drafts) describes the drafts.
 
 - Not: the [history](#history), which holds the texts that you sent. The server keeps the history, and the client keeps a draft.
 
@@ -437,14 +437,14 @@ A client is a program that shows your worlds and sends your text through the [se
 
 ## surface
 
-A surface is one window of an app, or one running `mu client` in a terminal. Each surface uses one [layout](#layout) and has its own [current world](#current-world), so two surfaces can show two worlds at one time. A surface belongs to no world: its outputs choose the streams and the worlds that it shows. A line that you saw on one surface counts as seen on each other one. The decision [Surfaces](/decisions/surfaces/) gives the model.
+A surface is one window of an app, or one running `mu client` in a terminal. Each surface of a terminal has a name. Each surface uses one [layout](#layout) and has its own [current world](#current-world), so two surfaces can show two worlds at one time. The server keeps the layout and the current world, and a new start of the client with the same name brings them back. `mu client` runs the surface `default` of its [device](#device), and `mu client --surface <name>` runs another one. One client runs a surface at a time. `mu surface list` shows the surfaces. A surface belongs to no world: its outputs choose the streams and the worlds that it shows. A line that you saw on one surface counts as seen on each other one. The decision [Surfaces](/decisions/surfaces/) gives the model.
 
 - Not: a [device](#device). One device can run several surfaces. Not a [client](#client), which is the program.
 - Do not say: "companion", or that a surface is "pinned" to a world or "follows" another one. A surface has no mode.
 
 ## client layer
 
-A client layer is a file in the directory `clients/` of the configuration of the server. It sets some fields for some clients: for every client, for each client of one kind, for each client on one OS, or for each client on one [device](#device). A field takes its value from the last layer that sets it. The guide [The client configuration](/guides/client/#the-client-layers) lists the layers.
+A client layer is a file in the directory `clients/` of the configuration of the server. It sets some fields for some clients: for every client, for each client of one kind, for each client on one OS, for each client on one [device](#device), or for one [surface](#surface). A field takes its value from the last layer that sets it. The guide [The client configuration](/guides/client/#the-client-layers) lists the layers.
 
 - Not: the layers of a world, which are the files that give a world its settings: `global.toml`, the types, the game and the character.
 

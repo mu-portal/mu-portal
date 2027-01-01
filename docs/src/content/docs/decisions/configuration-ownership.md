@@ -19,7 +19,9 @@ A client needs one value before a server answers. This value is the bootstrap va
 
 The server URL is `unix://` and an absolute path. Its query holds only connection options. The one option is `connect_wait`, the longest wait in seconds for an answer of the server. An empty variable counts as unset. The guide [The client configuration](/guides/client/) gives the rules of the value.
 
-The client sends no name of its device. The server knows a paired device from its key, and each client on the Unix socket runs on the host. So the server picks the settings of the device, and `mu client` cannot get the settings of another device by a wrong name. Only `mu config show --device <name>` asks for the configuration of another device, to show it.
+The client sends no name of its device. The server knows a paired device from its key, and each client on the Unix socket runs on the host. So the server picks the settings of the device, and `mu client` cannot get the settings of another device by a wrong name. Only `mu config show` asks for the configuration of another device or of its surface, to show it.
+
+The client also brings the name of its [surface](/decisions/surfaces/#the-identity-of-a-surface), from the flag `--surface` or else `default`. The server finds the surface of that name on the device of the connection, so a name never reaches a surface of another device. The call `OpenSurface` gives the id of the surface, and `GetClientConfig` takes that id.
 
 ### The layer order
 
@@ -30,8 +32,9 @@ The client configuration merges from these layers, from first to last:
 3. `clients/kinds/<kind>.toml`. The only kind is `tui`.
 4. `clients/os/<os>.toml`, for `macos` or `linux`.
 5. `clients/devices/<id>.toml`, the settings of one device by its [id](/decisions/ids-and-names/#the-id-of-a-device).
+6. `clients/surfaces/<device id>/<surface id>.toml`, the settings of one surface by its [id](/decisions/ids-and-names/#the-id-of-a-surface).
 
-A field takes its value from the last layer that sets it. The table `[keys]` merges key by key. The call `GetClientConfig` returns the merged configuration of one kind, one OS and one device. The reply also holds the revision, the layer that set each field, and the notices.
+A field takes its value from the last layer that sets it. The table `[keys]` merges key by key. The call `GetClientConfig` returns the merged configuration of one kind, one OS, one device and at most one surface of it. The reply also holds the revision, the layer that set each field, and the notices.
 
 ### A bad client layer
 
@@ -63,7 +66,7 @@ Each layout file has a version, which is a hash of its bytes. The server compute
 | No version | Does not exist | The server writes a new file |
 | No version | Exists | The server refuses the save, and the error holds the version of the file |
 
-A refused save writes nothing, also not the layer of the device. A client replaces an existing layout only when it names the version of that layout, so it first learns that the layout exists.
+A refused save writes nothing, also not the settings of the device or of the surface. A client replaces an existing layout only when it names the version of that layout, so it first learns that the layout exists.
 
 `EditLayout` names no version, because the server itself reads the file, applies one change and writes the result. It replaces another layout only if the call asks for it.
 
@@ -71,9 +74,13 @@ The server compares and writes under one lock, so two saves through the API neve
 
 A later write of another configuration file can use the same rule.
 
-### A write of the settings of a device
+### Who gets the choice of a layout
 
-`mu device edit` gets the settings of a device with the call `GetDeviceSettings` and writes them with `SaveDeviceSettings`. The save follows the rule of a layout: it names the version that it started from, and the server refuses it if the file holds another version. The server also refuses a text that is a bad client layer. A revoke of a device deletes its settings.
+A command in the client that chooses a layout writes the choice into the settings of its surface. So the choice never changes the screen of another client. But a layout file can serve more than one surface. If a command such as `/layout-save` changes the file, the change shows on each surface that uses it. `mu layout` in a shell writes the choice into the settings of the device, and `--surface` names a surface of that device. A surface with its own choice keeps it, because its settings come later in the order. So the verb names each surface that keeps its own layout.
+
+### A write of the settings of a device or a surface
+
+`mu device edit` gets the settings of a device with the call `GetDeviceSettings` and writes them with `SaveDeviceSettings`. The save follows the rule of a layout: it names the version that it started from, and the server refuses it if the file holds another version. The server also refuses a text that is a bad client layer. `mu surface edit` does the same with `GetSurfaceSettings` and `SaveSurfaceSettings`. A revoke of a device deletes its settings and the settings of its surfaces, and `mu surface remove` deletes the settings of one surface.
 
 ### A migration
 
@@ -103,4 +110,4 @@ The client needs the server URL and the wait before a server answers. So these v
 
 ## Source
 
-The OpenSpec change `config-store` recorded it. The OpenSpec change `layout-versions` recorded the version of a layout.
+The OpenSpec change `config-store` recorded it. The OpenSpec change `layout-versions` recorded the version of a layout. The OpenSpec change `surfaces` recorded the settings of a surface.

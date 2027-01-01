@@ -267,7 +267,7 @@ async fn a_lost_server_can_be_asked_again() {
     });
     let (sender, mut changes) = mpsc::unbounded_channel();
     let client = PortalClient::over(Gone);
-    let _driver = tokio::spawn(drive(port, client, Arc::new(Heard(sender))));
+    let _driver = tokio::spawn(drive(port, client, None, Arc::new(Heard(sender))));
     assert!(core.ask_picture(7, A.to_owned()));
     while core.snapshot().pictures == 0 {
         changes.recv().await.expect("a change");

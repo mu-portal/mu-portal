@@ -8,11 +8,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use connectrpc::ErrorCode;
 use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
-use mu_core::{EventKind, FileJournal, Journal as _, NewEvent, Seq, Source};
+use connectrpc::{ConnectError, ErrorCode};
+use mu_core::{EventKind, FileJournal, Journal as _, NewEvent, Seq, Source, Ulid};
 use mu_proto as proto;
 use mu_server::{Control, Ending, HostBuilder, Identity, UnixSocket};
+use proto::__buffa::oneof::open_surface_response::Message as SurfaceMessage;
 use tempfile::TempDir;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
@@ -152,20 +153,95 @@ pub fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
     (requests, head.journal_id.to_string())
 }
 
-/// One open call of `ReportPresence`.
+/// A surface that a client runs. A drop ends the call.
+pub struct OpenSurface {
+    stream: connectrpc::client::ServerStream<Body, proto::OpenSurfaceResponseView<'static>>,
+    pub opened: proto::SurfaceOpened,
+}
+
+impl OpenSurface {
+    /// Runs the surface `name` as a new client on the connection of `surfaces`.
+    pub async fn open(
+        surfaces: &proto::SurfaceServiceClient<SharedHttp2Connection>,
+        name: &str,
+    ) -> Self {
+        let (stream, first) = first_of(surfaces, &a_surface(name)).await.unwrap();
+        let Some(SurfaceMessage::Opened(opened)) = first else {
+            panic!("the surface {name} is not open: {first:?}");
+        };
+        Self {
+            stream,
+            opened: *opened,
+        }
+    }
+
+    /// The next message, or none at the end of the call.
+    pub async fn next(&mut self) -> Option<SurfaceMessage> {
+        let message = bounded("a message of the surface", self.stream.message()).await;
+        message.ok()??.to_owned_message().message
+    }
+}
+
+/// A request of a new client for the surface `name`.
+pub fn a_surface(name: &str) -> proto::OpenSurfaceRequest {
+    proto::OpenSurfaceRequest {
+        name: name.to_owned(),
+        client_id: Ulid::generate().to_string(),
+        ..Default::default()
+    }
+}
+
+/// The stream that `request` opens with its first message, or the code and the text of the
+/// refusal.
+pub async fn first_of(
+    surfaces: &proto::SurfaceServiceClient<SharedHttp2Connection>,
+    request: &proto::OpenSurfaceRequest,
+) -> Result<
+    (
+        connectrpc::client::ServerStream<Body, proto::OpenSurfaceResponseView<'static>>,
+        Option<SurfaceMessage>,
+    ),
+    (ErrorCode, String),
+> {
+    let refusal = |error: ConnectError| (error.code, error.message.unwrap_or_default());
+    let call = surfaces.open_surface(request.clone());
+    let mut stream = bounded("the surface", call).await.map_err(refusal)?;
+    let first = bounded("the first message of the surface", stream.message()).await;
+    let first = first.map_err(refusal)?;
+    let first = first.and_then(|first| first.to_owned_message().message);
+    Ok((stream, first))
+}
+
+/// One open call of `ReportPresence`, and the surface that its client runs.
 pub struct Reporter {
     pub reports: mpsc::UnboundedSender<proto::ReportPresenceRequest>,
     pub call: JoinHandle<Result<(), (ErrorCode, String)>>,
+    pub surface_id: String,
+    pub surface: Option<OpenSurface>,
 }
 
 impl Reporter {
-    /// Opens the call on the connection of `play`, and sends `first`.
+    /// Runs `surface`, opens the call on the connection of `play`, and sends `first`.
     pub fn open(
         play: proto::PlayServiceClient<SharedHttp2Connection>,
+        surface: OpenSurface,
+        first: proto::ReportPresenceRequest,
+    ) -> Self {
+        let surface_id = surface.opened.id.clone();
+        Self {
+            surface: Some(surface),
+            ..Self::for_surface(play, &surface_id, first)
+        }
+    }
+
+    /// Opens the call on the connection of `play` with no open surface, and sends `first` for the
+    /// surface with the id `surface_id`.
+    pub fn for_surface(
+        play: proto::PlayServiceClient<SharedHttp2Connection>,
+        surface_id: &str,
         first: proto::ReportPresenceRequest,
     ) -> Self {
         let (reports, requests) = mpsc::unbounded_channel();
-        reports.send(first).unwrap();
         let requests = futures::stream::unfold(requests, |mut requests| async {
             requests.recv().await.map(|request| (request, requests))
         });
@@ -175,10 +251,22 @@ impl Reporter {
                 .map(drop)
                 .map_err(|error| (error.code, error.message.unwrap_or_default()))
         });
-        Reporter { reports, call }
+        let reporter = Reporter {
+            reports,
+            call,
+            surface_id: surface_id.to_owned(),
+            surface: None,
+        };
+        reporter.send(first);
+        reporter
     }
 
+    /// Sends `report` for the surface of the client.
     pub fn send(&self, report: proto::ReportPresenceRequest) {
+        let report = proto::ReportPresenceRequest {
+            surface_id: self.surface_id.clone(),
+            ..report
+        };
         self.reports.send(report).unwrap();
     }
 
@@ -213,9 +301,25 @@ impl Reader {
         &mut self,
         is_there: impl Fn(&proto::WatchPresenceResponse) -> bool,
     ) -> usize {
+        self.read_to(is_there).await.0
+    }
+
+    /// The first message that `is_there` takes.
+    pub async fn first(
+        &mut self,
+        is_there: impl Fn(&proto::WatchPresenceResponse) -> bool,
+    ) -> proto::WatchPresenceResponse {
+        self.read_to(is_there).await.1
+    }
+
+    async fn read_to(
+        &mut self,
+        is_there: impl Fn(&proto::WatchPresenceResponse) -> bool,
+    ) -> (usize, proto::WatchPresenceResponse) {
         for count in 1.. {
-            if is_there(&self.next().await) {
-                return count;
+            let message = self.next().await;
+            if is_there(&message) {
+                return (count, message);
             }
         }
         unreachable!("the loop has no end")

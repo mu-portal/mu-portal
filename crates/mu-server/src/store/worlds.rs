@@ -936,6 +936,7 @@ fn write_plan(root: &Path, plan: Plan) -> Result<Vec<String>, WriteError> {
             | WriteError::Conflict(_)
             | WriteError::OtherWorld(_)
             | WriteError::UnknownDevice
+            | WriteError::UnknownSurface
             | WriteError::State(_)) => other,
         })
         .and_then(|()| {

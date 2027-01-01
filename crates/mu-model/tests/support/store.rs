@@ -1,5 +1,5 @@
-//! A small server for random tests: the layouts and the choices of the device `laptop`, with the
-//! answers that the server of mu gives.
+//! A small server for random tests: the layouts, and the choices of the surface of a client on the
+//! device `laptop`, with the answers that the server of mu gives.
 
 use std::collections::BTreeMap;
 
@@ -25,14 +25,14 @@ pub fn version(file: &LayoutFile) -> LayoutVersion {
 #[derive(Clone, Debug)]
 pub struct Store {
     files: BTreeMap<String, LayoutFile>,
-    /// The field `layout` of the device.
+    /// The field `layout` of the surface.
     chosen: String,
     /// The name of the layout of each entry, by its key.
     entries: BTreeMap<String, String>,
 }
 
 impl Store {
-    /// A store with the one layout `name` of `plan`, which the device uses.
+    /// A store with the one layout `name` of `plan`, which the surface uses.
     pub fn new(name: &str, plan: &Plan) -> Self {
         Self {
             files: BTreeMap::from([(name.to_owned(), layout_file(plan))]),
@@ -89,7 +89,7 @@ impl Store {
         format!("{self:?}")
     }
 
-    /// The configuration of the device. A name with no layout counts as no choice.
+    /// The configuration of the surface. A name with no layout counts as no choice.
     pub fn config(&self) -> GetClientConfigResponse {
         let named = |key: &str, name: &str| {
             let version = self.version_of(name);
@@ -133,13 +133,13 @@ impl Store {
                     });
                 }
                 self.files.insert(name.clone(), plan.clone());
-                if let Some(choice) = then {
-                    self.choose(choice, Some(name));
+                if let Some(then) = then {
+                    self.choose(&then.choice, Some(name));
                 }
                 Ok(Some(version(plan)))
             }
             Effect::UseLayout { name, choice, .. } => self
-                .choose(choice, name.as_deref())
+                .choose(&choice.choice, name.as_deref())
                 .then_some(None)
                 .ok_or_else(|| LayoutError::Failed("no such layout".to_owned())),
             other => panic!("no write of a layout: {other:?}"),

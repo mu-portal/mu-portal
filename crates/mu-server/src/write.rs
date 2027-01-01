@@ -454,7 +454,7 @@ pub fn secret_of(text: &str) -> Result<Option<String>, String> {
         .map(str::to_owned))
 }
 
-/// One change of a device layer.
+/// One change of a layer with the settings of a device or of a surface.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FieldEdit {
     /// Set the value at this path.

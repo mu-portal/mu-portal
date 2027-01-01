@@ -1422,6 +1422,25 @@ impl PtyClient {
         .await;
     }
 
+    /// Sends lines until the client shows the answer of the fake game and no echo of the line.
+    pub async fn wait_no_echo(&mut self) {
+        let has = |rows: &[String], text: &str| rows.iter().any(|row| row.contains(text));
+        // The echo of a line comes before the answer of the game. The client can still show the
+        // echo of a line that it sent before it took new settings.
+        let hides = async {
+            for count in 1.. {
+                self.send(format!("line-{count}\r").as_bytes());
+                let answer = format!("You say, \"line-{count}\"");
+                self.wait_rows("the answer", |rows| has(rows, &answer))
+                    .await;
+                if !has(&self.rows(), &format!("> line-{count}")) {
+                    break;
+                }
+            }
+        };
+        wait_until(BOUND, "a line with no echo", hides).await;
+    }
+
     /// Waits until the top row passes `check`.
     pub async fn wait_top(&self, what: &str, check: impl Fn(&str) -> bool) {
         self.wait_rows(what, |rows| rows.first().is_some_and(|top| check(top)))

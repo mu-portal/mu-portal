@@ -70,18 +70,20 @@ Two functions of the module `mu_core::journal::migrate` are the whole interface:
 
 ### The device file and the pairing file
 
-The device file is `<journal>.devices`, beside the journal. It holds the ML-DSA-65 key and the iroh key of the server, its last UDP port, and the devices. The host and each paired device have one row there, with the [id](/decisions/ids-and-names/#the-id-of-a-device) and the name. No other file holds the name of a device. The pairing file is `mu/pairing.db` in the data directory of a device. It holds the key of the device and the servers that it joined.
+The device file is `<journal>.devices`, beside the journal. It holds the ML-DSA-65 key and the iroh key of the server, its last UDP port, the devices and their surfaces. The host and each paired device have one row there, with the [id](/decisions/ids-and-names/#the-id-of-a-device) and the name. Each surface has one row in the table `surfaces`, with its [id](/decisions/ids-and-names/#the-id-of-a-surface), its name and the id of its device. No other file holds the name of a device or of a surface. The pairing file is `mu/pairing.db` in the data directory of a device. It holds the key of the device and the servers that it joined.
 
 Both are SQLite files. The crate `rusqlite_migration` runs the list of each file, and `user_version` holds the format:
 
 | File | Format | The list |
 |---|---|---|
-| `<journal>.devices` | 2 | `crates/mu-server/src/devices/store.rs` |
+| `<journal>.devices` | 3 | `crates/mu-server/src/devices/store.rs` |
 | `mu/pairing.db` | 1 | `crates/mu-remote/src/store.rs` |
 
 The format 1 of the device file had no id and no row for the host. The migration to the format 2 gives each paired device a new id. Each device keeps its key, its name, its scope and the day of its pairing, and the server keeps its keys, so no device pairs again. The host gets its row later, at the first use of a client on it.
 
-To change the schema, add one migration to the end of the list. A test opens a file of each older format, which a build of that format wrote, so a new build that cannot read it fails. The old device file is `crates/mu-server/tests/data/devices-format-1.db`.
+The format 2 had no surfaces. The migration to the format 3 adds the empty table `surfaces` and changes nothing else. So each device keeps its id, its name, its key and its scope, and the server keeps its keys. A surface gets its row at the first start of a client with its name. The file holds no word about whether a client runs a surface, because the server knows that only from the open connection.
+
+To change the schema, add one migration to the end of the list. A test opens a file of each older format, which a build of that format wrote, so a new build that cannot read it fails. The old device files are `devices-format-1.db` and `devices-format-2.db` in `crates/mu-server/tests/data/`.
 
 Both files hold private keys, so they have stricter rules than the other files. The module `private_file` of `mu-identity` opens them. It makes a new file with the mode 0600. It refuses a symbolic link, a file of another user and a file that the group or others can read.
 
@@ -94,7 +96,7 @@ The module `private_file` also makes the copy that the third item of the list ab
 - If the copy cannot be written, the migration does not run. The file keeps its format and its bytes, and the open fails with an error that names the copy.
 - A file of the format of this build gets no copy, and a new file gets none.
 
-A copy has no time limit, but it holds data about devices. So a revoke of a device also deletes the copies of the device file and of the presence file. Nothing else deletes a copy. A start of the server that finds the record of a device that is no longer paired removes the record and leaves the copies. A revoke deletes all copies before it removes the device from the device file. If it stops before that removal, the device is still paired, and the person runs the revoke again.
+A copy has no time limit, but it holds data about devices. So a revoke of a device also deletes the copies of the device file and of the presence file. Nothing else deletes a copy. A remove of a surface leaves the copies, because no older format holds a surface. A start of the server that finds the record of a device that is no longer paired removes the record and leaves the copies. A revoke deletes all copies before it removes the device from the device file. If it stops before that removal, the device is still paired, and the person runs the revoke again.
 
 The function `delete_copies` of `private_file` does this. It deletes the part file of a stopped copy, and each regular file with the name of a copy and the `application_id` of the file. Each other thing stays. If a copy cannot be deleted, the device goes in any case. A revoke then fails with an error that names each copy of the device file that stays, and the log names it too. For the presence file, the server logs one warning and tries again at its next write. If the server cannot use the presence file, it leaves the copies too, because one of them can be the only good file, and the log says so. If you add a private file that a person can remove something from, call `delete_copies` at that removal. The [file of the drafts](#the-file-of-the-drafts) is the one exception.
 
@@ -104,21 +106,23 @@ The journal makes its copy with the same name, `<journal>.format-<n>`, but it ke
 
 ### The presence file
 
-The presence file is `<journal>.presence`, beside the journal. It holds the presence record of each device, the read positions, and the id of the journal that the positions belong to. It is a SQLite file in format 3. The crate `rusqlite_migration` runs the list in `crates/mu-server/src/presence/store.rs`, and `user_version` holds the format.
+The presence file is `<journal>.presence`, beside the journal. It holds the presence record of each device and of each surface, the read positions, and the id of the journal that the positions belong to. It is a SQLite file in format 4. The crate `rusqlite_migration` runs the list in `crates/mu-server/src/presence/store.rs`, and `user_version` holds the format.
 
-The file names a device by its [id](/decisions/ids-and-names/#the-id-of-a-device), as text of 26 characters, and it holds no name of a device. It also names a world by its [id](/decisions/ids-and-names/#the-id-of-a-world), and it holds no name of a world. The column `current_world_id` of the table `records` holds the current world of a device, and the column `world_id` of the table `positions` holds the world of a position. So a rename of a device or of a world changes no row.
+The file names a device by its [id](/decisions/ids-and-names/#the-id-of-a-device), as text of 26 characters, and it holds no name of a device. The table `surfaces` names a surface by the id of its device and its own [id](/decisions/ids-and-names/#the-id-of-a-surface), and it holds no name of a surface. It also names a world by its [id](/decisions/ids-and-names/#the-id-of-a-world), and it holds no name of a world. The column `current_world_id` of the table `records` holds the current world of a device, the column of the same name in the table `surfaces` holds the one of a surface, and the column `world_id` of the table `positions` holds the world of a position. So a rename of a device, of a surface or of a world changes no row.
 
 The format 1 held the name of a world in these two places. The migration to the format 2 asks the journal for the id of each name. A current world or a position whose name the journal does not hold goes, because no id exists for it. Each record stays, with its time of the last use. The server writes one line into its log, with the count of the read positions of the person that went. Before the migration, `private_file` keeps a copy by the rules above, usually as `<journal>.presence.format-1`.
 
 The format 2 named a device by the hash of its key or by a name that the client sent. The migration to the format 3 keeps each read position of the person, so no mark comes back. It drops the record of each device, with its time of the last use, its current world and its own read positions. Each device gets a new record when a client of it reports. The migration needs no value from the device file, so the two files move without each other.
 
-To change the schema again, add one migration to the end of the list in `open_with`, and raise the constant `FORMAT`. A migration that needs a value of the run, such as the names of the journal, is `M::up_with_hook`, and its hook runs in the transaction of the migration. The copy needs no code. The tests start from `presence-format-1.db` and `presence-format-2.db` in `crates/mu-server/tests/data/`, which builds of these formats wrote. Before you change the format, add a file of the format 3 beside them.
+The format 3 had no surfaces. The migration to the format 4 adds the empty table `surfaces`. Each record of a device stays, with its time of the last use, its current world and its read positions, and so does each read position of the person. A surface gets its record when a client first runs it.
+
+To change the schema again, add one migration to the end of the list in `open_with`, and raise the constant `FORMAT`. A migration that needs a value of the run, such as the names of the journal, is `M::up_with_hook`, and its hook runs in the transaction of the migration. The copy needs no code. The tests start from `presence-format-1.db`, `presence-format-2.db` and `presence-format-3.db` in `crates/mu-server/tests/data/`, which builds of these formats wrote. Before you change the format, add a file of the format 4 beside them.
 
 The module `private_file` opens this file too, with the same rules for its mode and its owner. The file holds no key, but it shows when and where a person plays.
 
 The server never replaces a presence file that it cannot read, because a read position does not come back. It logs one warning that names the file, leaves the bytes as they are, and keeps the presence of this run in memory.
 
-If the journal has another id than the file, the server drops the positions and keeps the records. It also drops each position after the last event of the journal, for the case of an older copy of the journal. A current world or a position with an id that the journal does not hold goes too, and its record stays.
+If the journal has another id than the file, the server drops the positions and keeps the records. It also drops each position after the last event of the journal, for the case of an older copy of the journal. A current world or a position with an id that the journal does not hold goes too, and the record of the device or of the surface stays.
 
 ### The file of the drafts
 
@@ -149,5 +153,7 @@ The list `STEPS` in `crates/mu-server/src/migrate.rs` holds each step, in the or
 5. `sample`, the text of a file in the old form.
 
 The new text must pass the check of a load of its kind of file in the same build. The run makes this check before it writes. Each step gets a test of its own in `crates/mu-server/tests/config_migration.rs` that migrates an old file and shows that the new file loads. A test of the built binary runs `mu migrate --apply` on such a file too.
+
+The settings of a device and of a surface are client layers, so each step for a client layer reads them too. Their paths hold the ids: `clients/devices/<device id>.toml` and `clients/surfaces/<device id>/<surface id>.toml`. The directory `clients/surfaces/` needed no step, because no older build wrote a file there. The server makes it at the first write of the settings of a surface.
 
 The server never runs a step by itself. A file in an old form that no longer loads gets a notice that names the step and `mu migrate --apply`. The player runs that verb, or `mu doctor --fix`. The decision [Configuration ownership](/decisions/configuration-ownership/) states who writes a migrated file, the copies, the undo of a failed run and the restore.

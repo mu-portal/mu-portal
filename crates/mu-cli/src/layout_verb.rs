@@ -5,16 +5,18 @@ use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::{ArgGroup, Args, Subcommand};
-use mu_client::{ClientError, Refusal};
+use mu_client::{ClientError, PortalClient, Refusal, SettingsOf};
 use mu_config::layout::{BlockName, Layout, Leftover, REWRITTEN, lost_notice, numbered, preview};
 use mu_config::layout::{Group, group_value};
 use mu_config::stream::Patterns;
-use mu_config::{STORE, WorldPatterns, filter, worlds_value};
+use mu_config::{STORE, SurfaceName, WorldPatterns, filter, worlds_value};
 use mu_proto as proto;
 use proto::__buffa::oneof::edit_layout_request::Change as EditChange;
 
-use crate::bootstrap::BootstrapArgs;
-use crate::remote::call;
+use crate::bootstrap::{BootstrapArgs, Server};
+use crate::client::answered;
+use crate::remote::{self, call};
+use crate::surface_name::find_on;
 
 /// Arguments of `mu layout`.
 #[derive(Clone, Debug, Args)]
@@ -38,7 +40,7 @@ enum LayoutCommand {
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
-    /// Set the layout of this device, or of one world or one game on this device
+    /// Set the layout of this device or of a surface of it, or of one world or one game there
     Use {
         /// The name of the layout
         name: String,
@@ -47,7 +49,7 @@ enum LayoutCommand {
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
-    /// Remove the layout of one world or one game on this device
+    /// Remove the layout of one world or one game on this device or on a surface of it
     Forget {
         #[command(flatten)]
         target: Target,
@@ -272,6 +274,10 @@ struct Target {
     /// The name of a game, for the layout of each world of that game
     #[arg(long)]
     game: Option<String>,
+    /// The name of a surface of this device, for the settings of that surface. The default is the
+    /// settings of the device
+    #[arg(long, value_name = "NAME")]
+    surface: Option<String>,
 }
 
 impl Target {
@@ -286,6 +292,10 @@ struct EditArgs {
     /// The name of a world. A change of a built-in layout then sets the layout of that world
     #[arg(long)]
     world: Option<String>,
+    /// The name of a surface of this device. A change of a built-in layout then sets the layout of
+    /// that surface
+    #[arg(long, value_name = "NAME")]
+    surface: Option<String>,
     /// Replace the layout that has the name of the new layout of a built-in one
     #[arg(long)]
     replace: bool,
@@ -311,9 +321,9 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
             name,
             target,
             bootstrap,
-        } => choose(bootstrap, name, target.key()),
+        } => choose(bootstrap, name, target),
         LayoutCommand::Forget { target, bootstrap } => match target.key() {
-            Some(key) => choose(bootstrap, "", Some(key)),
+            Some(_) => choose(bootstrap, "", target),
             None => Err("give --world or --game".to_owned()),
         },
         LayoutCommand::BlockPlace {
@@ -460,13 +470,36 @@ fn show(bootstrap: &BootstrapArgs, name: &str) -> Result<ExitCode, String> {
     }
 }
 
-fn choose(bootstrap: &BootstrapArgs, name: &str, key: Option<&str>) -> Result<ExitCode, String> {
+/// The settings that a verb with `--surface <surface>` changes.
+async fn settings_of(
+    server: &Server,
+    client: &PortalClient,
+    surface: Option<&str>,
+) -> Result<SettingsOf, String> {
+    let Some(name) = surface else {
+        return Ok(SettingsOf::Device);
+    };
+    let name = SurfaceName::new(name).map_err(|error| error.to_string())?;
+    let (key, _) = Box::pin(find_on(server, client, name.as_str())).await?;
+    Ok(SettingsOf::Surface(key.id))
+}
+
+/// One line for each surface of `kept_by`, whose own choice hides the choice of the device.
+fn kept_lines(kept_by: &[String]) -> String {
+    kept_by.iter().fold(String::new(), |mut text, surface| {
+        let _ = writeln!(text, "{} keeps its own layout", filter(surface, &STORE));
+        text
+    })
+}
+
+fn choose(bootstrap: &BootstrapArgs, name: &str, target: &Target) -> Result<ExitCode, String> {
     let server = bootstrap.server()?;
-    let (name, key) = (name.to_owned(), key.map(str::to_owned));
-    call(&server, |client| async move {
-        client.use_layout(&name, key.as_deref()).await
+    let kept_by = remote::run(&server, async |client| {
+        let surface = target.surface.as_deref();
+        let of = Box::pin(settings_of(&server, &client, surface)).await?;
+        Box::pin(answered(&server, client.use_layout(name, target.key(), of))).await
     })?;
-    Ok(ExitCode::SUCCESS)
+    Ok(crate::print(VERB, &kept_lines(&kept_by)))
 }
 
 /// The error of an edit. If the name of the new layout is taken, it names the flag that replaces
@@ -486,7 +519,7 @@ fn name_the_flag(error: ClientError) -> ClientError {
 
 fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode, String> {
     let server = edit.bootstrap.server()?;
-    let request = proto::EditLayoutRequest {
+    let mut request = proto::EditLayoutRequest {
         name: layout.to_owned(),
         world: edit.world.clone().unwrap_or_default(),
         change: Some(change),
@@ -497,8 +530,12 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
         Some(EditChange::Rename(rename)) => BlockName::new(&rename.to).ok(),
         _ => None,
     };
-    let reply = call(&server, |client| async move {
-        client.edit_layout(request).await.map_err(name_the_flag)
+    let reply = remote::run(&server, async |client| {
+        let surface = edit.surface.as_deref();
+        let of = Box::pin(settings_of(&server, &client, surface)).await?;
+        request.surface_id = of.surface_id();
+        let reply = async { client.edit_layout(request).await.map_err(name_the_flag) };
+        Box::pin(answered(&server, reply)).await
     })?;
     if reply.rewritten {
         crate::warn(VERB, &REWRITTEN);
@@ -530,6 +567,7 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
     let mut text = String::new();
     let _ = writeln!(text, "{}", filter(&reply.name, &STORE));
     text.push_str(&described(&saved));
+    text.push_str(&kept_lines(&reply.kept_by));
     Ok(crate::print(VERB, &text))
 }
 
@@ -563,9 +601,7 @@ fn describe(
                 })
             })
             .collect();
-        let mut text = serde_json::to_string_pretty(&blocks).map_err(|error| error.to_string())?;
-        text.push('\n');
-        text
+        crate::print::json_text(&blocks)?
     } else {
         reply.blocks.iter().fold(String::new(), |mut text, block| {
             let _ = writeln!(

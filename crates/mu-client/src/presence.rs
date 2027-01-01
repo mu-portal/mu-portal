@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures::{Stream, StreamExt as _};
+use futures::{FutureExt as _, Stream, StreamExt as _};
 use mu_proto as proto;
 use proto::__buffa::oneof::report_presence_request::Current;
 use tokio::sync::watch;
@@ -12,7 +12,7 @@ use tokio::time::Instant;
 
 use crate::events::{LONGEST_WAIT, Reopen, watch as watch_stream};
 use crate::telemetry::opened;
-use crate::{ClientError, JournalId, PortalClient, Refusal, WorldId};
+use crate::{ClientError, Code, JournalId, PortalClient, Refusal, SurfaceId, WorldId};
 
 /// The number of the last event that the person read, by the world and the stream.
 pub type ReadPositions = BTreeMap<(WorldId, String), u64>;
@@ -36,10 +36,16 @@ const REPORT_WAIT: Duration = Duration::from_secs(1);
 /// The shortest time between two reports that differ only in the time of the last use.
 const USE_WAIT: Duration = Duration::from_secs(10);
 
-/// The clock of the times of the use.
+/// The longest wait for the last report, after the end of the client.
+const END_WAIT: Duration = Duration::from_millis(500);
+
+/// What the reports of a client have in common.
 #[derive(Clone, Debug)]
-struct Reporter {
-    clock: fn() -> i64,
+pub(crate) struct Reporter {
+    /// The clock of the times of the use.
+    pub(crate) clock: fn() -> i64,
+    /// The surface that the client runs.
+    pub(crate) surface: SurfaceId,
 }
 
 impl Reporter {
@@ -52,6 +58,7 @@ impl Reporter {
         let last = last.filter(|last| last.journal_id == state.journal_id);
         let is_new = |key, seq| last.and_then(|last| last.positions.get(key)) != Some(seq);
         proto::ReportPresenceRequest {
+            surface_id: self.surface.to_string(),
             journal_id: state.journal_id.to_string(),
             used_ago_ms: u64::try_from((self.clock)() - state.used_ms).unwrap_or(0),
             current: Some(match state.current_world {
@@ -75,7 +82,8 @@ impl Reporter {
 
     /// The reports of one call: one now, then one after each change of `states`, with the waits
     /// between two reports. It reads the newest state at each report, so a slow connection builds
-    /// no queue. It ends when the sender of `states` is gone.
+    /// no queue. When the sender of `states` is gone, the newest state goes out at once if no report
+    /// held it, and the reports end.
     fn reports(
         self,
         states: watch::Receiver<PresenceState>,
@@ -83,7 +91,10 @@ impl Reporter {
         let start = (self, states, None::<(PresenceState, Instant)>);
         futures::stream::unfold(start, |(reporter, mut states, last)| async move {
             if let Some((last, sent)) = &last {
-                is_due(&mut states, last, *sent).await?;
+                let is_gone = is_due(&mut states, last, *sent).await.is_none();
+                if is_gone && *states.borrow() == *last {
+                    return None;
+                }
             }
             let state = states.borrow_and_update().clone();
             let report = reporter.report(&state, last.as_ref().map(|(last, _)| last));
@@ -92,9 +103,34 @@ impl Reporter {
     }
 
     /// Keeps a call with the reports of `states` open through `call`. After each end it waits by
-    /// [`backoff`](crate::backoff) and calls again, until the server refuses the scope of the
-    /// client or does not accept the client.
+    /// [`backoff`](crate::backoff) and calls again. The end of the sender of `states` ends a wait, and
+    /// the backoff starts again. The future ends after the sender is gone: with the answer to the last
+    /// report, or after [`END_WAIT`]. A server that refuses the scope of
+    /// the client, or does not accept the client, gets no more calls.
     async fn run<F>(
+        self,
+        states: watch::Receiver<PresenceState>,
+        call: impl FnMut(futures::stream::BoxStream<'static, proto::ReportPresenceRequest>) -> F,
+    ) where
+        F: Future<Output = Result<(), ClientError>>,
+    {
+        let late = async {
+            gone(states.clone()).await;
+            tokio::time::sleep(END_WAIT).await;
+        };
+        let calls = async {
+            self.calls(states.clone(), call).await;
+            gone(states.clone()).await;
+        };
+        tokio::select! {
+            () = calls => {}
+            () = late => {}
+        }
+    }
+
+    /// The calls of [`Self::run`], until the sender of `states` is gone and a call ended well, or
+    /// until no later call can work.
+    async fn calls<F>(
         self,
         states: watch::Receiver<PresenceState>,
         mut call: impl FnMut(futures::stream::BoxStream<'static, proto::ReportPresenceRequest>) -> F,
@@ -102,19 +138,28 @@ impl Reporter {
         F: Future<Output = Result<(), ClientError>>,
     {
         let mut reopen = Reopen::new();
+        let mut is_ending = false;
         loop {
-            reopen.pause().await;
+            tokio::select! {
+                biased;
+                () = reopen.pause() => {}
+                () = gone(states.clone()), if !is_ending => {
+                    is_ending = true;
+                    reopen = Reopen::new();
+                }
+            }
             let start = Instant::now();
             let end = call(self.clone().reports(states.clone()).boxed()).await;
-            if let Err(
-                ClientError::NotAccepted(_)
-                | ClientError::Refused {
-                    refusal: Refusal::PermissionDenied,
-                    ..
-                },
-            ) = end
-            {
-                return;
+            match end {
+                Err(
+                    ClientError::NotAccepted(_)
+                    | ClientError::Refused {
+                        refusal: Refusal::PermissionDenied,
+                        ..
+                    },
+                ) => return,
+                Ok(()) if gone(states.clone()).now_or_never().is_some() => return,
+                Ok(()) | Err(_) => {}
             }
             // The server answers a call only at its end, so the time says whether it was open.
             if start.elapsed() > LONGEST_WAIT {
@@ -123,6 +168,11 @@ impl Reporter {
             reopen.failed();
         }
     }
+}
+
+/// Waits until the sender of `states` is gone.
+pub(crate) async fn gone(mut states: watch::Receiver<PresenceState>) {
+    while states.changed().await.is_ok() {}
 }
 
 /// Waits until a report after the one of `last` at `sent` is due. None after the end of the sender.
@@ -156,22 +206,36 @@ async fn is_due(
 }
 
 impl PortalClient {
-    /// Reports each change of `states` to the server, with the times of the clock `clock`. The device
-    /// of this client is attached while this future runs. It ends when the server refuses the
-    /// scope of the client or does not accept the client, and opens the call again after each
-    /// other end.
-    pub async fn report_presence(
+    /// Reports each change of `states` to the server with `reporter`, as [`Reporter::run`] says. The
+    /// device of this client is attached while this future runs.
+    pub(crate) async fn report_presence(
         &self,
-        clock: fn() -> i64,
+        reporter: Reporter,
         states: watch::Receiver<PresenceState>,
     ) {
-        let reporter = Reporter { clock };
         reporter
             .run(states, |reports| async {
                 let end = self.services.play.report_presence(reports).await;
                 end.map(drop).map_err(ClientError::from)
             })
             .await;
+    }
+
+    /// What the server has now about the devices, their surfaces and what the person saw.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn presence_now(&self) -> Result<proto::WatchPresenceResponse, ClientError> {
+        let request = proto::WatchPresenceRequest::default();
+        let open = self.services.view.watch_presence(request);
+        let mut messages = opened(proto::VIEW_SERVICE_WATCH_PRESENCE_SPEC, open).await?;
+        let first = messages.stream.message().await;
+        let first = messages.read(first)?.ok_or_else(|| ClientError::Failed {
+            code: Code::Internal,
+            message: "the server gave no presence".to_owned(),
+        })?;
+        Ok(first.to_owned_message())
     }
 
     /// Each message about the devices and what the person saw. The stream ends only when the server
@@ -201,12 +265,13 @@ impl PortalClient {
 mod tests {
     use std::sync::Mutex;
 
-    use futures::FutureExt as _;
-
     use super::*;
 
     fn reporter() -> Reporter {
-        Reporter { clock: || 5_000 }
+        Reporter {
+            clock: || 5_000,
+            surface: SurfaceId::from_number(3),
+        }
     }
 
     /// A state with the position `seq` of the main stream of `alpha/aria`.
@@ -330,9 +395,84 @@ mod tests {
             let end = ends.pop().expect("no call after the refusal");
             async { Err(end) }
         });
-        tokio::time::timeout(Duration::from_secs(60), run)
-            .await
-            .expect("the end of the reports");
+        // The client still runs, so the future does too.
+        let end = tokio::time::timeout(Duration::from_secs(60), run).await;
+        assert!(end.is_err());
         assert_eq!(ends, []);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_last_report_goes_out_at_the_end() {
+        let (states, mut reports) = reporting().await;
+        let bryn = WorldId::from_number(2);
+        states.send_modify(|state| state.current_world = Some(bryn));
+        drop(states);
+        let (last, seconds) = next(&mut reports).await;
+        let current = Some(Current::CurrentWorldId(bryn.to_string()));
+        assert_eq!((last.current, seconds), (current, 0));
+        assert!(reports.next().await.is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_end_during_a_long_wait_sends_the_last_report_at_once() {
+        let (states, receiver) = watch::channel(at(1));
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&calls);
+        let run = tokio::spawn(reporter().run(receiver, move |mut reports| {
+            let calls = Arc::clone(&kept);
+            async move {
+                let first = reports.next().await.expect("the first report");
+                calls.lock().unwrap().push((first.current, Instant::now()));
+                Err(ClientError::Failed {
+                    code: crate::Code::Unavailable,
+                    message: String::new(),
+                })
+            }
+        }));
+        // The fifth call is due 1500 milliseconds after the first one.
+        tokio::time::sleep(Duration::from_millis(750)).await;
+        assert_eq!(calls.lock().unwrap().len(), 4);
+        let bryn = WorldId::from_number(2);
+        states.send_modify(|state| state.current_world = Some(bryn));
+        let end = Instant::now();
+        drop(states);
+        run.await.expect("the end of the reports");
+        assert_eq!(end.elapsed(), END_WAIT);
+        let current = Some(Current::CurrentWorldId(bryn.to_string()));
+        assert_eq!(calls.lock().unwrap().get(4), Some(&(current, end)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_end_with_no_change_sends_no_report() {
+        let (states, mut reports) = reporting().await;
+        drop(states);
+        assert!(reports.next().await.is_none());
+    }
+
+    /// The time from the end of the client to the end of its reports, with a server that answers
+    /// `after` the last report.
+    async fn end_of(after: Duration) -> Duration {
+        let (states, receiver) = watch::channel(at(1));
+        let run = tokio::spawn(reporter().run(receiver, move |mut reports| async move {
+            while reports.next().await.is_some() {}
+            tokio::time::sleep(after).await;
+            Ok(())
+        }));
+        tokio::time::sleep(REPORT_WAIT).await;
+        let end = Instant::now();
+        drop(states);
+        run.await.expect("the end of the reports");
+        end.elapsed()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_end_waits_for_the_answer_to_the_last_report() {
+        let answer = Duration::from_millis(200);
+        assert_eq!(end_of(answer).await, answer);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_does_not_answer_holds_the_end_for_half_a_second() {
+        assert_eq!(end_of(Duration::from_secs(60)).await, END_WAIT);
     }
 }

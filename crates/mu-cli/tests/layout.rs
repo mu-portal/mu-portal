@@ -7,7 +7,7 @@ use std::process::Output;
 
 use connectrpc::ErrorCode;
 use connectrpc::client::{ClientConfig, Http2Connection};
-use mu_client::SaveFrom;
+use mu_client::{ConfigScope, SaveFrom, SettingsOf};
 use support::process::{ServerBuilder, ServerProcess, server_url};
 use support::{
     BARE, ConfigDir, HOST_FILE, layout_file, mu_async, of_host, place_of, stderr, stdout,
@@ -728,7 +728,7 @@ async fn a_save_writes_the_file() {
             "mine",
             lines(&["output", "editor below main"]),
             None,
-            false,
+            None,
             None,
             SaveFrom::default(),
         )
@@ -756,7 +756,7 @@ async fn a_save_of_a_bad_layout() {
             "mine",
             lines(&["output"]),
             None,
-            false,
+            None,
             None,
             SaveFrom::default(),
         )
@@ -777,7 +777,7 @@ async fn a_save_with_a_built_in_name() {
             "default",
             lines(&["editor"]),
             None,
-            false,
+            None,
             None,
             SaveFrom::default(),
         )
@@ -797,7 +797,7 @@ async fn a_save_with_a_bad_name() {
             "../x",
             lines(&["editor"]),
             None,
-            false,
+            None,
             None,
             SaveFrom::default(),
         )
@@ -817,7 +817,7 @@ async fn a_save_with_the_name_of_two_dots() {
             "..",
             lines(&["output", "editor below main"]),
             None,
-            false,
+            None,
             None,
             SaveFrom::default(),
         )
@@ -840,7 +840,7 @@ async fn a_clients_path_that_is_a_file() {
             "mine",
             lines(&["output", "editor below main"]),
             None,
-            false,
+            None,
             None,
             SaveFrom::default(),
         )
@@ -857,7 +857,7 @@ async fn a_device_file_with_a_comment() {
     let server = start(dir.path()).await;
     server
         .client()
-        .use_layout("default", None)
+        .use_layout("default", None, SettingsOf::Device)
         .await
         .expect("the use");
     let text = fs::read_to_string(device_file(dir.path())).unwrap();
@@ -895,7 +895,7 @@ async fn a_bad_device_layer() {
     let server = start(dir.path()).await;
     let error = server
         .client()
-        .use_layout("default", None)
+        .use_layout("default", None, SettingsOf::Device)
         .await
         .expect_err("a bad layer")
         .to_string();
@@ -1007,7 +1007,10 @@ async fn a_use_with_a_bad_world_id() {
 async fn a_use_with_an_empty_name_and_no_key() {
     let dir = ConfigDir::empty();
     let server = start(dir.path()).await;
-    let result = server.client().use_layout("", None).await;
+    let result = server
+        .client()
+        .use_layout("", None, SettingsOf::Device)
+        .await;
     assert!(result.is_err());
     assert!(!device_file(dir.path()).exists());
 }
@@ -1376,7 +1379,7 @@ async fn a_save_writes_the_tables() {
     );
     server
         .client()
-        .save_layout("mine", plan, None, false, None, SaveFrom::default())
+        .save_layout("mine", plan, None, None, None, SaveFrom::default())
         .await
         .expect("the save");
     let file = fs::read_to_string(dir.path().join(FILE)).unwrap();
@@ -1655,7 +1658,7 @@ async fn a_save_with_a_key_sets_the_entry_in_one_call() {
             "mine",
             lines(&["output", "editor below main"]),
             None,
-            true,
+            Some(SettingsOf::Device),
             Some("alpha/aria"),
             SaveFrom::default(),
         )
@@ -1681,7 +1684,7 @@ async fn a_save_with_a_key_and_no_device_is_refused() {
             "mine",
             lines(&["output", "editor below main"]),
             None,
-            false,
+            None,
             Some("alpha/aria"),
             SaveFrom::default(),
         )
@@ -1769,7 +1772,7 @@ async fn version_of(server: &ServerProcess, name: &str) -> String {
 async fn config_of(server: &ServerProcess) -> mu_proto::GetClientConfigResponse {
     server
         .client()
-        .client_config("tui", "linux", None)
+        .client_config("tui", "linux", ConfigScope::Own)
         .await
         .expect("the configuration")
 }
@@ -1862,7 +1865,7 @@ async fn a_save_gives_the_new_version() {
             "mine",
             lines(TWO_LINES),
             None,
-            false,
+            None,
             None,
             SaveFrom::default(),
         )
@@ -1882,7 +1885,7 @@ async fn conflict_of(
             "mine",
             lines(TWO_LINES),
             base,
-            false,
+            None,
             None,
             SaveFrom::default(),
         )

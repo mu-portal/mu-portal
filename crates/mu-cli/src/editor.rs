@@ -12,15 +12,31 @@ use tempfile::{NamedTempFile, TempPath};
 const DEFAULT: &str = "vi";
 
 /// A text that the person changed, with its file. The file goes with a drop of this value.
-pub(crate) struct Changed {
-    pub(crate) text: String,
+struct Changed {
+    text: String,
     file: TempPath,
 }
 
-impl Changed {
-    /// Keeps the file, and gives `error` with the place of the file.
-    pub(crate) fn kept(self, error: &str) -> String {
-        kept(self.file, error)
+/// Opens `settings`, the settings of `name`, in the editor of the person, and gives a changed text to
+/// `save`. Gives the line that says what happened.
+///
+/// # Errors
+///
+/// The text of the editor or of `save`. It names the file that keeps a changed text.
+pub(crate) async fn edit_settings(
+    name: &str,
+    settings: Option<&str>,
+    save: impl AsyncFnOnce(&str) -> Result<(), String>,
+) -> Result<String, String> {
+    // The editor of the person takes as long as it takes, and the tasks of the connection go on
+    // meanwhile.
+    let edited = tokio::task::block_in_place(|| edit(settings.unwrap_or_default()))?;
+    let Some(changed) = edited else {
+        return Ok(format!("{name}: not changed\n"));
+    };
+    match save(&changed.text).await {
+        Ok(()) => Ok(format!("{name}: saved\n")),
+        Err(error) => Err(kept(changed.file, &error)),
     }
 }
 
@@ -31,7 +47,7 @@ impl Changed {
 ///
 /// The text of a file or an editor that fails. If the person changed the text, the file stays, and
 /// the error names it.
-pub(crate) fn edit(text: &str) -> Result<Option<Changed>, String> {
+fn edit(text: &str) -> Result<Option<Changed>, String> {
     let file = file_of(text).map_err(|error| format!("no file for the editor: {error}"))?;
     let editor = ["VISUAL", "EDITOR"]
         .into_iter()
