@@ -5,7 +5,7 @@
 See proposal.md for the reason, and explore.md for the facts and the choices of the owner. This part holds only what shapes the approach.
 
 - The repository is a mirror of GitHub in the project `gh/mu-portal` of Entire. Entire cannot merge it, and an agent of Entire cannot run on a machine of the owner there. GitHub merges, under the checks `ci-ok` and `merge-gate`.
-- After a branch with a commit joins a trail, Entire opens a draft pull request for it on GitHub. For the first branch it uses the title of the trail. For a later branch it uses the name of the branch.
+- After a branch with a commit joins a trail, Entire opens a draft pull request for it on GitHub. Its title can be the name of the branch, also for the first branch of a trail, as the draft of this change showed.
 - A trail with a branch cannot be closed by hand. Its phase follows its pull requests: `building`, then `complete` after the merge or `closed`.
 - The two presets of Entire run at each push of each branch, also for a draft.
 - The Contributing pages own the rules. `AGENTS.md` and `openspec/config.yaml` only point to them. A docs page names no GitHub issue.
@@ -44,7 +44,7 @@ A pull request with no issue keeps the trail that Entire makes for it. No rule r
 
 The body of the draft follows the pull request template and writes `Closes #<number>`, as each pull request does today. So no text about that line changes, and the built-in workflows of the Project stay as they are.
 
-Nothing shows yet whether the workflow "Pull request linked to issue" of the Project sets In review for a draft. A task reads the status of the issue of this change after its draft opens, and the page `contributing/openspec` states what sets In review from that result. If the workflow acts on a draft, the status In review then means that a pull request exists, draft or ready.
+The workflow "Pull request linked to issue" of the Project also acts on a draft. On 2027-01-01 the Project set the issue of this change to In review within four minutes after the body of its draft pull request named the issue. So the status In review means that a pull request exists, draft or ready, and the page `contributing/openspec` says so.
 
 Alternative: write `Part of #<number>` in the draft and change it to `Closes` at the ready point. It keeps In progress true while the lane builds, but it adds a step and changes four texts for a status that the move of the tracking replaces.
 
@@ -70,7 +70,7 @@ Neither file lists a rule or a page of rules, because the page "Review and merge
 
 - `project-rules.md` tells the agent to read the table "Code guidelines" of that page and to apply each page of the table to its files, and to read the two texts that the table "Path instructions" names. It states only what a finding must hold.
 - `risk.md` tells the agent to read the part "Risk instructions" of that page and the decision pages that the part names, and to report a change that the part calls a high risk. It copies neither risk text.
-- Each agent has the trigger "Run manually". A lane starts it with `entire trail rerun-review --agent <id>` and reads the ids with `entire api --to cell /api/v1/gh/mu-portal/agents`.
+- Each agent has the trigger "Run manually". A lane starts it with `entire trail rerun-review --agent <id>` and reads the ids with `entire project agent list`.
 - The owner creates both agents, because only an owner of the GitHub organization can manage the agents of the project. The owner also chooses the coding agent that runs it, the model and the budget.
 
 The new page has a table of the agents, as the page "Review and merge" has a table of the settings of CodeRabbit.

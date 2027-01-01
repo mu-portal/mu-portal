@@ -1,0 +1,156 @@
+---
+title: Entire
+description: How the project uses Entire for the running work, its review findings and its agent sessions.
+sidebar:
+  order: 11
+---
+
+Entire is a service that records the agent sessions of this repository. It also keeps a trail for each piece of work, and its review agents read each push. This page holds the rules for all three.
+
+The repository is on GitHub, and Entire holds a mirror of it. So GitHub still merges, and Entire cannot.
+
+## What Entire records
+
+- A session is one run of a coding agent in the repository. Entire records it, and each session states its intent in one line.
+- A trail is the work item of Entire for one piece of work. It holds an intent, the branches of the work, the sessions that worked on them, and the findings of the review agents.
+- A finding is one problem that a review agent reports for a trail. It has a severity: Low, Medium or High.
+
+The command `entire` prints the help for each command of this page. The page names the commands, and not their flags.
+
+## Read the running sessions
+
+At the start of a task, read what the other sessions work on:
+
+```bash
+entire session intents
+```
+
+If another session works on the same issue or on the same files, stop and ask the owner. A session that only directs the other sessions is no reason to stop.
+
+`AGENTS.md` holds a second check, for the sessions that a teammate streams live. Do both.
+
+## The trail of an issue
+
+One trail tracks the work on one issue while the work runs. The issue and the GitHub Project keep the backlog and the order, as the page [OpenSpec and the GitHub Project](/contributing/openspec/) says.
+
+1. Set the status of the issue to In progress.
+2. Make the first commit on the branch of your workspace.
+3. Make the trail with `entire trail create`. Give it a title and an intent.
+4. For each later branch of the same issue, such as the branch of an archive, link the branch to the same trail with `entire trail link`.
+
+The intent says in a few sentences what the work is for. Its first line names the work item in this form:
+
+```text
+Issue: #<number>
+```
+
+A person reads that line in the list of the trails, to see which issue each trail serves.
+
+No step closes a trail. Its phase follows its pull requests: it runs while one is open, and it ends after the merge.
+
+A pull request with no issue keeps the trail that Entire makes for it. You do not make one.
+
+## The draft pull request
+
+After a branch joins a trail, Entire opens a draft pull request for it on GitHub. Entire writes the title and the body, and the title can be the name of the branch.
+
+Correct both at once:
+
+1. Set the title to a conventional commit title. The job `commits` of CI fails until the title has that form.
+2. Write the body from the pull request template, with the line that names the issue.
+3. Keep the two marked blocks of Entire in the body. Entire uses them to find the pull request of the trail.
+
+CI runs for a draft as for a ready pull request, and the review agents read each push. So push a finished unit of work, and not each small step.
+
+## The findings
+
+The two review agents of Entire that read each push are its presets, Code review and Slop. Handle their findings as the part [Handle the findings](/contributing/review/#handle-the-findings) says for a finding of CodeRabbit: compare it with the code, and fix what the code shows to be right. These points differ for Entire:
+
+- The limit is Medium. Before the ready point and before the label `review-ready`, no finding of Medium or higher is open on the trail. A finding with no severity counts as Medium.
+- Handle a finding of Low alone. Fix it, or dismiss it with a reason.
+- After you push the fix of a finding, resolve the finding with `entire trail finding resolve`.
+- If a finding of Medium or higher is wrong or outside the work, ask the owner. After the owner agrees, dismiss it with `entire trail finding dismiss` and the reason.
+- If a fix brings a new finding of Medium or higher two times, stop and ask the owner.
+
+`entire trail finding list` prints the open findings of the trail of your branch.
+
+### Stale findings
+
+Entire marks a finding as stale after a push changes the code that it names. The list leaves a stale finding out by default.
+
+- A stale finding of a preset does not count. The preset reads the new commit again. If the problem is still there, the preset reports it again.
+- A stale finding of a custom agent counts. No push starts a custom agent again, so nothing read the new code. Print these findings with the freshness `any`, and resolve or dismiss each open one of Medium or higher.
+
+### Which pull requests
+
+The rule holds for each pull request that an agent works on. It does not hold for a pull request of Renovate.
+
+### At a limit
+
+If a review agent does not run because of a limit of Entire, tell the owner, who decides. Never turn on a paid agent to get past a limit.
+
+## The custom agents
+
+Two more review agents know the rules of this project. Each one costs credit, so no push starts it. Its instructions in Entire hold one sentence: read the text file of the checkout, and follow it. So a change to what an agent reports goes through a pull request.
+
+| Agent | Text | Trigger | What it reports |
+|---|---|---|---|
+| Project rules | `.agents/review/project-rules.md` | Run manually | A change that breaks a rule of the pages in the [code guidelines](/contributing/review/#code-guidelines) or of the [path instructions](/contributing/review/#path-instructions) |
+| Risk | `.agents/review/risk.md` | Run manually | A change that the [risk instructions](/contributing/review/#risk-instructions) call a high risk |
+
+Neither text lists a rule. Each one points to the page [Review and merge](/contributing/review/), which holds the lists.
+
+A pull request that implements an OpenSpec change gets both agents. If the owner does not ask for them, no other pull request gets them. Start each agent one time, before the ready point:
+
+```bash
+entire project agent list
+entire trail rerun-review --agent <id>
+```
+
+The first command prints the id of each agent. If a later push changes much of the work, ask the owner before you start an agent a second time.
+
+## The ready point
+
+A pull request stays a draft while you build. When all of these are true, mark it ready with `entire trail ready`:
+
+- The tests of what changed pass.
+- The implementation review and the suite review are done, and you handled their findings.
+- For a pull request that implements a change, both custom agents ran.
+- No finding of Medium or higher is open on the trail.
+
+The page [Review and merge](/contributing/review/#the-order-of-the-steps) gives the steps that follow.
+
+## The gates
+
+A gate of Entire tells whether a trail is ready to merge. Here the gates only report, because GitHub merges, and GitHub does not read a gate of Entire. The checks `ci-ok` and `merge-gate` guard the merge, as before.
+
+| Gate | Value | Reason |
+|---|---|---|
+| Findings | From Medium | The same limit as the rule for a lane |
+| Checks | The check `ci-ok` | The one check that the rules of `main` need |
+| Up to date | Report only | GitHub decides whether a branch must be up to date |
+| Human review | Off | With this gate, the review agents wait until a trail is ready, and a lane gets no finding while it builds |
+
+## The ready report
+
+After you handled the findings of CodeRabbit, handle the findings of Entire one more time, because each push started the presets again. Then give the owner a report with four lines:
+
+1. The pull request.
+2. The state of `ci-ok` on the latest commit.
+3. The number of open findings of Medium or higher on the trail.
+4. The state of the CodeRabbit review.
+
+The owner arms the auto-merge of GitHub after this report, or merges by hand. An agent never does either.
+
+## Nothing private
+
+Write nothing private into an intent, a title, or a reason for a finding: no name of a person, no secret and no detail of an account. The project does not know who can read a trail.
+
+## What the owner sets
+
+Only an owner of the GitHub organization can change these settings of the project in Entire. If you change one, change this page too.
+
+- The custom agents: their instructions, the coding agent that runs each one, the model and the budget.
+- The push trigger of the presets, which leaves out the branches of Renovate.
+- The gates.
+- A paid agent or a higher limit.
