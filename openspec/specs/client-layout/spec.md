@@ -95,7 +95,7 @@ A layout SHALL hold at most one `output` with the name `main`, and a layout with
 - **THEN** stderr holds one line that contains `outputs.main` and `worlds`
 
 ### Requirement: A line stays in the output where it arrived
-At the arrival of a line, the client SHALL put it into each `output` that shows one of its streams at that time. The client SHALL use the outputs for the world of the line. A later change of the layout SHALL NOT move the line. A notice SHALL be a line of the stream `notices` for the current world. The notice of a line that the server refused SHALL be a line of the stream `notices` for the world of that line, and SHALL come back after a Reset.
+At the arrival of a line, the client SHALL put it into each `output` that shows one of its streams at that time. The client SHALL use the outputs for the world of the line. A later change of the layout SHALL NOT move the line. Each notice, except one of line-notifications, SHALL be a line of the stream `notices` for the current world. The notice of a line that the server refused SHALL be a line of the stream `notices` for the world of that line, and SHALL come back after a Reset.
 
 #### Scenario: A refused line goes to the notices
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor`, `output as notices right of main, 30%` and `alpha/aria` is the current world
