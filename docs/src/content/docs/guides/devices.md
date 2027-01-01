@@ -125,6 +125,51 @@ If the server refuses the text, the settings stay as they were. The error gives 
 
 The server keeps the settings in the file `clients/devices/<id>.toml` of its configuration directory. The file has the id and not the name of the device, so a rename does not move it. You can also change the file by hand and run `mu config reload`.
 
+### Change one setting
+
+`mu device set` changes one setting with no editor. Give the name of the device, the path of the field and the value:
+
+```text
+$ mu device set laptop echo hide
+laptop: saved
+```
+
+The path is the name of a field as `mu config show` prints it. For a field in a table, write the names of the tables first, with a dot after each one. Write a key with no quotes, also if the file has quotes around it:
+
+| Command | What it sets |
+|---|---|
+| `mu device set laptop echo hide` | The field `echo` |
+| `mu device set laptop statusline.left world,state` | The list `left` of `[statusline]` |
+| `mu device set laptop theme.tab.bold true` | The field `bold` of `[theme.tab]` |
+| `mu device set laptop world-layouts.alpha/aria default` | The layout of the world `alpha/aria` |
+| `mu device set laptop keys.ctrl+t world-next` | The key Ctrl+T in `[keys]` |
+| `mu device set laptop keys.modal.ctrl+t none` | The key Ctrl+T in `[keys.modal]` |
+
+A list has a comma between its entries, and `""` is the empty list. If a value has a space, put quotes around it for your shell, such as `"world-switch 2"`.
+
+`set` keeps each comment and each other field of the settings. The server makes the same checks as for `mu device edit`. If it refuses the value, the settings stay as they were, and the error gives the reason. If a surface of the device has a value of its own for the field, the verb names that surface:
+
+```text
+$ mu device set laptop echo hide
+laptop: saved
+default keeps its own echo
+```
+
+`mu device unset laptop echo` removes the field from the settings of the device. The value of an earlier layer, or else the default, then applies. If `set` or `unset` has nothing to change, it prints `laptop: not changed`, and the exit status is 0.
+
+`mu device get` prints the value that a client of the device has for one field, from whatever layer it comes. With `--json`, it also names the source: the file of the layer, or `default`.
+
+```text
+$ mu device get laptop echo
+hide
+$ mu device get laptop keys.alt+right
+world-next
+```
+
+The layers of a kind and of an OS also give values, so `get` takes `--kind` and `--os` as `mu config show` does. If the field has no value, such as a key with no binding, `get` prints nothing to stdout and exits with status 1.
+
+`mu surface get`, `mu surface set` and `mu surface unset` do the same for the settings of one [surface](/guides/client/#list-and-change-the-surfaces).
+
 ## Move an old settings file
 
 Before devices had an id, the settings of a device were in a file with its name, such as `clients/devices/desk.toml`. The server does not use such a file any more, and it does not move it. A notice names the file at each start of the server and at each reload. `mu doctor` reports it too.

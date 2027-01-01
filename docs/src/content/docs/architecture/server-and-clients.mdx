@@ -85,8 +85,10 @@ The API has these calls for the configuration:
 | `RenameWorld` | Gives a disconnected world a new name. The world keeps its files, its scripts, its stored password, its layout entries, the key bindings that name it and its history |
 | `GetDeviceSettings` | Returns the settings of one device as text, with their version |
 | `SaveDeviceSettings` | Checks a text as a client layer and writes it as the settings of one device, if the file still holds the version that the call names. It applies them as a reload does |
+| `SetDeviceField` | Sets or removes one field in the settings of one device and keeps each comment and each other field. It applies them as a reload does |
 | `GetSurfaceSettings` | Returns the settings of one surface as text, with their version |
 | `SaveSurfaceSettings` | Does the same as `SaveDeviceSettings` for one surface |
+| `SetSurfaceField` | Does the same as `SetDeviceField` for one surface |
 | `MigrateConfig` | Moves each configuration file in an old form to the current form, and keeps a copy of the file before each step. Then it reloads as `ReloadConfig` does. With `restore`, it puts back each migrated file from its copies |
 
 The revision is a hash of the layer files of one client and of the notices of the bad world files. Only a change to a layer of that client or to those notices changes it. So the revision of a client with good files stays the same across a restart of the server. The store hash is a hash of every file under `clients/`, except the copies that a migration keeps, and of the same notices. Each client compares the store hash with the hash of its configuration. If the two differ, the client calls `GetClientConfig`.
