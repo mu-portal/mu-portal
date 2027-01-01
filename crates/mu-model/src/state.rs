@@ -5,7 +5,7 @@
 //! The folder `state` holds one sub-model for each file. A sub-model keeps its fields private, so
 //! only its own methods change it.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use jiff::tz::TimeZone;
 use mu_client::{ClientEvent, ConfigFollow, NamedWorld, PresenceState, WorldId};
@@ -157,6 +157,7 @@ impl State {
             moves: Vec::new(),
             layout: layout_info(&layouts, None),
             layout_id: LayoutId::NONE,
+            targets: BTreeMap::new(),
             world_block: world_block(layouts.of(None), |blocks| layouts.front_of(blocks)),
             edit: None,
             panes: Vec::new(),
@@ -399,6 +400,7 @@ impl State {
         Snapshot {
             revision: self.outbox.close(),
             layout_id,
+            targets: self.targets(),
             panes: self
                 .panes
                 .iter()
@@ -474,6 +476,7 @@ impl State {
             moves: self.session.moves(),
             layout: layout_info(&self.layouts, name),
             layout_id: LayoutId::NONE,
+            targets: BTreeMap::new(),
             world_block: self.world_block(name),
             edit: self.layouts.edit(),
             panes: Vec::new(),

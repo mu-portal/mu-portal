@@ -76,7 +76,7 @@ impl State {
     }
 
     /// The key of the pane of the block `block` on the screen.
-    fn screen_key(&self, block: &BlockName) -> PaneKey {
+    pub(crate) fn screen_key(&self, block: &BlockName) -> PaneKey {
         key_of(self.layout(), self.focused(), block)
     }
 

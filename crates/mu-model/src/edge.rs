@@ -8,7 +8,7 @@ use mu_config::theme::Color;
 use mu_config::{EditorCounts, KeyContext, Label, Segment, TimeDividers};
 use mu_drafts::{Draft, DraftId, ListedDraft};
 
-use crate::WorldId;
+use crate::{Target, WorldId};
 
 /// Gives the type of an id its first value and its next one, for the core alone. The type itself is
 /// outside the macro, because the source rule of the interface reads no macro.
@@ -285,6 +285,8 @@ pub struct Snapshot {
     pub layout: LayoutInfo,
     /// The id of the layout on the screen.
     pub layout_id: LayoutId,
+    /// The target of each editor of the layout on the screen that has a binding, by its block.
+    pub targets: BTreeMap<BlockName, Target>,
     /// The block of the pane of the current world, or of no world, in the layout on the screen.
     /// A client finds that pane with [`Snapshot::world_pane`].
     pub world_block: BlockName,

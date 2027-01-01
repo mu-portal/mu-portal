@@ -5,8 +5,8 @@ mod support;
 use mu_client::ClientEvent;
 use mu_config::{Choice, Kind};
 use mu_model::{
-    AlertId, Changed, Command, ControlError, Effect, Front, Input, Level, NextLayout, NoticeInfo,
-    Seen, Sent, Setup, ShownTab, StatePart, TabFront, TabId, TabInfo,
+    AlertId, Changed, Command, ControlError, Conversation, Effect, Front, Input, Level, NextLayout,
+    NoticeInfo, Seen, Sent, Setup, ShownTab, StatePart, TabFront, TabId, TabInfo, Target,
 };
 use mu_proto::{GetClientConfigResponse, NamedLayout};
 use support::{
@@ -1523,4 +1523,65 @@ fn each_refusal_of_a_reply_keeps_the_text() {
         assert!(alert.contains(word), "{word}: {alert}");
         assert_eq!(history, [""; 0], "{word}");
     }
+}
+
+const BOUND: &[&str] = &[
+    "output",
+    "output as pages right of main",
+    "output as talk with pages",
+    "editor as reply below pages",
+];
+
+/// A core of [`BOUND`] that binds `reply` to `pages`, whose game sent a page of Bob and one of Joe.
+fn bound() -> Rig {
+    let rig = Rig::with_groups(BOUND, &[("pages", &["pages"], &[], "player")]);
+    rig.run(Command::EditorSet("reply to pages".to_owned()));
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+    rig.page(ARIA, "Joe pages: yo", &["pages"], &["Joe"]);
+    rig
+}
+
+/// The target of the editor `reply`.
+fn reply_target(rig: &Rig) -> Option<Target> {
+    rig.snapshot().targets.remove(&block("reply"))
+}
+
+/// The target of the conversation with `person` in `alpha/aria`.
+fn with(person: &str) -> Option<Target> {
+    Some(Target::Conversation(Conversation {
+        world: id(ARIA),
+        persons: vec![person.to_owned()],
+    }))
+}
+
+#[test]
+fn the_target_follows_a_click() {
+    let rig = bound();
+    assert_eq!(reply_target(&rig), Some(Target::All));
+    show_tab(&rig, "pages", "Bob");
+    assert_eq!(reply_target(&rig), with("Bob"));
+    show_tab(&rig, "pages", "Joe");
+    assert_eq!(reply_target(&rig), with("Joe"));
+}
+
+#[test]
+fn a_hidden_output_keeps_the_target() {
+    let rig = bound();
+    show_tab(&rig, "pages", "Bob");
+    rig.run(Command::PaneNext);
+    assert_eq!(rig.warnings(), Vec::<String>::new());
+    assert_eq!(reply_target(&rig), with("Bob"));
+}
+
+#[test]
+fn no_output_of_the_binding() {
+    let lines = ["output", "editor as reply below main"];
+    let mut plan = support::grouped(&lines, &[]);
+    let table = mu_proto::EditorTable {
+        to: "pages".to_owned(),
+        ..Default::default()
+    };
+    plan.editors.insert("reply".to_owned(), table);
+    let rig = Rig::with_plan(plan);
+    assert_eq!(reply_target(&rig), Some(Target::Missing));
 }
