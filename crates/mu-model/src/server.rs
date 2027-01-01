@@ -186,7 +186,8 @@ impl State {
                 self.surface = Ok(surface);
                 if is_other {
                     self.follow.forget_applied();
-                    self.fetch_config();
+                    self.writes.outdate();
+                    self.ask_when_free();
                 }
             }
             SurfaceNews::Lost(name) => self.lost_surface = Some(name),
@@ -761,7 +762,7 @@ impl State {
             ) => self.notice(Level::Warning, &not_taken(&reason)),
         }
         self.send_write();
-        self.ask_after_writes();
+        self.ask_when_free();
     }
 
     /// The save `save`, which the server did not take. Each save that waits goes away with it, of
@@ -857,15 +858,17 @@ impl State {
         }
     }
 
-    /// The one fetch of the configuration after the last write of a layout.
-    fn ask_after_writes(&mut self) {
+    /// The one fetch of the configuration after the last write of a layout, or after the last reply
+    /// for the surface before.
+    fn ask_when_free(&mut self) {
         if self.writes.must_ask() {
             self.fetch_config();
         }
     }
 
     /// The end of a fetch of the configuration. A reply or a failure from before the last write of
-    /// a layout, or while one runs or waits, changes nothing and gives no notice.
+    /// a layout, for the surface before, or while a write runs or waits, changes nothing and gives no
+    /// notice.
     fn on_config(&mut self, reply: Result<Box<GetClientConfigResponse>, ClientError>) {
         if self.writes.answered() {
             match reply {
@@ -877,7 +880,7 @@ impl State {
                 Err(error) => self.config_failed(&error),
             }
         }
-        self.ask_after_writes();
+        self.ask_when_free();
     }
 
     /// A failed fetch of the configuration, for `error`: a notice of the first failure while the

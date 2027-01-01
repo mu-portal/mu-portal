@@ -123,6 +123,28 @@ fn another_surface_brings_its_own_configuration() {
 }
 
 #[test]
+fn a_late_configuration_of_the_surface_before_changes_nothing() {
+    let rig = Rig::with_surface(setup(), Ok(opened(SURFACE, "chat")));
+    rig.feed(ClientEvent::StoreHash(reply("2").store_hash.into()));
+    let fetch = |id: &str| Effect::FetchConfig {
+        surface: SurfaceId::parse(id),
+    };
+    assert_eq!(rig.take().0, [fetch(SURFACE)]);
+    let lines = rig.layout().lines();
+    rig.port.feed(runs(OTHER, "chat"));
+    rig.take();
+    // The answer for the surface before, with the hash that the answer for the new one has too.
+    let old = GetClientConfigResponse {
+        layout_name: "mine".to_owned(),
+        layout: plan(MINE, &[]).into(),
+        ..reply("2")
+    };
+    rig.port.feed(Input::Config(Ok(Box::new(old))));
+    assert_eq!(rig.layout().lines(), lines);
+    assert_eq!(rig.take().0, [fetch(OTHER)]);
+}
+
+#[test]
 fn a_lost_surface_is_a_change() {
     let rig = Rig::new();
     rig.take();

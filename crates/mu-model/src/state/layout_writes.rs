@@ -119,10 +119,11 @@ pub(crate) struct LayoutWrites {
     refused: Option<Refused>,
     /// The count of the calls for the configuration that are with the server.
     asked: usize,
-    /// Whether each of those calls began before the last write. While it is true, no new call
-    /// begins.
+    /// Whether each of those calls began before the last write, or for the surface that the client
+    /// ran before. While it is true, no new call begins.
     old: bool,
-    /// Whether a write went out since the last call for the configuration.
+    /// Whether a write went out, or the client got another surface, since the last call for the
+    /// configuration.
     wants: bool,
 }
 
@@ -183,9 +184,15 @@ impl LayoutWrites {
             return None;
         }
         self.out = Some(self.waiting.pop_front()?);
+        self.outdate();
+        self.out.as_ref()
+    }
+
+    /// Makes each call for the configuration that is out an old one, so that its reply does not
+    /// count and the core must ask again.
+    pub(crate) fn outdate(&mut self) {
         self.old = self.asked > 0;
         self.wants = true;
-        self.out.as_ref()
     }
 
     /// Takes the end of the write that is with the server.
@@ -217,7 +224,7 @@ impl LayoutWrites {
     }
 
     /// Whether no configuration applies now: a write runs or waits, or a call for the
-    /// configuration from before the last write is out.
+    /// configuration from before the last write or for another surface is out.
     pub(crate) fn holds(&self) -> bool {
         self.out.is_some() || !self.waiting.is_empty() || self.old
     }
@@ -235,7 +242,7 @@ impl LayoutWrites {
     }
 
     /// Takes the end of a call for the configuration. The result is whether its reply counts: no
-    /// write went out after the call, and none waits.
+    /// write went out after the call, none waits, and the client still runs the same surface.
     pub(crate) fn answered(&mut self) -> bool {
         let counts = !self.holds();
         self.asked = self.asked.saturating_sub(1);
@@ -243,8 +250,8 @@ impl LayoutWrites {
         counts
     }
 
-    /// Whether the core must ask for the configuration now: a write went out since the last call,
-    /// and nothing holds the configuration any more.
+    /// Whether the core must ask for the configuration now: since the last call, a write went out or
+    /// the client got another surface, and nothing holds the configuration any more.
     pub(crate) fn must_ask(&self) -> bool {
         self.wants && !self.holds()
     }
