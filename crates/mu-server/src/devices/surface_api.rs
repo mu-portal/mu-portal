@@ -40,10 +40,18 @@ impl proto::SurfaceService for PortalApi {
         traced(&ctx, async {
             checked(request.view())?;
             let wish = wish_of(request.name, request.id, request.client_id)?;
-            let caller = Caller::of(ctx.extensions()).and_then(Caller::id);
-            let device =
-                caller.map_or_else(|| self.devices().host_or_new().map(|host| host.id), Ok);
-            let device = device.map_err(|error| file_status(&error))?;
+            let device = if let Some(id) = Caller::of(ctx.extensions()).and_then(Caller::id) {
+                id
+            } else {
+                let host = self.devices().host().map_err(|error| file_status(&error))?;
+                if host.is_none() {
+                    // A host that is no device yet has no surface, so the name counts. A refused
+                    // request must not make it a device.
+                    surface_name(request.name)?;
+                }
+                let host = self.devices().host_or_new();
+                host.map_err(|error| file_status(&error))?.id
+            };
             let opening = self.devices().open_surface(device, &wish).await;
             let messages = match opening.map_err(|error| file_status(&error))? {
                 Opening::Open(open) => {
@@ -244,13 +252,8 @@ fn opened(open: OpenSurface, last: Option<Ulid>) -> impl futures::Stream<Item = 
     stream::iter([first]).chain(names)
 }
 
-/// The wish of a request. With no id, the name counts for sure, so a bad one is an error before the
-/// server makes the entry of the host.
 fn wish_of(name: &str, id: &str, client: &str) -> Result<Wish, ConnectError> {
     let id = (!id.is_empty()).then(|| surface_id(id)).transpose()?;
-    if id.is_none() {
-        surface_name(name)?;
-    }
     let client = proto::written_ulid(client)
         .ok_or_else(|| ConnectError::invalid_argument(format!("{client:?} is no id")))?;
     Ok(Wish {

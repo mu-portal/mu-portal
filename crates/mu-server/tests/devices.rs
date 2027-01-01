@@ -1239,6 +1239,11 @@ async fn an_open_with_a_bad_name_or_id_makes_no_surface() {
         },
         proto::OpenSurfaceRequest {
             name: "My Chat".to_owned(),
+            ..good.clone()
+        },
+        proto::OpenSurfaceRequest {
+            name: "My Chat".to_owned(),
+            id: mu_core::Ulid::generate().to_string(),
             ..good
         },
     ];
