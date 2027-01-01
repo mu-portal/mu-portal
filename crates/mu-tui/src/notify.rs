@@ -1,0 +1,55 @@
+//! The sequences of a notification: the bell, and the desktop notifications OSC 99 and OSC 9.
+//!
+//! kitty documents OSC 99 and its query at <https://sw.kovidgoyal.net/kitty/desktop-notifications/>.
+//! iTerm2 documents OSC 9 at <https://iterm2.com/documentation-escape-codes.html>.
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use mu_config::Way;
+use mu_model::Notification;
+
+/// The query for OSC 99. A terminal that knows OSC 99 answers it.
+pub(crate) const QUERY: &str = "\x1b]99;i=mu:p=?;\x1b\\";
+
+/// Whether `text`, the text of an OSC between ESC `]` and its end, answers [`QUERY`].
+pub(crate) fn is_answer(text: &[u8]) -> bool {
+    text.starts_with(b"99;i=mu:p=?;")
+}
+
+/// The sequence of a desktop notification.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Desktop {
+    /// OSC 9, which has one text. The terminal did not answer the query for OSC 99 in time.
+    #[default]
+    Osc9,
+    /// OSC 99, which has a title, a body and an id.
+    Osc99,
+}
+
+/// The bytes that show `notification` in the ways `bell` and `desktop`. With OSC 99, `number` makes
+/// the id. The core shows the way `notice`, so a notification with no other way gives no bytes.
+#[must_use]
+pub fn bytes(notification: &Notification, desktop: Desktop, number: u64) -> Vec<u8> {
+    let bell = if notification.ways.has(Way::Bell) {
+        "\x07"
+    } else {
+        ""
+    };
+    if !notification.ways.has(Way::Desktop) {
+        return bell.into();
+    }
+    let (name, body) = (&notification.name, notification.body());
+    // The text holds no control character, so it cannot end the sequence. A name starts with a
+    // letter, so no text of OSC 9 is the command of a progress bar.
+    let sequence = match desktop {
+        Desktop::Osc9 => format!("{bell}\x1b]9;{name}: {body}\x1b\\"),
+        Desktop::Osc99 => {
+            let (title, body) = (STANDARD.encode(name), STANDARD.encode(body));
+            format!(
+                "{bell}\x1b]99;i=mu{number}:d=0:e=1:p=title;{title}\x1b\\\
+                 \x1b]99;i=mu{number}:d=1:e=1:p=body;{body}\x1b\\"
+            )
+        }
+    };
+    sequence.into_bytes()
+}

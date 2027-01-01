@@ -39,6 +39,13 @@ enum Late {
     /// ESC, and the keys of the rest of the answer add to them until the final byte. At most
     /// [`PENDING_MAX`] bytes.
     Csi(Vec<u8>),
+    /// The probe stopped inside an answer about OSC 99, or after the ESC of one. The answer came
+    /// too late, so the client keeps nothing of it. Its text starts with `9`, and `started` is
+    /// true after this character.
+    Osc { started: bool },
+    /// The answer about OSC 99 that the probe cut goes on, and the key Escape came. A `\` key ends
+    /// the answer.
+    OscEscape,
 }
 
 /// What a key is while late answers can come.
@@ -62,9 +69,12 @@ fn text(key: KeyEvent) -> Option<char> {
     }
 }
 
-/// Alt+`_` and `key`, when `key` shows that they are no answer. The keys between them are lost.
-fn no_answer(key: KeyEvent) -> Taken {
-    Taken::Keys(vec![KeyEvent::new(KeyCode::Char('_'), Modifiers::ALT), key])
+/// Alt+`start` and `key`, when `key` shows that they are no answer. The keys between them are lost.
+fn no_answer(start: char, key: KeyEvent) -> Taken {
+    Taken::Keys(vec![
+        KeyEvent::new(KeyCode::Char(start), Modifiers::ALT),
+        key,
+    ])
 }
 
 impl LateReplies {
@@ -93,10 +103,10 @@ impl LateReplies {
         };
     }
 
-    /// Holds `bytes`, the start of a CSI answer that the probe cut, and rebuilds the answer from
-    /// the keys after it. `bytes` start with ESC, and have `[` second if they hold more than one
-    /// byte. They hold at most [`PENDING_MAX`] bytes. With no wait, or with no bytes, it does
-    /// nothing.
+    /// Holds `bytes`, the start of an answer that the probe cut. It rebuilds a CSI answer from the
+    /// keys after it, and drops the keys of the rest of an OSC answer. `bytes` start with ESC, and
+    /// have `[` or `]` second if they hold more than one byte. They hold at most [`PENDING_MAX`]
+    /// bytes. With no wait, or with no bytes, it does nothing.
     pub(crate) fn hold(&mut self, bytes: Vec<u8>) {
         if self.late != Late::Waiting || bytes.is_empty() {
             return;
@@ -104,10 +114,16 @@ impl LateReplies {
         debug_assert!(
             bytes.first() == Some(&0x1b)
                 && bytes.len() <= PENDING_MAX
-                && (bytes.len() == 1 || bytes[1] == b'['),
-            "a cut answer starts with ESC, and a longer one with ESC [: {bytes:?}"
+                && matches!(bytes.get(1), None | Some(b'[' | b']')),
+            "a cut answer starts with ESC, and a longer one with ESC [ or ESC ]: {bytes:?}"
         );
-        self.late = Late::Csi(bytes);
+        self.late = match bytes.as_slice() {
+            [_, b']', .., 0x1b] => Late::OscEscape,
+            [_, b']', text @ ..] => Late::Osc {
+                started: !text.is_empty(),
+            },
+            _ => Late::Csi(bytes),
+        };
     }
 
     /// Takes the answer for mode 2027, which was `set` before the probe or not. Only the probe
@@ -127,6 +143,7 @@ impl LateReplies {
     pub(crate) fn take(&mut self, key: KeyEvent) -> Taken {
         let alt = |c: char| key.code == KeyCode::Char(c) && key.modifiers == Modifiers::ALT;
         let escape = key.code == KeyCode::Escape && key.modifiers.is_empty();
+        let bell = key.code == KeyCode::Char('g') && key.modifiers == Modifiers::CONTROL;
         let (late, taken) = match std::mem::take(&mut self.late) {
             Late::Waiting if alt('_') => (Late::Graphics(String::new()), Taken::Part),
             late @ (Late::None | Late::Waiting) => (late, Taken::Keys(vec![key])),
@@ -143,9 +160,27 @@ impl LateReplies {
                     }
                     (Late::Graphics(body), Taken::Part)
                 }
-                _ => (Late::Waiting, no_answer(key)),
+                _ => (Late::Waiting, no_answer('_', key)),
             },
-            Late::GraphicsEscape(_) => (Late::Waiting, no_answer(key)),
+            Late::GraphicsEscape(_) => (Late::Waiting, no_answer('_', key)),
+            Late::Osc { started: true } if alt('\\') || bell => (Late::Waiting, Taken::Part),
+            Late::Osc { started: true } if escape => (Late::OscEscape, Taken::Part),
+            Late::Osc { started } => match text(key) {
+                Some(c) if started || c == '9' => (Late::Osc { started: true }, Taken::Part),
+                // The player pressed Alt+`]` at the end of the probe.
+                _ if !started => (Late::Waiting, no_answer(']', key)),
+                _ => {
+                    self.late = Late::Waiting;
+                    return self.take(key);
+                }
+            },
+            Late::OscEscape => {
+                self.late = Late::Waiting;
+                if text(key) == Some('\\') {
+                    return Taken::Part;
+                }
+                return self.take(key);
+            }
             Late::Csi(bytes) => return self.take_cut(bytes, key),
         };
         self.late = late;
@@ -154,8 +189,8 @@ impl LateReplies {
 
     /// Takes `key` while `bytes` of an answer that the probe cut wait for their rest. A key that is
     /// a CSI byte as text adds its byte. At the final byte, the bytes go to the decoder of the
-    /// probe. After a lone ESC, `[` continues the CSI, and `_` starts a graphics answer. Any other
-    /// key, or a byte past [`PENDING_MAX`], drops the held bytes, and the key acts as it does while
+    /// probe. After a lone ESC, `[` continues the CSI, `_` starts a graphics answer, and `]`
+    /// starts an answer about OSC 99. Any other key, or a byte past [`PENDING_MAX`], drops the held bytes, and the key acts as it does while
     /// the client waits for late answers.
     fn take_cut(&mut self, mut bytes: Vec<u8>, key: KeyEvent) -> Taken {
         let byte = text(key)
@@ -165,6 +200,10 @@ impl LateReplies {
         match byte {
             Some(b'_') if bytes.len() == 1 => {
                 self.late = Late::Graphics(String::new());
+                Taken::Part
+            }
+            Some(b']') if bytes.len() == 1 => {
+                self.late = Late::Osc { started: false };
                 Taken::Part
             }
             Some(byte) if bytes.len() < PENDING_MAX && (bytes.len() > 1 || byte == b'[') => {
@@ -184,7 +223,12 @@ impl LateReplies {
     pub(crate) const fn held(&self) -> usize {
         match &self.late {
             Late::Csi(bytes) => bytes.len(),
-            Late::None | Late::Waiting | Late::Graphics(_) | Late::GraphicsEscape(_) => 0,
+            Late::None
+            | Late::Waiting
+            | Late::Graphics(_)
+            | Late::GraphicsEscape(_)
+            | Late::Osc { .. }
+            | Late::OscEscape => 0,
         }
     }
 }

@@ -13,9 +13,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use jiff::tz::TimeZone;
-use mu_config::KeyContext;
 use mu_config::layout::{BlockKind, BlockName, Layout};
 use mu_config::theme::{Part, Theme};
+use mu_config::{KeyContext, Way};
 use mu_model::{
     Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Seen,
     Snapshot, StatePart, TabInfo, WorldId,
@@ -27,6 +27,7 @@ use crate::geometry;
 use crate::keymap::Keymap;
 use crate::links::Targets;
 use crate::modal::{Modal, ModalKind};
+use crate::notify::{self, Desktop};
 use crate::pane::{Caps, PaneState};
 use crate::question::Losses;
 use crate::search_view::LINES_MAX;
@@ -102,6 +103,11 @@ pub struct Model {
     pub(crate) asks_to_leave: bool,
     /// The answers of the terminal after the probe.
     pub(crate) late: LateReplies,
+    /// The sequence of a desktop notification.
+    pub(crate) desktop: Desktop,
+    /// The count of the desktop notifications that the client wrote. It makes the id of the next
+    /// one.
+    notified: u64,
     /// The time of the last tick of the clock, in milliseconds since the Unix epoch.
     pub(crate) now_ms: i64,
     pub(crate) tick: TickWait,
@@ -151,6 +157,8 @@ impl Model {
             modal: None,
             asks_to_leave: false,
             late: LateReplies::default(),
+            desktop: Desktop::default(),
+            notified: 0,
             now_ms: 0,
             tick: TickWait::Idle,
             loading: TickWait::Idle,
@@ -816,6 +824,20 @@ impl Model {
             }
         }
         self.panes.set_pictures(self.album.pictures());
+        effects
+    }
+
+    /// Takes the notifications from the core. Gives an effect for each one that rings the bell or
+    /// shows on the desktop.
+    pub(crate) fn take_notifications(&mut self) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        for notification in self.core.take_notifications() {
+            self.notified += u64::from(notification.ways.has(Way::Desktop));
+            let bytes = notify::bytes(&notification, self.desktop, self.notified);
+            if !bytes.is_empty() {
+                effects.push(Effect::Notify(bytes));
+            }
+        }
         effects
     }
 

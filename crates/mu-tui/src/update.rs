@@ -227,6 +227,8 @@ pub enum Effect {
     },
     /// Write `text` to the clipboard of the terminal.
     ClipboardWrite(String),
+    /// Write these bytes, which are the bell or a desktop notification.
+    Notify(Vec<u8>),
     /// Send the PNG `png` to the terminal as `image`, with a virtual placement of its size,
     /// before the next frame.
     TransmitImage {
@@ -272,7 +274,8 @@ pub fn update_at(model: &mut Model, now_ms: i64, msg: Msg) -> Vec<Effect> {
 /// Changes `model` for `msg` and returns the effects for the loop to perform, in order. If
 /// the screen changes with the clock and no tick of the clock waits, an effect is the wait of the
 /// next tick. Each message also takes the answers for pictures that wait in the core, because the
-/// change that names them can be lost. For the same reason it takes the answers for drafts. If an
+/// change that names them can be lost. For the same reason it takes the notifications and the
+/// answers for drafts. If an
 /// editor of a world needs a save, its draft came and no pause runs, an effect is the pause before
 /// the save. If the journal loads and no frame of its box waits, the last effect is that wait.
 pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
@@ -281,6 +284,7 @@ pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     follow_search(model);
     model.end_search();
     effects.extend(model.take_pictures());
+    effects.extend(model.take_notifications());
     effects.extend(model.follow_drafts());
     if model.tick == TickWait::Idle && model.needs_tick() {
         model.tick = TickWait::Waiting;
@@ -386,6 +390,7 @@ const WIDTH_NOTICE: &str =
 
 fn on_probe(model: &mut Model, outcome: &Outcome) {
     model.set_caps(Caps::from(outcome));
+    model.desktop = outcome.desktop;
     if !outcome.complete {
         model.late.wait();
     }

@@ -95,6 +95,7 @@ pub enum Effect {
         after: Duration,
     },
     ClipboardWrite(String),
+    Notify(Vec<u8>),
     TransmitImage {
         image: Image,
         png: Vec<u8>,
@@ -177,6 +178,7 @@ impl From<mu_tui::Effect> for Effect {
                 },
             },
             mu_tui::Effect::ClipboardWrite(text) => Self::ClipboardWrite(text),
+            mu_tui::Effect::Notify(bytes) => Self::Notify(bytes),
             mu_tui::Effect::TransmitImage { image, png } => Self::TransmitImage { image, png },
             mu_tui::Effect::DeleteImage { id } => Self::DeleteImage { id },
         }

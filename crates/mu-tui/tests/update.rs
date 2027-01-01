@@ -2,12 +2,14 @@
 
 use mu_client::{ClientEvent, LayoutVersion, ResetCause, StreamsVersion};
 use mu_proto::{Event, EventKind, Source};
+use std::cell::Cell;
+use std::io;
 use std::num::NonZeroU16;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mu_model::CAPACITY;
 use mu_tui::links::Links;
-use mu_tui::probe::{Outcome, PENDING_MAX};
+use mu_tui::probe::{Outcome, PENDING_MAX, TICK, WAIT, read_answers};
 use mu_tui::screen::Restore;
 use mu_tui::width::Profile;
 use mu_tui::{LOADING_FRAME, Level, Pending, Position, needs_frame, view};
@@ -239,6 +241,54 @@ fn lone_esc_then_underscore_starts_a_graphics_reply() {
     press(&mut model, KeyCode::Char('\\'), Modifiers::ALT);
     type_text(&mut model, "hi");
     assert_eq!(model.input(), "hi");
+}
+
+/// A clock and a terminal that gives `bytes` in the first read. Each read takes one tick.
+fn probed(bytes: &[u8]) -> (Outcome, Vec<TermEvent>) {
+    let (start, elapsed) = (Instant::now(), Cell::new(Duration::ZERO));
+    let mut bytes = bytes;
+    let read = |buf: &mut [u8]| {
+        elapsed.set(elapsed.get() + TICK);
+        io::Read::read(&mut bytes, buf)
+    };
+    read_answers(read, || start + elapsed.get(), WAIT).unwrap()
+}
+
+#[test]
+fn an_osc_answer_cut_at_each_byte() {
+    for end in [b"\x1b\\".as_slice(), b"\x07"] {
+        let answer = [b"\x1b]99;i=mu:p=?;p=title,body".as_slice(), end].concat();
+        for cut in 0..answer.len() {
+            let (mut outcome, events) = probed(&answer[..cut]);
+            assert_eq!(events, [], "{cut}");
+            let open = std::mem::take(&mut outcome.open);
+            assert_eq!(open, answer[..cut]);
+            let mut model = model();
+            probe(&mut model, &outcome);
+            update(&mut model, Msg::CutReply(open));
+            feed(&mut model, &answer[cut..]);
+            type_text(&mut model, "x");
+            assert_eq!(model.input(), "x", "{cut} {end:?}");
+        }
+    }
+}
+
+#[test]
+fn alt_right_bracket_at_the_end_of_the_probe_keeps_the_next_key() {
+    let mut model = model();
+    cut_at(&mut model, b"\x1b]");
+    type_text(&mut model, "hi");
+    assert_eq!(model.input(), "hi");
+}
+
+#[test]
+fn another_key_ends_a_cut_osc_answer() {
+    let mut model = model();
+    cut_at(&mut model, b"\x1b]99;i=mu");
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
+    type_text(&mut model, "c");
+    assert_eq!(model.focused(), Some("beta/bryn"));
+    assert_eq!(model.input(), "c");
 }
 
 #[test]

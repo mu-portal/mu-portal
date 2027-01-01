@@ -6,6 +6,7 @@ use std::cell::Cell;
 use std::io;
 use std::time::{Duration, Instant};
 
+use mu_tui::notify::Desktop;
 use mu_tui::probe::{
     Answer, GRAPHEMES, KeyboardProtocol, Outcome, PENDING_MAX, Skip, TICK, WAIT, flush, frame,
     is_set, read_answers,
@@ -438,6 +439,71 @@ fn queries_ask_for_the_keyboard_flags_before_da1() {
     assert!(keyboard.is_some() && keyboard < da1, "{keyboard:?} {da1:?}");
 }
 
+// The query for OSC 99.
+
+/// The two ends of an OSC: ESC `\`, and BEL.
+const OSC_ENDS: [&[u8]; 2] = [b"\x1b\\", b"\x07"];
+
+/// An answer with the id `mu` and the end `end`.
+fn osc_99(end: &[u8]) -> Vec<u8> {
+    [b"\x1b]99;i=mu:p=?;p=title,body".as_slice(), end].concat()
+}
+
+#[test]
+fn an_osc_99_answer() {
+    for end in OSC_ENDS {
+        let bytes = [osc_99(end).as_slice(), b"x\x1b[?62;22c"].concat();
+        let framing = framed(&[&bytes]);
+        assert_eq!(framing.answers, [Answer::Osc99, Answer::Da1]);
+        assert_eq!(framing.events, [key('x', Modifiers::NONE)]);
+        assert_eq!(outcome_of(&bytes).desktop, Desktop::Osc99);
+    }
+}
+
+#[test]
+fn no_osc_99_answer() {
+    assert_eq!(outcome_of(b"\x1b[?62;22c").desktop, Desktop::Osc9);
+    let late = [b"\x1b[?62;22c", osc_99(b"\x07").as_slice()].concat();
+    assert_eq!(outcome_of(&late).desktop, Desktop::Osc9);
+}
+
+#[test]
+fn an_osc_answer_of_another_id_is_dropped() {
+    for end in OSC_ENDS {
+        let bytes = [b"\x1b]99;i=mu2:p=?;p=title".as_slice(), end, b"x"].concat();
+        let framing = framed(&[&bytes]);
+        assert_eq!(framing.answers, []);
+        assert_eq!(framing.events, [key('x', Modifiers::NONE)]);
+    }
+}
+
+#[test]
+fn alt_right_bracket_before_a_reply() {
+    let framing = framed(&[b"\x1b]\x1b[12;5R"]);
+    assert_eq!(framing.events, [key(']', Modifiers::ALT)]);
+    assert_eq!(framing.answers, [Answer::Cursor { row: 12, col: 5 }]);
+}
+
+#[test]
+fn queries_ask_for_osc_99_before_da1() {
+    let queries = mu_tui::probe::queries();
+    assert!(queries.ends_with(b"\x1b]99;i=mu:p=?;\x1b\\\x1b[c"));
+}
+
+#[test]
+fn an_osc_sequence_past_the_cap() {
+    let osc = [b"\x1b]".as_slice(), &[b'x'; PENDING_MAX - 1]].concat();
+    let framing = framed(&[&osc]);
+    assert_eq!((framing.pending, framing.skip), (vec![], Skip::Osc));
+    let ends: [&[&[u8]]; 3] = [&[b"\x1b\\"], &[b"\x1b", b"\\"], &[b"\x07"]];
+    for end in ends {
+        let reads = [&[osc.as_slice(), b"xx"], end, &[b"y\x1b[?62c"]].concat();
+        let framing = framed(&reads);
+        assert_eq!(framing.answers, [Answer::Da1]);
+        assert_eq!(framing.events, [key('y', Modifiers::NONE)]);
+    }
+}
+
 // A bracketed paste during the probe.
 
 #[test]
@@ -493,6 +559,7 @@ fn reply_stream() -> Vec<(Vec<u8>, Answer)> {
     }));
     replies.push((b"\x1b_Gi=31;OK\x1b\\".to_vec(), Answer::Graphics(true)));
     replies.push((b"\x1b[?0u".to_vec(), Answer::Keyboard));
+    replies.extend(OSC_ENDS.map(|end| (osc_99(end), Answer::Osc99)));
     replies.push((b"\x1b[?62;22c".to_vec(), Answer::Da1));
     replies
 }
@@ -508,9 +575,10 @@ fn typed_inputs() -> Vec<(&'static str, Event)> {
         ("\u{1f44d}", key('👍', Modifiers::NONE)),
         ("\x1b", code(KeyCode::Escape)),
         ("\x1bx", key('x', Modifiers::ALT)),
-        // The ESC of the reply breaks each of these two.
+        // The ESC of the reply breaks each of these three.
         ("\x1b[", key('[', Modifiers::ALT)),
         ("\x1b_", key('_', Modifiers::ALT)),
+        ("\x1b]", key(']', Modifiers::ALT)),
         ("\x1bOP", code(KeyCode::Function(1))),
         ("\x1b[A", code(KeyCode::Up)),
         ("\x1b[200~one\x1b[201~", Event::Paste("one".to_owned())),

@@ -953,6 +953,8 @@ pub enum Answers {
     Kitty,
     /// The answers of [`Self::Late`], and the kitty keyboard flags as 0.
     LateKitty,
+    /// The default answers, and the answer of a terminal that knows the notification OSC 99.
+    Osc99,
 }
 
 impl Answers {
@@ -966,7 +968,16 @@ impl Answers {
 }
 
 /// The queries of the probe that the pseudo-terminal answers.
-const QUERIES: [&[u8]; 4] = [b"\x1b[6n", b"\x1b[c", b"\x1b[?2027$p", b"\x1b[?u"];
+const QUERIES: [&[u8]; 5] = [
+    b"\x1b[6n",
+    b"\x1b[c",
+    b"\x1b[?2027$p",
+    b"\x1b[?u",
+    OSC_99_QUERY,
+];
+
+/// The query for the notification OSC 99.
+const OSC_99_QUERY: &[u8] = b"\x1b]99;i=mu:p=?;\x1b\\";
 
 // The client draws each frame as one synchronized update, mode 2026. As a terminal with the mode
 // does, the pseudo-terminal shows no byte of an update before its end, so a test that waits on
@@ -1113,6 +1124,10 @@ impl Answerer {
             b"\x1b[c" if self.answers.late() => b"\x1b_Gi=31;OK\x1b\\\x1b[?62;22c".to_vec(),
             b"\x1b[?u" => match self.answers {
                 Answers::Kitty | Answers::LateKitty => b"\x1b[?0u".to_vec(),
+                _ => Vec::new(),
+            },
+            OSC_99_QUERY => match self.answers {
+                Answers::Osc99 => b"\x1b]99;i=mu:p=?;p=title,body\x1b\\".to_vec(),
                 _ => Vec::new(),
             },
             b"\x1b[c" => b"\x1b[?62;22c".to_vec(),

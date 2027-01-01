@@ -23,6 +23,7 @@ pub mod kitty;
 pub mod links;
 pub mod modal;
 mod model;
+pub mod notify;
 mod pane;
 pub mod pictures;
 pub mod probe;
