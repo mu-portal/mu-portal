@@ -5,7 +5,7 @@ sidebar:
   order: 15
 ---
 
-Entire is a service that records the agent sessions of this repository. It also keeps a trail for each piece of work, and its review agents read each push. This page holds the rules for all three.
+Entire is a service that records the agent sessions of this repository. It also keeps a trail for each piece of work, and its review agents read each pull request that changes one of their paths. This page holds the rules for all three.
 
 The repository is on GitHub, and Entire holds a mirror of it. So GitHub still merges, and Entire cannot.
 
@@ -58,15 +58,15 @@ After a branch joins a trail, Entire opens a draft pull request for it on GitHub
 
 Correct both at once:
 
-1. Set the title to a conventional commit title. The job `commits` of CI fails until the title has that form.
+1. Set the title to a conventional commit title. The job `commits` of CI fails until the title has that form. The run from before your edit stays failed in the list of the checks, and the run after it passes.
 2. Write the body from the pull request template, with the line that names the issue.
 3. Keep the two marked blocks of Entire in the body. Entire uses them to find the pull request of the trail.
 
-CI runs for a draft as for a ready pull request, and the review agents read each push. Each run of a review agent spends credit of the organization. So push a finished unit of work, and not each small step.
+CI runs for a draft as for a ready pull request. A push also starts each review agent whose paths the pull request changes. Each run of a review agent spends credit of the organization. So push a finished unit of work, and not each small step.
 
 ## The findings
 
-Four review agents of Entire can read a push: its presets Code review and Slop, and [the two custom agents](#the-custom-agents) of this project. Handle their findings as you handle a finding of CodeRabbit, which the part [Handle the findings](/contributing/review/#handle-the-findings) states. Compare each finding with the code, and fix what the code shows to be right. These points differ for Entire:
+Four review agents of Entire can read a push: its presets Code review and Slop, and [the two custom agents](#the-custom-agents) of this project. A push starts an agent only for a pull request that changes one of the paths of that agent. So a trail with no finding can be a trail that no agent read. The page of the trail shows each run. Handle the findings as you handle a finding of CodeRabbit, which the part [Handle the findings](/contributing/review/#handle-the-findings) states. Compare each finding with the code, and fix what the code shows to be right. These points differ for Entire:
 
 - The limit is Medium. Before the ready point and before the label `review-ready`, no finding of Medium or higher is open on the trail. A finding with no severity counts as Medium.
 - Handle a finding of Low alone. Fix it, or dismiss it with a reason.
@@ -74,7 +74,9 @@ Four review agents of Entire can read a push: its presets Code review and Slop, 
 - If a finding of Medium or higher is wrong or outside the work, ask the owner. After the owner agrees, dismiss it with `entire trail finding dismiss` and the reason.
 - If a fix brings a new finding of Medium or higher two times, stop and ask the owner.
 
-`entire trail finding list` prints the open findings of the trail of your branch.
+`entire trail finding list` prints the open findings of the trail of your branch. With `--status any` it also prints the resolved findings, and with `--include-dismissed` the dismissed ones.
+
+For each run that reports a finding, Entire also posts one review on the pull request. That review holds only the number of the findings, their severity and the names of the files. It is no new finding, because the trail holds the text.
 
 ### Stale findings
 
@@ -113,7 +115,7 @@ Two more review agents know the rules of this project. A push starts one of them
 
 | Agent | Text | Paths | What it reports |
 |---|---|---|---|
-| Project rules | `.agents/review/project-rules.md` | `crates/**`, `docs/**`, `.github/**`, `.agents/**`, `.coderabbit/**`, `openspec/**` | A change that breaks a rule of the pages in the [code guidelines](/contributing/review/#code-guidelines) or of the [path instructions](/contributing/review/#path-instructions) |
+| Project rules | `.agents/review/project-rules.md` | `crates/**`, `docs/**`, `.github/**`, `.agents/review/**`, `.coderabbit/**` | A change that breaks a rule of the pages in the [code guidelines](/contributing/review/#code-guidelines) or of the [path instructions](/contributing/review/#path-instructions) |
 | Risk | `.agents/review/risk.md` | `crates/**`, `docs/src/content/docs/decisions/**`, `docs/src/content/docs/contributing/review.md`, `.agents/review/**` | A change that the [risk instructions](/contributing/review/#risk-instructions) call a high risk |
 
 Entire compares the paths with the whole change of the pull request, and not only with the last push. So after one path matches, each push starts the agent.
@@ -138,9 +140,11 @@ Never start an agent by hand for a pull request from a fork, because each agent 
 A pull request stays a draft while you build. When all of these are true, mark it ready with `entire trail ready`:
 
 - The tests of what changed pass.
-- The implementation review and the suite review are done, and you handled their findings.
+- The suite review is done, and for an OpenSpec change also the implementation review, and you handled their findings.
 - The review agents are done with the last push. The page of the trail shows each run.
 - No finding of Medium or higher is open on the trail.
+
+The command marks the pull request ready on GitHub. Entire records a ready state of its own only for a repository with an approval gate, and this project has none. So the command also prints that it did not mark the trail ready, and that is no error.
 
 The page [Review and merge](/contributing/review/#the-order-of-the-steps) gives the steps that follow.
 
@@ -159,7 +163,7 @@ The table lists the gates that the rules of this page need. The owner can turn o
 
 ## The ready report
 
-After you handled the findings of CodeRabbit, handle the findings of Entire one more time, because each push started the presets again. The pull request has the label now, and the consent in advance of the owner covers only a fix for a finding of CodeRabbit. So ask the owner before you push a fix for a finding of Entire. Then give the owner a report with four lines:
+After you handled the findings of CodeRabbit, wait until the review agents are done with the last push. The page of the trail shows each run. Then handle the findings of Entire one more time, because a push can start the agents again. The pull request has the label now, and the consent in advance of the owner covers only a fix for a finding of CodeRabbit. So ask the owner before you push a fix for a finding of Entire. Then give the owner a report with four lines:
 
 1. The pull request.
 2. The state of `ci-ok` on the latest commit.
@@ -170,7 +174,9 @@ The owner arms the auto-merge of GitHub after this report, or merges by hand. An
 
 ## Nothing private
 
-Write nothing private into an intent, a title or a reason for a finding. That means no name of a person, no secret and no detail of an account. A trail also shows the sessions of its commits, with their prompts and the output of their tools. The project does not know who can read a trail.
+Write nothing private into an intent, a title or a reason for a finding. That means no name of a person, no secret and no detail of an account. Entire takes the visibility of a repository from GitHub, and `entire repo visibility get` shows it. So a trail of this repository is as public as its pull request. A person with no login can read its title, its intent, its findings and the reason for each dismissal.
+
+A trail also shows the sessions of its commits, with their prompts and the output of their tools. A person with no login cannot read a session, because the checkpoint repository is private. The project did not test what a person with a login and no role in the organization can read.
 
 ## What the owner sets
 
