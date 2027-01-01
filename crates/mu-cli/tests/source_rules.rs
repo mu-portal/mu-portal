@@ -28,6 +28,7 @@
 //!
 //! `ALLOWED` names each accepted hit with its crate, its count and a reason.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1092,20 +1093,19 @@ fn field_hit(file: &str, name: &str) -> Hit {
     }
 }
 
-/// The hits of the rule of the private fields in `folder` of `krate`, which holds the file of each
-/// sub-model of `sub_models`.
+/// The hits of the rule of the private fields in `folder` of `krate`, whose files are the ones of
+/// `sub_models` and the unit tests.
 fn open_fields_of(krate: &str, folder: &str, sub_models: &[&str]) -> Vec<Hit> {
     let files: Vec<(String, String)> = rust_files(krate)
         .into_iter()
         .filter(|(name, _)| name.starts_with(folder))
         .collect();
-    for sub_model in sub_models {
-        let file = format!("{folder}{sub_model}.rs");
-        assert!(
-            files.iter().any(|(name, _)| *name == file),
-            "{file} does not exist"
-        );
-    }
+    let found: BTreeSet<&str> = files
+        .iter()
+        .filter_map(|(name, _)| name.strip_prefix(folder)?.strip_suffix(".rs"))
+        .filter(|name| !name.contains('/') && *name != "tests")
+        .collect();
+    assert_eq!(found, sub_models.iter().copied().collect(), "{folder}");
     files
         .iter()
         .flat_map(|(name, text)| field_hits(name, text))
@@ -1121,13 +1121,23 @@ fn sub_models_of_mu_tui_keep_their_fields_private() {
 #[test]
 fn sub_models_of_mu_model_keep_their_fields_private() {
     let sub_models = [
-        "session",
+        "dividers",
+        "drafts",
+        "fill",
         "layout_set",
-        "notices",
+        "layout_writes",
+        "line_styles",
         "lines",
-        "pictures",
-        "sight",
+        "notices",
         "notify",
+        "paced",
+        "pictures",
+        "renames",
+        "search",
+        "session",
+        "sight",
+        "streams",
+        "tabs",
     ];
     assert_eq!(open_fields_of("mu-model", "src/state/", &sub_models), []);
 }
