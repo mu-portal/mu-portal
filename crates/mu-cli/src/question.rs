@@ -7,12 +7,12 @@ use tokio::sync::oneshot;
 
 use crate::password::{first_line, is_yes};
 
-/// Asks whether to do `action` to `name`, and says that its settings go if it `has_settings`. Only
+/// Asks whether to do `action` to `what`, and says that its settings go if it `has_settings`. Only
 /// `y` and `yes` count as a yes.
 pub(crate) async fn is_wanted(
     verb: &'static str,
     action: &str,
-    name: &str,
+    what: &str,
     has_settings: bool,
 ) -> bool {
     let settings = if has_settings {
@@ -21,7 +21,7 @@ pub(crate) async fn is_wanted(
         ""
     };
     // A closed stderr hides the question, and the read still works.
-    let _ = write!(io::stderr(), "{action} {name}{settings}? [y/N] ");
+    let _ = write!(io::stderr(), "{action} {what}{settings}? [y/N] ");
     yes_from_stdin(verb).await
 }
 
