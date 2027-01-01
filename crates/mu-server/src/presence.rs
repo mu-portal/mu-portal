@@ -79,7 +79,8 @@ struct Record {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct SurfaceRecord {
     last_used_ms: i64,
-    /// The last world of the surface. A report with no current world does not change it.
+    /// The last world of the surface. A report with no current world does not change it. While a
+    /// newer call for the surface is open, a report of an older call does not change it either.
     current_world: Option<Ulid>,
 }
 
@@ -728,6 +729,11 @@ impl Inner {
         client.current_world = report.current_world.and_then(|world| (known.id_of)(&world));
         let (device, surface) = (client.device, client.surface);
         let (used_ms, world) = (client.last_used_ms, client.current_world);
+        let mut clients = self.clients.iter();
+        let is_replaced = clients.any(|(other, client)| {
+            *other > id && (client.device, client.surface) == (device, surface)
+        });
+        let world = world.filter(|_| !is_replaced);
         let mut is_changed = self.settle(device);
         is_changed |= self.use_surface((device, surface), used_ms, world);
         if known.journal.journal_id() != self.journal {

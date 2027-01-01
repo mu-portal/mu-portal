@@ -764,7 +764,7 @@ async fn revoke_with(server: &ServerProcess, answer: &str) -> Verb {
 }
 
 /// The question of a revoke of the device `laptop`, which has settings.
-const QUESTION: &str = "Revoke laptop and delete its settings? [y/N]";
+const QUESTION: &str = "Revoke laptop with its surfaces and delete its settings? [y/N]";
 
 #[tokio::test]
 async fn device_revoke_with_a_yes() {
@@ -836,7 +836,10 @@ async fn the_end_of_stdin_revokes_nothing() {
     let mut verb = Verb::start(&["device", "revoke", "laptop", "--server", &url], &[]);
     verb.end_stdin();
     let text = verb.fails().await;
-    assert!(text.contains("Revoke laptop? [y/N]"), "{text}");
+    assert!(
+        text.contains("Revoke laptop with its surfaces? [y/N]"),
+        "{text}"
+    );
     row(&server, "laptop").await;
 }
 

@@ -27,7 +27,8 @@ use crate::backup;
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
 use crate::devices::api::iroh_state;
-use crate::devices::surface::{Existing, SurfaceId, SurfaceKey};
+use crate::devices::id::DeviceId;
+use crate::devices::surface::{Existing, SurfaceId};
 use crate::devices::surface_api::{own_surface, surface_id};
 use crate::devices::{self, Devices};
 use crate::host::WorldRecipe;
@@ -262,12 +263,6 @@ impl PortalApi {
         })
     }
 
-    /// The surface with the id `id`, of any device.
-    fn surface_with(&self, id: SurfaceId) -> Option<SurfaceKey> {
-        let existing = self.devices.existing().ok()?;
-        existing.surfaces.into_keys().find(|(_, each)| *each == id)
-    }
-
     /// The calls of the services.
     pub(crate) fn calls(self: Arc<Self>) -> Router {
         let router = proto::ViewServiceExt::register(Arc::clone(&self), Router::new());
@@ -411,9 +406,11 @@ pub fn event_stream(
     Box::pin(head.chain(events))
 }
 
-/// The configuration of the client of `kind` and `os` in `part`, with the settings of `of`. A notice
-/// about settings holds the name that `names` has for them. A bad kind or OS is `invalid_argument`,
-/// and its message names it. `device_name` is the name of the device of the caller.
+/// The configuration of the client of `kind` and `os` in `part`, with the settings of `surface`.
+/// With no surface, or with one that `names` does not hold, it has the settings of `device`. A
+/// notice about settings holds the name that `names` has for them. A bad kind or OS is
+/// `invalid_argument`, and its message names it. `device_name` is the name of the device of the
+/// caller.
 ///
 /// # Errors
 ///
@@ -422,23 +419,28 @@ pub fn client_config(
     part: &ClientPart,
     kind: &str,
     os: &str,
-    of: Option<SettingsId>,
+    surface: Option<SurfaceId>,
+    device: Option<DeviceId>,
     names: Option<&Existing>,
     device_name: String,
 ) -> Result<proto::GetClientConfigResponse, ConnectError> {
     let refused = |error: NameError| ConnectError::invalid_argument(error.to_string());
     let kind = Kind::parse(kind).map_err(refused)?;
     let os = Os::parse(os).map_err(refused)?;
+    let surface = surface.and_then(|id| {
+        let mut surfaces = names?.surfaces.iter();
+        surfaces.find(|((_, each), _)| *each == id)
+    });
+    let of = match surface {
+        Some((key, _)) => Some(SettingsId::Surface(*key)),
+        None => device.map(SettingsId::Device),
+    };
     let config = part.resolve(kind, os, of);
     let notices = config.notices.into_iter();
     let notices = notices.map(|each| notice(&named_notice(each, names)));
-    let surface_name = match of {
-        Some(SettingsId::Surface(key)) => names.and_then(|names| names.surfaces.get(&key)),
-        Some(SettingsId::Device(_)) | None => None,
-    };
     Ok(proto::GetClientConfigResponse {
         device_name,
-        surface_name: surface_name.map_or_else(String::new, ToString::to_string),
+        surface_name: surface.map_or_else(String::new, |(_, name)| name.to_string()),
         notices: notices.collect(),
         store_hash: config.store_hash,
         revision: config.revision,
@@ -1552,34 +1554,37 @@ impl proto::ViewService for PortalApi {
                 ));
             }
             let caller = Caller::of(ctx.extensions());
-            // The named device, the named surface, or the device of the caller. The connection of a
-            // paired caller holds its id. With a device file that fails, the host gets no settings,
-            // no surface has the id, and a named device is an error.
-            let (of, is_unknown) = if request.device.is_empty() {
-                let own = || {
-                    let host = || Some(self.devices.host().ok()??.id);
-                    caller.and_then(Caller::id).or_else(host)
-                };
+            // The named device, or the named surface with the device of the caller, whose settings
+            // apply if no surface has the id. The connection of a paired caller holds its id. With a
+            // device file that fails, the host gets no settings, no surface has the id, and a named
+            // device is an error.
+            let (surface, device, is_unknown) = if request.device.is_empty() {
+                let host = || Some(self.devices.host().ok()??.id);
+                let own = caller.and_then(Caller::id).or_else(host);
                 let surface = if request.surface_id.is_empty() {
                     None
                 } else {
-                    self.surface_with(surface_id(request.surface_id)?)
+                    Some(surface_id(request.surface_id)?)
                 };
-                let of = surface.map(SettingsId::Surface);
-                (of.or_else(|| own().map(SettingsId::Device)), false)
+                (surface, own, false)
             } else {
                 let name = devices::api::device_name(request.device)?;
                 let id = self
                     .devices
                     .id_of(name.as_str())
                     .map_err(|error| ConnectError::failed_precondition(error.to_string()))?;
-                (id.map(SettingsId::Device), id.is_none())
+                (None, id, id.is_none())
             };
+            // Read the settings before the names. A remove takes a surface from the device file
+            // first and deletes its settings later, so `part` still has the settings of each named
+            // surface.
+            let part = self.store.client();
             let mut reply = client_config(
-                &self.store.client(),
+                &part,
                 request.kind,
                 request.os,
-                of,
+                surface,
+                device,
                 self.devices.existing().ok().as_ref(),
                 self.devices.name_of(caller).to_string(),
             )?;

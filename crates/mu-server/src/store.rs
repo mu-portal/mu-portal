@@ -1142,8 +1142,8 @@ pub enum WorldChange {
 const ANSWER_LIMIT: Duration = Duration::from_secs(1);
 
 /// `changes`, which the engine has, with no waiting setting when the session of `world` took each
-/// of them. A session that gives no answer in [`ANSWER_LIMIT`], such as one that reads its password
-/// for a connect, counts as one with settings that wait.
+/// of them. A session that gives no answer in [`ANSWER_LIMIT`], such as one that waits for a write
+/// to a slow game, counts as one with settings that wait.
 async fn waiting(changes: Changes, portal: &Portal, world: &WorldName) -> Changes {
     let none = Changes::default().waits;
     if changes.waits == none {

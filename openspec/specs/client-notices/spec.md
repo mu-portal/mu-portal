@@ -75,7 +75,7 @@ A notice that answers a command of the user SHALL be a reply. The lines of `/lay
 - **AND** the row of the statusline holds no `layouts:`
 
 ### Requirement: An info notice shows in the statusline
-An info notice that is not a reply SHALL show in the segment `notice` of the statusline. It SHALL show with its leader and the style of `notice-info`. It SHALL show for 5 seconds by the clock of the client, from the moment the client adds it. A newer info notice SHALL replace it. The notice SHALL also be an info line in the outputs that show the stream `notices`.
+An info notice that is not a reply SHALL show in the segment `notice` of the statusline. It SHALL show with its leader and the style of `notice-info`. It SHALL show for 5 seconds by the clock of the client, from the moment the client adds it. A newer info notice SHALL replace it. The notice, except one of line-notifications, SHALL also be an info line in the outputs that show the stream `notices`.
 
 #### Scenario: A rewritten plan
 - **GIVEN** the layout in use holds the lines `output`, `output as notices right of main`, `tabs above notices`, `editor at bottom` and `statusline below editor`
@@ -125,7 +125,7 @@ A warning or an error SHALL show in the alert bar: one row over the top row of t
 - **THEN** the top row of the lines of the pane of `notices` contains `unknown command`
 
 ### Requirement: The alert bar and the statusline notice belong to a world
-Each warning or error in the alert bar, and each info notice in the statusline, SHALL belong to the world that was the current world when the notice came, or to no world when there was no current world. It SHALL show only while its world is the current world. A notice of no world SHALL show with each current world. The line of the notice SHALL stay in the notices output of its own world.
+Each warning or error in the alert bar, and each info notice in the statusline, SHALL belong to the world that was the current world when the notice came, or to no world when there was no current world. It SHALL show only while its world is the current world. The notice of a notification (line-notifications) SHALL show with each current world. A notice of no world SHALL show with each current world. The line of the notice SHALL stay in the notices output of its own world.
 
 #### Scenario: A refused line of a world that lost the focus
 - **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, and `alpha/aria` as the current world

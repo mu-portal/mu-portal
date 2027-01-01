@@ -506,7 +506,7 @@ An entry of `[world-layouts]` in `clients/global.toml` beats the field `layout` 
 
 You can change the layout while the client runs. The screen shows each change at once, and the client saves it on the server.
 
-A command that chooses a layout changes only the [surface](/guides/client/#the-surfaces-of-a-device) of your client. The other surfaces of the device keep their screens. To choose a layout for each surface of a device, use [`mu layout`](#change-a-layout-from-the-shell).
+A command that chooses a layout changes only the [surface](/guides/client/#the-surfaces-of-a-device) of your client. The other surfaces of the device keep their choices. But more than one surface can use the same layout file. So if a command changes that file, such as `/layout-save` with the name of an existing layout, the change shows on each surface that uses it. The part [Where a change is saved](#where-a-change-is-saved) says more. To choose a layout for each surface of a device, use [`mu layout`](#change-a-layout-from-the-shell).
 
 | Command | Result |
 |---|---|
@@ -730,7 +730,7 @@ For example, `mu layout output-set sidebar comms --show 'chan-*,pages'` sets the
 
 Each command takes `--server` as `mu client` does. No command starts a server.
 
-A command that chooses a layout writes the choice into the settings of the device where you run it, so it applies to each surface of that device. A surface with its own choice keeps it, and the command prints one line for it, such as `chat keeps its own layout`. To choose the layout of one surface, add `--surface <name>`:
+A command that chooses a layout writes the choice into the settings of the device where you run it, so it applies to each surface of that device. A surface that holds the same choice in its own settings keeps it, and the command prints one line for it, such as `chat keeps its own layout`. With `--world` or `--game`, the choice is the entry of that world or that game, and an entry comes before the field `layout` of a surface. So the entry also applies on a surface that sets only `layout`, and the command prints no line for that surface. To choose the layout of one surface, add `--surface <name>`:
 
 ```bash
 mu layout use side --surface chat

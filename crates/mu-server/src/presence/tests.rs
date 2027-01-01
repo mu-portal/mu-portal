@@ -287,6 +287,35 @@ fn a_report_with_no_world_keeps_the_last_world() {
 }
 
 #[test]
+fn a_late_report_of_an_older_call_keeps_the_last_world() {
+    let (rig, chat) = (Rig::new(0), surface(device("desk"), true));
+    let older = rig.attach_to(chat, used(60_000, ARIA));
+    let newer = rig.attach_to(chat, used(5_000, BRYN));
+    rig.again(&older, used(0, ARIA));
+    assert_eq!(rig.start(chat, NOW), Some(rig.id(BRYN)));
+    drop(newer);
+}
+
+#[test]
+fn an_abandoned_call_that_attaches_late_does_not_mute_the_live_call() {
+    let (rig, chat) = (Rig::new(0), surface(device("desk"), true));
+    let live = rig.attach_to(chat, used(5_000, ARIA));
+    drop(rig.attach_to(chat, used(60_000, ARIA)));
+    rig.again(&live, used(0, BRYN));
+    assert_eq!(rig.start(chat, NOW), Some(rig.id(BRYN)));
+}
+
+#[test]
+fn a_new_call_leaves_the_other_surfaces_of_the_device() {
+    let (rig, desk) = (Rig::new(0), device("desk"));
+    let [default, chat] = [false, true].map(|is_chat| surface(desk, is_chat));
+    let first = rig.attach_to(default, used(5_000, ARIA));
+    let _second = rig.attach_to(chat, used(5_000, ARIA));
+    rig.again(&first, used(0, BRYN));
+    assert_eq!(rig.start(default, NOW), Some(rig.id(BRYN)));
+}
+
+#[test]
 fn a_new_surface_has_the_time_of_its_start() {
     let (rig, desk) = (Rig::new(0), device("desk"));
     let chat = surface(desk, true);

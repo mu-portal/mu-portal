@@ -165,7 +165,8 @@ fn revoke(name: &str, yes: bool, bootstrap: &BootstrapArgs) -> Result<String, St
                 "{name}: this is the host of the server, and it stays"
             ));
         }
-        if !yes && !is_wanted(VERB, "Revoke", name, device.has_settings).await {
+        let what = format!("{name} with its surfaces");
+        if !yes && !is_wanted(VERB, "Revoke", &what, device.has_settings).await {
             return Err(format!("{name}: not revoked"));
         }
         Box::pin(answered(&server, client.revoke_device(id))).await?;
