@@ -1135,6 +1135,7 @@ async fn a_failed_read_of_the_secret_ends_the_capture() {
             depth: 0,
             streams: mu_config::stream::Streams::main(),
             metadata: Metadata::default(),
+            ways: mu_config::Ways::NONE,
         };
         journal.append(&event).unwrap();
     }

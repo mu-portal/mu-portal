@@ -1,5 +1,6 @@
 //! The task of one world: its transport, framer, hooks and handlers.
 
+use mu_config::Ways;
 use mu_config::ansi::{has_visible_text, plain};
 use mu_config::line_style::StyleRules;
 use mu_config::stream::Streams;
@@ -947,16 +948,19 @@ impl Session {
         Ok(event)
     }
 
-    /// Like [`Session::record`], for a line from the game with its metadata and its streams.
+    /// Like [`Session::record`], for a line from the game with its metadata, its streams and its
+    /// ways.
     async fn record_line(
         &mut self,
         line: &str,
         metadata: Metadata,
         streams: Streams,
+        ways: Ways,
     ) -> Result<Event, PortalError> {
         let event = NewEvent {
             metadata,
             streams,
+            ways,
             ..self.new_event(EventKind::Line, Origin::System, line, 0)
         };
         let event = self.append(&event).await?;
@@ -1004,6 +1008,7 @@ impl Session {
             depth,
             metadata: Metadata::default(),
             streams: Streams::main(),
+            ways: Ways::NONE,
         }
     }
 
@@ -2282,22 +2287,22 @@ impl Session {
                     }
                     // No rule runs on a line of a hidden reply.
                     if listed {
-                        self.record_line(&line, Metadata::player_names(), Streams::main())
-                            .await?;
+                        let (metadata, main) = (Metadata::player_names(), Streams::main());
+                        self.record_line(&line, metadata, main, Ways::NONE).await?;
                         continue;
                     }
                     // The rules see the masked line, so no stream name and no error holds the
                     // password.
                     let masked = self.masked(&line);
                     let route = self.judge.take(RuleInput::Line(&masked));
-                    let mut streams = Streams::main();
+                    let (mut streams, mut ways) = (Streams::main(), Ways::NONE);
                     if let Some(route) = route {
                         for error in &route.errors {
                             self.script_error(error.kind.name(), &error.text, 0).await?;
                         }
-                        streams = route.streams;
+                        (streams, ways) = (route.streams, route.ways);
                     }
-                    self.record_line(&line, Metadata::default(), streams)
+                    self.record_line(&line, Metadata::default(), streams, ways)
                         .await?;
                 }
                 Inbound::Prompt(prompt) if !has_visible_text(&prompt) => self.dropped_prompt(),

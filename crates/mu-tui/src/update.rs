@@ -227,6 +227,8 @@ pub enum Effect {
     },
     /// Write `text` to the clipboard of the terminal.
     ClipboardWrite(String),
+    /// Write these bytes, which are the bell, a desktop notification, or both.
+    Notify(Vec<u8>),
     /// Send the PNG `png` to the terminal as `image`, with a virtual placement of its size,
     /// before the next frame.
     TransmitImage {
@@ -272,7 +274,8 @@ pub fn update_at(model: &mut Model, now_ms: i64, msg: Msg) -> Vec<Effect> {
 /// Changes `model` for `msg` and returns the effects for the loop to perform, in order. If
 /// the screen changes with the clock and no tick of the clock waits, an effect is the wait of the
 /// next tick. Each message also takes the answers for pictures that wait in the core, because the
-/// change that names them can be lost. For the same reason it takes the answers for drafts. If an
+/// change that names them can be lost. For the same reason it takes the notifications and the
+/// answers for drafts. If an
 /// editor of a world needs a save, its draft came and no pause runs, an effect is the pause before
 /// the save. If the journal loads and no frame of its box waits, an effect is that wait. If another
 /// client runs the surface of this client now, the last effect ends this client.
@@ -282,6 +285,7 @@ pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     follow_search(model);
     model.end_search();
     effects.extend(model.take_pictures());
+    effects.extend(model.take_notifications());
     effects.extend(model.follow_drafts());
     if model.tick == TickWait::Idle && model.needs_tick() {
         model.tick = TickWait::Waiting;
@@ -352,8 +356,8 @@ fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
         Msg::Terminal(TermEvent::Mouse(mouse)) => on_mouse(model, mouse),
         Msg::Terminal(TermEvent::Paste(text)) => on_paste(model, &text),
         Msg::Terminal(TermEvent::Csi(Csi::Device(Device::DeviceAttributes(())))) => {
-            model.late.end();
-            Vec::new()
+            let held = model.late.end();
+            on_input_keys(model, held)
         }
         Msg::Terminal(TermEvent::Csi(Csi::Mode(Mode::ReportDecPrivateMode {
             mode: DecPrivateMode::Code(DecPrivateModeCode::GraphemeClustering),
@@ -390,12 +394,23 @@ const WIDTH_NOTICE: &str =
 
 fn on_probe(model: &mut Model, outcome: &Outcome) {
     model.set_caps(Caps::from(outcome));
+    model.desktop = outcome.desktop;
     if !outcome.complete {
         model.late.wait();
     }
     if !outcome.measured {
         model.say(Level::Warning, WIDTH_NOTICE, true);
     }
+}
+
+/// Handles `keys`, which the player pressed in this order.
+fn on_input_keys(model: &mut Model, keys: Vec<KeyEvent>) -> Vec<Effect> {
+    if !keys.is_empty() {
+        model.core().used();
+    }
+    keys.into_iter()
+        .flat_map(|key| on_input_key(model, key))
+        .collect()
 }
 
 /// Handles a press of `key`, unless it is a part of a late answer of the terminal. The events of
@@ -406,12 +421,7 @@ fn on_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     }
     match model.late.take(key) {
         Taken::Part => Vec::new(),
-        Taken::Keys(keys) => {
-            model.core().used();
-            keys.into_iter()
-                .flat_map(|key| on_input_key(model, key))
-                .collect()
-        }
+        Taken::Keys(keys) => on_input_keys(model, keys),
         Taken::Graphics(text) => {
             if let Some((id, message)) = probe::graphics_answer(&text)
                 && message != probe::GRAPHICS_OK

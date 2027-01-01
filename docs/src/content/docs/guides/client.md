@@ -278,6 +278,7 @@ A layer holds only these fields:
 | `[tabs]` | The table of the tab label, with the field `label` |
 | `[statusline]` | The table of the statusline, with the lists `left` and `right` |
 | `[seen]` | The table of the [rules for a seen line](#when-a-line-counts-as-seen), with the fields `idle-minutes` and `terminal-focus` |
+| `[notify]` | The table of the [notifications](#notifications), with the fields `notice`, `bell` and `desktop` |
 | `[time-dividers]` | The table of the [time dividers](#time-dividers), with the fields `date` and `reconnect` |
 | `[editor-counts]` | The table of the [counts of an editor](#the-counts-of-an-editor), with the fields `show` and `labels` |
 | `[editor-target]` | The table of the [words of a bound editor](#the-label-of-a-bound-editor), with the fields `label`, `new-page`, `no-target` and `draft-mark` |
@@ -595,19 +596,77 @@ A notice is a line from the client about the client itself, such as a refused se
 
 A system line is a line about a world, such as a connect or a disconnect. It has the leader 🔌. The table `[theme]` sets the style and the leader of each level, and of the system line.
 
-Each notice goes to the block `notices` of its world. If the layout has no block `notices`, the notice goes to `main`. A notice also shows in one more place, by its level:
+Each notice goes to the block `notices` of its world. If the layout has no block `notices`, the notice goes to `main`. The notice of a [notification](#notifications) is an exception: it goes only to an output that names the stream `notices`. A notice also shows in one more place, by its level:
 
 - An info notice shows in the segment `notice` of the statusline for 5 seconds. A reply to a command, such as the list of `/layout-list`, does not show there.
 - A warning shows in the alert bar for 10 seconds.
 - An error shows in the alert bar until you dismiss it, or until a newer warning or error of its world replaces it.
 
-The alert bar is one row over the top row of the lines of the pane of the world, which is `main` in a layout with `main`. The guide [The layout of the client](/guides/layouts/#a-second-screen) names that pane for a layout with no `main`. It shows the leader and the text in reverse, cut to the width of the pane. It moves no pane. The alert bar and the statusline notice show only while their world is the current world. A notice of no world shows with each current world.
+The alert bar is one row over the top row of the lines of the pane of the world, which is `main` in a layout with `main`. The guide [The layout of the client](/guides/layouts/#a-second-screen) names that pane for a layout with no `main`. It shows the leader and the text in reverse, cut to the width of the pane. It moves no pane. The alert bar and the statusline notice show only while their world is the current world. The notice of a [notification](#notifications) is an exception: it shows in the statusline with each current world. A notice of no world shows with each current world.
 
 Each world keeps its own warning or error, and the client keeps one more for no world. A newer warning or error replaces only the one of its own world. With a current world, the alert bar shows the newer of the notice of that world and the notice of no world. A warning of one world never hides an error of another world.
 
 Press Esc to dismiss the notice in the alert bar. If that notice hid an older one, the older notice then shows, and a second Esc dismisses it. The text stays in the block of the notices, and the editor keeps its text. With no alert bar, Esc does nothing. If a modal is open, the first Esc closes the modal, and a second Esc dismisses the notice in the alert bar. The entry is `alert-dismiss`, so a layer can bind it to another key. In arrange mode, Esc keeps its meaning of that mode.
 
 If the server starts again, the client puts each kept notice back in its block once. The alert bar and the statusline notice do not come back.
+
+## Notifications
+
+A notification tells you about a new line of a game that you did not see. A line notifies you only if a line rule with the action `notify` matches it. The guide [The configuration files](/guides/configuration/#a-notification-for-a-line) shows how to write such a rule. The rule names one or more of these ways:
+
+| Way | What the client does |
+|---|---|
+| `notice` | It shows the name of the world and the text in the segment `notice` of the statusline for 5 seconds, whichever world is the current one. If an output of the world names the stream `notices`, the text also shows there as an info notice |
+| `bell` | It rings the bell of the terminal one time. Your terminal decides what you hear or see |
+| `desktop` | It asks the terminal to show a notification of your desktop, with the name of the world and the text |
+
+For `notice`, the client puts the text only into an output whose table `show` names `notices`, or that has the name `notices` and no `show`. So an output `main` that shows each stream does not show the line of the game two times.
+
+### When a notification shows
+
+The client waits 2 seconds after the line arrives. If the line [counts as seen](#when-a-line-counts-as-seen) by then, no notification shows. So you get none for a pane that you look at, and none for a line that you read on another device. While the client loads the journal, it waits until the load ends.
+
+After a notification of a world, the next one of that world shows 10 seconds later at the earliest. It then stands for each line that you did not see since. It has the text of the newest line and the count of the other lines, such as `Bob pages: hi (+3 more)`, and it uses the ways of all these lines. Each world has its own 10 seconds.
+
+The text has no colors, and the client cuts it at 200 characters.
+
+Each client that runs decides on its own. If you are away from two devices with a client, both notify you. A client that is not connected when the line arrives does not notify you later.
+
+### Turn a way off
+
+The table `[notify]` turns a way off. Each field is `true` or `false`, and the default of each is `true`. To turn a way off on one device only, set the field in the settings of that device:
+
+```toml
+# the settings of the device laptop
+[notify]
+bell = false
+```
+
+If a rule names only ways that are off, its lines do not notify you on that device.
+
+### What the terminal must do
+
+For `desktop`, the client writes a sequence to the terminal, and the terminal shows the notification. At the start, the client asks the terminal whether it knows the sequence OSC 99. If the terminal says so within 500 milliseconds, the client uses OSC 99. Otherwise, it uses OSC 9. The documents of these terminals name the sequences:
+
+| Terminal | OSC 99 | OSC 9 |
+|---|---|---|
+| [kitty](https://sw.kovidgoyal.net/kitty/desktop-notifications/) | Yes | Yes |
+| [foot](https://manpages.debian.org/unstable/foot/foot-ctlseqs.7.en.html) | Yes | Yes |
+| [Ghostty](https://ghostty.org/docs/vt/osc/9) | No | Yes |
+| [iTerm2](https://iterm2.com/documentation-escape-codes.html) | No | Yes |
+| [WezTerm](https://wezterm.org/escape-sequences.html) | No | Yes |
+
+A terminal that knows neither sequence shows nothing, and the client cannot find that out. Your terminal or your desktop can also block notifications in its own settings.
+
+tmux does not pass the notification of the desktop on, but it takes the bell. So if you use tmux, add `bell` to `notify` in your rule.
+
+### If no notification shows
+
+- Run `mu world match` with `--notify` on the line, to see whether a rule gives it a way. The guide [The configuration files](/guides/configuration/#try-the-rules) shows an example.
+- Run `mu config show`, to see whether `[notify]` turns the way off.
+- Make sure that the line did not count as seen. A terminal that does not report its focus counts as a window with the focus. So a line in a pane that you can see counts as seen until the idle time ends, which is 10 minutes by default.
+- In tmux, set `focus-events` as [When a line counts as seen](#when-a-line-counts-as-seen) shows, so that the client learns that you left.
+- Rex on macOS does not report a change to another session of Rex. After such a change, a smaller `idle-minutes` in `[seen]` lets the notifications start sooner.
 
 ## Help and the list of commands
 

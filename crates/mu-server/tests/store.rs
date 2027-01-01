@@ -1916,6 +1916,7 @@ fn event_of(world: &str) -> mu_core::NewEvent {
         depth: 0,
         metadata: mu_core::Metadata::default(),
         streams: mu_config::stream::Streams::main(),
+        ways: mu_config::Ways::NONE,
     }
 }
 

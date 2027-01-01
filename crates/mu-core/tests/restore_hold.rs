@@ -119,6 +119,7 @@ fn new_event(text: &str) -> NewEvent {
         depth: 0,
         metadata: mu_core::Metadata::default(),
         streams: mu_config::stream::Streams::main(),
+        ways: mu_config::Ways::NONE,
     }
 }
 

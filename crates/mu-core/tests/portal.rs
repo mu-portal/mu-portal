@@ -514,6 +514,7 @@ async fn wait_on_journal_with_events_at_start() {
             depth: 0,
             metadata: mu_core::Metadata::default(),
             streams: mu_config::stream::Streams::main(),
+            ways: mu_config::Ways::NONE,
         })
         .unwrap();
     let (aria, _) = world("alpha/aria", PW);
@@ -993,6 +994,7 @@ async fn server_handlers_wait_after_a_failed_read() {
             depth: 0,
             metadata: mu_core::Metadata::default(),
             streams: mu_config::stream::Streams::main(),
+            ways: mu_config::Ways::NONE,
         })
         .unwrap();
     settle().await;
@@ -1234,6 +1236,7 @@ async fn a_journal_that_fails_in_the_pass_after_a_restore() {
         depth: 0,
         streams: mu_config::stream::Streams::main(),
         metadata: Metadata::default(),
+        ways: mu_config::Ways::NONE,
     };
     journal.append(&line).unwrap();
     let (aria, _game) = world_with_rules("alpha/aria", PW, &said("new"));

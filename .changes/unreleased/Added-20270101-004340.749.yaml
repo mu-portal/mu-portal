@@ -1,0 +1,3 @@
+kind: Added
+body: 'A line rule can notify you about a new line that you did not see. Its action `notify` takes `notice`, `bell` and `desktop`: a notice in the client, the bell of the terminal and a notification of your desktop. The table `[notify]` of a client layer turns each way off, and `mu world match --notify` shows the ways of a line.'
+time: 2027-01-01T00:43:40.74921-05:00

@@ -4885,3 +4885,163 @@ fn a_style_after_the_cut() {
         ["end 8191-8192 bold"]
     );
 }
+
+// The action `notify` of a line rule, and the flag `--notify` of `mu world match`.
+
+/// `mu world match alpha/aria --notify --config <dir>` with `lines` on stdin.
+fn match_notify(config: &Config, lines: &[&str]) -> Output {
+    let input = lines.join("\n") + "\n";
+    let args = ["world", "match", "alpha/aria", "--notify"];
+    mu_stdin(
+        &[&args[..], &["--config", config.arg()]].concat(),
+        &[],
+        input.as_bytes(),
+    )
+}
+
+/// The first field of each line that `mu world match --notify` prints for `lines`, with the
+/// `rules` in `global.toml`.
+#[track_caller]
+fn ways(rules: &str, lines: &[&str]) -> Vec<String> {
+    let text = succeeds(&match_notify(&with_rules(rules), lines));
+    first_fields(&text).into_iter().map(str::to_owned).collect()
+}
+
+/// Asserts that a rule `chan` of the game `alpha` with the TOML value `notify` fails, and that the
+/// error holds `part`.
+#[track_caller]
+fn refuses_notify(notify: &str, part: &str) {
+    let config = game_rule(&format!("pattern = \"x\"\nnotify = {notify}"));
+    fails_naming(
+        &config.list(),
+        &["games/alpha.toml", "rules.chan.notify", part],
+    );
+}
+
+#[test]
+fn a_rule_with_only_notify_loads() {
+    let config = with_rules(&rule("me", "pattern = 'Aria'\nnotify = \"bell\""));
+    let text = succeeds(&config.show("alpha/aria"));
+    let table: toml::Table = text.parse().expect("show prints TOML");
+    assert_eq!(
+        table["rules"]["me"]["notify"].as_str(),
+        Some("bell"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_unknown_way() {
+    refuses_notify("[\"bell\", \"sound\"]", "sound");
+}
+
+#[test]
+fn an_empty_list_of_ways() {
+    refuses_notify("[]", "notice, bell, desktop");
+}
+
+#[test]
+fn a_way_that_is_no_word() {
+    refuses_notify("true", "string");
+}
+
+#[test]
+fn match_notify_one_word() {
+    let config = with_rules(&rule("me", "pattern = 'Aria'\nnotify = \"bell\""));
+    assert_eq!(
+        succeeds(&match_notify(&config, &["Hi Aria"])),
+        "bell\tHi Aria\n"
+    );
+}
+
+#[test]
+fn match_notify_a_word_two_times() {
+    let rules = rule(
+        "me",
+        "pattern = 'Aria'\nnotify = [\"desktop\", \"notice\", \"desktop\"]",
+    );
+    assert_eq!(ways(&rules, &["Hi Aria"]), ["notice,desktop"]);
+}
+
+#[test]
+fn match_notify_two_rules() {
+    let rules = rule("me", "pattern = 'Aria'\nnotify = \"desktop\"")
+        + &rule("hi", "pattern = '^Hi'\nnotify = [\"desktop\", \"notice\"]");
+    assert_eq!(ways(&rules, &["Hi Aria"]), ["notice,desktop"]);
+}
+
+#[test]
+fn match_notify_two_rules_with_different_ways() {
+    let rules = rule("me", "pattern = 'Aria'\nnotify = \"bell\"")
+        + &rule("hi", "pattern = '^Hi'\nnotify = [\"desktop\", \"notice\"]");
+    assert_eq!(ways(&rules, &["Hi Aria"]), ["notice,bell,desktop"]);
+}
+
+#[test]
+fn match_notify_after_a_stop() {
+    let rules = rule("bob", "pattern = '^Bob'\nnotify = \"notice\"\nstop = true")
+        + &rule("me", "pattern = 'Aria'\nnotify = \"bell\"");
+    assert_eq!(
+        ways(&rules, &["Bob waves to Aria.", "Hi Aria"]),
+        ["notice", "bell"]
+    );
+}
+
+#[test]
+fn a_rule_with_only_notify_changes_no_stream() {
+    let config = with_rules(&rule("me", "pattern = 'Aria'\nnotify = \"bell\""));
+    assert_eq!(match_lines(&config, &["Hi Aria"]), "main\tHi Aria\n");
+}
+
+#[test]
+fn match_notify_a_capture() {
+    let rules = rule(
+        "who",
+        "pattern = '^Player Name'\nuntil = '^End'\nnotify = \"bell\"",
+    );
+    assert_eq!(
+        ways(&rules, &["Player Name", "Aria", "End"]),
+        ["bell", "", ""]
+    );
+}
+
+#[test]
+fn match_notify_in_order() {
+    let config = with_rules(&rule(
+        "me",
+        "pattern = 'Aria'\nnotify = [\"desktop\", \"bell\", \"notice\"]",
+    ));
+    assert_eq!(
+        succeeds(&match_notify(&config, &["Hi Aria", "Hi Bob"])),
+        "notice,bell,desktop\tHi Aria\n\tHi Bob\n"
+    );
+}
+
+#[test]
+fn match_notify_a_slow_pattern() {
+    let config = with_rules(&rule("slow", "pattern = '^(a|aa)+\\1b'\nnotify = \"bell\""));
+    let line = "a".repeat(40);
+    let output = match_notify(&config, &[&line]);
+    let error = stderr(&output);
+    assert_eq!(succeeds(&output), format!("\t{line}\n"));
+    // On a busy machine, the match also takes too long, which gives a second warning.
+    let limits = error
+        .lines()
+        .filter(|each| each.contains("slow") && each.contains("backtrack limit"));
+    assert_eq!(limits.count(), 1, "{error}");
+}
+
+#[test]
+fn match_notify_with_another_flag() {
+    let config = Config::base();
+    for flag in ["--styles", "--names", "--pages"] {
+        let args = ["world", "match", "alpha/aria", "--notify", flag];
+        let output = mu_with(&[&args[..], &["--config", config.arg()]].concat(), &[]);
+        let error = stderr(&output);
+        assert_eq!(output.status.code(), Some(2), "{error}");
+        assert!(
+            error.contains("--notify") && error.contains(flag),
+            "{error}"
+        );
+    }
+}

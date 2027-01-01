@@ -4,7 +4,7 @@ use mu_client::LayoutVersion;
 use mu_config::layout::Layout;
 use mu_config::{
     Echo, EditorCounts, EditorCountsTable, EditorTarget, EditorTargetTable, IdleMinutes,
-    KeyContext, Label, SeenRules, Segment, TimeDividers,
+    KeyContext, Label, SeenRules, Segment, TimeDividers, Ways,
 };
 use mu_convert::layout_file;
 use mu_proto::{Binding, GetClientConfigResponse, LayoutStep};
@@ -55,6 +55,7 @@ impl State {
         let (left, right) = self.segments_of(&reply);
         let rules = self.seen_rules_of(&reply);
         let dividers = self.dividers_of(&reply);
+        let notify = self.notify_of(&reply);
         let counts = self.counts_of(&reply);
         let target = self.editor_target_of(&reply);
         self.sight.set_rules(rules);
@@ -85,6 +86,7 @@ impl State {
             left,
             right,
             dividers,
+            notify,
             counts,
             target,
         };
@@ -214,6 +216,16 @@ impl State {
         kinds.map_or(self.configuration.dividers, |kinds| TimeDividers {
             date: kinds.date,
             reconnect: kinds.reconnect,
+        })
+    }
+
+    /// The ways of a notification of `reply`, or the last ones for a server that sends none.
+    fn notify_of(&self, reply: &GetClientConfigResponse) -> Ways {
+        let sent = reply.notify.as_option();
+        sent.map_or(self.configuration.notify, |sent| Ways {
+            notice: sent.notice,
+            bell: sent.bell,
+            desktop: sent.desktop,
         })
     }
 

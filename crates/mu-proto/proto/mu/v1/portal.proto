@@ -311,8 +311,23 @@ message Event {
   // The id of the world, as `World.id` gives it. An event of a world that the server does not list
   // any more holds the id that the journal keeps for the name.
   string world_id = 13;
+  // The ways in which the line rules notify about a line of the game. Only an event that the
+  // server sends at the moment it records the line has them. The journal stores none, so an event
+  // that a client reads later has an empty list. A client skips a value that it does not know.
+  repeated Way ways = 14;
   // The persons of a `typed` event of a bound editor, as the request of its record gave them.
-  TypedTo typed_to = 14;
+  TypedTo typed_to = 15;
+}
+
+// One way in which a client notifies the player about a line.
+enum Way {
+  WAY_UNSPECIFIED = 0;
+  // A notice in the client.
+  WAY_NOTICE = 1;
+  // The bell of the terminal, or the sound of an app.
+  WAY_BELL = 2;
+  // A notification of the desktop.
+  WAY_DESKTOP = 3;
 }
 
 enum EventKind {
@@ -556,8 +571,20 @@ message GetClientConfigResponse {
   // The name of the surface that the request names. Empty for a request that names none, and for an
   // id that no surface has.
   string surface_name = 26;
+  // The ways in which the client notifies about a line. A way that is off does not show.
+  Notify notify = 27;
   // The words that a bound editor shows about its target, and the draft mark.
-  EditorTarget editor_target = 27;
+  EditorTarget editor_target = 28;
+}
+
+// The table `[notify]` of a client: the ways in which it notifies about a line.
+message Notify {
+  // Whether the client shows a notice.
+  bool notice = 1;
+  // Whether the client rings the bell.
+  bool bell = 2;
+  // Whether the client shows a notification of the desktop.
+  bool desktop = 3;
 }
 
 // The table `[editor-target]` of a client.

@@ -15,8 +15,8 @@ use tokio::sync::Notify;
 use crate::WorldId;
 use crate::edge::{
     Change, Command, DraftAsk, DraftReply, EditId, EditKind, EntryInfo, FoundLine, Held, Level,
-    Matches, Page, PaneId, PictureAnswer, QuoteEnds, QuotePlan, Returned, SearchKinds, Seen,
-    SendMode, Sent, Snapshot, TabKey, Toward,
+    Matches, Notification, Page, PaneId, PictureAnswer, QuoteEnds, QuotePlan, Returned,
+    SearchKinds, Seen, SendMode, Sent, Snapshot, TabKey, Toward,
 };
 use crate::input::{Effect, Input};
 use crate::state::State;
@@ -367,6 +367,13 @@ impl Core {
     #[must_use]
     pub fn take_pictures(&self) -> Vec<PictureAnswer> {
         self.act(|state| state.pictures.take())
+    }
+
+    /// Takes the notifications about the lines of the games, each one time, the oldest first. The
+    /// client shows the ways `bell` and `desktop`, and the core shows the way `notice`.
+    #[must_use]
+    pub fn take_notifications(&self) -> Vec<Notification> {
+        self.act(|state| std::mem::take(&mut state.notifications))
     }
 
     /// Asks for the newest draft of the editor `editor` of `world` with the target `target` that

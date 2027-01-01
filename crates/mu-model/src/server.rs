@@ -25,6 +25,7 @@ use crate::state::State;
 use crate::state::dividers::Stamp;
 use crate::state::layout_writes::{Save, Start, Write};
 use crate::state::lines::NewLine;
+use crate::state::notify::ways_of;
 use crate::state::paced::Step;
 use crate::state::renames::Move;
 use crate::state::session::ListAge;
@@ -103,7 +104,11 @@ impl State {
             } => {
                 self.searches.journal(journal_id.as_str());
                 self.links.clear();
-                self.sight.follow_journal(journal_id, last_seq);
+                if self.sight.follow_journal(journal_id, last_seq) {
+                    self.notify.keep_up_to(last_seq);
+                } else {
+                    self.notify.keep_up_to(0);
+                }
                 // The new journal fills each history again, and the texts that waited come back
                 // after it drops the entries.
                 self.fill_reset(last_seq);
@@ -202,6 +207,7 @@ impl State {
     fn fill_again(&mut self, first: u64, last: u64) {
         self.links.clear();
         self.sight.forget_streams();
+        self.notify.keep_up_to(last);
         self.session.replay();
         // The lines of the client itself do not come from the journal, so they stay.
         let emptied = self
@@ -242,8 +248,17 @@ impl State {
                 })
                 .collect(),
         );
+        self.look_at_positions();
         // A line that another client showed can be the one that held a position of this client back.
         self.look(None);
+    }
+
+    /// Counts each waiting line that a read position of the person covers as seen.
+    fn look_at_positions(&mut self) {
+        let sight = &self.sight;
+        self.notify.look(None, |world, streams, number| {
+            sight.has_read(world, streams, number)
+        });
     }
 
     /// Starts the load of a journal with the events `first` to `last`. Another journal ends the edit
@@ -271,6 +286,9 @@ impl State {
         if let Some(load) = self.load.take() {
             self.say_ended("the journal loaded again", load.ended);
             self.look(None);
+            // The load can give a waiting line other streams, or its world another id.
+            self.look_at_positions();
+            self.notify_due();
             self.outbox.mark(StatePart::Worlds);
         }
     }
@@ -356,6 +374,7 @@ impl State {
         if new_set && keys.is_empty() && self.focused() == Some(id) {
             self.outbox.mark(StatePart::Streams);
         }
+        self.wait_to_notify(id, event, &streams);
         self.see(index, event, &streams, &keys, lost);
         let owner = Owner::World(id);
         if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
@@ -398,6 +417,18 @@ impl State {
                 );
             }
         }
+    }
+
+    /// Lets `event` of the world `id` in `streams` wait for its notification, if it has a way. An
+    /// event that waits already, which a replay gives again, takes its new streams.
+    fn wait_to_notify(&mut self, id: WorldId, event: &Event, streams: &Streams) {
+        let streams = streams.names();
+        if self.notify.move_line(id, event.seq, streams) || event.ways.is_empty() {
+            return;
+        }
+        let seen = self.sight.has_read(id, streams, event.seq);
+        let line = (event.seq, streams, event.text.as_str());
+        self.notify.add(id, line, ways_of(event), self.now, seen);
     }
 
     /// Takes `event` of the world at `index`, which goes to the panes `keys`, for the read positions
@@ -549,8 +580,7 @@ impl State {
         };
         match listed {
             Ok(_) if age == ListAge::DuringLoss => {}
-            // Only a reply that can be older than a Reset can hold the ids of another journal.
-            Ok(worlds) => self.learn(worlds, age != ListAge::BeforeReset),
+            Ok(worlds) => self.learn(worlds, age),
             Err(reason) if self.session.first_list() && !again => self.notice(
                 Level::Error,
                 &format!("could not list the worlds: {reason}"),
@@ -572,14 +602,16 @@ impl State {
     /// 2. An entry with a held id gives its world its name and its facts.
     /// 3. An entry with a new id and the name of an open world moves that world to the id.
     /// 4. Each other entry is a new world.
-    /// 5. A world whose id the list does not hold is gone until a later list holds it.
+    /// 5. A world whose id the list does not hold is gone until a later list holds it. Its lines
+    ///    that wait to notify go only with a current list, because an older one can lack a new world.
     ///
     /// The entries of step 2 go before the others, so each world that keeps its id has the name
-    /// of its entry before step 3 looks for an open world by name. With `closes` on, such a world
-    /// is also not open then. With `closes` off, the list can be older than a Reset, so it ends
-    /// the open state of a world only when it moves that world: the next list can still give
+    /// of its entry before step 3 looks for an open world by name. Such a world is also not open
+    /// then. Only a list that can be older than a Reset can hold the ids of another journal, so it
+    /// ends the open state of a world only when it moves that world: the next list can still give
     /// another name another id.
-    fn learn(&mut self, worlds: Vec<ProtoWorld>, closes: bool) {
+    fn learn(&mut self, worlds: Vec<ProtoWorld>, age: ListAge) {
+        let closes = age != ListAge::BeforeReset;
         let count = worlds.len();
         let with_id = |world: ProtoWorld| Some((WorldId::parse(&world.id)?, world));
         let listed: Vec<(WorldId, ProtoWorld)> = worlds.into_iter().filter_map(with_id).collect();
@@ -617,6 +649,9 @@ impl State {
             .collect();
         for world in gone {
             self.sight.forget(world);
+            if age == ListAge::Current {
+                self.notify.forget(world);
+            }
             self.fill_unlisted(world);
         }
         self.follow_shown();
@@ -673,6 +708,7 @@ impl State {
         }
         self.notices.move_world(from, to);
         self.sight.move_world(from, to);
+        self.notify.move_world(from, to);
         self.paced.move_world(from, to);
         self.fills.move_world(from, to);
         self.typed.move_world(from, to);

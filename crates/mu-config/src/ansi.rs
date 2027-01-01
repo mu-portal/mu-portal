@@ -23,6 +23,12 @@ pub trait Sink {
     /// One character of the text, after the map of the walk.
     fn char(&mut self, c: char);
 
+    /// One character that the map of the walk writes as U+FFFD, such as a control character. A
+    /// U+FFFD of the text itself goes to [`Self::char`].
+    fn control(&mut self) {
+        self.char(char::REPLACEMENT_CHARACTER);
+    }
+
     /// The parameter groups of one SGR sequence. A group holds the values that colons join.
     fn sgr(&mut self, groups: &[&[u16]]);
 }
@@ -32,13 +38,22 @@ struct Walker<'a, S> {
     sink: &'a mut S,
 }
 
+impl<S: Sink> Walker<'_, S> {
+    fn give(&mut self, c: char) {
+        match self.map.map(c) {
+            char::REPLACEMENT_CHARACTER if c != char::REPLACEMENT_CHARACTER => self.sink.control(),
+            out => self.sink.char(out),
+        }
+    }
+}
+
 impl<S: Sink> Perform for Walker<'_, S> {
     fn print(&mut self, c: char) {
-        self.sink.char(self.map.map(c));
+        self.give(c);
     }
 
     fn execute(&mut self, byte: u8) {
-        self.sink.char(self.map.map(char::from(byte)));
+        self.give(char::from(byte));
     }
 
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: char) {

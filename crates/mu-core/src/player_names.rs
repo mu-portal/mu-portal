@@ -378,6 +378,7 @@ mod tests {
             depth: 0,
             metadata: crate::metadata::Metadata::default(),
             streams: Streams::main(),
+            ways: mu_config::Ways::NONE,
         };
         let settings = NameSettings {
             names: Names::default(),

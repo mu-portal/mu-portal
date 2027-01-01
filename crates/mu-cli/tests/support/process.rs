@@ -152,6 +152,31 @@ pub async fn wait_until<T>(
         .unwrap_or_else(|elapsed| panic!("no {what} within {bound:?}: {elapsed}"))
 }
 
+/// Reads `stream` from its start to the game line `text`, and gives every event it read.
+pub async fn read_to(stream: &mut mu_client::EventStream, text: &str) -> Vec<mu_proto::Event> {
+    let messages = futures::stream::unfold(stream, |stream| async move {
+        let message = stream.next().await.unwrap()?;
+        Some((message, stream))
+    });
+    let events = futures::StreamExt::filter_map(messages, |message| {
+        std::future::ready(match message.message {
+            Some(mu_proto::__buffa::oneof::subscribe_response::Message::Event(event)) => {
+                Some(*event)
+            }
+            _ => None,
+        })
+    });
+    let mut read = Vec::new();
+    read_until(
+        std::pin::pin!(events),
+        text,
+        |event| event.kind == mu_proto::EventKind::EVENT_KIND_LINE && event.text == text,
+        &mut read,
+    )
+    .await;
+    read
+}
+
 /// A temporary directory with mode 0700, which a socket can go in.
 pub fn private_tempdir() -> TempDir {
     use std::os::unix::fs::PermissionsExt as _;
@@ -928,6 +953,8 @@ pub enum Answers {
     Kitty,
     /// The answers of [`Self::Late`], and the kitty keyboard flags as 0.
     LateKitty,
+    /// The default answers, and the answer of a terminal that knows the notification OSC 99.
+    Osc99,
 }
 
 impl Answers {
@@ -941,7 +968,16 @@ impl Answers {
 }
 
 /// The queries of the probe that the pseudo-terminal answers.
-const QUERIES: [&[u8]; 4] = [b"\x1b[6n", b"\x1b[c", b"\x1b[?2027$p", b"\x1b[?u"];
+const QUERIES: [&[u8]; 5] = [
+    b"\x1b[6n",
+    b"\x1b[c",
+    b"\x1b[?2027$p",
+    b"\x1b[?u",
+    OSC_99_QUERY,
+];
+
+/// The query for the notification OSC 99.
+const OSC_99_QUERY: &[u8] = b"\x1b]99;i=mu:p=?;\x1b\\";
 
 // The client draws each frame as one synchronized update, mode 2026. As a terminal with the mode
 // does, the pseudo-terminal shows no byte of an update before its end, so a test that waits on
@@ -1038,13 +1074,11 @@ impl Answerer {
             out.extend(answer);
         }
         // An escape near the end can start a query, or the begin or the end of an update, that
-        // the next read completes. A whole sequence is no start: the loop above took each whole
-        // query, and `shown` reads each whole begin and end.
-        let keep = self
-            .pending
-            .iter()
-            .rposition(|&byte| byte == 0x1b)
-            .filter(|&at| {
+        // the next read completes. A query can hold a second escape, so the first escape that fits
+        // counts. A whole sequence is no start: the loop above took each whole query, and `shown`
+        // reads each whole begin and end.
+        let keep = (0..self.pending.len())
+            .find(|&at| {
                 let tail = &self.pending[at..];
                 QUERIES
                     .iter()
@@ -1088,6 +1122,10 @@ impl Answerer {
             b"\x1b[c" if self.answers.late() => b"\x1b_Gi=31;OK\x1b\\\x1b[?62;22c".to_vec(),
             b"\x1b[?u" => match self.answers {
                 Answers::Kitty | Answers::LateKitty => b"\x1b[?0u".to_vec(),
+                _ => Vec::new(),
+            },
+            OSC_99_QUERY => match self.answers {
+                Answers::Osc99 => b"\x1b]99;i=mu:p=?;p=title,body\x1b\\".to_vec(),
                 _ => Vec::new(),
             },
             b"\x1b[c" => b"\x1b[?62;22c".to_vec(),

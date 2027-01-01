@@ -3,13 +3,14 @@
 //! The probe writes every query in one write. An answer is the reply of the terminal to a query.
 //! The probe asks for the state of mode 2027, sets the mode, writes one grapheme of each width
 //! class with a cursor position query after each, asks whether the terminal draws kitty images,
-//! and ends with DA1. Every terminal answers DA1, so its answer ends the answers.
+//! asks for the flags of its keyboard mode, asks whether it knows the notification OSC 99, and ends
+//! with DA1. Every terminal answers DA1, so its answer ends the answers.
 //!
 //! The probe reads the answers itself, before the Termina event reader starts. The event reader
 //! gives the kitty graphics answer as keys, and its parser loses an answer that follows a stray
 //! ESC. The probe cuts the input into frames by the byte classes of ECMA-48 and by its own rule for
 //! a broken sequence. It gives each complete CSI to a Termina parser alone. It decodes the kitty
-//! graphics answer itself.
+//! graphics answer and the answer about OSC 99 itself.
 
 use std::fs::File;
 use std::io::{self, IsTerminal, Write};
@@ -23,6 +24,7 @@ use termina::escape::csi::{
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 use termina::{Event, Parser};
 
+use crate::notify::{self, Desktop};
 use crate::screen;
 use crate::width::Profile;
 
@@ -67,6 +69,7 @@ pub fn queries() -> Vec<u8> {
     out.push_str("\r\x1b[2K");
     out.push_str(GRAPHICS_QUERY);
     out.push_str(KEYBOARD_QUERY);
+    out.push_str(notify::QUERY);
     out.push_str("\x1b[c");
     out.into_bytes()
 }
@@ -92,6 +95,8 @@ pub enum Answer {
     Graphics(bool),
     /// The answer to the query of the kitty keyboard flags, so the terminal knows the protocol.
     Keyboard,
+    /// The answer to the query for OSC 99, so the terminal knows OSC 99.
+    Osc99,
     /// Primary device attributes, the last answer.
     Da1,
 }
@@ -106,6 +111,9 @@ pub struct Framed {
 }
 
 const ESC: u8 = 0x1b;
+
+/// BEL, which ends an OSC as ESC `\` does.
+const BEL: u8 = 0x07;
 
 /// Whether `b` is a final byte of a CSI, 0x40 to 0x7E.
 #[must_use]
@@ -136,6 +144,10 @@ pub enum Skip {
     Apc,
     /// The rest of an APC after an ESC at the end of the last read. A `\` ends it.
     ApcEsc,
+    /// The rest of an OSC, up to its BEL or ESC `\`.
+    Osc,
+    /// The rest of an OSC after an ESC at the end of the last read. A `\` ends it.
+    OscEsc,
     /// The text of a bracketed paste, up to [`PASTE_END`]. The framer holds the whole text in
     /// `pending` and gives it as one paste event, so a paste of any length that ends while the
     /// framer reads is one edit.
@@ -149,17 +161,18 @@ pub const PASTE_START: &[u8] = b"\x1b[200~";
 pub const PASTE_END: &[u8] = b"\x1b[201~";
 
 /// Adds `read` to `pending` and frames the bytes of `pending` that make whole frames. A frame is
-/// a complete CSI, an APC, a broken sequence, or a run of other bytes. A CSI or APC with no end,
-/// an ESC with at most one byte after it, and the first bytes of a UTF-8 character stay in
-/// `pending` for the next read. `pending` holds at most [`PENDING_MAX`] bytes, except for the text of an open bracketed
-/// paste. If an open CSI or
-/// APC grows past that limit, the framer drops its bytes, and `skip` makes it drop each byte of
-/// the later reads up to the end of that sequence.
+/// a complete CSI, an APC, an OSC, a broken sequence, or a run of other bytes. A CSI, an APC or an
+/// OSC with no end, an ESC with at most one byte after it, and the first bytes of a UTF-8 character
+/// stay in `pending` for the next read. `pending` holds at most [`PENDING_MAX`] bytes, except for
+/// the text of an open bracketed paste. If an open CSI, APC or OSC grows past that limit, the framer
+/// drops its bytes, and `skip` makes it drop each byte of the later reads up to the end of that
+/// sequence.
 ///
-/// - A complete CSI goes alone to a Termina parser. A cursor position, DECRPM or DA1 event is an
-///   [`Answer`]. Each other event is input.
+/// - A complete CSI goes alone to a Termina parser. A cursor position, DECRPM or DA1 event, or a
+///   report of the keyboard flags, is an [`Answer`]. Each other event is input.
 /// - An APC is the graphics answer, or it is dropped.
-/// - An ESC inside an open CSI or APC, or a byte outside the bytes of a CSI, ends the sequence
+/// - An OSC is the answer to the query for OSC 99, or it is dropped.
+/// - An ESC inside an open CSI, APC or OSC, or a byte outside the bytes of a CSI, ends the sequence
 ///   as broken. The keys of its bytes are input, and a new frame starts after them.
 /// - [`PASTE_START`] starts a paste. Its text stays in `pending` up to [`PASTE_END`], and then
 ///   it is one paste event.
@@ -218,7 +231,7 @@ fn frame_to_paste(pending: &mut Vec<u8>, skip: &mut Skip, framed: &mut Framed) -
     let mut at = 0;
     while at < pending.len() {
         let next = pending.get(at + 1);
-        if pending[at] != ESC || !matches!(next, None | Some(b'[' | b'_')) {
+        if pending[at] != ESC || !matches!(next, None | Some(b'[' | b'_' | b']')) {
             at += 1;
             continue;
         }
@@ -245,6 +258,11 @@ fn frame_to_paste(pending: &mut Vec<u8>, skip: &mut Skip, framed: &mut Framed) -
                     .extend(graphics(&String::from_utf8_lossy(&rest[2..len - 2])));
                 len
             }
+            Scan::Osc { text, len } => {
+                let known = notify::is_answer(&rest[2..text]);
+                framed.answers.extend(known.then_some(Answer::Osc99));
+                len
+            }
             Scan::Broken(len) => {
                 framed.events.extend(broken(&rest[..len]));
                 len
@@ -263,6 +281,8 @@ fn frame_to_paste(pending: &mut Vec<u8>, skip: &mut Skip, framed: &mut Framed) -
         *skip = match (pending[1], pending.last()) {
             (b'_', Some(&ESC)) => Skip::ApcEsc,
             (b'_', _) => Skip::Apc,
+            (b']', Some(&ESC)) => Skip::OscEsc,
+            (b']', _) => Skip::Osc,
             _ => Skip::Csi,
         };
         pending.clear();
@@ -280,7 +300,7 @@ fn skipped(skip: &mut Skip, read: &[u8], pending: &mut Vec<u8>) -> usize {
     }
     for (at, &byte) in read.iter().enumerate() {
         match (*skip, byte) {
-            (Skip::Apc, ESC) => match read.get(at + 1) {
+            (Skip::Apc | Skip::Osc, ESC) => match read.get(at + 1) {
                 Some(b'\\') => {
                     *skip = Skip::Nothing;
                     return at + 2;
@@ -289,19 +309,20 @@ fn skipped(skip: &mut Skip, read: &[u8], pending: &mut Vec<u8>) -> usize {
                     *skip = Skip::Nothing;
                     return at;
                 }
+                None if *skip == Skip::Osc => *skip = Skip::OscEsc,
                 None => *skip = Skip::ApcEsc,
             },
-            (Skip::Apc, _) => {}
-            (Skip::Csi, _) if is_csi_body(byte) => {}
-            (Skip::ApcEsc, b'\\') => {
+            (Skip::ApcEsc | Skip::OscEsc, b'\\') | (Skip::Osc, BEL) => {
                 *skip = Skip::Nothing;
                 return at + 1;
             }
+            (Skip::Apc | Skip::Osc, _) => {}
+            (Skip::Csi, _) if is_csi_body(byte) => {}
             (Skip::Csi, _) if is_csi_final(byte) => {
                 *skip = Skip::Nothing;
                 return at + 1;
             }
-            (Skip::ApcEsc, _) => {
+            (Skip::ApcEsc | Skip::OscEsc, _) => {
                 *skip = Skip::Nothing;
                 pending.push(ESC);
                 return at;
@@ -341,7 +362,7 @@ pub fn flush(pending: &[u8]) -> Vec<Event> {
     broken(pending)
 }
 
-/// How a sequence that starts with ESC `[` or ESC `_` ends.
+/// How a sequence that starts with ESC `[`, ESC `_` or ESC `]` ends.
 enum Scan {
     /// It has no end yet.
     Open,
@@ -349,18 +370,37 @@ enum Scan {
     Csi(usize),
     /// A complete APC of this many bytes.
     Apc(usize),
+    /// A complete OSC of `len` bytes, whose text ends before the byte `text`.
+    Osc {
+        /// The index of the first byte of its end.
+        text: usize,
+        /// The count of its bytes.
+        len: usize,
+    },
     /// A sequence of this many bytes that another byte ended before its end.
     Broken(usize),
 }
 
 fn scan(buf: &[u8]) -> Scan {
-    let apc = buf[1] == b'_';
+    let (apc, osc) = (buf[1] == b'_', buf[1] == b']');
     for (at, &byte) in buf.iter().enumerate().skip(2) {
         match byte {
             ESC if apc && buf.get(at + 1) == Some(&b'\\') => return Scan::Apc(at + 2),
-            ESC if apc && at + 1 == buf.len() => return Scan::Open,
+            ESC if osc && buf.get(at + 1) == Some(&b'\\') => {
+                return Scan::Osc {
+                    text: at,
+                    len: at + 2,
+                };
+            }
+            BEL if osc => {
+                return Scan::Osc {
+                    text: at,
+                    len: at + 1,
+                };
+            }
+            ESC if (apc || osc) && at + 1 == buf.len() => return Scan::Open,
             ESC => return Scan::Broken(at),
-            _ if apc => {}
+            _ if apc || osc => {}
             b if is_csi_final(b) => return Scan::Csi(at + 1),
             b if is_csi_body(b) => {}
             _ => return Scan::Broken(at),
@@ -460,13 +500,16 @@ pub struct Outcome {
     pub graphics: bool,
     /// The keyboard protocol of the terminal, from the query of the kitty keyboard flags.
     pub keyboard: KeyboardProtocol,
+    /// The sequence of a desktop notification. It is OSC 99 only if the terminal answered the
+    /// query for it before DA1.
+    pub desktop: Desktop,
     /// True if DA1 answered, so every answer came.
     pub complete: bool,
     /// True if the cursor answers gave the width of each grapheme of [`GRAPHEMES`]. If false,
     /// every class keeps the `unicode-width` value.
     pub measured: bool,
-    /// The bytes of an answer that the deadline cut, when DA1 did not come: an open CSI, or a lone
-    /// ESC. The rest of the answer comes as keys.
+    /// The bytes of an answer that the deadline cut, when DA1 did not come: an open CSI, the start of
+    /// an answer about OSC 99, or a lone ESC. The rest of the answer comes as keys.
     pub open: Vec<u8>,
     /// True if `COLORTERM` says that the terminal draws 24-bit colors. No answer gives it, so
     /// [`run`] reads it.
@@ -489,9 +532,10 @@ impl Outcome {
                     mode: DecPrivateMode::Code(DecPrivateModeCode::GraphemeClustering),
                     setting,
                 } => outcome.grapheme_mode = Some(setting),
-                Answer::Mode { .. } => {}
                 Answer::Graphics(ok) => outcome.graphics = ok,
                 Answer::Keyboard => outcome.keyboard = KeyboardProtocol::Kitty,
+                Answer::Osc99 if !outcome.complete => outcome.desktop = Desktop::Osc99,
+                Answer::Mode { .. } | Answer::Osc99 => {}
                 Answer::Da1 => outcome.complete = true,
             }
         }
@@ -578,8 +622,9 @@ fn write_and_read(
 ///
 /// The text of a paste that is still open at the end is one paste event. The first bytes of a
 /// cut end mark or of a cut UTF-8 character at its end are dropped, and the rest of the paste
-/// reaches the event reader as keys. Else, if DA1 did not come, an open CSI or a lone ESC at the
-/// end is in [`Outcome::open`]. Every other byte that the framer still holds is input.
+/// reaches the event reader as keys. Else, if DA1 did not come, an open CSI, an open OSC that can
+/// be an answer about OSC 99, or a lone ESC at the end is in [`Outcome::open`]. Every other byte
+/// that the framer still holds is input.
 ///
 /// # Errors
 ///
@@ -609,6 +654,11 @@ pub fn read_answers(
         events.extend(framed.events);
     }
     let mut outcome = Outcome::learn(&answers);
+    let cut = match pending.as_slice() {
+        [ESC] | [ESC, b'[', ..] => true,
+        [ESC, b']', text @ ..] => notify::can_be_answer(text),
+        _ => false,
+    };
     if skip == Skip::Paste {
         // The rest of a paste that did not end in time reaches the event reader as keys. The
         // first bytes of a cut end mark or of a cut UTF-8 character are dropped.
@@ -616,7 +666,7 @@ pub fn read_answers(
         if !text.is_empty() {
             events.push(Event::Paste(String::from_utf8_lossy(text).into_owned()));
         }
-    } else if !outcome.complete && matches!(pending.as_slice(), [ESC] | [ESC, b'[', ..]) {
+    } else if !outcome.complete && cut {
         outcome.open = pending;
     } else {
         events.extend(flush(&pending));

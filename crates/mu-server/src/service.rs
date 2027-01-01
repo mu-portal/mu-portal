@@ -468,6 +468,13 @@ pub fn client_config(
             ..Default::default()
         }
         .into(),
+        notify: proto::Notify {
+            notice: config.notify.notice,
+            bell: config.notify.bell,
+            desktop: config.notify.desktop,
+            ..Default::default()
+        }
+        .into(),
         time_dividers: proto::TimeDividers {
             date: config.time_dividers.date,
             reconnect: config.time_dividers.reconnect,
@@ -2420,6 +2427,7 @@ mod tests {
                 depth: 0,
                 metadata: mu_core::Metadata::default(),
                 streams: mu_config::stream::Streams::main(),
+                ways: mu_config::Ways::NONE,
             })
             .unwrap();
     }

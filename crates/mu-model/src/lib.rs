@@ -39,11 +39,11 @@ pub use edge::{
     ALL_WORLDS, AlertId, AlertInfo, Arg, ArgKind, AroundInfo, Bounds, Change, Changed, Command,
     Configuration, Divider, DraftAsk, DraftRefusal, DraftReply, EditId, EditInfo, EditKind,
     EntryCall, EntryInfo, FindResult, FoundLine, Front, Held, KeyBinding, LayoutId, LayoutInfo,
-    Level, Line, LineKind, LoadInfo, Match, Matches, NewDay, NewLines, NoticeInfo, Owner,
-    PacedInfo, Page, PaneId, PaneInfo, PaneKey, PaneSwap, Picture, PictureAnswer, PictureFailure,
-    PictureResult, Place, QuoteEnds, QuotePlan, Reconnect, Returned, ReturnedFor, SearchInfo,
-    SearchKinds, Seen, SendMode, Sender, Sent, ShownTab, Snapshot, StatePart, StyleRun, StyledText,
-    TabFront, TabId, TabInfo, TabKey, TabPart, TextStyle, Toward, WorldInfo, WorldMove,
+    Level, Line, LineKind, LoadInfo, Match, Matches, NewDay, NewLines, NoticeInfo, Notification,
+    Owner, PacedInfo, Page, PaneId, PaneInfo, PaneKey, PaneSwap, Picture, PictureAnswer,
+    PictureFailure, PictureResult, Place, QuoteEnds, QuotePlan, Reconnect, Returned, ReturnedFor,
+    SearchInfo, SearchKinds, Seen, SendMode, Sender, Sent, ShownTab, Snapshot, StatePart, StyleRun,
+    StyledText, TabFront, TabId, TabInfo, TabKey, TabPart, TextStyle, Toward, WorldInfo, WorldMove,
     WorldStatus, other_target,
 };
 pub use input::{
