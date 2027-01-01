@@ -283,12 +283,12 @@ A pane keeps at most 32 tabs beside `all`. A line whose key gets no tab past tha
 
 #### Reply from a tab
 
-`pane-tab-send <text>` sends a page to the persons of the tab that shows. It takes the tab in front of the one pane on the screen with `group = "player"`. It puts the names and the text into the page form of the world of the tab. Then it sends the result to that world as a typed line. The page form is the key `names.reply` of the world, such as `page {names}={text}`. mu joins the names with `, `. The guide [The configuration](/guides/configuration/#the-names-of-players) describes the key. For example, with the tab `Bob` in front, `/pane-tab-send see you` sends `page Bob=see you`. An input script of the world can still change the line, as for each typed line.
+`pane-tab-send <text>` sends a page to the persons of the tab that shows. If the editor with the input focus is [bound to an output](#an-editor-for-the-pages), it takes the tab in front of that output. If not, it takes the tab in front of the one pane on the screen with `group = "player"`. It puts the names and the text into the page form of the world of the tab. Then it sends the result to that world as a typed line. The page form is the key `names.reply` of the world, such as `page {names}={text}`. mu joins the names with `, `. The guide [The configuration](/guides/configuration/#the-names-of-players) describes the key. For example, with the tab `Bob` in front, `/pane-tab-send see you` sends `page Bob=see you`. An input script of the world can still change the line, as for each typed line.
 
 `pane-tab-send` sends nothing, gives a warning that names the reason and keeps the text in the editor in each of these cases:
 
 - It has no text.
-- No pane on the screen has an output with `group = "player"` in front, or two such panes are on the screen.
+- No pane on the screen has an output with `group = "player"` in front, or two such panes are on the screen and the editor with the input focus is not bound.
 - The tab `all` is in front.
 - The world of the tab is no longer in the list of the worlds.
 - The world of the tab has no page form, because its `names.reply` is empty.
