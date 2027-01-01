@@ -17,7 +17,7 @@ The file `explore.md` of this change holds the facts, the choices of the owner a
 - A comparison of the findings of Entire with the findings of CodeRabbit runs for five pull requests that implement a change. One issue with the label `kind:decision` collects the counts. Then the owner decides about CodeRabbit.
 - The gates of Entire are on as a report of what is ready. GitHub still merges, under the checks `ci-ok` and `merge-gate`. The owner arms the auto-merge of GitHub or merges by hand, and an agent does neither.
 - At the start of a task, a lane reads the intents of the running sessions with `entire session intents`. The check for live streams stays as it is.
-- The tracking audit reads the trails. It reports an issue at In progress that no running trail names, a running trail that names an issue that is not in work, and two running trails that name one issue.
+- The tracking audit reads the trails. It reports an issue at In progress that no running trail names, a running trail that names an issue that waits at Parked or Next or is not on the board, and two running trails that name one issue. A running trail that names a Done issue is no gap, because the branch of an archive joins the trail of its issue.
 - A new Contributing page, "Entire", holds these rules. The pages "Review and merge" and "OpenSpec and the GitHub Project" change with it, and a new decision page records the choice. `AGENTS.md` and the apply guidance in `openspec/config.yaml` point to the new page.
 - The step that sets In progress by hand stays in this change. A later edit removes it, after an automation sets the status from the events of a pull request.
 
@@ -27,13 +27,13 @@ The file `explore.md` of this change holds the facts, the choices of the owner a
 - The title of a trail is a conventional commit title, because Entire uses it as the title of the first draft pull request. For a branch that joins the trail later, Entire uses the name of the branch as the title. The job `commits` of CI then fails until the lane corrects the title.
 - The limit for findings is Medium. A pull request with an open finding of Medium, High or Critical does not get the label `review-ready`.
 - If the fix of a finding brings a new finding of Medium or higher two times, the lane stops and asks the owner.
-- A finding that Entire marks as stale does not count. Entire marks a finding as stale after a push changes its code, and the review agents read the new commit again.
+- A stale finding of a preset does not count. Entire marks a finding as stale after a push changes its code, and a preset reads the new commit again. No push starts a custom agent again, so the lane resolves or dismisses each open finding of a custom agent from Medium, also a stale one.
 - The rule about findings holds for each pull request that an agent works on, but not for a pull request of Renovate. The two custom agents run only for a pull request that implements a change, as the CodeRabbit review does. For any other pull request they run only if the owner asks.
 - The two presets run at each push and cost nothing within the fair use of Entire. A custom agent costs credit, so no push starts it. A lane starts it with `entire trail rerun-review --agent <id>`. The owner chooses its model and its budget.
 - At a limit of the review agents, the lane tells the owner. Nobody turns on a paid agent without the owner.
 - The gates report only: findings from Medium, the check `ci-ok`, and whether the branch is up to date. The human review gate is off. No gate stops a merge on GitHub.
 - The push trigger of the two presets leaves out the branches of Renovate.
-- The audit reads the project of Entire from the variable `MU_ENTIRE_PROJECT`, with the default `gh/mu-portal`. If the audit cannot read the trails, it prints one line that says so, checks the rest, and exits with status 1.
+- The audit reads the project of Entire from the variable `MU_ENTIRE_PROJECT`, with the default `gh/mu-portal`. If the audit cannot read the trails, it prints one line that starts with `trails-not-read` and gives the reason, reports the other gaps, and exits with status 1.
 - An intent, a title and a finding hold nothing private, because nothing shows who can read a trail besides a person with a login of Entire.
 - CI does not change. It runs for a draft as for a ready pull request, so a lane pushes a finished unit of work, and not each small step.
 
@@ -58,7 +58,7 @@ The tasks of this change open one issue for each of the first, second, fourth an
 
 - A project usually keeps the state of a piece of work in one tracker. Here the trail holds the running work and the issue holds the backlog, because a trail has no milestone, no label and no order.
 - A gate of Entire usually stops a merge. Here it is a report, because Entire cannot merge a repository that it mirrors from GitHub.
-- A review agent usually gets its instructions in the settings of the review service. Here each custom agent reads its text from the checkout, so that a rule has one place.
+- A review agent usually gets its instructions in the settings of the review service. Here each custom agent reads its text from the checkout, and that text points to the pages, so that a rule has one place.
 
 ## Capabilities
 
@@ -74,9 +74,10 @@ None.
 
 - `.agents/skills/tracking-audit/audit.py`, `test_audit.py` and `SKILL.md`: the trail checks and their tests.
 - `openspec/config.yaml`: the apply guidance.
-- `AGENTS.md`: one line for the intents, and one pointer to the new page. The block that `entire stream init-agents` writes does not change.
+- `.github/pull_request_template.md`: the comment about the line `Closes`, only if the test of the Project workflow shows that a draft must write `Part of`.
+- `AGENTS.md`: one pointer to the new page. The block that `entire stream init-agents` writes does not change.
 - `docs/src/content/docs/contributing/`: the new page `entire.md`, and the pages `review.md` and `openspec.md`.
 - `docs/src/content/docs/decisions/`: a new page for the decision.
-- `.entire/agents/`: the two texts of the custom agents.
+- `.agents/review/`: the two texts of the custom agents.
 - The settings of Entire for the project, which only the owner can change: the two custom agents, the branch filter of the presets and the gates.
 - No Rust code, no stored data and no dependency changes. No user of `mu` can see the change, so it needs no change note.
