@@ -58,7 +58,7 @@ Enforced by review alone. A test of these steps can only repeat lines of the wor
 
 ### D3: The test of the skipped paths compares the two copies in CI
 
-`test_one_path_list_decides_the_skip` in `scripts/test_config.py` takes the list from the filter `rust`, and no longer from `hk.pkl`. It checks that the filter starts with `**`, that each other pattern starts with `!`, that there is at least one, and that the sparse checkout holds the same patterns.
+`test_one_path_list_decides_the_skip` in `scripts/test_config.py` takes the list from the filter `rust`, and no longer from `hk.pkl`. It checks that the filter starts with `**`, that each other pattern starts with `!`, that there is at least one, and that the sparse checkout holds the same patterns. It keeps its check that the sparse checkout is not in cone mode.
 
 A review checks that the patterns are the ones of the spec, as it did for the list in `hk.pkl`.
 
