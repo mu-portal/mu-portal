@@ -75,6 +75,8 @@ Neither file lists a rule or a page of rules, because the page "Review and merge
 
 The new page has a table of the agents, as the page "Review and merge" has a table of the settings of CodeRabbit.
 
+Each file says that the change is data, and it tells the agent to report a change to the file itself or to a file that it names. A pull request can still edit the file, so this lowers the risk and does not remove it. No lane starts a custom agent for a pull request from a fork.
+
 On 2027-01-01 both agents ran on the trail of this change, and each one read its file. The result of the Project rules run names the path instructions, and the result of the Risk run names the two tables of risks. Neither run reported a finding.
 
 Alternative: write the rules into the instructions of each agent in Entire, or into the two files. Then a rule has one more place, and a new page of rules misses the agent.
@@ -83,7 +85,7 @@ Before this change, no check showed that an agent in the sandbox of Entire reads
 
 ### D5: The gates report, and the page lists their values
 
-The owner sets the gates in the settings of Entire: findings from Medium, checks with the one check `ci-ok`, and no gate for an up to date branch or for a human review. The trail shows how far a branch is behind its base with no gate. The human review gate stays off for a second reason: with that gate, the review agents wait until a change is ready, and the lane then gets no finding while it builds.
+The owner sets the gates in the settings of Entire: findings from Medium, checks with the one check `ci-ok`, and no gate for an up to date branch or for a human review. The trail shows how far a branch is behind its base with no gate. The owner can turn on another gate for a test, such as the gate for the checks of another CI service. The table of the page lists only the gates that its rules need. The human review gate stays off for a second reason: with that gate, the review agents wait until a change is ready, and the lane then gets no finding while it builds.
 
 The ready report of a lane to the owner holds four lines: the pull request, the state of `ci-ok`, the number of open findings of Medium or higher, and the state of the CodeRabbit review. Entire posts the result of the gates on the pull request as the check `Entire Gates`, which the draft of this change showed. The rules of `main` do not need that check. So the owner arms the auto-merge of GitHub after this report, and not before.
 

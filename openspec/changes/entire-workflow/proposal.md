@@ -24,7 +24,7 @@ The file `explore.md` of this change holds the facts, the choices of the owner a
 
 - The first line of the intent of a trail is `Issue: #<number>`. It names the work item for a person who reads the list of the trails. No program reads it in this change.
 - A draft pull request writes `Closes #<number>` from the start. If the Project sets In review for a draft, the board shows In review while the lane builds.
-- The title of a trail is a conventional commit title, because Entire uses it as the title of the first draft pull request. For a branch that joins the trail later, Entire uses the name of the branch as the title. The job `commits` of CI then fails until the lane corrects the title.
+- The title of a trail is a conventional commit title, the same as the title of its pull request. Entire can use the name of the branch as the title of a draft pull request. The job `commits` of CI then fails until the lane corrects the title.
 - The limit for findings is Medium. A pull request with an open finding of Medium or High does not get the label `review-ready`.
 - If the fix of a finding brings a new finding of Medium or higher two times, the lane stops and asks the owner.
 - A stale finding of a preset does not count. Entire marks a finding as stale after a push changes its code, and a preset reads the new commit again. No push starts a custom agent again, so the lane resolves or dismisses each open finding of a custom agent from Medium, also a stale one.
@@ -74,8 +74,9 @@ None.
 
 - `openspec/config.yaml`: the apply guidance.
 - `AGENTS.md`: one pointer to the new page. The block that `entire stream init-agents` writes does not change.
-- `docs/src/content/docs/contributing/`: the new page `entire.md`, and the pages `review.md` and `openspec.md`.
+- `docs/src/content/docs/contributing/`: the new page `entire.md`, and the pages `review.md` and `openspec.md`. Two sentences of the page `build.md` change, because a pull request is now a draft from the start.
+- `CONTRIBUTING.md`: the list of the pages names the new page.
 - `docs/src/content/docs/decisions/`: a new page for the decision.
 - `.agents/review/`: the two texts of the custom agents.
-- The settings of Entire for the project, which only the owner can change: the two custom agents, the branch filter of the presets and the gates.
+- The settings of Entire for the project, which only the owner can change: the two custom agents and the gates.
 - No Rust code, no stored data and no dependency changes. No user of `mu` can see the change, so it needs no change note.

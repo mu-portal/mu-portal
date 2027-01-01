@@ -40,7 +40,7 @@ A commit message follows the [Conventional Commits](https://www.conventionalcomm
 
 ## Run the tests of what changed
 
-Before you open a pull request, run the tasks for the files that you changed. CI runs the other tasks, so you do not have to.
+Before you mark a pull request ready, run the tasks for the files that you changed. If you open a pull request that is no draft, run them before you open it. CI runs the other tasks, so you do not have to.
 
 | You changed | Run |
 |---|---|
@@ -312,7 +312,7 @@ To ask for macOS, write this line in the description of the pull request:
 Check on macOS: yes
 ```
 
-A reason can follow on the same line. The words inside a sentence or inside a comment of one line do not count. Write the line before you open the pull request. If you add it later, the edit starts CI again, and the job then runs on both systems. But the green `ci-ok` of an earlier run stays valid until the new run starts its checks, so do not merge before that. If you run an older run again, it reads the older description. The line does not start the job for a change of only skipped paths.
+A reason can follow on the same line. The words inside a sentence or inside a comment of one line do not count. Write the line before you open the pull request. For a draft that Entire opened, write it in the edit that corrects the title and the description. If you add it later, the edit starts CI again, and the job then runs on both systems. But the green `ci-ok` of an earlier run stays valid until the new run starts its checks, so do not merge before that. If you run an older run again, it reads the older description. The line does not start the job for a change of only skipped paths.
 
 Ask for macOS if your change can differ there with no platform condition in the file. Examples are the pseudo-terminal, signals, sockets, file names, the order of a directory listing, and a shell or Lua file that a test runs. If nobody asks, such a difference can reach `main` with no failed check. It then shows in the next run on macOS, at the latest in the pull request of the next release. That pull request changes the version in `Cargo.toml`, which is a build file, so it always runs on both systems. A release needs a check that passed on both.
 

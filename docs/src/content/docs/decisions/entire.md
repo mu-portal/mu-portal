@@ -2,12 +2,12 @@
 title: Entire
 description: What Entire does in the workflow of the project, and what stays on GitHub.
 sidebar:
-  order: 45
+  order: 46
 ---
 
 ## Decision
 
-Entire does four jobs in this project: it records the agent sessions, it shows which sessions run, it reviews each push, and it holds the work item of the running work.
+Entire does four jobs in this project. It records the agent sessions, and it shows which sessions run. It reviews each push, and it holds the work item of the running work.
 
 - One trail of Entire tracks the work on one issue while the work runs. The lane makes the trail at the start of the work, and each later branch of the issue joins it. The issues and the GitHub Project keep the backlog and the order.
 - The findings of the review agents of Entire are a required step. No finding of Medium or higher is open before the label `review-ready`.
@@ -20,13 +20,13 @@ The rules are on the Contributing page for [Entire](/contributing/entire/).
 
 ## Reason
 
-The trail leads while the work runs, because it is the only place that ties a session to its work before a pull request exists. With one trail for each pull request, the implementation and the archive of one issue are two trails, and a finding of the first is not in view during the second.
+The trail leads while the work runs, because it is the only place that ties a session to its work before a pull request exists. With one trail for each pull request, the implementation and the archive of one issue are two trails. A finding of the first is then not in view during the second.
 
 The issues and the Project stay, because a trail has no milestone, no label and no order. A phase needs all three.
 
 The gates only report, because Entire holds a mirror of a GitHub repository. Entire cannot merge such a repository, and its auto-merge is not available there. Entire posts the result of its gates as a check on the pull request. The rules of `main` do not need that check, so a gate does not stop a merge.
 
-A custom agent reads its text from the checkout, because a rule then has one place. A text in the settings of Entire is a second copy that no pull request changes, and a new page of rules does not reach it. Each custom agent costs credit, so no push starts it.
+A custom agent reads its text from the checkout, because a rule then has one place. A text in the settings of Entire is a second copy that no pull request changes. A new page of rules does not reach it. Each custom agent costs credit, so no push starts it.
 
 The findings are a required step, because a review that nobody reads has a cost and no effect. The limit is Medium, so that a lane does not stop for each small point.
 
