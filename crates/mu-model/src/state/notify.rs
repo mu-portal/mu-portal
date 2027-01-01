@@ -10,6 +10,8 @@ use mu_config::stream::StreamName;
 use mu_config::{Way, Ways};
 use mu_proto::Event;
 
+use super::count;
+use crate::Notification;
 use crate::hidden::hidden_in;
 
 /// How long a line waits before it notifies, in milliseconds.
@@ -52,20 +54,6 @@ impl OfWorld {
         let after = self.last.map(|last| last.saturating_add(BETWEEN_MS));
         Some(after.map_or(waited, |after| after.max(waited)))
     }
-}
-
-/// A notification of a world, before it gets the name of the world.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Due {
-    pub(crate) world: WorldId,
-    /// The number of the newest line.
-    number: u64,
-    /// The text of the newest line.
-    pub(crate) text: String,
-    /// The count of the other lines.
-    pub(crate) more: usize,
-    /// The ways of all the lines.
-    pub(crate) ways: Ways,
 }
 
 /// The lines of each world that wait.
@@ -138,8 +126,14 @@ impl NotifyQueue {
 
     /// Takes the lines whose wait ended out of each world that is due at `now`, and gives the
     /// notification of each of these worlds, in the order of their newest lines. Only the ways of
-    /// `on` count. A world whose lines are seen or have no way left gives none.
-    pub(crate) fn take_due(&mut self, now: i64, on: Ways) -> Vec<Due> {
+    /// `on` count. A world whose lines are seen or have no way left gives none. `name_of` gives the
+    /// name of a world.
+    pub(crate) fn take_due(
+        &mut self,
+        now: i64,
+        on: Ways,
+        name_of: impl Fn(WorldId) -> String,
+    ) -> Vec<Notification> {
         let mut found = Vec::new();
         for (id, world) in &mut self.worlds {
             if world.due().is_none_or(|due| due > now) {
@@ -153,13 +147,14 @@ impl NotifyQueue {
                 .fold(Ways::NONE, |ways, line| ways.or(line.ways.and(on)));
             if let Some(newest) = lines.pop() {
                 world.last = Some(now);
-                found.push(Due {
+                let notification = Notification {
                     world: *id,
-                    number: newest.number,
+                    name: name_of(*id),
                     text: newest.text,
-                    more: lines.len(),
+                    more: count(lines.len()),
                     ways,
-                });
+                };
+                found.push((newest.number, notification));
             }
         }
         self.worlds.retain(|_, world| {
@@ -168,8 +163,11 @@ impl NotifyQueue {
                 .is_some_and(|last| last.saturating_add(BETWEEN_MS) > now);
             held || !world.lines.is_empty()
         });
-        found.sort_by_key(|due| due.number);
+        found.sort_by_key(|(number, _)| *number);
         found
+            .into_iter()
+            .map(|(_, notification)| notification)
+            .collect()
     }
 
     /// Takes a clock that shows `now`. After a clock that went back, no time is in the future.
@@ -331,7 +329,7 @@ mod tests {
         lines: &mut [Modeled],
         last: &mut [Option<i64>; 2],
         now: i64,
-    ) -> Vec<(String, usize, Ways)> {
+    ) -> Vec<(String, u32, Ways)> {
         let mut found = Vec::new();
         for (world, last) in last.iter_mut().enumerate() {
             let ready: Vec<usize> = (0..lines.len())
@@ -351,7 +349,7 @@ mod tests {
                 lines[*index].done = true;
             }
             *last = Some(now);
-            found.push((newest, ready.len() - 1, ways));
+            found.push((newest, count(ready.len() - 1), ways));
         }
         found.sort_by_key(|(newest, ..)| *newest);
         found
@@ -395,18 +393,18 @@ mod tests {
                         now += 500;
                         // The client asks the queue only when it is due.
                         let due = if queue.next_due().is_some_and(|due| due <= now) {
-                            queue.take_due(now, Ways::ALL)
+                            queue.take_due(now, Ways::ALL, |_| String::new())
                         } else {
                             Vec::new()
                         };
-                        counted += due.iter().map(|due| due.more + 1).sum::<usize>();
+                        counted += due.iter().map(|due| due.more + 1).sum::<u32>();
                         let found: Vec<_> =
                             due.into_iter().map(|due| (due.text, due.more, due.ways)).collect();
                         prop_assert_eq!(found, modeled(&mut lines, &mut last, now));
                     },
                 }
             }
-            prop_assert_eq!(counted, lines.len());
+            prop_assert_eq!(counted, count(lines.len()));
             prop_assert_eq!(queue.next_due(), None);
         }
     }

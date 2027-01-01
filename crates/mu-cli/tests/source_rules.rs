@@ -1127,6 +1127,7 @@ fn sub_models_of_mu_model_keep_their_fields_private() {
         "lines",
         "pictures",
         "sight",
+        "notify",
     ];
     assert_eq!(open_fields_of("mu-model", "src/state/", &sub_models), []);
 }

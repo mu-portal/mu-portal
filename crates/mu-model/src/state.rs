@@ -403,18 +403,11 @@ impl State {
         if self.load.is_some() {
             return;
         }
-        for due in self.notify.take_due(self.now, self.configuration.notify) {
-            let notification = Notification {
-                world: due.world,
-                name: self
-                    .session
-                    .name_of(due.world)
-                    .unwrap_or_default()
-                    .to_owned(),
-                text: due.text,
-                more: count(due.more),
-                ways: due.ways,
-            };
+        let name_of = |world| self.session.name_of(world).unwrap_or_default().to_owned();
+        let due = self
+            .notify
+            .take_due(self.now, self.configuration.notify, name_of);
+        for notification in due {
             if notification.ways.notice {
                 self.show_notification(&notification);
             }
