@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2027-01-01T21:43:52+00:00
-head: 77273b6e0166bb4a55a8c976a7f02fdc521ee16e
-round: 3
-next_id: 21
+reviewed_at: 2027-01-01T21:59:34+00:00
+head: 233323a7c88627907e357fb3a7c221329a15587c
+round: 4
+next_id: 26
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,10 +19,10 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-17 | verify | blocker | in-change | The check of the settings before the change reads the state of the last reload, and not the text that the change edits. If a person changed the file by hand to `echo = "loud"` and ran no reload, `mu device set laptop echo hide` finds no bad layer, edits the bad text, and writes it with the answer saved. The requirement says that settings that are bad before the change are refused. The reverse also fails: after a hand repair with no reload, a good `set` is refused with the old notice. | crates/mu-server/src/store.rs:2134 — "if let Some(notice) = path.as_deref().and_then(\|path\| part.bad_at(path)) {" | In with_field, read the old text first, and compute its state with state(path, &SnapEntry::File(old bytes)) in place of part.bad_at(path), for a file that exists. Keep the name of the settings in the error with of_settings. Add a case to a_refused_field_writes_nothing that writes `echo = "loud"` with no reload and then sets and unsets echo. |  |  | wrong-behaviour |
-| R-18 | verify | blocker | in-change | `unset` loses a comment line for a dotted key in an inline table on several lines. For `keys = {`, `f1 = "none",`, `# two`, `modal.f2 = "none",`, `}`, the removal of keys.modal.f2 puts `# two` into the trailing text of the dotted table `modal`. toml_edit writes the values of a dotted inline table and never its trailing text, so the comment goes. If modal.f2 is the only entry and has a comma behind it, the table prints as `{,}`, which is no TOML, and the verb fails. | crates/mu-server/src/write.rs:635 — "entries.set_trailing(above + own);" | In without_inline, when the entry is the last one of a dotted inline table, give the comment to the next entry of the nearest table that is not dotted, or to the trailing text of that table. Remove a dotted table that gets empty. Add both texts of the claim to a_removal_from_an_inline_table_keeps_its_comment_lines. |  | severity? should-fix 0.65 | wrong-behaviour |
-| R-19 | verify | blocker | in-change | the requirement 'The settings verbs write only good settings' is PARTIAL: The sentence says: "IF the value is bad for the field, the settings are a bad client layer before or after the change, [...] THEN the server SHALL write nothing." Input with the wrong result: the server runs with good settings, a person changes the file by hand to `echo = "loud"` and runs no reload, and then runs `mu device set laptop echo hide`. The check before the change looks at the state of the last reload, so the server writes the file and prints saved. The three scenarios hold and have tests, because their server read the bad file before the verb. See ver-1. | review > requirement — "The settings verbs write only good settings" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-20 | verify | blocker | in-change | the requirement 'unset removes one field and keeps the rest' is PARTIAL: The sentence says: "Each comment line, each table header and each other field SHALL stay." Input with the wrong result: an inline table `keys` on several lines that holds `f1 = "none",`, the comment line `# two` and `modal.f2 = "none",`. `mu device unset laptop keys.modal.f2` also removes the line `# two`. Both scenarios hold and have tests. The fault is only for a dotted key in an inline table. See ver-2. | review > requirement — "unset removes one field and keeps the rest" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-19 | verify | blocker | in-change | the requirement 'The settings verbs write only good settings' is PARTIAL: The sentence says: "or the value names a layout that does not exist, THEN the server SHALL write nothing." Input with the wrong result: the server loaded the layout file `mine`, a person deletes the file and runs no reload, and then runs `mu device set laptop layout mine`. The check looks at the layouts of the last reload, so the server writes `layout = "mine"` and the verb prints saved. The part about bad settings now holds, and the three scenarios hold and have tests. See ver-2. | review > requirement — "The settings verbs write only good settings" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-20 | verify | blocker | in-change | the requirement 'unset removes one field and keeps the rest' is PARTIAL: The sentence says: "Each comment line, each table header and each other field SHALL stay." Input with the wrong result: an inline table `keys` on several lines that holds `f1 = "none",`, then `f2 = "none"` with no comma, and then the comment line `# end`. `mu device unset laptop keys.f2` also removes the line `# end`. The dotted keys of the earlier round now hold, and both scenarios hold and have tests. See ver-1. | review > requirement — "unset removes one field and keeps the rest" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-21 | verify | blocker | in-change | `unset` loses a comment line below the last entry of an inline table that has no comma behind that entry. For `keys = {`, `f1 = "none",`, `f2 = "none"`, `# end`, `}`, toml_edit holds `# end` in the suffix of the value of f2. without_inline keeps only the prefix of the removed key and drops the value with its suffix, so the removal of keys.f2 also removes the line `# end`. A comment line between an entry and a comma on a later line goes in the same way. | crates/mu-server/src/write.rs:652 — ".map(\|(key, _)\| prefix(key.leaf_decor()))" | In without_inline, also take the suffix of the removed value. Drop its text up to the first line end, which is the comment of the removed line, and keep the comment lines behind it after the lines of `above`. Add the case with no last comma and a comment line before the brace to a_removal_from_an_inline_table_keeps_its_comment_lines, and see it fail first. |  | severity? should-fix 0.77 | unmet-requirement |
+| R-22 | verify | blocker | in-change | The check that a layout exists reads the layouts of the last reload, and not the files as they are now. If a person deletes `clients/layouts/mine.toml` and runs no reload, `mu device set laptop layout mine` finds the old layout, writes `layout = "mine"` and prints saved. The same holds for a value of [world-layouts]. The requirement says that the server writes nothing for a layout that does not exist. The fix of R-17 corrected this fault only for the settings file. | crates/mu-server/src/store/device.rs:449 — "&& part.layout_named(name).is_none()" | In set_field, accept a built-in name, and check each other name with layout_now of crates/mu-server/src/store.rs, which reads the file under the lock of the writes. Add a store test that deletes the layout file with no reload and expects a refusal and no change of the settings, for `layout` and for an entry of [world-layouts]. |  | severity? should-fix 0.62 | unmet-requirement |
 
 ## Repeats
 
@@ -39,6 +39,7 @@ None.
 | 1 | plan | pass | 61854436bcda66a7709383fb750cd256a572ac6c | d494c5e62698cbf5cf96a839a4307b4f4faf4b319477cff362e3e5a329ce6d1e | 705dc7a0cb00 | changes-requested | 16 | 0 | 0 | 0 |  |
 | 2 | plan | check | df3b276e27775811e08d40f0810e9851a4134f9e | 26c499436649b6fbf5f88e09bd0ef295f23d0d9af891a3c13324e0659aaa3b99 | 67e671b68be7 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 77273b6e0166bb4a55a8c976a7f02fdc521ee16e | f7a2052df1ad18c01e8d2af8e88a1b07b0bc1fb3037fbd3e257a8f4aac01cfcf | 67e671b68be7 | changes-requested | 4 | 0 | 0 | 16 |  |
+| 4 | implementation | retry | 233323a7c88627907e357fb3a7c221329a15587c | f7a2052df1ad18c01e8d2af8e88a1b07b0bc1fb3037fbd3e257a8f4aac01cfcf | 67e671b68be7 | changes-requested | 2 | 0 | 2 | 2 |  |
 
 ## Judge
 
@@ -60,9 +61,9 @@ judge: 4 questions, 0.000 USD
 | set writes one field and keeps the rest | MET | crates/mu-server/src/write.rs:515 — "Some(replaced(text, place, &new.to_string()))"; crates/mu-server/src/store.rs:2267 — "let (reloaded, _) = self.reload_locked(WorldNotices::Keep).await;"; crates/mu-cli/tests/settings_fields.rs:242 — "Some("# my laptop\\necho = \\"hide\\" # loud enough\\ngame-blink = true\\n")"; crates/mu-cli/tests/settings_fields.rs:266 — "client.wait_no_echo().await;" |  | 3 |
 | A value is a text with no quotes | MET | crates/mu-config/src/field.rs:140 — "pub fn value(&self, text: &str) -> Result<Value, FieldError> {"; crates/mu-cli/tests/settings_fields.rs:289 — "shown.lines().any(\|each\| each.starts_with(&start))," |  | 3 |
 | The settings verbs find a key by its meaning | MET | crates/mu-config/src/field.rs:128 — "Self::Key(_, sequence) => KeySequence::parse(key).is_ok_and(\|each\| each == *sequence),"; crates/mu-server/src/write.rs:285 — "let found = entries.iter().find(\|(key, _)\| field.has_key(key));"; crates/mu-cli/tests/settings_fields.rs:309 — "Some("[keys]\\n\\"alt+period\\" = \\"world-prev\\"\\n")"; crates/mu-cli/tests/settings_fields.rs:312 — "assert_eq!(got, "world-prev\\n");" |  | 3 |
-| The settings verbs write only good settings | PARTIAL | crates/mu-server/src/store.rs:2134 — "if let Some(notice) = path.as_deref().and_then(\|path\| part.bad_at(path)) {"; crates/mu-server/tests/store.rs:3408 — "store.reload().await;"; crates/mu-cli/tests/settings_fields.rs:338 — "assert_eq!(table(&server).await, json!({ "echo": "loud" }));" | The sentence says: "IF the value is bad for the field, the settings are a bad client layer before or after the change, [...] THEN the server SHALL write nothing." Input with the wrong result: the server runs with good settings, a person changes the file by hand to `echo = "loud"` and runs no reload, and then runs `mu device set laptop echo hide`. The check before the change looks at the state of the last reload, so the server writes the file and prints saved. The three scenarios hold and have tests, because their server read the bad file before the verb. See ver-1. | 3 |
+| The settings verbs write only good settings | PARTIAL | crates/mu-server/src/store.rs:2140 — "refuse_bad(&old)?;"; crates/mu-server/src/store/device.rs:449 — "&& part.layout_named(name).is_none()"; crates/mu-server/tests/store.rs:3437 — "assert_eq!(text(), bad);"; crates/mu-cli/tests/settings_fields.rs:328 — "refused(&server, "set", &[field, "gone"], "gone").await;" | The sentence says: "or the value names a layout that does not exist, THEN the server SHALL write nothing." Input with the wrong result: the server loaded the layout file `mine`, a person deletes the file and runs no reload, and then runs `mu device set laptop layout mine`. The check looks at the layouts of the last reload, so the server writes `layout = "mine"` and the verb prints saved. The part about bad settings now holds, and the three scenarios hold and have tests. See ver-2. | 4 |
 | set names each surface that keeps its own value | MET | crates/mu-server/src/store/device.rs:455 — "of.surfaces_that(root, \|text\| write::has_field(text, &field).unwrap_or(false))?;"; crates/mu-cli/src/field_verb.rs:126 — "text.push_str(&kept_lines(&kept_by, path));"; crates/mu-cli/tests/settings_fields.rs:348 — "assert_eq!(said, "laptop: saved\\nchat keeps its own echo\\n");" |  | 3 |
-| unset removes one field and keeps the rest | PARTIAL | crates/mu-server/src/write.rs:529 — "Some(replaced(text, start..end, ""))"; crates/mu-server/src/write.rs:635 — "entries.set_trailing(above + own);"; crates/mu-cli/tests/settings_fields.rs:367 — "Some("# quiet\\ngame-blink = true\\n")"; crates/mu-cli/tests/settings_fields.rs:378 — "Some("# my keys\\n[keys]\\n# next world\\n")" | The sentence says: "Each comment line, each table header and each other field SHALL stay." Input with the wrong result: an inline table `keys` on several lines that holds `f1 = "none",`, the comment line `# two` and `modal.f2 = "none",`. `mu device unset laptop keys.modal.f2` also removes the line `# two`. Both scenarios hold and have tests. The fault is only for a dotted key in an inline table. See ver-2. | 3 |
+| unset removes one field and keeps the rest | PARTIAL | crates/mu-server/src/write.rs:529 — "Some(replaced(text, start..end, ""))"; crates/mu-server/src/write.rs:652 — ".map(\|(key, _)\| prefix(key.leaf_decor()))"; crates/mu-server/src/write.rs:815 — "assert_eq!(removed, left, "{text}");"; crates/mu-cli/tests/settings_fields.rs:378 — "Some("# my keys\\n[keys]\\n# next world\\n")" | The sentence says: "Each comment line, each table header and each other field SHALL stay." Input with the wrong result: an inline table `keys` on several lines that holds `f1 = "none",`, then `f2 = "none"` with no comma, and then the comment line `# end`. `mu device unset laptop keys.f2` also removes the line `# end`. The dotted keys of the earlier round now hold, and both scenarios hold and have tests. See ver-1. | 4 |
 | A change of nothing is no error | MET | crates/mu-server/src/store/device.rs:456 — "if let Some(text) = &edited.new {"; crates/mu-server/src/write.rs:511 — "if found.item.as_value().is_some_and(\|old\| is_same(old, new)) {"; crates/mu-cli/tests/settings_fields.rs:386 — "assert_eq!(set, "laptop: not changed\\n");"; crates/mu-server/tests/store.rs:3504 — "assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), old);" |  | 3 |
 | Two changes at the same time both stay | MET | crates/mu-server/src/store/device.rs:453 — "let edited = with_field(root, part, &of, &field, value.as_ref())?;"; crates/mu-server/src/store.rs:2259 — "let _one = self.reload.lock().await;"; crates/mu-server/src/store.rs:2139 — "let bytes = write::read_whole(&root.join(path), path).map_err(WriteError::Failed)?;"; crates/mu-server/tests/store.rs:3483 — "assert_eq!(lines, ["echo = \\"hide\\"", "game-blink = true"]);"; crates/mu-cli/tests/settings_fields.rs:408 — "assert_eq!(table(&server).await, expected);" |  | 3 |
 | The settings verbs need the scope owner | MET | crates/mu-server/src/access/policy.cedar:31 — "Action::"mu.v1.DeviceService","; crates/mu-server/src/access/policy.cedar:37 — "Action::"mu.v1.SurfaceService/SetSurfaceField","; crates/mu-cli/src/device_verb.rs:248 — "let devices = Box::pin(answered(server, client.list_devices())).await?;"; crates/mu-cli/src/surface_verb.rs:237 — "let listed = Box::pin(answered(server, client.list_surfaces())).await?;"; crates/mu-server/src/access/tests.rs:216 — "(ErrorCode::PermissionDenied, Some(expected.as_str())),"; crates/mu-cli/tests/settings_fields.rs:418 — "fails_naming(&laptop.mu(args).await, &["scope owner"]);"; crates/mu-cli/tests/settings_fields.rs:430 — "assert_eq!(stdout(&output), "desk: saved\\n");"; crates/mu-cli/tests/settings_fields.rs:432 — "assert_eq!(got, "hide\\n");" |  | 3 |
@@ -104,17 +105,17 @@ judge: 4 questions, 0.000 USD
 | A client that runs | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"set_changes_a_client_that_runs"}] | covered | pass | 3 |
 | Each kind of value | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"set_takes_each_kind_of_value"}] | covered | pass | 3 |
 | The other spelling | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"set_finds_a_key_with_another_spelling"}] | covered | pass | 3 |
-| A bad value | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"set_refuses_a_bad_value"}] | covered | pass | 3 |
-| An unknown layout | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"set_refuses_an_unknown_layout"}] | covered | pass | 3 |
-| Settings that are already bad | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"set_and_unset_leave_bad_settings"}] | covered | pass | 3 |
 | A surface with its own value | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"set_names_a_surface_with_its_own_value"}] | covered | pass | 3 |
-| The shared value applies again | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"unset_gives_the_shared_value_back"}] | covered | pass | 3 |
-| The last field of a table | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"unset_keeps_the_header_of_a_table"}] | covered | pass | 3 |
 | The same change two times | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"a_change_of_nothing_is_no_error"},{"file":"crates/mu-server/tests/store.rs","test":"a_change_of_nothing_writes_nothing"}] | covered | pass | 3 |
 | No settings | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"unset_with_no_settings_makes_none"},{"file":"crates/mu-server/tests/store.rs","test":"a_change_of_nothing_writes_nothing"}] | covered | pass | 3 |
 | Two fields from two programs | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"two_programs_set_two_fields"},{"file":"crates/mu-server/tests/store.rs","test":"two_fields_at_the_same_time_both_stay"}] | covered | pass | 3 |
 | A device with the scope play | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"a_device_with_the_scope_play_is_refused"},{"file":"crates/mu-server/src/access/tests.rs","test":"a_lower_scope_makes_no_call_about_the_devices"}] | covered | pass | 3 |
 | A device with the scope owner | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"a_device_with_the_scope_owner_sets_a_field"},{"file":"crates/mu-server/src/access/tests.rs","test":"an_owner_device_makes_each_call_about_the_devices"}] | covered | pass | 3 |
+| A bad value | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"set_refuses_a_bad_value"},{"file":"crates/mu-server/tests/store.rs","test":"a_refused_field_writes_nothing"}] | covered | pass | 4 |
+| An unknown layout | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"set_refuses_an_unknown_layout"},{"file":"crates/mu-server/tests/store.rs","test":"a_refused_field_writes_nothing"}] | covered | pass | 4 |
+| Settings that are already bad | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"set_and_unset_leave_bad_settings"},{"file":"crates/mu-server/tests/store.rs","test":"a_field_change_checks_the_settings_as_they_are_now"}] | covered | pass | 4 |
+| The shared value applies again | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"unset_gives_the_shared_value_back"}] | covered | pass | 4 |
+| The last field of a table | [{"file":"crates/mu-cli/tests/settings_fields.rs","test":"unset_keeps_the_header_of_a_table"}] | covered | pass | 4 |
 
 ### Not run
 
@@ -122,69 +123,71 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run --locked -p mu-config --lib -E 'test(/field::/)'` (round 3)
-- exit 0: `cargo nextest run --locked -p mu-server -p mu-cli -E 'test(/write::/) | binary(layout) | binary(store)'` (round 3)
-- exit 0: `cargo nextest run --locked -p mu-server --test store` (round 3)
-- exit 0: `cargo nextest run --locked -p mu-server -E 'test(/access::/) | binary(devices)'` (round 3)
-- exit 0: `cargo nextest run --locked -p mu-config -p mu-tui -p mu-server` (round 3)
-- exit 0: `cargo nextest run --locked -p mu-config -p mu-tui -p mu-server -p mu-cli -E 'binary(keys) | binary(question) | binary(arrange) | binary(store) | binary(config_store) | binary(client)'` (round 3)
-- exit 0: `cargo nextest run --locked -p mu-cli --test settings_fields` (round 3)
-- exit 0: `cargo nextest run --locked -p mu-cli --test settings_fields --test cli` (round 3)
-- exit 0: `mise run docs:check` (round 3)
-- exit 0: `cargo run --locked -q -p mu-cli -- device --help` (round 3)
-- exit 0: `mise run lint:change-note` (round 3)
-- exit 0: `mise run check` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=access::tests::an_owner_device_makes_each_call_about_the_devices)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=access::tests::each_call_is_in_one_table)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=access::tests::a_lower_scope_makes_no_call_about_the_devices)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_keys_show)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layer_binds_a_default_key)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_default_key_that_clashes_is_left_out)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=each_default_key_is_in_the_reply)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_key_leaves_the_mode)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_key_is_enough)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_wheel_step_is_enough)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_layer_stays_good)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_configuration_with_a_good_keymap)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_confirm_table_needs_a_key_for_each_answer)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_table_with_no_way_out_gives_its_default_keys)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=another_key_does_nothing)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=esc_stays)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=enter_and_space_leave)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=space_bound_to_none_does_nothing)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layer_with_no_key_that_cancels_stays_good)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_writes_a_field_of_each_table)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_writes_the_settings_of_a_surface_of_another_device)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=an_unknown_field_is_refused)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=a_table_is_no_field)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=an_unknown_device_is_named)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_a_value_of_another_layer)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_the_value_of_the_device_and_of_the_surface)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_a_default_and_a_list)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_a_default_key)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_the_layout_in_use)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_names_a_layer_that_is_not_used)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_of_a_key_with_no_binding_fails)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_of_an_unused_world_entry_fails)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_the_source_as_json)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_takes_the_os)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_keeps_the_comments)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_changes_a_client_that_runs)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_takes_each_kind_of_value)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_finds_a_key_with_another_spelling)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_refuses_a_bad_value)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_refuses_an_unknown_layout)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_and_unset_leave_bad_settings)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_names_a_surface_with_its_own_value)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=unset_gives_the_shared_value_back)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=unset_keeps_the_header_of_a_table)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=a_change_of_nothing_is_no_error)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_change_of_nothing_writes_nothing)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=unset_with_no_settings_makes_none)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=two_programs_set_two_fields)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=two_fields_at_the_same_time_both_stay)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=a_device_with_the_scope_play_is_refused)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=a_device_with_the_scope_owner_sets_a_field)'` (round 3)
+- exit 0: `cargo nextest run --locked -p mu-config --lib -E 'test(/field::/)'` (round 4)
+- exit 0: `cargo nextest run --locked -p mu-server -p mu-cli -E 'test(/write::/) | binary(layout) | binary(store)'` (round 4)
+- exit 0: `cargo nextest run --locked -p mu-server --test store` (round 4)
+- exit 0: `cargo nextest run --locked -p mu-server -E 'test(/access::/) | binary(devices)'` (round 4)
+- exit 0: `cargo nextest run --locked -p mu-config -p mu-tui -p mu-server` (round 4)
+- exit 0: `cargo nextest run --locked -p mu-config -p mu-tui -p mu-server -p mu-cli -E 'binary(keys) | binary(question) | binary(arrange) | binary(store) | binary(config_store) | binary(client)'` (round 4)
+- exit 0: `cargo nextest run --locked -p mu-cli --test settings_fields` (round 4)
+- exit 0: `cargo nextest run --locked -p mu-cli --test settings_fields --test cli` (round 4)
+- exit 0: `mise run docs:check` (round 4)
+- exit 0: `cargo run --locked -q -p mu-cli -- device --help` (round 4)
+- exit 0: `mise run lint:change-note` (round 4)
+- exit 0: `mise run check` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=access::tests::an_owner_device_makes_each_call_about_the_devices)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=access::tests::each_call_is_in_one_table)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=access::tests::a_lower_scope_makes_no_call_about_the_devices)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_keys_show)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layer_binds_a_default_key)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_default_key_that_clashes_is_left_out)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=each_default_key_is_in_the_reply)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_key_leaves_the_mode)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_key_is_enough)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_wheel_step_is_enough)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_layer_stays_good)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_configuration_with_a_good_keymap)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_confirm_table_needs_a_key_for_each_answer)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_table_with_no_way_out_gives_its_default_keys)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=another_key_does_nothing)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=esc_stays)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=enter_and_space_leave)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test question --locked -E 'test(=space_bound_to_none_does_nothing)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layer_with_no_key_that_cancels_stays_good)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_writes_a_field_of_each_table)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_writes_the_settings_of_a_surface_of_another_device)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=an_unknown_field_is_refused)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=a_table_is_no_field)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=an_unknown_device_is_named)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_a_value_of_another_layer)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_the_value_of_the_device_and_of_the_surface)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_a_default_and_a_list)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_a_default_key)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_the_layout_in_use)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_names_a_layer_that_is_not_used)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_of_a_key_with_no_binding_fails)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_of_an_unused_world_entry_fails)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_prints_the_source_as_json)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=get_takes_the_os)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_keeps_the_comments)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_changes_a_client_that_runs)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_takes_each_kind_of_value)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_finds_a_key_with_another_spelling)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_refuses_a_bad_value)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_refuses_an_unknown_layout)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_and_unset_leave_bad_settings)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=set_names_a_surface_with_its_own_value)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=unset_gives_the_shared_value_back)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=unset_keeps_the_header_of_a_table)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=a_change_of_nothing_is_no_error)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_change_of_nothing_writes_nothing)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=unset_with_no_settings_makes_none)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=two_programs_set_two_fields)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=two_fields_at_the_same_time_both_stay)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=a_device_with_the_scope_play_is_refused)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test settings_fields --locked -E 'test(=a_device_with_the_scope_owner_sets_a_field)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_refused_field_writes_nothing)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_field_change_checks_the_settings_as_they_are_now)'` (round 4)
 
 ## Dropped
 
@@ -192,18 +195,10 @@ None.
 
 ## Lens notes
 
-- verify: tasks.md holds no read check, and apply.json lists no open task.
-- verify: This batch checked decision D6 at head. The other batches grade the requirements of the other decisions.
-- verify: each_call_is_in_one_table compares the table of the test with the methods that the router serves, so a call that is missing from the table fails it. It also asks each call as a caller on the Unix socket.
-- verify: No single test runs the three client scenarios of the confirm requirement from the layer file to the screen. Separate tests of the rule, the answer of the server and the client prove them, as the matrix reasons say.
-- verify: This batch checked the code against the decisions D7 and D8 and the invariant I5. The other decisions carry the requirements of the other batches.
-- verify: The rows of prior.json are from the plan phase. Of these, this batch checked only the part of R-1 about the default keys: the answer now holds them.
-- verify: unlisted-edge: `unset` of a list that stands on several lines also removes the comment lines between its brackets. `## Not covered` lists this loss only for `set`.
-- verify: No test of the verbs runs `get` with `--kind`, or checks the default of `--os`. The two flags come from the struct ClientArgs that `mu config show` uses too, and the one scenario names only `--os`.
-- verify: The test get_prints_what_config_show_prints compares two outputs that both come from field_in, so it proves only that the two verbs agree. The tests with literal values prove the values.
-- verify: The waits of set_changes_a_client_that_runs hold: wait_no_echo sends a new line until the answer of the game shows with no echo, so an echo from before the new settings does not fail it.
-- verify: The verbs of a device with the scope read or play stop at ListDevices or ListSurfaces, which the server refuses first. So the test of the built binary does not reach SetDeviceField, and the access tests prove the refusal of SetDeviceField and SetSurfaceField.
-- verify: two_programs_set_two_fields does not force the two writes to overlap. two_fields_at_the_same_time_both_stay starts the second call while the first one waits, so a read of the settings before the queue makes it fail.
+- verify: R-17 is gone: with_field checks the text that it reads from the file (crates/mu-server/src/store.rs:2140), and a_field_change_checks_the_settings_as_they_are_now fails without that check, in both directions.
+- verify: R-18 is gone: without_inline moves the comment lines of a dotted key to the next entry or to the trailing text of the braces, and removes an empty dotted table. Its test compares the whole text of three cases.
+- verify: The inputs that R-19 and R-20 name now give the right result. Each of the two requirements stays PARTIAL for another input, which ver-2 and ver-1 name.
+- verify: `unset` of a list on several lines also removes a comment line inside the brackets. `## Not covered` names this loss only for `set`. The comment belongs to the removed value, so this lowers no grade, but that line of design.md can name `unset` too.
 
 ## Ledger
 
@@ -225,10 +220,12 @@ None.
 | R-14 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D6: Access and telemetry"],"They need no new metric, because the metrics of the calls count them by their name."] | resolved | resolved in round 3 from fixed 3ad177e3c9f71693a3ac6bd3e10318f8da8083c1 | 1 |  |  | D6 says that the metrics of the calls count the new calls by their name. The server has no such metric: its calls give a span with the method, and the one metric with a method is the client count of calls with no answer. |
 | R-15 | 1 | 3 | suggestion | in-change |  | ["artifact",["specs/settings-fields/spec.md","Requirement: get prints the value in effect"],"`get` SHALL print it in the form that `set` takes."] | resolved | resolved in round 3 from fixed 3ad177e3c9f71693a3ac6bd3e10318f8da8083c1 | 1 |  |  | get prints a value in the form that set takes, so Field::text and Field::value are a round trip over each good value. I2 tests it only for the default of each path of FIELD_PATHS, and leaves out theme colors, a leader of digits and each label. |
 | R-16 | 1 | 3 | suggestion | in-change |  | ["artifact",["tasks.md","2. The server"],"a file with CRLF line ends and a file with no last line end"] | resolved | resolved in round 3 from fixed 3ad177e3c9f71693a3ac6bd3e10318f8da8083c1 | 1 |  |  | A change of one field in a file with CRLF line ends gives each line an LF line end, because toml_edit drops each CR when it writes. Task 2.1 plans a test of such a file and does not say which result is right. |
-| R-17 | 3 | 3 | blocker | in-change | wrong-behaviour | ["path","crates/mu-server/src/store.rs",2134] | fixed | d2b2085427f0f028b70919fa5ccb2b876cfd5210 | 3 |  |  | The check of the settings before the change reads the state of the last reload, and not the text that the change edits. If a person changed the file by hand to `echo = "loud"` and ran no reload, `mu device set laptop echo hide` finds no bad layer, edits the bad text, and writes it with the answer saved. The requirement says that settings that are bad before the change are refused. The reverse also fails: after a hand repair with no reload, a good `set` is refused with the old notice. |
-| R-18 | 3 | 3 | blocker | in-change | wrong-behaviour | ["path","crates/mu-server/src/write.rs",635] | fixed | d2b2085427f0f028b70919fa5ccb2b876cfd5210 | 3 |  | severity? should-fix 0.65 | `unset` loses a comment line for a dotted key in an inline table on several lines. For `keys = {`, `f1 = "none",`, `# two`, `modal.f2 = "none",`, `}`, the removal of keys.modal.f2 puts `# two` into the trailing text of the dotted table `modal`. toml_edit writes the values of a dotted inline table and never its trailing text, so the comment goes. If modal.f2 is the only entry and has a comma behind it, the table prints as `{,}`, which is no TOML, and the verb fails. |
-| R-19 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The settings verbs write only good settings"] | fixed | d2b2085427f0f028b70919fa5ccb2b876cfd5210 | 3 |  |  | the requirement 'The settings verbs write only good settings' is PARTIAL: The sentence says: "IF the value is bad for the field, the settings are a bad client layer before or after the change, [...] THEN the server SHALL write nothing." Input with the wrong result: the server runs with good settings, a person changes the file by hand to `echo = "loud"` and runs no reload, and then runs `mu device set laptop echo hide`. The check before the change looks at the state of the last reload, so the server writes the file and prints saved. The three scenarios hold and have tests, because their server read the bad file before the verb. See ver-1. |
-| R-20 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"unset removes one field and keeps the rest"] | fixed | d2b2085427f0f028b70919fa5ccb2b876cfd5210 | 3 |  |  | the requirement 'unset removes one field and keeps the rest' is PARTIAL: The sentence says: "Each comment line, each table header and each other field SHALL stay." Input with the wrong result: an inline table `keys` on several lines that holds `f1 = "none",`, the comment line `# two` and `modal.f2 = "none",`. `mu device unset laptop keys.modal.f2` also removes the line `# two`. Both scenarios hold and have tests. The fault is only for a dotted key in an inline table. See ver-2. |
+| R-17 | 3 | 4 | blocker | in-change | wrong-behaviour | ["path","crates/mu-server/src/store.rs",2134] | resolved | resolved in round 4 from fixed d2b2085427f0f028b70919fa5ccb2b876cfd5210 | 3 |  |  | The check of the settings before the change reads the state of the last reload, and not the text that the change edits. If a person changed the file by hand to `echo = "loud"` and ran no reload, `mu device set laptop echo hide` finds no bad layer, edits the bad text, and writes it with the answer saved. The requirement says that settings that are bad before the change are refused. The reverse also fails: after a hand repair with no reload, a good `set` is refused with the old notice. |
+| R-18 | 3 | 4 | blocker | in-change | wrong-behaviour | ["path","crates/mu-server/src/write.rs",635] | resolved | resolved in round 4 from fixed d2b2085427f0f028b70919fa5ccb2b876cfd5210 | 3 |  | severity? should-fix 0.65 | `unset` loses a comment line for a dotted key in an inline table on several lines. For `keys = {`, `f1 = "none",`, `# two`, `modal.f2 = "none",`, `}`, the removal of keys.modal.f2 puts `# two` into the trailing text of the dotted table `modal`. toml_edit writes the values of a dotted inline table and never its trailing text, so the comment goes. If modal.f2 is the only entry and has a comma behind it, the table prints as `{,}`, which is no TOML, and the verb fails. |
+| R-19 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The settings verbs write only good settings"] |  | regressed from fixed d2b2085427f0f028b70919fa5ccb2b876cfd5210 | 3 |  |  | the requirement 'The settings verbs write only good settings' is PARTIAL: The sentence says: "IF the value is bad for the field, the settings are a bad client layer before or after the change, [...] THEN the server SHALL write nothing." Input with the wrong result: the server runs with good settings, a person changes the file by hand to `echo = "loud"` and runs no reload, and then runs `mu device set laptop echo hide`. The check before the change looks at the state of the last reload, so the server writes the file and prints saved. The three scenarios hold and have tests, because their server read the bad file before the verb. See ver-1. |
+| R-20 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"unset removes one field and keeps the rest"] |  | regressed from fixed d2b2085427f0f028b70919fa5ccb2b876cfd5210 | 3 |  |  | the requirement 'unset removes one field and keeps the rest' is PARTIAL: The sentence says: "Each comment line, each table header and each other field SHALL stay." Input with the wrong result: an inline table `keys` on several lines that holds `f1 = "none",`, the comment line `# two` and `modal.f2 = "none",`. `mu device unset laptop keys.modal.f2` also removes the line `# two`. Both scenarios hold and have tests. The fault is only for a dotted key in an inline table. See ver-2. |
+| R-21 | 4 | 4 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/write.rs",652] |  |  |  |  | severity? should-fix 0.77 | `unset` loses a comment line below the last entry of an inline table that has no comma behind that entry. For `keys = {`, `f1 = "none",`, `f2 = "none"`, `# end`, `}`, toml_edit holds `# end` in the suffix of the value of f2. without_inline keeps only the prefix of the removed key and drops the value with its suffix, so the removal of keys.f2 also removes the line `# end`. A comment line between an entry and a comma on a later line goes in the same way. |
+| R-22 | 4 | 4 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/store/device.rs",449] |  |  |  |  | severity? should-fix 0.62 | The check that a layout exists reads the layouts of the last reload, and not the files as they are now. If a person deletes `clients/layouts/mine.toml` and runs no reload, `mu device set laptop layout mine` finds the old layout, writes `layout = "mine"` and prints saved. The same holds for a value of [world-layouts]. The requirement says that the server writes nothing for a layout that does not exist. The fix of R-17 corrected this fault only for the settings file. |
 
 ## Reviewed files
 
@@ -263,11 +260,11 @@ None.
 | crates/mu-server/src/access/tests.rs | d4c8dde8f9e91cf3e989b833b214be61f2e62c05 | sha256:b97b859fdc0b2b595bfb7321d55876c5bd592cd007d1a60f17dff3b64ccdc058 |
 | crates/mu-server/src/devices/api.rs | 21c3e03bbe0c9f7b180c9e11224ed55b4a7c10e7 | sha256:9b1a6958ed759be2624d4f88c7155bb7f74f34ab0ec580a86a03ad4ca9e64a98 |
 | crates/mu-server/src/devices/surface_api.rs | 5e6343e4ede766b779e089ec865032063e65f7f7 | sha256:860ec8f000557f4433606256c39fdd5db5211041ca9b4491948b71c84d914258 |
-| crates/mu-server/src/store.rs | ed0d03ff874dd0b694638948a5c44135436e3e87 | sha256:52fb1f99652d1ea768691478f7362f3c8337a14b69da2e6ed6487a1b33197ecd |
-| crates/mu-server/src/store/device.rs | 0a04289fcfeaeede1ae1c30cc7943585f6834951 | sha256:c61552c35ca15175448c64cf505baf5f8fef1e9ba69bf608e3c150b75a2ef095 |
-| crates/mu-server/src/write.rs | dd28808867332b9cd121c715b1a770eeb06b0ca4 | sha256:17846992e13ed350c7e2c0a8786fa306ca58502af1046aa0529e92b3ae58393b |
+| crates/mu-server/src/store.rs | 4d3fbb913cd480e86cd3421dc6e6614e864470d2 | sha256:4536c345f31c5aaff0560fbf38b52eb0bb2028d209c55dd7ba6a714e2224bf2d |
+| crates/mu-server/src/store/device.rs | 1621223c74d90533eb35754dbf591411e1f58329 | sha256:003d53c465726fbb712d24fa59733fe5615cc10cc528364f63b89793c4e9d888 |
+| crates/mu-server/src/write.rs | 348a76198e2542caa21a23dbab28c4770870473c | sha256:1ff44fbbf141c6aae0934898212f6abcac20e27d7bfba34b1054de416d71e0dd |
 | crates/mu-server/tests/devices.rs | add537f239059a1d539f4eb278e3aa9bfe697485 | sha256:11e7ea86e81d5d369285102611577559467f27c465139d6878395420880a2824 |
-| crates/mu-server/tests/store.rs | a4bc69056a0ad5d6282b0993ce18ac5b8a99ee4f | sha256:b57b3ef885f76f82d94bd057c76328f0b9c77dd1ee68050b6353e3a9498cc907 |
+| crates/mu-server/tests/store.rs | 52d4f8304ce1f3ad670d5b7afc52ac3857032526 | sha256:d3314889a8fe17ec656db551b1501d5ca3c7ce161ccd426bc57371748e9f6c59 |
 | crates/mu-tui/src/config.rs | c1a178c87ddc706084d9a64f069750cd2771cb05 | sha256:459205e004f51f24f2342a1d1e4225b0d66c1dfaa5aa0275aba59b6ac1c32ac3 |
 | crates/mu-tui/src/question.rs | 6d0d544b101bf0e6ee7ab94c08386f4c54e23180 | sha256:2e9ea23704157cb2020fb3dad810e1cf81ea681af6030019f0bff448b90051a8 |
 | crates/mu-tui/tests/keymap.rs | 80637544c25e7e4d66466fda78fdf6a2cb9b7436 | sha256:fa373d7a55bca6092c8f221853eddd3d2db2615ced1de55f52dee714fe1f17a2 |
