@@ -27,7 +27,7 @@ A test name below stands in backticks. The table "Scenario tests" at the end nam
 
 ## 5. The whole change
 
-- [ ] 5.1 Run each check of the workspace. Make sure that it ends with exit status 0. Verify with `mise run check`. Covers: none
+- [x] 5.1 Run each check of the workspace. Make sure that it ends with exit status 0. Verify with `mise run check`. Covers: none
 
 ## Scenario tests
 
