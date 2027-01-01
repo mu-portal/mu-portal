@@ -3072,6 +3072,65 @@ async fn a_reload_during_the_start_of_a_connect_says_that_the_port_waits() {
     connect.abort();
 }
 
+/// The worlds `alpha/aria` and `alpha/bryn` of the port 4201, with `alpha/aria` in the read of
+/// the password of a connect that never ends.
+async fn reading_aria() -> (
+    tempfile::TempDir,
+    Arc<Store>,
+    mu_core::Portal,
+    Arc<mu_server::WorldRecipe>,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "games/alpha.toml",
+        "extends = \"tinymux\"\nhost = \"localhost\"\nport = 4201\n",
+    );
+    let login = "[login]\nname = \"Aria\"\nsecret = \"env:PW\"\n";
+    write(dir.path(), "characters/alpha/aria.toml", login);
+    write(dir.path(), "characters/alpha/bryn.toml", "");
+    let store = open(dir.path());
+    let (portal, _) = engine();
+    let secrets = Arc::new(Endless::default());
+    let recipe = Arc::new(mu_server::WorldRecipe::new(Arc::clone(&secrets) as _));
+    for name in ["alpha/aria", "alpha/bryn"] {
+        list(&store, &portal, &recipe, &name.parse().unwrap()).await;
+    }
+    tokio::spawn({
+        let portal = portal.clone();
+        async move { portal.connect(&"alpha/aria".parse().unwrap()).await }
+    });
+    secrets.started.notified().await;
+    (dir, store, portal, recipe)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reload_does_not_wait_for_the_read_of_a_password() {
+    let (dir, store, portal, recipe) = reading_aria().await;
+    write(
+        dir.path(),
+        "games/alpha.toml",
+        "extends = \"tinymux\"\nhost = \"localhost\"\nport = 4202\n",
+    );
+    let start = tokio::time::Instant::now();
+    let reloaded = store.apply(portal, recipe).await;
+    assert_eq!(start.elapsed(), std::time::Duration::ZERO, "{reloaded:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rename_does_not_wait_for_the_read_of_a_password_of_another_world() {
+    let (_dir, store, portal, recipe) = reading_aria().await;
+    let bryn: mu_core::WorldName = "alpha/bryn".parse().unwrap();
+    let id = portal.ids().get(&bryn).unwrap();
+    let start = tokio::time::Instant::now();
+    let names = (id, bryn, "alpha/cal".parse().unwrap());
+    store
+        .rename_world(portal, recipe, no_secrets(), names, false, || {})
+        .await
+        .unwrap();
+    assert_eq!(start.elapsed(), std::time::Duration::ZERO);
+}
+
 // The settings of a device.
 
 /// A server on a machine with the name `desk`, where no client ran.

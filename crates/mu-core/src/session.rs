@@ -709,6 +709,9 @@ struct Session {
     halted: Option<Halt>,
     /// The notes of the loads during a hold, which the session records at the release.
     held_notes: Vec<Note>,
+    /// The requests that came during the read of the password of a connect, which the session
+    /// takes after that connect, in their order.
+    deferred: VecDeque<Request>,
     /// The id under which the session recorded the gauge of its state last.
     gauge_id: Ulid,
 }
@@ -732,6 +735,7 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
         other_rules: false,
         halted: None,
         held_notes: Vec::new(),
+        deferred: VecDeque::new(),
         gauge_id: parts.id.get(),
         parts,
     };
@@ -742,15 +746,18 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
     session.load_notes(notes).await;
     let mut buffer = vec![0_u8; 4096];
     loop {
-        let step = tokio::select! {
-            request = session.parts.requests.recv() => Step::Request(request),
-            step = progress(
-                &mut session.conn,
-                &*session.settings.login_moment,
-                session.settings.keepalive.as_ref(),
-                &session.settings.anti_idle,
-                &mut buffer,
-            ) => step,
+        let step = match session.deferred.pop_front() {
+            Some(request) => Step::Request(Some(request)),
+            None => tokio::select! {
+                request = session.parts.requests.recv() => Step::Request(request),
+                step = progress(
+                    &mut session.conn,
+                    &*session.settings.login_moment,
+                    session.settings.keepalive.as_ref(),
+                    &session.settings.anti_idle,
+                    &mut buffer,
+                ) => step,
+            },
         };
         match step {
             Step::Request(None) => return,
@@ -760,7 +767,9 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
                 span,
             })) => session.on_command(envelope, reply, &span).await,
             Step::Request(Some(Request::Frame(frame))) => session.on_frame(frame).await,
-            Step::Request(Some(Request::Replace(settings))) => session.on_replace(settings).await,
+            Step::Request(Some(Request::Replace(settings))) => {
+                session.on_replace(settings, false).await;
+            }
             Step::Request(Some(Request::Waits(reply))) => {
                 let _ = reply.send(session.pending.is_some());
             }
@@ -1164,23 +1173,15 @@ impl Session {
     /// Takes the settings of a replace. An open connection takes at once each setting that it
     /// can, and the rest waits for the next connect. With no connection, the session takes
     /// them all, and an attempt that reads the secret starts again. It then records the notes of
-    /// their load.
-    async fn on_replace(&mut self, mut settings: Box<Settings>) {
+    /// their load. A connect that reads its password, which `connect_reads` says, is a connect.
+    async fn on_replace(&mut self, mut settings: Box<Settings>, connect_reads: bool) {
         let notes = std::mem::take(&mut settings.notes);
         let applied = settings.world.changes_from(&self.settings.world).live;
-        if matches!(self.conn, Conn::Connecting { .. } | Conn::Up { .. }) {
+        if connect_reads || matches!(self.conn, Conn::Connecting { .. } | Conn::Up { .. }) {
             self.apply_open(settings).await;
         } else {
             self.pending = Some(settings);
-            self.take_pending();
-            let reading = matches!(self.conn, Conn::Reading { .. });
-            let waiting = reading || matches!(self.conn, Conn::Waiting { .. });
-            if waiting && matches!(self.settings.reconnect, Reconnect::Off) {
-                let cause = Cause::Requested(Origin::System);
-                self.down(cause, "reconnect is off", 0);
-            } else if reading {
-                self.on_attempt();
-            }
+            self.take_at_rest();
         }
         self.judge_older().await;
         self.load_notes(notes).await;
@@ -1189,6 +1190,20 @@ impl Session {
             let _ = self
                 .record(EventKind::Echo, Origin::System, SETTINGS_APPLIED, 0)
                 .await;
+        }
+    }
+
+    /// Takes the settings that wait, with no connection and no connect. It ends a wait that they
+    /// turn off, and starts the read of an attempt again with their source.
+    fn take_at_rest(&mut self) {
+        self.take_pending();
+        let reading = matches!(self.conn, Conn::Reading { .. });
+        let waiting = reading || matches!(self.conn, Conn::Waiting { .. });
+        if waiting && matches!(self.settings.reconnect, Reconnect::Off) {
+            let cause = Cause::Requested(Origin::System);
+            self.down(cause, "reconnect is off", 0);
+        } else if reading {
+            self.on_attempt();
         }
     }
 
@@ -1759,7 +1774,7 @@ impl Session {
     /// the world waits for its first attempt, and the error says so.
     async fn connect(&mut self, origin: Origin, depth: u8) -> Result<(), PortalError> {
         self.prepare()?;
-        let mut failure = match self.read_secret().await {
+        let mut failure = match self.read_for_connect().await {
             Ok(password) => return self.open(password, depth, false),
             Err(failure) => failure,
         };
@@ -1771,7 +1786,37 @@ impl Session {
                 reason.push_str(", and the server tries again");
             }
         }
+        // Settings that came during the read waited for this connect, which does not start.
+        if self.pending.is_some() {
+            self.take_at_rest();
+        }
         Err(failure.error)
+    }
+
+    /// Reads the password of a connect. The read can take long, for example while a password
+    /// manager waits for a person. Meanwhile the session takes each change of the configuration
+    /// and answers for it, so the start of the server, a reload and a rename do not wait for the
+    /// read. Each other request waits for the connect.
+    async fn read_for_connect(&mut self) -> SecretRead {
+        let read = self.read_secret();
+        tokio::pin!(read);
+        loop {
+            let request = tokio::select! {
+                secret = &mut read => return secret,
+                Some(request) = self.parts.requests.recv() => request,
+            };
+            match request {
+                Request::Replace(settings) => self.on_replace(settings, true).await,
+                Request::Hooks(new) => self.on_hooks(new).await,
+                Request::Waits(reply) => {
+                    let _ = reply.send(self.pending.is_some());
+                }
+                Request::Streams { left, reply } => {
+                    let _ = reply.send(self.on_streams(left).await);
+                }
+                other => self.deferred.push_back(other),
+            }
+        }
     }
 
     /// The start of each connect, before the read of the secret: refuses a world that must not

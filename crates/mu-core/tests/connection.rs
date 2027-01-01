@@ -23,7 +23,7 @@ use mu_core::{
     SecretSource, SecretStore, Source, Transport, WorldName, WorldSetup, WorldState,
 };
 use mu_fake_server::{Script, ScriptedGame};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
 use support::*;
@@ -927,6 +927,8 @@ enum Read {
     Gives(&'static str),
     Fails(SecretError),
     Hangs,
+    /// Gives its result when the test opens the gate.
+    Gate(Arc<Notify>, Result<&'static str, SecretError>),
 }
 
 /// The reference of each secret of a [`ScriptedStore`].
@@ -999,6 +1001,10 @@ impl SecretStore for ScriptedStore {
         match (self.script)(n) {
             Read::Gives(password) => Box::pin(async move { Ok(Secret::new(password.to_owned())) }),
             Read::Fails(error) => Box::pin(async move { Err(error) }),
+            Read::Gate(gate, result) => Box::pin(async move {
+                gate.notified().await;
+                result.map(|password| Secret::new(password.to_owned()))
+            }),
             Read::Hangs => {
                 let ends = CountsDrop(Arc::clone(&self.ended));
                 Box::pin(async move {
@@ -1257,6 +1263,74 @@ async fn a_disconnected_world_is_not_to_connect() {
         () = portal.connect_at_start() => panic!("the connect ended before its read"),
         left = disconnect => assert_eq!(left, Some(BTreeSet::new())),
     }
+}
+
+// The start of the server settles the streams beside the connects of the start. Here the connect
+// reaches the session first.
+#[tokio::test(start_paused = true)]
+async fn the_streams_settle_during_a_read_at_the_start() {
+    let store = ScriptedStore::new(|_| Read::Hangs);
+    let portal = portal(vec![autoconnected(&store)], Vec::new());
+    tokio::spawn({
+        let portal = portal.clone();
+        async move { portal.connect_at_start().await }
+    });
+    store.started(1).await;
+    let start = Instant::now();
+    assert_eq!(portal.settle_streams().await, []);
+    assert_eq!(start.elapsed(), Duration::ZERO);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connect_goes_on_with_the_settings_that_it_started_with() {
+    let (game, other) = (closing_game(), closing_game());
+    let gate = Arc::new(Notify::new());
+    let opened = Arc::clone(&gate);
+    let store = ScriptedStore::new(move |_| Read::Gate(Arc::clone(&opened), Ok(PW)));
+    let portal = portal(
+        vec![stored_setup(&game, &store, Reconnect::Off)],
+        Vec::new(),
+    );
+    let aria = world_name("alpha/aria");
+    let connect = tokio::spawn({
+        let (portal, aria) = (portal.clone(), aria.clone());
+        async move { portal.connect(&aria).await }
+    });
+    store.started(1).await;
+    portal
+        .replace(stored_setup(&other, &store, Reconnect::Off))
+        .unwrap();
+    assert!(portal.settings_wait(&aria).await);
+    gate.notify_one();
+    connect.await.unwrap().unwrap();
+    game_connects(&game, 1).await;
+    assert_eq!(other.connects(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn reconnect_off_during_the_read_of_a_connect_ends_the_wait() {
+    let game = closing_game();
+    let gate = Arc::new(Notify::new());
+    let opened = Arc::clone(&gate);
+    let store = ScriptedStore::new(move |n| match n {
+        1 => Read::Gives(PW),
+        _ => Read::Gate(Arc::clone(&opened), Err(SecretError::Missing(pw()))),
+    });
+    let portal = dropped(&game, &store, backoff(30)).await;
+    later_event(&portal, |event| event.kind == EventKind::Disconnected).await;
+    assert_eq!(state(&portal), WorldState::Reconnecting);
+    let connect = tokio::spawn({
+        let portal = portal.clone();
+        async move { portal.connect(&world_name("alpha/aria")).await }
+    });
+    store.started(2).await;
+    portal
+        .replace(stored_setup(&game, &store, Reconnect::Off))
+        .unwrap();
+    assert_eq!(portal.settle_streams().await, []);
+    gate.notify_one();
+    connect.await.unwrap().unwrap_err();
+    assert_eq!(state(&portal), WorldState::Disconnected);
 }
 
 /// A game that closes each connection after its login line.
