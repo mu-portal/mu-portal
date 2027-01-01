@@ -2,7 +2,8 @@
 
 mod support;
 
-use mu_model::{Command, Input, SendMode, Sent, TabFront};
+use mu_client::Send;
+use mu_model::{Command, Held, Input, SendMode, Sent, TabFront};
 use support::{ARIA, Rig, block, id, listed, send_of};
 
 const LINES: &[&str] = &[
@@ -316,4 +317,82 @@ fn the_binding_goes_before_a_send() {
     let sent = rig.core.send(seen, "a secret".to_owned(), SendMode::Whole);
     assert_eq!(send_of(&rig.take().0), None);
     assert_eq!(sent, Sent::Refused);
+}
+
+/// Presses a send key with `mode` in `reply` with `text`, and gives the send that the server
+/// has then.
+fn first_send(rig: &Rig, text: &str, mode: SendMode) -> Send {
+    let mut seen = rig.seen();
+    seen.editor = Some(block("reply"));
+    assert_eq!(rig.core.send(seen, text.to_owned(), mode), Sent::Taken);
+    send_of(&rig.take().0).expect("a send")
+}
+
+/// The texts that come back to the editors of bound texts, when each editor held none.
+fn returned(rig: &Rig) -> Vec<String> {
+    let mut held = Vec::new();
+    for each in rig.snapshot().returned {
+        let bound = each.bound.into_iter().map(Some);
+        for bound in std::iter::once(None).chain(bound) {
+            let (world, text) = (each.world, String::new());
+            held.push(Held { world, bound, text });
+        }
+    }
+    let back = rig.core.take_returned(held).into_iter();
+    back.map(|back| {
+        assert_eq!(back.bound.map(|place| place.block), Some(block("reply")));
+        back.text
+    })
+    .collect()
+}
+
+#[test]
+fn a_new_page_lost_halfway() {
+    let rig = bound();
+    let one = first_send(&rig, "Jo=one\ntwo", SendMode::EachLine);
+    assert_eq!(one.text(), "page Jo=one");
+    rig.accept(&one);
+    let two = send_of(&rig.take().0).expect("the second line");
+    rig.refuse(&two, "the world is disconnected");
+    assert_eq!(returned(&rig), ["Jo=two"]);
+}
+
+#[test]
+fn a_returned_slash_stays_text() {
+    let rig = on("Bob");
+    let sent = first_send(&rig, "hi\n/look", SendMode::EachLine);
+    rig.accept(&sent);
+    let sent = send_of(&rig.take().0).expect("the second line");
+    rig.refuse(&sent, "the world is disconnected");
+    assert_eq!(returned(&rig), ["//look"]);
+}
+
+#[test]
+fn two_returned_pages_stay_apart() {
+    let rig = on("Bob");
+    let one = first_send(&rig, "one", SendMode::Whole);
+    first_text_behind(&rig, "two");
+    rig.refuse(&one, "the world is disconnected");
+    assert_eq!(returned(&rig), ["one"]);
+    assert_eq!(rig.core.history(id(ARIA)), ["two"]);
+}
+
+/// Presses Enter in `reply` with `text` while a send is with the server.
+fn first_text_behind(rig: &Rig, text: &str) {
+    let mut seen = rig.seen();
+    seen.editor = Some(block("reply"));
+    assert_eq!(
+        rig.core.send(seen, text.to_owned(), SendMode::Whole),
+        Sent::Taken
+    );
+}
+
+#[test]
+fn a_returned_page_command_keeps_its_names() {
+    let rig = on("Bob");
+    let one = first_send(&rig, "p Al=one\ntwo", SendMode::EachLine);
+    rig.accept(&one);
+    let two = send_of(&rig.take().0).expect("the second line");
+    rig.refuse(&two, "the world is disconnected");
+    assert_eq!(returned(&rig), ["p Al=two"]);
 }

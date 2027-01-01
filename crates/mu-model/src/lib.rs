@@ -41,9 +41,10 @@ pub use edge::{
     EntryCall, EntryInfo, FindResult, FoundLine, Front, Held, KeyBinding, LayoutId, LayoutInfo,
     Level, Line, LineKind, LoadInfo, Match, Matches, NewDay, NewLines, NoticeInfo, Owner,
     PacedInfo, Page, PaneId, PaneInfo, PaneKey, PaneSwap, Picture, PictureAnswer, PictureFailure,
-    PictureResult, QuoteEnds, QuotePlan, Reconnect, Returned, ReturnedFor, SearchInfo, SearchKinds,
-    Seen, SendMode, Sender, Sent, ShownTab, Snapshot, StatePart, StyleRun, StyledText, TabFront,
-    TabId, TabInfo, TabKey, TabPart, TextStyle, Toward, WorldInfo, WorldMove, WorldStatus,
+    PictureResult, Place, QuoteEnds, QuotePlan, Reconnect, Returned, ReturnedFor, SearchInfo,
+    SearchKinds, Seen, SendMode, Sender, Sent, ShownTab, Snapshot, StatePart, StyleRun, StyledText,
+    TabFront, TabId, TabInfo, TabKey, TabPart, TextStyle, Toward, WorldInfo, WorldMove,
+    WorldStatus,
 };
 pub use input::{
     CallError, ControlError, DraftAnswer, DraftStep, Effect, FillKind, Input, LayoutError,

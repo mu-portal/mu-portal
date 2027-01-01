@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use mu_config::layout::{BlockKind, BlockName, Group};
 
 use crate::WorldId;
-use crate::edge::{Seen, SendMode, TabKey, TabPart};
+use crate::edge::{Place, Seen, SendMode, TabKey, TabPart};
 use crate::state::{State, tab_lead};
 use crate::texts::{NO_NAME, NO_TARGET, TAB_CHANGED, no_world};
 
@@ -40,6 +40,14 @@ fn new_page(text: &str) -> Option<(Vec<&str>, &str)> {
         .collect();
     let pose = names.iter().any(|name| name.starts_with([':', ';']));
     (!names.is_empty() && !pose && !rest.trim().is_empty()).then_some((names, rest))
+}
+
+/// The names that the typed `text` of an editor with `target` starts with, with the `=`: those
+/// of a page command, or those of a new page. Any other text of a conversation starts with none.
+fn typed_names<'a>(target: &Target, text: &'a str) -> &'a str {
+    let starts = page_command(text).is_some() || !matches!(target, Target::Conversation(_));
+    let names = starts.then(|| text.split_inclusive('=').next()).flatten();
+    names.unwrap_or_default()
 }
 
 /// The lines of `text` that hold more than white space.
@@ -171,6 +179,34 @@ impl PartialEq for Conversation {
 
 impl Eq for Conversation {}
 
+/// A text for a world.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Line {
+    /// The text that goes to the server.
+    pub(crate) text: String,
+    /// Where a person typed it, if a bound editor sent it.
+    pub(crate) origin: Option<Origin>,
+}
+
+impl From<String> for Line {
+    fn from(text: String) -> Self {
+        Self { text, origin: None }
+    }
+}
+
+/// The typed text of a line that a bound editor sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Origin {
+    /// The editor and the target.
+    pub(crate) place: Place,
+    /// The number of the send, so the lines of one typed text come back as one text.
+    pub(crate) press: u64,
+    /// The names that the typed text started with, with the `=`.
+    pub(crate) names: String,
+    /// The page text of the line.
+    pub(crate) page: String,
+}
+
 impl State {
     /// Sends what a send key with `mode` gives for `text` in the bound editor `editor` with
     /// `target`, of a client that showed `seen`. Nothing goes if one line of it cannot go.
@@ -208,17 +244,46 @@ impl State {
             .named(world)
             .filter(|_| self.session.find_shown(world).is_some())
             .ok_or_else(|| format!("{}, so {nowhere}", self.not_shown(world)))?;
+        let head = typed_names(target, text);
+        let origin = self.origin(editor, target, head);
         let texts = lines
             .into_iter()
-            .map(|line| match line {
-                BoundLine::Typed(line) => Ok(line.to_owned()),
-                BoundLine::Page { names, text } => {
-                    self.page_line(world, &names, text, "the editor")
-                }
+            .map(|line| {
+                let (text, page) = match line {
+                    BoundLine::Typed(line) => {
+                        let page = line.strip_prefix(head).unwrap_or(line);
+                        (line.to_owned(), page)
+                    }
+                    BoundLine::Page { names, text } => {
+                        (self.page_line(world, &names, text, "the editor")?, text)
+                    }
+                };
+                let origin = Origin {
+                    page: page.to_owned(),
+                    ..origin.clone()
+                };
+                Ok(Line {
+                    text,
+                    origin: Some(origin),
+                })
             })
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, String>>()?;
         self.deliver(&named, texts);
         Ok(())
+    }
+
+    /// Where the next send of the bound editor `editor` with `target` was typed, with the names
+    /// that its text started with and with no page text.
+    pub(crate) fn origin(&mut self, editor: &BlockName, target: &Target, names: &str) -> Origin {
+        Origin {
+            place: Place {
+                block: editor.clone(),
+                tab: target.tab_key(),
+            },
+            press: self.session.next_press(),
+            names: names.to_owned(),
+            page: String::new(),
+        }
     }
 
     /// The target of each editor of the layout on the screen that has a binding, by its block.

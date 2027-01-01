@@ -497,6 +497,7 @@ impl Rig {
     /// text.
     pub fn take_returned(&self, held: &[(&str, &str)]) -> Vec<(String, String)> {
         let editors = held.iter().map(|(world, text)| Held {
+            bound: None,
             world: id(world),
             text: (*text).to_owned(),
         });
@@ -508,7 +509,7 @@ impl Rig {
         };
         returned
             .into_iter()
-            .map(|Returned { world, text }| (name(world), text))
+            .map(|Returned { world, text, .. }| (name(world), text))
             .collect()
     }
 

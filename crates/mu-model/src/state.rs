@@ -500,6 +500,7 @@ impl State {
                     world,
                     name: self.session.name_of(world).unwrap_or_default().to_owned(),
                     editors: self.editors_of(world),
+                    bound: self.session.returned_places(world),
                 })
                 .collect(),
             pictures: count(self.pictures.waiting()),

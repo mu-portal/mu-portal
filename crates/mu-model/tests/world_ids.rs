@@ -314,10 +314,12 @@ fn a_returned_text_after_a_restore_names_the_id_of_its_editor() {
     rig.reset(0);
     list(&rig, vec![listed_as(ARIA, other_id(ARIA))]);
     let held = Held {
+        bound: None,
         world: id(ARIA),
         text: String::new(),
     };
     let back = Returned {
+        bound: None,
         world: id(ARIA),
         text: "one".to_owned(),
     };

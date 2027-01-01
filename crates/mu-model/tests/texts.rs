@@ -65,6 +65,7 @@ fn a_returned_text_of_a_world_that_left_the_list() {
                 world: id(ARIA),
                 name: ARIA.to_owned(),
                 editors: vec![block("notes")],
+                bound: Vec::new(),
             }]
         )
     );

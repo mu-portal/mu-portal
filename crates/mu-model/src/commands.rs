@@ -1,6 +1,8 @@
 //! The commands: the table of the entries that each client has, the check of a typed command, and
 //! what each [`Command`] does.
 
+use mu_config::layout::BlockName;
+
 use crate::command::{self, Parse};
 use crate::edge::{
     ALL_WORLDS, Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, Seen, SendMode, Sent,
@@ -381,18 +383,22 @@ impl State {
         }
     }
 
+    /// The bound editor of `seen` with its target. The editor is bound if it is bound now, or if
+    /// the client showed it so. An editor whose binding went then fails the check of the shown
+    /// layout.
+    pub(crate) fn bound_editor<'a>(&self, seen: &'a Seen) -> Option<(&'a BlockName, Target)> {
+        let editor = seen.editor.as_ref()?;
+        let target = self.targets().remove(editor);
+        let shown = seen.bound.contains(editor);
+        (shown || target.is_some()).then(|| (editor, target.unwrap_or(Target::Missing)))
+    }
+
     /// Runs `text` as a command, or sends it to the current world of `seen`, whose editor held it.
     /// A text that the state took goes into the history of that world.
     pub(crate) fn send(&mut self, seen: &Seen, text: &str, mode: SendMode) -> Sent {
         let seen = &self.after_moves(seen);
         let world = seen.focus;
-        // The editor is bound if it is bound now, or if the client showed it so. An editor whose
-        // binding went then fails the check of the shown layout.
-        let bound = seen.editor.as_ref().and_then(|editor| {
-            let target = self.targets().remove(editor);
-            let shown = seen.bound.contains(editor);
-            (shown || target.is_some()).then(|| (editor, target.unwrap_or(Target::Missing)))
-        });
+        let bound = self.bound_editor(seen);
         let sent = match command::parse(text, text.len()) {
             None => match &bound {
                 Some((editor, target)) => self.bound_send(seen, editor, target, text, mode),

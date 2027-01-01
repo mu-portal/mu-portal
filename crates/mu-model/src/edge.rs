@@ -498,6 +498,8 @@ pub struct ReturnedFor {
     pub name: String,
     /// The editors of the layout of the world, in the order of the plan.
     pub editors: Vec<BlockName>,
+    /// The places of bound editors that a returned text goes to.
+    pub bound: Vec<Place>,
 }
 
 /// One world.
@@ -996,11 +998,23 @@ pub struct Match {
     pub after: String,
 }
 
-/// The text that the editor of a world holds.
+/// Where the text of a bound editor belongs: the block of the editor and the tab of its target.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Place {
+    /// The block of the editor.
+    pub block: BlockName,
+    /// The key that [`Target::tab_key`](crate::Target::tab_key) gives.
+    pub tab: TabKey,
+}
+
+/// The text that an editor of a world holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
     /// The world.
     pub world: WorldId,
+    /// The place of a bound editor, or none for the editor of the texts that no bound editor
+    /// sent.
+    pub bound: Option<Place>,
     /// The text of its editor.
     pub text: String,
 }
@@ -1010,6 +1024,8 @@ pub struct Held {
 pub struct Returned {
     /// The world, by the id that the client gave in its [`Held`].
     pub world: WorldId,
+    /// The place that the client gave in its [`Held`].
+    pub bound: Option<Place>,
     /// The text.
     pub text: String,
 }

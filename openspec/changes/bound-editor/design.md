@@ -104,7 +104,9 @@ The return path stays: `Sends` and `Returns` of `crates/mu-model/src/state/sessi
 `take_returned` and `put_back` of `crates/mu-model/src/texts.rs`. Each waiting line of a bound editor
 also carries its target, its typed line and the names that the typed text had. `put_back` routes by them:
 the typed lines that did not go become the unsent text of the target, and the text that was there goes
-into the history of the target, as for a world today. It records no page line.
+into the history of the target, as for a world today. It records no page line. The lines of one send
+come back as one text. A text with no names that starts with `/` gets one `/` more, so Enter does not
+run it as a command. A returned text waits until the client gave the editor that it goes to.
 
 ### D9: The label and the row under a bound editor
 

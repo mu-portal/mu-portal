@@ -8,11 +8,12 @@ use mu_client::{Answered, InstanceId, NamedWorld, Send, SendAnswer, SendId, Send
 use mu_config::{ReplyForm, WorldName};
 use mu_proto::{EventKind, Source, World as ProtoWorld, WorldState};
 
-use crate::edge::{TextStyle, WorldMove, WorldStatus};
+use crate::edge::{Place, TextStyle, WorldMove, WorldStatus};
 use crate::history::{HISTORY_LIMIT, History};
 use crate::names::KnownNames;
 use crate::quote::QuoteValues;
 use crate::state::line_styles::WorldStyles;
+use crate::target::{Line, Origin};
 
 /// One world, with what the events and the lists of the worlds gave.
 #[derive(Debug)]
@@ -343,14 +344,14 @@ pub(crate) enum Returns {
         /// The world.
         world: WorldId,
         /// The refused text, and the texts behind it.
-        texts: Vec<String>,
+        texts: Vec<Line>,
         /// The reason.
         reason: String,
     },
     /// The texts that waited while the stream ended or started again.
     Waited {
         /// The texts of each world, in the order of the worlds.
-        texts: Vec<(WorldId, Vec<String>)>,
+        texts: Vec<(WorldId, Vec<Line>)>,
         /// Why they came back.
         why: &'static str,
     },
@@ -362,6 +363,20 @@ impl Returns {
         match self {
             Self::Refused { world, .. } => vec![*world],
             Self::Waited { texts, .. } => texts.iter().map(|(world, _)| *world).collect(),
+        }
+    }
+
+    /// The returned lines of `world`.
+    fn of(&self, world: WorldId) -> &[Line] {
+        match self {
+            Self::Refused {
+                world: of, texts, ..
+            } if *of == world => texts,
+            Self::Refused { .. } => &[],
+            Self::Waited { texts, .. } => texts
+                .iter()
+                .find(|(of, _)| *of == world)
+                .map_or(&[], |(_, lines)| lines),
         }
     }
 
@@ -388,6 +403,10 @@ pub(crate) struct Session {
     focus: Option<usize>,
     /// The sends of each world that the server did not answer yet, in the order of the keys.
     sends: Sends,
+    /// Where each send of a bound editor was typed, until its answer.
+    origins: HashMap<SendId, Origin>,
+    /// The count of the sends of bound editors.
+    presses: u64,
     /// The texts of sends that did not go, in the order of their return.
     returned: Vec<Returns>,
     /// The cause of the loss of the server, from the end of the event stream until the stream
@@ -797,30 +816,59 @@ impl Session {
         &self.sends
     }
 
-    /// Adds `texts` to the sends of `world`, and gives the send that goes now, if any.
+    /// Adds `lines` to the sends of `world`, and gives the send that goes now, if any.
     pub(crate) fn send(
         &mut self,
         world: &NamedWorld,
-        texts: impl IntoIterator<Item = String>,
+        lines: impl IntoIterator<Item = Line>,
     ) -> Option<Send> {
-        self.sends.add(world, texts)
+        let mut released = None;
+        for line in lines {
+            let now = self.sends.add(world, [line.text]);
+            released = released.or(now);
+            if let Some(origin) = line.origin {
+                self.origins.insert(self.sends.last_id(), origin);
+            }
+        }
+        released
+    }
+
+    /// The number for the lines of the next send of a bound editor.
+    pub(crate) const fn next_press(&mut self) -> u64 {
+        self.presses += 1;
+        self.presses
+    }
+
+    /// The line of `send`, which comes back from the queue.
+    pub(crate) fn line_of(&mut self, send: Send) -> Line {
+        Line {
+            origin: self.origins.remove(&send.id()),
+            text: send.into_text(),
+        }
     }
 
     /// Takes the answer of the server to the send `id`.
     pub(crate) fn answered(&mut self, id: SendId, answer: &SendAnswer) -> Answered {
+        if matches!(answer, SendAnswer::Taken(_)) {
+            self.origins.remove(&id);
+        }
         self.sends.answered(id, answer)
     }
 
     /// Takes out the texts of the sends that wait behind the send with the server, by world, in
     /// the order of the worlds. The send with the server stays, so its reply still moves on or
     /// gives back only that send.
-    pub(crate) fn take_waiting(&mut self) -> Vec<(WorldId, Vec<String>)> {
+    pub(crate) fn take_waiting(&mut self) -> Vec<(WorldId, Vec<Line>)> {
         let mut lost: HashMap<WorldId, Vec<Send>> = self.sends.lost().into_iter().collect();
         self.worlds
             .iter()
             .filter_map(|world| {
                 let back = lost.remove(&world.id())?;
-                Some((world.id(), back.into_iter().map(Send::into_text).collect()))
+                let lines = back.into_iter().map(|send| Line {
+                    origin: self.origins.remove(&send.id()),
+                    text: send.into_text(),
+                });
+                Some((world.id(), lines.collect()))
             })
             .collect()
     }
@@ -841,18 +889,36 @@ impl Session {
         worlds
     }
 
+    /// The places of bound editors that a returned text of `world` goes to, each one time.
+    pub(crate) fn returned_places(&self, world: WorldId) -> Vec<Place> {
+        let lines = self.returned.iter().flat_map(|returns| returns.of(world));
+        let mut places: Vec<Place> = Vec::new();
+        for origin in lines.filter_map(|line| line.origin.as_ref()) {
+            if !places.contains(&origin.place) {
+                places.push(origin.place.clone());
+            }
+        }
+        places
+    }
+
     /// Takes out the returned texts of the worlds that `wanted` takes, in the order of their
     /// return. So each text goes to one caller, one time.
-    pub(crate) fn take_returned(&mut self, wanted: impl Fn(WorldId) -> bool) -> Vec<Returns> {
+    pub(crate) fn take_returned(
+        &mut self,
+        wanted: impl Fn(WorldId, &[Line]) -> bool,
+    ) -> Vec<Returns> {
         let mut taken = Vec::new();
         let mut kept = Vec::new();
         for returns in std::mem::take(&mut self.returned) {
             match returns {
-                Returns::Refused { world, .. } if wanted(world) => taken.push(returns),
+                Returns::Refused {
+                    world, ref texts, ..
+                } if wanted(world, texts) => taken.push(returns),
                 Returns::Refused { .. } => kept.push(returns),
                 Returns::Waited { texts, why } => {
-                    let (out, stay): (Vec<_>, Vec<_>) =
-                        texts.into_iter().partition(|(world, _)| wanted(*world));
+                    let (out, stay): (Vec<_>, Vec<_>) = texts
+                        .into_iter()
+                        .partition(|(world, lines)| wanted(*world, lines));
                     if !out.is_empty() {
                         taken.push(Returns::Waited { texts: out, why });
                     }

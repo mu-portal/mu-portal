@@ -231,9 +231,15 @@ impl State {
     /// Sends a reply with `text` to the persons of the tab in front, as a typed line of the world
     /// of the tab. A reply that cannot go gives a warning.
     pub(crate) fn tab_send(&mut self, seen: &Seen, text: &str) {
-        let sent = self
-            .reply_check(seen, text)
-            .and_then(|(world, line)| self.send_text(Some(world), &line, SendMode::Whole));
+        let sent = self.reply_check(seen, text).and_then(|(world, line)| {
+            // A page of a bound editor comes back to its conversation.
+            let origin = self.bound_editor(seen).map(|(editor, target)| {
+                let mut origin = self.origin(editor, &target, "");
+                text.clone_into(&mut origin.page);
+                origin
+            });
+            self.send_typed(Some(world), &line, SendMode::Whole, origin.as_ref())
+        });
         if let Err(reason) = sent {
             self.hint(Level::Warning, &reason);
         }

@@ -3,7 +3,7 @@
 mod support;
 
 use mu_client::ClientEvent;
-use mu_proto::GetClientConfigResponse;
+use mu_proto::{GetClientConfigResponse, World};
 use mu_tui::view;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -238,6 +238,27 @@ fn a_step_to_another_tab_and_back() {
     assert_eq!(app.input(), "");
     click(&mut app, 80, "Bob");
     assert_eq!(app.input(), "yes, one mom");
+}
+
+#[test]
+fn a_refused_page() {
+    let mut app = bound(&WIDE, &["Bob"], &[]);
+    let world = World {
+        reply_form: "page {names}={text}".to_owned(),
+        ..support::world_of("alpha/aria")
+    };
+    update(&mut app, Msg::Listed(Ok(vec![world])));
+    click(&mut app, 80, "Bob");
+    type_text(&mut app, "yes");
+    let send = support::send_of(&press(&mut app, KeyCode::Enter, Modifiers::NONE));
+    assert_eq!((send.text(), app.input().as_str()), ("page Bob=yes", ""));
+    update(
+        &mut app,
+        Msg::Reply(support::refused(&send, "not connected")),
+    );
+    assert_eq!(app.input(), "yes");
+    support::run_command(&mut app, "/editor-set reply to none");
+    assert_eq!(app.input(), "");
 }
 
 #[test]

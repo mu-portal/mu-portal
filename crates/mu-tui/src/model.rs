@@ -17,7 +17,7 @@ use mu_config::KeyContext;
 use mu_config::layout::{BlockKind, BlockName, Layout};
 use mu_config::theme::{Part, Theme};
 use mu_model::{
-    Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Seen,
+    Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Place, Seen,
     Snapshot, StatePart, TabInfo, Target, WorldId,
 };
 pub use mu_model::{Level, Owner, PaneId, PaneKey};
@@ -128,6 +128,19 @@ pub struct Model {
     moved: u64,
     /// The time zone of the times that the client shows.
     pub(crate) zone: TimeZone,
+}
+
+/// The key of the editor that takes a returned text of `world`: the editor of the place `bound`,
+/// or the editor `block` for a text that no bound editor sent.
+fn returned_key(world: WorldId, block: &BlockName, bound: Option<&Place>) -> PaneKey {
+    let owner = Owner::of(Some(world));
+    let Some(place) = bound else {
+        return PaneKey::new(owner, block.clone());
+    };
+    PaneKey {
+        tab: Some(place.tab.clone()),
+        ..PaneKey::new(owner, place.block.clone())
+    }
 }
 
 impl Model {
@@ -422,26 +435,32 @@ impl Model {
             return;
         }
         // The world can be one that left the list, so its editor comes from the returned text.
-        let editors: BTreeMap<WorldId, BlockName> = self
-            .seen
-            .returned
-            .iter()
-            .map(|each| (each.world, self.editors.input_in(&each.editors)))
-            .collect();
-        let held: Vec<Held> = editors
-            .iter()
-            .map(|(&world, block)| Held {
-                world,
-                text: self.text_of(Some(world), block).unwrap_or_default(),
-            })
-            .collect();
+        let mut editors = BTreeMap::new();
+        let mut held = Vec::new();
+        for each in &self.seen.returned {
+            let block = self.plain_editor(each.world, &each.editors);
+            let places = each.bound.iter().cloned().map(Some);
+            for bound in std::iter::once(None).chain(places) {
+                let key = returned_key(each.world, &block, bound.as_ref());
+                let state = self.editors.get(&key);
+                let text = state.map_or_else(String::new, EditorState::text);
+                held.push(Held {
+                    world: each.world,
+                    bound,
+                    text,
+                });
+            }
+            editors.insert(each.world, block);
+        }
         let returned = self.core.take_returned(held);
         if returned.is_empty() {
             return;
         }
         for back in &returned {
             if let Some(block) = editors.get(&back.world) {
-                self.editor_of(Some(back.world), block)
+                let key = returned_key(back.world, block, back.bound.as_ref());
+                self.editors
+                    .at(key, &self.caps)
                     .set_text_at_start(&back.text);
             }
         }
@@ -453,6 +472,19 @@ impl Model {
             self.follow_history();
         }
         self.sync();
+    }
+
+    /// The editor of `editors` that takes a returned text of `world` that no bound editor sent:
+    /// the one with the input focus, or the first other one if that editor is bound, so no
+    /// conversation takes the text.
+    fn plain_editor(&self, world: WorldId, editors: &[BlockName]) -> BlockName {
+        let input = self.editors.input_in(editors);
+        let bound = |block| self.seen.focus == Some(world) && self.seen.targets.contains_key(block);
+        if !bound(&input) {
+            return input;
+        }
+        let other = editors.iter().find(|block| !bound(block));
+        other.cloned().unwrap_or(input)
     }
 
     /// What this client showed: the last snapshot, and the block in front of the pane that has the
