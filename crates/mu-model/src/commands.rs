@@ -146,6 +146,13 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
         |text| Command::Output(text.unwrap_or_default()),
     ),
     with_arg(
+        "editor-set",
+        "set the target of an editor: its name, then to, then an output or none",
+        ArgKind::Text,
+        true,
+        |text| Command::EditorSet(text.unwrap_or_default()),
+    ),
+    with_arg(
         "quiet-set",
         "show or set the quiet streams of the layout, - for none",
         ArgKind::Text,
@@ -325,6 +332,7 @@ impl Needs {
             | Command::PaneHide(_)
             | Command::PaneSize(_)
             | Command::BlockRename(_)
+            | Command::EditorSet(_)
             | Command::LayoutInsert(_)
             | Command::LayoutDelete(_)
             | Command::LayoutEdit(_)
@@ -590,6 +598,7 @@ impl State {
             Command::PaneSize(text) => self.pane_size(&text),
             Command::BlockRename(text) => self.block_rename(&text),
             Command::Output(text) => self.output(&text),
+            Command::EditorSet(text) => self.editor_set(&text),
             Command::Quiet(text) => self.quiet(text.as_deref()),
             Command::PaneNext => self.pane_next(),
             Command::PaneFront(Front { stack, shown }) => {

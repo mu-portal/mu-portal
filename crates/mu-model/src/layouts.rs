@@ -3,7 +3,7 @@
 //! next configuration.
 
 use mu_config::layout::{
-    Block, BlockKind, BlockName, Change, Layout, LineRef, REWRITTEN, Step, TableChange,
+    Block, BlockKind, BlockName, Change, GROUP_NONE, Layout, LineRef, REWRITTEN, Step, TableChange,
     group_value, list_text, lost_notice,
 };
 use mu_config::stream::Patterns;
@@ -281,6 +281,30 @@ impl State {
         let names = BlockName::new(old).and_then(|block| Ok((block, BlockName::new(name.trim())?)));
         match names {
             Ok((block, name)) => self.change_layout(Change::Rename(block, name)),
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{text}: {reason}"));
+            }
+        }
+    }
+
+    /// The change of `/editor-set <editor> to <output|none>`.
+    pub(crate) fn editor_set(&mut self, text: &str) {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let [editor, "to", output] = words.as_slice() else {
+            self.notice(
+                Level::Warning,
+                "/editor-set needs the name of an editor, the word to, and an output or none",
+            );
+            return;
+        };
+        let names = BlockName::new(editor).and_then(|editor| {
+            let output = (*output != GROUP_NONE)
+                .then(|| BlockName::new(output))
+                .transpose()?;
+            Ok((editor, output))
+        });
+        match names {
+            Ok((editor, output)) => self.change_layout(Change::Editor(editor, output)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
             }

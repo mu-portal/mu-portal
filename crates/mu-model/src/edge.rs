@@ -912,6 +912,8 @@ pub enum Command {
     BlockRename(String),
     /// Print or change the table of an output: its name, then a field and a value.
     Output(String),
+    /// Bind an editor: its name, then `to`, then an output or `none`.
+    EditorSet(String),
     /// Print or set the quiet streams.
     Quiet(Option<String>),
     /// Show the next block of the first stack.

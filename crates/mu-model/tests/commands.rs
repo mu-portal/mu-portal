@@ -4,7 +4,7 @@ mod support;
 
 use mu_config::Kind;
 use mu_model::{Arg, ArgKind, Effect, EntryCall, EntryInfo, Input, Level, Sent, Setup};
-use support::{ARIA, BRYN, Rig, id, named, notice};
+use support::{ARIA, BRYN, Rig, grouped, id, named, notice};
 
 /// A core whose client has the commands `names`, with no argument.
 fn with_entries(names: &[&str]) -> Rig {
@@ -518,5 +518,58 @@ fn block_rename_completes_the_name_of_a_block() {
     assert!(
         found.iter().any(|each| each.contains("main-2")),
         "{found:?}"
+    );
+}
+
+const PAGES: &[&str] = &[
+    "output",
+    "output as pages right of main",
+    "editor as reply below pages",
+];
+
+/// The bindings of the layout of `rig`, as `(editor, output)`.
+fn bindings(rig: &Rig) -> Vec<(String, String)> {
+    let layout = rig.layout();
+    let editors = layout.editors().iter();
+    editors
+        .map(|(editor, output)| (editor.to_string(), output.to_string()))
+        .collect()
+}
+
+#[test]
+fn bind_an_editor() {
+    let rig = Rig::with_groups(PAGES, &[("pages", &["pages"], &[], "player")]);
+    rig.take();
+    assert!(saves(&rig, "/editor-set reply to pages"));
+    assert_eq!(bindings(&rig), [("reply".to_owned(), "pages".to_owned())]);
+
+    let mut plan = grouped(PAGES, &[("pages", &["pages"], &[], "player")]);
+    plan.editors.insert(
+        "reply".to_owned(),
+        mu_proto::EditorTable {
+            to: "pages".to_owned(),
+            ..Default::default()
+        },
+    );
+    let rig = Rig::with_plan(plan);
+    rig.take();
+    assert!(saves(&rig, "/editor-set reply to none"));
+    assert_eq!(bindings(&rig), []);
+}
+
+#[test]
+fn an_output_with_no_group_of_pages() {
+    let rig = renaming(&["output", "editor below main"], &[]);
+    assert!(!saves(&rig, "/editor-set editor to main"));
+    assert!(!saves(&rig, "/editor-set reply to main"));
+    assert_eq!(bindings(&rig), []);
+    let warnings = rig.warnings();
+    assert!(
+        warnings.iter().any(|text| text.contains("main")),
+        "{warnings:?}"
+    );
+    assert!(
+        warnings.iter().any(|text| text.contains("reply")),
+        "{warnings:?}"
     );
 }

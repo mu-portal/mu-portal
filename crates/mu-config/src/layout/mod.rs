@@ -250,6 +250,48 @@ impl Layout {
         &self.editors
     }
 
+    /// The layout with the editor `editor` bound to `output`, or with no binding of it.
+    ///
+    /// # Errors
+    ///
+    /// A [`LayoutError`] for an editor that no line places, and for an output that no line
+    /// places or whose table has no `group = "player"`.
+    pub(crate) fn set_editor(
+        &self,
+        editor: &BlockName,
+        output: Option<BlockName>,
+    ) -> Result<Self, LayoutError> {
+        if !self.holds(BlockKind::Editor, editor) {
+            return Err(LayoutError::whole(
+                editor.as_str(),
+                "no editor of the layout has this name",
+            ));
+        }
+        let mut editors = self.editors.clone();
+        match output {
+            Some(output) => {
+                if !self.holds(BlockKind::Output, &output)
+                    || self.table(&output).group != Some(Group::Player)
+                {
+                    return Err(LayoutError::whole(
+                        output.as_str(),
+                        "an editor takes an output of the layout with `group = \"player\"`",
+                    ));
+                }
+                editors.insert(editor.clone(), output);
+            }
+            None => {
+                editors.remove(editor);
+            }
+        }
+        Self::from_parts(
+            self.steps.clone(),
+            self.quiet.clone(),
+            self.outputs.clone(),
+            editors,
+        )
+    }
+
     /// The `output` blocks that show a line of `world`, or of no world, in `streams`, in the
     /// order of the plan.
     pub fn showing<'a>(

@@ -99,6 +99,8 @@ pub enum Change {
     Delete(LineRef),
     /// Change the table of this output.
     Output(BlockName, TableChange),
+    /// Bind this editor to this output, or remove its binding.
+    Editor(BlockName, Option<BlockName>),
     /// Set the quiet streams.
     Quiet(Patterns),
     /// Give the block of the first name the second name.
@@ -210,6 +212,7 @@ impl Layout {
             Change::Delete(line) => self.delete(&line).map(edited),
             Change::Output(block, change) => self.set_table(&block, change).map(edited),
             Change::Quiet(quiet) => self.set_quiet(quiet).map(edited),
+            Change::Editor(editor, output) => self.set_editor(&editor, output).map(edited),
             Change::Rename(old, new) => self.rename(&old, &new),
         }
     }
