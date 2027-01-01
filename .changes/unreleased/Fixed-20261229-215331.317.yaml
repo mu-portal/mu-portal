@@ -1,3 +1,0 @@
-kind: Fixed
-body: The note about a wrong return value of a Lua script names the type as Lua does, such as `a number`, and no longer says `a integer`.
-time: 2026-12-29T21:53:31.317505-05:00

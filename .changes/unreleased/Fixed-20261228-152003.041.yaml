@@ -1,3 +1,0 @@
-kind: Fixed
-body: On an AresMUSH game, a page to a person who is only on the web portal now names that person, so a pane with a tab for each person gives them a tab. mu removes a mark in square brackets, such as `[Web]`, from the end of a name of a page.
-time: 2026-12-28T15:20:03.041926-05:00

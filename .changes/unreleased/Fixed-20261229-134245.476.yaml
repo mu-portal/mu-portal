@@ -1,3 +1,0 @@
-kind: Fixed
-body: If the journal cannot store the id of a world after `mu journal restore`, the command now fails and names the world, and no world connects until the server starts again. Before, the world kept an id that the journal did not hold. A read position that a device reports during a restore is no longer lost.
-time: 2026-12-29T13:42:45.476324-05:00

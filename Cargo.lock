@@ -4340,7 +4340,7 @@ dependencies = [
 
 [[package]]
 name = "mu-cli"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "age",
  "axum",
@@ -4407,7 +4407,7 @@ dependencies = [
 
 [[package]]
 name = "mu-client"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "backon",
  "base64 0.23.1",
@@ -4427,7 +4427,7 @@ dependencies = [
 
 [[package]]
 name = "mu-config"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "fancy-regex 0.22.0",
  "linkify",
@@ -4444,7 +4444,7 @@ dependencies = [
 
 [[package]]
 name = "mu-convert"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "mu-config",
  "mu-proto",
@@ -4452,7 +4452,7 @@ dependencies = [
 
 [[package]]
 name = "mu-core"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "fancy-regex 0.22.0",
  "fastrand",
@@ -4493,7 +4493,7 @@ dependencies = [
 
 [[package]]
 name = "mu-drafts"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "mu-client",
  "mu-config",
@@ -4508,7 +4508,7 @@ dependencies = [
 
 [[package]]
 name = "mu-fake-server"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "futures",
  "mu-core",
@@ -4520,7 +4520,7 @@ dependencies = [
 
 [[package]]
 name = "mu-identity"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -4544,7 +4544,7 @@ dependencies = [
 
 [[package]]
 name = "mu-model"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "futures",
  "hex",
@@ -4566,7 +4566,7 @@ dependencies = [
 
 [[package]]
 name = "mu-proto"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "buffa",
  "buffa-codegen",
@@ -4579,7 +4579,7 @@ dependencies = [
 
 [[package]]
 name = "mu-remote"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "futures",
  "iroh",
@@ -4598,7 +4598,7 @@ dependencies = [
 
 [[package]]
 name = "mu-server"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "axum",
  "axum-server",
@@ -4649,7 +4649,7 @@ dependencies = [
 
 [[package]]
 name = "mu-tui"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "anstyle",
  "anstyle-lossy",

@@ -1,3 +1,0 @@
-kind: Added
-body: 'Each device has an id that never changes, so you can give it another name while its client runs: `mu device rename <old> <new>`. `mu device show <name>` shows one device with its settings, and `mu device edit <name>` opens the settings in your editor. `mu device list` and `mu device show` take `--json`. The verbs of `mu device` also work on a paired device with the scope `owner`, so you can revoke a device with no shell on the machine of the server.'
-time: 2026-12-30T21:36:32.881792-05:00

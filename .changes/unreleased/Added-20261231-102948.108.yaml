@@ -1,3 +1,0 @@
-kind: Added
-body: Each editor shows the characters, words and lines of its text, and the part of 1 MiB that it takes, on the line below it. A text over 1 MiB shows that it is not saved. The table `[editor-counts]` picks the counts and their labels, and the theme parts `editor-count` and `editor-count-over` set their style.
-time: 2026-12-31T10:29:48.108516-05:00

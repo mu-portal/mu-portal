@@ -1,3 +1,0 @@
-kind: Fixed
-body: When the server cannot read a password from 1Password, the error now names the secret reference one time and shows more of the cause. Before, the text of `op` repeated the reference, and a long reference cut the cause off.
-time: 2026-12-29T19:27:40.069727-05:00
