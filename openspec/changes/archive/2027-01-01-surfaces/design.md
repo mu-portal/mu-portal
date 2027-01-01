@@ -314,7 +314,7 @@ No fact about a third-party tool is new here. The migration library, Cedar, the 
 - I11: Each surface of the device file is in `WatchPresence` and in `ListSurfaces`. Enforced: `crates/mu-server/src/presence/api.rs`. Test: `a_surface_with_no_record_is_in_the_presence`.
 - I12: A report with no current world never changes the last world of its surface. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_report_with_no_world_keeps_the_last_world`.
 - I13: A world switch before a normal quit reaches the server, if the server answers within 500 ms. Enforced: `crates/mu-client/src/presence.rs`. Test: `the_last_report_goes_out_at_the_end`.
-- I14: The server uses and changes no settings file that no surface has. Enforced: `crates/mu-server/src/store/device.rs`, `crates/mu-server/src/store/rename.rs`. Test: `settings_with_an_id_that_no_surface_has`, `a_world_rename_skips_the_settings_of_no_surface`.
+- I14: The server uses and changes no settings file that no surface has. `mu migrate --apply` is the one exception: if the file needs a migration, it rewrites this file too, and keeps a copy of it. Enforced: `crates/mu-server/src/store/device.rs`, `crates/mu-server/src/store/rename.rs`. Test: `settings_with_an_id_that_no_surface_has`, `a_world_rename_skips_the_settings_of_no_surface`.
 
 ## Not covered
 

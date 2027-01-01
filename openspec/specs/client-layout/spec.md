@@ -639,7 +639,7 @@ The client SHALL draw the layout of the current world. That SHALL be the layout 
 - **WHEN** the user starts `mu client` on the device `side`, and the current world is `alpha/aria`
 - **THEN** the layout on the screen is `bare`
 - **WHEN** the user runs the command `/layout-use-world side`
-- **THEN** the layout on the screen is `side`, and `mu config show --device side` holds `world-layouts."alpha/aria" = "side"` with the source `clients/devices/<id of side>.toml`
+- **THEN** the layout on the screen is `side`, and `mu config show --surface side#default` holds `world-layouts."alpha/aria" = "side"` with the source `clients/surfaces/<id of side>/<id of default>.toml`
 
 ### Requirement: A bad list of patterns is refused
 A list `show`, `omit` or `quiet` SHALL hold at most 32 patterns of at most 64 characters, and `show` at least 1. A pattern that is empty, starts with `!`, `re:`, `/` or a digit, is a word of the sentences, or holds a character other than those of a stream name, `*` and `?`, SHALL be bad. The error SHALL name the field.
