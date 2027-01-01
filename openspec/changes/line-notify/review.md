@@ -1,10 +1,10 @@
 ---
-verdict: approve-with-notes
+verdict: changes-requested
 phase: implementation
-reviewed_at: 2027-01-01T15:50:30+00:00
-head: 4d4530cf024c166708a8b9a249224394dd1519b6
-round: 6
-next_id: 21
+reviewed_at: 2027-01-01T17:36:50+00:00
+head: 0152f256d9df2fe1a4da272c6fd7173cd94125ee
+round: 7
+next_id: 26
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,7 +19,11 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-20 | verify | should-fix | in-change | While `LateReplies` holds a start that can become an answer about OSC 99, the key Alt+`_` goes back as a key and does not start a late graphics answer. Input: the player presses Alt+`]` as the probe ends, so the probe leaves ESC `]` open, and the terminal then answers the queries late. Alt+`_` of its graphics answer does not match `9`, the state goes to `Waiting`, and the text `Gi=31;OK` of the answer goes into the editor. A held CSI start does not have this fault, because `take_cut` gives the key to `take` again. | crates/mu-tui/src/model/late_replies.rs:178 — "(Late::Waiting, no_answer(']', &ANSWER_START[..keys], key))" | In the branch that gives the text back, let Alt+`_` start `Late::Graphics`, and give back only Alt+`]` and the held text. Add a test in `crates/mu-tui/tests/update.rs` that cuts at ESC `]`, feeds ESC `_Gi=31;OK` ESC `\\` and the answer to DA1, and expects an empty editor. |  |  | wrong-behaviour |
+| R-21 | verify | blocker | in-change | The delta says that each notice, except one of line-notifications, is a line of `notices` for the current world. The code gives some other notices to the world that they are about. Input: `alpha/aria` is the current world, the stream is up, and the call of the fill of `beta/bryn` fails. The warning `the input history of beta/bryn did not load: <reason>` goes to the notices of `beta/bryn`, and `alpha/aria` gets no line. A failed style rule and the end of a paced send of another world do the same. The change did not touch this code, but it rewrote the sentence from `A notice` to `Each notice, except one of line-notifications`, so the sentence now lists its exceptions and lacks these. | specs/client-layout/spec.md > Requirement: A line stays in the output where it arrived — "Each notice, except one of line-notifications, SHALL be a line of the stream `notices` for the current world." | Correct the sentence of the delta and keep the code: say that a notice about one world (the fill of a history, a style rule, a paced send, a stream with no output) is a line of `notices` for that world, and that each other notice is one for the current world. If the owner wants the sentence as it is, give these notices the owner of the current world. |  | severity? should-fix 0.64 | unmet-requirement |
+| R-22 | verify | blocker | in-change | An answer about OSC 99 that comes after the DA1 answer and that the last read of the probe cuts goes into the editor. Input: one read gives ESC `[?62;22c` and then ESC `]99;i=mu:p=?;p=ti`. DA1 ends the loop with the open OSC in `pending`. `cut` is true, but `outcome.complete` is true too, so the bytes go through `flush` as keys. No late wait runs after a complete probe, so `99;i=mu:p=?;p=ti` and then the rest `tle,body` are typed text. The requirement covers an answer after DA1 with its `else OSC 9`, and it says that no byte of the answer reaches the editor. | crates/mu-tui/src/probe.rs:669 — "} else if !outcome.complete && cut {" | Hold an open OSC that can be the answer also after DA1, and let `LateReplies` drop its rest with the same end and the same limit of 256 characters, but with no wait for one more DA1. Add a test that gives `read_answers` the DA1 answer and then the OSC answer cut at each byte. If the owner does not want this case, narrow the sentence of the requirement and name the case in `## Not covered` of design.md instead. |  | severity? should-fix 0.60 | unmet-requirement |
+| R-23 | verify | blocker | in-change | With Alt+`]` pressed just before the answer, a cut after the first byte of the answer puts the answer into the editor. Input: the probe ends with ESC `]` ESC in `pending`, where the last ESC starts the answer. `scan` says Open, `can_be_answer` gets the text ESC and says false, and `flush` gives the keys Alt+`]` and Escape. `Outcome::open` stays empty, so `LateReplies` only waits, and in that state it gives each key back. The rest `]99;i=mu:p=?;p=title,body` is then typed text. Alt+`_` before the answer does the same. This also breaks I6 of design.md. The test an_osc_answer_cut_at_each_byte has no key before the answer. | crates/mu-tui/src/probe.rs:659 — "[ESC, b']', text @ ..] => notify::can_be_answer(text)," | In `read_answers`, when `pending` is an open OSC or APC that is no answer and its last byte is ESC, give the keys of the bytes before that ESC as events and keep the lone ESC in `Outcome::open`. Add a test with Alt+`]` and one with Alt+`_` before the answer, each cut after the ESC of the answer. |  |  | unmet-requirement |
+| R-24 | verify | blocker | in-change | the requirement 'A line stays in the output where it arrived' is PARTIAL: Each of the six scenarios holds and has a good test. The sentence "Each notice, except one of line-notifications, SHALL be a line of the stream `notices` for the current world" breaks on one input: `alpha/aria` is the current world, and the fill of the history of `beta/bryn` fails. The warning goes to the notices of `beta/bryn`. The code is older than the change and looks intended, so the text of the delta is the likely thing to correct. See ver-1. | review > requirement — "A line stays in the output where it arrived" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-25 | verify | blocker | in-change | the requirement 'The client asks the terminal for OSC 99' is PARTIAL: Both scenarios hold and have a good test. The sentence "No byte of the answer SHALL reach the editor." breaks on two inputs. First, one read gives the DA1 answer and then the cut answer ESC `]99;i=mu:p=?;p=ti`: the editor gets `99;i=mu:p=?;p=title,body` (ver-1). Second, the player presses Alt+`]` and the probe ends after the first ESC of the answer: the editor gets `]99;i=mu:p=?;p=title,body` (ver-2). Not covered of design.md names neither input. | review > requirement — "The client asks the terminal for OSC 99" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -27,7 +31,10 @@ None.
 
 ## Accepted
 
-None.
+| id | severity | disposition | reason | ticket |
+|---|---|---|---|---|
+| R-21 | blocker | accepted | The code is older than this change and looks intended, and the sentence on main has the same gap. The owner accepted it for this change, and issue 1227 holds the fix of the text. |  |
+| R-24 | blocker | accepted | The code is older than this change and looks intended, and the sentence on main has the same gap. The owner accepted it for this change, and issue 1227 holds the fix of the text. |  |
 
 ## Rounds
 
@@ -39,120 +46,121 @@ None.
 | 4 | implementation | pass | a516df023791d472cb6e7e048892154dd4e63704 | 16834189695c93004b82cca3ea56d39e693557c60cfb1a96b602cb44bcb29dd2 | 2ec3475963b6 | changes-requested | 2 | 0 | 0 | 2 |  |
 | 5 | implementation | retry | cb43c05738cb4107afac661de946fcf4b1eecb9f | 16834189695c93004b82cca3ea56d39e693557c60cfb1a96b602cb44bcb29dd2 | 2ec3475963b6 | approve | 0 | 0 | 0 | 2 |  |
 | 6 | implementation | narrow | 4d4530cf024c166708a8b9a249224394dd1519b6 | 16834189695c93004b82cca3ea56d39e693557c60cfb1a96b602cb44bcb29dd2 | 2ec3475963b6 | approve-with-notes | 1 | 0 | 0 | 0 |  |
+| 7 | implementation | pass | 0152f256d9df2fe1a4da272c6fd7173cd94125ee | 16834189695c93004b82cca3ea56d39e693557c60cfb1a96b602cb44bcb29dd2 | 2ec3475963b6 | changes-requested | 5 | 0 | 0 | 1 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 6 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The table notify turns each way off | MET | crates/mu-config/src/layer.rs:389 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layer.rs:408 — "bell: self.bell.unwrap_or(Ways::ALL.bell),"; crates/mu-server/src/store.rs:936 — "notify: merged.notify.unwrap_or_default().ways(),"; crates/mu-model/src/configure.rs:223 — "sent.map_or(self.configuration.notify, \|sent\| Ways {"; crates/mu-model/src/state.rs:412 — ".take_due(self.now, self.configuration.notify, name_of);"; crates/mu-model/src/state/notify.rs:144 — "lines.retain(\|line\| !line.seen && !line.ways.and(on).is_empty());"; crates/mu-cli/tests/config_store.rs:1278 — ""notify.bell = true # default","; crates/mu-cli/tests/config_store.rs:1294 — "&of_host("notify.desktop = false"),"; crates/mu-cli/tests/config_store.rs:1309 — "bad_notify("bell = \\"loud\\"", "bell").await;"; crates/mu-cli/tests/config_store.rs:1314 — "bad_notify("phone = true", "phone").await;"; crates/mu-model/tests/notifications.rs:278 — "assert_eq!(at(&rig, 2000), []);" |  | 6 |
-| The fields of a client layer | MET | crates/mu-config/src/layer.rs:117 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layer.rs:143 — "pub notify: Option<NotifyTable>,"; crates/mu-server/src/store.rs:573 — "Err(error) => return State::Bad(Notice::whole(path, &error.to_string())),"; crates/mu-cli/tests/config_store.rs:1118 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "server"]);"; crates/mu-cli/tests/config_store.rs:1124 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1320 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml:1:"]);"; crates/mu-cli/tests/config_store.rs:1336 — "one_line_with(&output, &["clients/global.toml"]);"; crates/mu-cli/tests/config_store.rs:1859 — ""layout = \\"bare\\" # clients/global.toml","; crates/mu-cli/tests/config_store.rs:1872 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "layout"]);"; crates/mu-cli/tests/config_store.rs:1878 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1970 — ""world-layouts.\\"alpha/aria\\" = \\"bare\\" # clients/global.toml"" |  | 4 |
-| A line stays in the output where it arrived | MET | crates/mu-model/src/server.rs:344 — "let (keys, missing) = self.route(Some(id), streams.names());"; crates/mu-model/src/state.rs:969 — "self.keep_notice(owner, level, text);"; crates/mu-model/src/state.rs:1156 — "Outputs::Naming => layout.table(block).names(block, &notices[0]),"; crates/mu-model/src/texts.rs:364 — "Owner::World(world),"; crates/mu-model/src/server.rs:206 — "self.replay_notices();"; crates/mu-tui/tests/app.rs:4736 — "assert_eq!(block_rows(&mut app, "notices").last().unwrap(), "🔶 down");"; crates/mu-tui/tests/app.rs:4750 — "assert!(!has_a_notice_row(&mut app, "notices"));"; crates/mu-tui/tests/update.rs:1811 — "assert_eq!(count(&rows, \|row\| row == "🔶 down"), 1, "{rows:?}");"; crates/mu-tui/tests/app.rs:4777 — "assert!(!has_a_notice_row(&mut app, "main"));"; crates/mu-tui/tests/app.rs:3653 — "rows.iter().all(\|row\| !row.contains("nowhere/nobody")),"; crates/mu-tui/tests/app.rs:3634 — "assert_eq!(block_rows(&mut app, "notices"), ["[notices]"]);"; crates/mu-model/tests/notifications.rs:478 — "assert_eq!(rig.notices(ARIA, Level::Info), none());" |  | 6 |
-| An info notice shows in the statusline | MET | crates/mu-model/src/state/notices.rs:175 — "self.status = Some(shown);"; crates/mu-model/src/state/notices.rs:52 — "self.lasts.is_none_or(\|lasts\| now - self.since < lasts)"; crates/mu-tui/src/statusline.rs:37 — ".map(\|shown\| model.led(Level::Info, &shown.text));"; crates/mu-model/src/state.rs:1156 — "Outputs::Naming => layout.table(block).names(block, &notices[0]),"; crates/mu-tui/tests/app.rs:5168 — "status.starts_with(support::INFO) && status.contains("plan"),"; crates/mu-tui/tests/app.rs:5215 — "(before.contains("plan"), bottom_row(&mut app)),"; crates/mu-model/tests/notifications.rs:486 — "assert_eq!(rig.notices(ARIA, Level::Info), none());" |  | 6 |
-| The alert bar and the statusline notice belong to a world | MET | crates/mu-model/src/state/notices.rs:57 — "self.lasts_at(now) && (self.owner == Owner::Client \|\| self.owner.world() == focused)"; crates/mu-model/src/state.rs:429 — ".place(&Owner::Client, Level::Info, &text, self.now);"; crates/mu-model/src/state.rs:431 — "let owner = Owner::World(notification.world);"; crates/mu-tui/tests/app.rs:5479 — "(None, Some(support::warning("down")))"; crates/mu-tui/tests/app.rs:5508 — "reversed && row.starts_with(support::WARNING) && row.contains("no current world"),"; crates/mu-model/tests/notifications.rs:455 — "assert_eq!(status(&rig), want);" |  | 6 |
-| mu config show prints the defaults of a table that the server does not send | MET | crates/mu-cli/src/config_verb.rs:185 — "let (notify, ways) = (reply.notify.as_option(), Ways::ALL);"; crates/mu-cli/src/config_verb.rs:203 — "notify.map_or(ways.notice, \|sent\| sent.notice),"; crates/mu-cli/src/config_verb.rs:246 — ".map_or("default", String::as_str)"; crates/mu-config/src/layer.rs:617 — ""notify.notice","; crates/mu-cli/src/config_verb.rs:342 — "let text = render(&proto::GetClientConfigResponse::default());"; crates/mu-cli/src/config_verb.rs:346 — ""notify.notice = true # default\\n","; crates/mu-cli/src/config_verb.rs:354 — "assert!(text.contains(line), "{line}: {text}");" |  | 4 |
-| The sub-models of the terminal client keep their fields private | MET | crates/mu-model/src/state/notify.rs:62 — "worlds: HashMap<WorldId, OfWorld>,"; crates/mu-tui/src/model/late_replies.rs:22 — "late: Late,"; crates/mu-cli/tests/source_rules.rs:289 — "let tokens = TokenStream::from_str(text)"; crates/mu-cli/tests/source_rules.rs:1108 — "assert_eq!(found, sub_models.iter().copied().collect(), "{folder}");"; crates/mu-cli/tests/source_rules.rs:1118 — "assert_eq!(open_fields_of("mu-tui", "src/model/", &sub_models), []);"; crates/mu-cli/tests/source_rules.rs:1142 — "assert_eq!(open_fields_of("mu-model", "src/state/", &sub_models), []);"; crates/mu-cli/tests/source_rules.rs:1153 — "[field_hit(file, "focus")]"; crates/mu-cli/tests/source_rules.rs:1162 — "[field_hit(file, "PaneId")]" |  | 6 |
-| Only a new line has ways | MET | crates/mu-core/src/session.rs:2286 — "(streams, ways) = (route.streams, route.ways);"; crates/mu-core/src/journal.rs:802 — "ways: Ways::NONE,"; crates/mu-core/src/journal/file.rs:625 — "ways: mu_config::Ways::NONE,"; crates/mu-server/src/convert.rs:182 — "ways: event.ways.iter().map(\|each\| way(each).into()).collect(),"; crates/mu-cli/tests/line_notify.rs:101 — "assert_eq!(live.ways, [Way::WAY_BELL, Way::WAY_DESKTOP]);"; crates/mu-cli/tests/line_notify.rs:102 — "assert_eq!(later_read(&session).await.ways, [] as [Way; 0]);"; crates/mu-cli/tests/line_notify.rs:121 — "assert_eq!(again.ways, [] as [Way; 0]);"; crates/mu-cli/tests/line_notify.rs:151 — "assert_eq!(places(&screen.output(), b"\\x07").len(), 1);" |  | 4 |
-| A line waits two seconds before it notifies | MET | crates/mu-model/src/state/notify.rs:53 — "let waited = self.lines.first()?.came.saturating_add(WAIT_MS);"; crates/mu-model/src/state.rs:406 — "if self.load.is_some() {"; crates/mu-model/src/server.rs:262 — "self.look_at_positions();"; crates/mu-model/tests/notifications.rs:122 — "assert_eq!(bodies(&rig, 1999), none());"; crates/mu-model/tests/notifications.rs:428 — "assert_eq!(bodies(&rig, 5000), ["Hi"]);" |  | 6 |
-| A world notifies one time in ten seconds | MET | crates/mu-model/src/state/notify.rs:54 — "let after = self.last.map(\|last\| last.saturating_add(BETWEEN_MS));"; crates/mu-model/src/state/notify.rs:147 — ".fold(Ways::NONE, \|ways, line\| ways.or(line.ways.and(on)));"; crates/mu-model/tests/notifications.rs:220 — "let want = [(2000, "L1".to_owned()), (12_000, "L5 (+3 more)".to_owned())];"; crates/mu-model/src/state/notify.rs:419 — "prop_assert_eq!(found, modeled(&mut lines, &mut last, now));" |  | 6 |
-| A way that is off does not count | MET | crates/mu-model/src/state/notify.rs:144 — "lines.retain(\|line\| !line.seen && !line.ways.and(on).is_empty());"; crates/mu-model/tests/notifications.rs:267 — "assert_eq!(at(&rig, 2000), [told(ARIA, "L2", 0, NOTICE)]);" |  | 6 |
-| A waiting line follows its world | MET | crates/mu-model/src/server.rs:625 — "self.notify.forget(world);"; crates/mu-model/src/server.rs:108 — "self.notify.keep_up_to(0);"; crates/mu-model/src/state.rs:409 — "let name_of = \|world\| self.session.name_of(world).unwrap_or_default().to_owned();"; crates/mu-model/tests/notifications.rs:287 — "assert_eq!(bodies(&rig, 2000), none());"; crates/mu-model/tests/notifications.rs:316 — "assert_eq!(at(&rig, 2000), [want]);"; crates/mu-model/tests/notifications.rs:326 — "assert_eq!(bodies(&rig, 2000), ["Hi"]);" |  | 6 |
-| The text of a notification is safe and short | MET | crates/mu-model/src/state/notify.rs:241 — "walk(line, &SCREEN, &mut plain);"; crates/mu-model/src/state/notify.rs:249 — "let mut cut = visible(&text[..end.map_or(text.len(), \|(at, _)\| at)]);"; crates/mu-model/src/edge.rs:1087 — "format!("{} (+{} more)", self.text, self.more)"; crates/mu-model/src/state/notify.rs:271 — "assert_eq!(text_of("\\x1b[31mHi\\x1b[0m\\x07 Aria\\u{85}"), "Hi Aria");"; crates/mu-model/src/state/notify.rs:282 — "assert_eq!(text_of(&"é".repeat(201)), format!("{}…", "é".repeat(199)));" |  | 6 |
-| The way notice shows in the statusline | MET | crates/mu-model/src/state.rs:429 — ".place(&Owner::Client, Level::Info, &text, self.now);"; crates/mu-model/src/state/notices.rs:16 — "const STATUS_NOTICE_MS: i64 = 5_000;"; crates/mu-model/tests/notifications.rs:455 — "assert_eq!(status(&rig), want);"; crates/mu-model/tests/notifications.rs:457 — "assert_eq!(status(&rig), None);" |  | 6 |
-| The line of the notice goes to an output for the notices | MET | crates/mu-model/src/state.rs:1156 — "Outputs::Naming => layout.table(block).names(block, &notices[0]),"; crates/mu-config/src/layout/table.rs:174 — "Some(show) => show.to_texts().iter().any(\|text\| text == name.as_str()),"; crates/mu-model/tests/notifications.rs:477 — "assert_eq!(info_lines(&rig, rig.pane("notices")), ["Bob pages: hi"]);"; crates/mu-model/tests/notifications.rs:486 — "assert_eq!(rig.notices(ARIA, Level::Info), none());"; crates/mu-model/tests/notifications.rs:508 — "assert_eq!(info_lines(&rig, rig.pane("notices")), ["Bob pages: hi"]);" |  | 6 |
-| The way bell rings the terminal | MET | crates/mu-tui/src/notify.rs:42 — "let bell = if notification.ways.has(Way::Bell) {"; crates/mu-tui/src/run.rs:378 — "out.write_all(&bytes)?;"; crates/mu-tui/tests/notify.rs:140 — "assert_eq!(written(&mut client, 2000), [b"\\x07"]);" |  | 6 |
-| The client asks the terminal for OSC 99 | MET | crates/mu-tui/src/probe.rs:72 — "out.push_str(notify::QUERY);"; crates/mu-tui/src/probe.rs:537 — "Answer::Osc99 if !outcome.complete => outcome.desktop = Desktop::Osc99,"; crates/mu-tui/src/model/late_replies.rs:174 — "if text(key) == Some(char::from(ANSWER_START[keys])) {"; crates/mu-tui/tests/update.rs:271 — "assert_eq!(model.input(), "x", "{cut} {end:?}");"; crates/mu-tui/tests/probe.rs:467 — "assert_eq!(outcome_of(&late).desktop, Desktop::Osc9);"; crates/mu-cli/tests/line_notify.rs:83 — "assert_eq!(places(&output, OSC_99), query);" |  | 6 |
-| The way desktop writes one notification | MET | crates/mu-tui/src/notify.rs:50 — "let (name, body) = (safe(&notification.name), safe(&notification.body()));"; crates/mu-tui/src/notify.rs:57 — "let text = text.trim_start_matches(\|c: char\| !c.is_ascii_alphabetic());"; crates/mu-tui/src/model.rs:835 — "self.notified += u64::from(notification.ways.has(Way::Desktop));"; crates/mu-tui/tests/notify.rs:69 — "[b"\\x1b]99;i=mu1:d=0:e=1:p=title;YWxwaGEvYXJpYQ==\\x1b\\\\\\"; crates/mu-tui/tests/notify.rs:80 — "[b"\\x1b]9;alpha/aria: 4;1;50\\x1b\\\\"]" |  | 6 |
-| The client core gives each notification one time | MET | crates/mu-model/src/core.rs:333 — "self.act(\|state\| std::mem::take(&mut state.notifications))"; crates/mu-model/src/edge.rs:1066 — "pub struct Notification {"; crates/mu-model/tests/notifications.rs:202 — "assert_eq!(first, [told(ARIA, "Hi Aria", 0, &[Way::Desktop])]);"; crates/mu-model/tests/notifications.rs:203 — "assert_eq!(rig.core.take_notifications(), []);" |  | 4 |
-| The field notify is a list of ways | MET | crates/mu-core/src/rules.rs:187 — "fn ways(name: &str, value: &toml::Value) -> Result<Ways, FieldError> {"; crates/mu-core/src/rules.rs:190 — "if texts.is_empty() {"; crates/mu-cli/tests/world_config.rs:4953 — ""bell\\tHi Aria\\n""; crates/mu-cli/tests/world_config.rs:4963 — "assert_eq!(ways(&rules, &["Hi Aria"]), ["notice,desktop"]);"; crates/mu-cli/tests/world_config.rs:4917 — "&["games/alpha.toml", "rules.chan.notify", part]," |  | 4 |
-| A line has the ways of each rule that applies | MET | crates/mu-core/src/rules.rs:692 — "ways = ways.or(applied.ways);"; crates/mu-core/src/rules.rs:693 — "if rule.stop {"; crates/mu-core/src/rules.rs:699 — "streams: Streams::new(streams).unwrap_or_else(\|_\| Streams::main()),"; crates/mu-cli/tests/world_config.rs:4970 — "assert_eq!(ways(&rules, &["Hi Aria"]), ["notice,desktop"]);"; crates/mu-cli/tests/world_config.rs:4977 — "assert_eq!(ways(&rules, &["Hi Aria"]), ["notice,bell,desktop"]);"; crates/mu-cli/tests/world_config.rs:4986 — "["notice", "bell"]"; crates/mu-cli/tests/world_config.rs:4993 — "assert_eq!(match_lines(&config, &["Hi Aria"]), "main\\tHi Aria\\n");" |  | 5 |
-| A capture has ways only on its first line | MET | crates/mu-core/src/rules.rs:733 — "ways: Ways::NONE,"; crates/mu-core/src/rules.rs:761 — "ways: rule.ways,"; crates/mu-cli/tests/world_config.rs:4997 — "["bell", "", ""]"; crates/mu-core/src/rules.rs:1707 — "assert_eq!(later.ways, Ways::NONE);" |  | 4 |
-| `mu world match --notify` shows the ways of each line | MET | crates/mu-cli/src/world.rs:275 — "Ok(world) if *notify => run_match(&world, \|route\| route.ways.to_string()),"; crates/mu-cli/src/world.rs:79 — "#[arg(long, conflicts_with_all = ["names", "pages", "styles"])]"; crates/mu-cli/tests/world_config.rs:5009 — ""notice,bell,desktop\\tHi Aria\\n\\tHi Bob\\n""; crates/mu-cli/tests/world_config.rs:5019 — "assert_eq!(succeeds(&output), format!("\\t{line}\\n"));"; crates/mu-cli/tests/world_config.rs:5033 — "assert_eq!(output.status.code(), Some(2), "{error}");" |  | 4 |
-| A rule is a match part and actions | MET | crates/mu-core/src/rules.rs:47 — "const ACTIONS: &[&str] = &["stream", "stop", "style", "ic", "notify"];"; crates/mu-core/src/rules.rs:267 — "if let Some(key) = table.keys().find(\|key\| !FIELDS.contains(&key.as_str())) {"; crates/mu-core/src/rules.rs:272 — ".ok_or_else(\|\| field_error(name, "pattern", "a rule with an action must have it"))?;"; crates/mu-cli/tests/world_config.rs:4927 — "table["rules"]["me"]["notify"].as_str(),"; crates/mu-cli/tests/world_config.rs:2416 — "fails_naming(&config.list(), &["games/alpha.toml", "chan", "colour"]);"; crates/mu-cli/tests/world_config.rs:2456 — "fails_naming(&config.list(), &["games/alpha.toml", "chan", "pattern"]);" |  | 4 |
+| The table notify turns each way off | MET | crates/mu-config/src/layer.rs:407 — "notice: self.notice.unwrap_or(Ways::ALL.notice),"; crates/mu-config/src/layer.rs:389 — "#[serde(deny_unknown_fields)]"; crates/mu-server/src/store.rs:936 — "notify: merged.notify.unwrap_or_default().ways(),"; crates/mu-model/src/configure.rs:58 — "let notify = self.notify_of(&reply);"; crates/mu-model/src/state.rs:412 — ".take_due(self.now, self.configuration.notify, name_of);"; crates/mu-cli/tests/config_store.rs:1277 — ""notify.notice = true # default","; crates/mu-cli/tests/config_store.rs:1294 — "&of_host("notify.desktop = false"),"; crates/mu-cli/tests/config_store.rs:1309 — "bad_notify("bell = \\"loud\\"", "bell").await;"; crates/mu-cli/tests/config_store.rs:1314 — "bad_notify("phone = true", "phone").await;"; crates/mu-model/tests/notifications.rs:278 — "assert_eq!(at(&rig, 2000), []);" |  | 7 |
+| The fields of a client layer | MET | crates/mu-config/src/layer.rs:117 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layer.rs:143 — "pub notify: Option<NotifyTable>,"; crates/mu-cli/tests/config_store.rs:1118 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "server"]);"; crates/mu-cli/tests/config_store.rs:1124 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1320 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml:1:"]);"; crates/mu-cli/tests/config_store.rs:1336 — "one_line_with(&output, &["clients/global.toml"]);"; crates/mu-cli/tests/config_store.rs:1859 — ""layout = \\"bare\\" # clients/global.toml","; crates/mu-cli/tests/config_store.rs:1872 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "layout"]);"; crates/mu-cli/tests/config_store.rs:1878 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1970 — ""world-layouts.\\"alpha/aria\\" = \\"bare\\" # clients/global.toml"" |  | 7 |
+| A line stays in the output where it arrived | PARTIAL | crates/mu-model/src/state.rs:1011 — "let keys = route_notice(&self.layouts, &self.session, owner, Outputs::Showing);"; crates/mu-model/src/texts.rs:363 — "self.keep_notice("; crates/mu-model/src/state/fill.rs:562 — "self.show_notice(&Owner::World(world), Level::Warning, &text);"; crates/mu-tui/tests/app.rs:4754 — "assert_eq!(block_rows(&mut app, "notices").last().unwrap(), "🔶 down");"; crates/mu-tui/tests/update.rs:1831 — "assert_eq!(count(&rows, \|row\| row == "🔶 down"), 1, "{rows:?}");" | Each of the six scenarios holds and has a good test. The sentence "Each notice, except one of line-notifications, SHALL be a line of the stream `notices` for the current world" breaks on one input: `alpha/aria` is the current world, and the fill of the history of `beta/bryn` fails. The warning goes to the notices of `beta/bryn`. The code is older than the change and looks intended, so the text of the delta is the likely thing to correct. See ver-1. | 7 |
+| An info notice shows in the statusline | MET | crates/mu-model/src/state/notices.rs:163 — "Level::Info => Some(STATUS_NOTICE_MS),"; crates/mu-model/src/state/notices.rs:175 — "self.status = Some(shown);"; crates/mu-model/src/state.rs:1005 — "self.add_line(owner, level, text)"; crates/mu-model/src/state.rs:432 — "let keys = route_notice(&self.layouts, &self.session, &owner, Outputs::Naming);"; crates/mu-tui/tests/app.rs:5168 — "status.starts_with(support::INFO) && status.contains("plan"),"; crates/mu-tui/tests/app.rs:5215 — "(before.contains("plan"), bottom_row(&mut app)),"; crates/mu-model/tests/notifications.rs:486 — "assert_eq!(rig.notices(ARIA, Level::Info), none());" |  | 7 |
+| The alert bar and the statusline notice belong to a world | MET | crates/mu-model/src/state/notices.rs:57 — "self.lasts_at(now) && (self.owner == Owner::Client \|\| self.owner.world() == focused)"; crates/mu-model/src/state.rs:429 — ".place(&Owner::Client, Level::Info, &text, self.now);"; crates/mu-tui/tests/app.rs:5479 — "(None, Some(support::warning("down")))"; crates/mu-tui/tests/app.rs:5508 — "reversed && row.starts_with(support::WARNING) && row.contains("no current world"),"; crates/mu-model/tests/notifications.rs:455 — "assert_eq!(status(&rig), want);" |  | 7 |
+| mu config show prints the defaults of a table that the server does not send | MET | crates/mu-cli/src/config_verb.rs:185 — "let (notify, ways) = (reply.notify.as_option(), Ways::ALL);"; crates/mu-cli/src/config_verb.rs:203 — "notify.map_or(ways.notice, \|sent\| sent.notice),"; crates/mu-cli/src/config_verb.rs:246 — ".map_or("default", String::as_str)"; crates/mu-config/src/layer.rs:617 — ""notify.notice","; crates/mu-cli/src/config_verb.rs:342 — "let text = render(&proto::GetClientConfigResponse::default());"; crates/mu-cli/src/config_verb.rs:346 — ""notify.notice = true # default\\n"," |  | 7 |
+| The sub-models of the terminal client keep their fields private | MET | crates/mu-model/src/state/notify.rs:61 — "pub(crate) struct NotifyQueue {"; crates/mu-model/src/state/notify.rs:62 — "worlds: HashMap<WorldId, OfWorld>,"; crates/mu-cli/tests/source_rules.rs:289 — "let tokens = TokenStream::from_str(text)"; crates/mu-cli/tests/source_rules.rs:1108 — "assert_eq!(found, sub_models.iter().copied().collect(), "{folder}");"; crates/mu-cli/tests/source_rules.rs:1118 — "assert_eq!(open_fields_of("mu-tui", "src/model/", &sub_models), []);"; crates/mu-cli/tests/source_rules.rs:1142 — "assert_eq!(open_fields_of("mu-model", "src/state/", &sub_models), []);"; crates/mu-cli/tests/source_rules.rs:1153 — "[field_hit(file, "focus")]"; crates/mu-cli/tests/source_rules.rs:1162 — "[field_hit(file, "PaneId")]"; crates/mu-cli/tests/source_rules.rs:1171 — ""struct Keys { waiting: Vec<Step> } impl Keys { pub(crate) fn disarm(&mut self) {} }"" |  | 7 |
+| Only a new line has ways | MET | crates/mu-core/src/session.rs:2286 — "(streams, ways) = (route.streams, route.ways);"; crates/mu-core/src/journal.rs:802 — "ways: Ways::NONE,"; crates/mu-core/src/journal/file.rs:625 — "ways: mu_config::Ways::NONE,"; crates/mu-server/src/convert.rs:182 — "ways: event.ways.iter().map(\|each\| way(each).into()).collect(),"; crates/mu-cli/tests/line_notify.rs:101 — "assert_eq!(live.ways, [Way::WAY_BELL, Way::WAY_DESKTOP]);"; crates/mu-cli/tests/line_notify.rs:121 — "assert_eq!(again.ways, [] as [Way; 0]);"; crates/mu-cli/tests/line_notify.rs:151 — "assert_eq!(places(&screen.output(), b"\\x07").len(), 1);" |  | 7 |
+| A line waits two seconds before it notifies | MET | crates/mu-model/src/state/notify.rs:53 — "let waited = self.lines.first()?.came.saturating_add(WAIT_MS);"; crates/mu-model/src/state.rs:625 — "notify.look(only, \|world, streams, _\| shows(world, Kind::Line, streams));"; crates/mu-model/src/server.rs:262 — "self.look_at_positions();"; crates/mu-model/tests/notifications.rs:122 — "assert_eq!(bodies(&rig, 1999), none());"; crates/mu-model/tests/notifications.rs:123 — "assert_eq!(bodies(&rig, 2000), ["Hi"]);"; crates/mu-model/tests/notifications.rs:135 — "assert_eq!(bodies(&rig, 62_000), none());"; crates/mu-model/tests/notifications.rs:154 — "assert_eq!(bodies(&rig, 2000), none());"; crates/mu-model/tests/notifications.rs:428 — "assert_eq!(bodies(&rig, 5000), ["Hi"]);" |  | 7 |
+| A world notifies one time in ten seconds | MET | crates/mu-model/src/state/notify.rs:54 — "let after = self.last.map(\|last\| last.saturating_add(BETWEEN_MS));"; crates/mu-model/src/state/notify.rs:143 — "let mut lines: Vec<Waiting> = world.lines.extract_if(.., ended).collect();"; crates/mu-model/tests/notifications.rs:220 — "let want = [(2000, "L1".to_owned()), (12_000, "L5 (+3 more)".to_owned())];"; crates/mu-model/tests/notifications.rs:235 — "assert_eq!(bodies(&rig, 22_000), ["L3"]);"; crates/mu-model/tests/notifications.rs:246 — "assert_eq!(at(&rig, 2500), [told(BRYN, "b", 0, BELL)]);"; crates/mu-model/tests/notifications.rs:259 — "assert_eq!(at(&rig, 12_000), [want]);" |  | 7 |
+| A way that is off does not count | MET | crates/mu-model/src/state/notify.rs:144 — "lines.retain(\|line\| !line.seen && !line.ways.and(on).is_empty());"; crates/mu-model/tests/notifications.rs:267 — "assert_eq!(at(&rig, 2000), [told(ARIA, "L2", 0, NOTICE)]);" |  | 7 |
+| A waiting line follows its world | MET | crates/mu-model/src/server.rs:625 — "self.notify.forget(world);"; crates/mu-model/src/server.rs:108 — "self.notify.keep_up_to(0);"; crates/mu-model/src/state.rs:409 — "let name_of = \|world\| self.session.name_of(world).unwrap_or_default().to_owned();"; crates/mu-model/tests/notifications.rs:287 — "assert_eq!(bodies(&rig, 2000), none());"; crates/mu-model/tests/notifications.rs:316 — "assert_eq!(at(&rig, 2000), [want]);"; crates/mu-model/tests/notifications.rs:326 — "assert_eq!(bodies(&rig, 2000), ["Hi"]);" |  | 7 |
+| The text of a notification is safe and short | MET | crates/mu-model/src/state/notify.rs:241 — "walk(line, &SCREEN, &mut plain);"; crates/mu-model/src/state/notify.rs:249 — "let mut cut = visible(&text[..end.map_or(text.len(), \|(at, _)\| at)]);"; crates/mu-model/src/edge.rs:1087 — "format!("{} (+{} more)", self.text, self.more)"; crates/mu-model/src/state/notify.rs:271 — "assert_eq!(text_of("\\x1b[31mHi\\x1b[0m\\x07 Aria\\u{85}"), "Hi Aria");"; crates/mu-model/src/state/notify.rs:282 — "assert_eq!(text_of(&"é".repeat(201)), format!("{}…", "é".repeat(199)));"; crates/mu-model/src/state/notify.rs:287 — "assert_eq!(text_of("Hi\\u{202e} Aria"), "Hi Aria");" |  | 7 |
+| The way notice shows in the statusline | MET | crates/mu-model/src/state.rs:429 — ".place(&Owner::Client, Level::Info, &text, self.now);"; crates/mu-model/src/state/notices.rs:57 — "self.lasts_at(now) && (self.owner == Owner::Client \|\| self.owner.world() == focused)"; crates/mu-model/tests/notifications.rs:455 — "assert_eq!(status(&rig), want);"; crates/mu-model/tests/notifications.rs:457 — "assert_eq!(status(&rig), None);" |  | 7 |
+| The line of the notice goes to an output for the notices | MET | crates/mu-model/src/state.rs:1156 — "Outputs::Naming => layout.table(block).names(block, &notices[0]),"; crates/mu-config/src/layout/table.rs:174 — "Some(show) => show.to_texts().iter().any(\|text\| text == name.as_str()),"; crates/mu-model/tests/notifications.rs:477 — "assert_eq!(info_lines(&rig, rig.pane("notices")), ["Bob pages: hi"]);"; crates/mu-model/tests/notifications.rs:486 — "assert_eq!(rig.notices(ARIA, Level::Info), none());"; crates/mu-model/tests/notifications.rs:508 — "assert_eq!(info_lines(&rig, rig.pane("notices")), ["Bob pages: hi"]);" |  | 7 |
+| The way bell rings the terminal | MET | crates/mu-tui/src/notify.rs:42 — "let bell = if notification.ways.has(Way::Bell) {"; crates/mu-tui/src/run.rs:378 — "out.write_all(&bytes)?;"; crates/mu-tui/tests/notify.rs:140 — "assert_eq!(written(&mut client, 2000), [b"\\x07"]);" |  | 7 |
+| The client asks the terminal for OSC 99 | PARTIAL | crates/mu-tui/src/probe.rs:72 — "out.push_str(notify::QUERY);"; crates/mu-tui/src/probe.rs:537 — "Answer::Osc99 if !outcome.complete => outcome.desktop = Desktop::Osc99,"; crates/mu-tui/src/probe.rs:669 — "} else if !outcome.complete && cut {"; crates/mu-tui/tests/update.rs:271 — "assert_eq!(model.input(), "x", "{cut} {end:?}");"; crates/mu-cli/tests/line_notify.rs:75 — "assert_eq!(places(&output, OSC_9), [] as [usize; 0]);"; crates/mu-cli/tests/line_notify.rs:83 — "assert_eq!(places(&output, OSC_99), query);" | Both scenarios hold and have a good test. The sentence "No byte of the answer SHALL reach the editor." breaks on two inputs. First, one read gives the DA1 answer and then the cut answer ESC `]99;i=mu:p=?;p=ti`: the editor gets `99;i=mu:p=?;p=title,body` (ver-1). Second, the player presses Alt+`]` and the probe ends after the first ESC of the answer: the editor gets `]99;i=mu:p=?;p=title,body` (ver-2). Not covered of design.md names neither input. | 7 |
+| The way desktop writes one notification | MET | crates/mu-tui/src/notify.rs:50 — "let (name, body) = (safe(&notification.name), safe(&notification.body()));"; crates/mu-tui/src/notify.rs:57 — "let text = text.trim_start_matches(\|c: char\| !c.is_ascii_alphabetic());"; crates/mu-tui/src/model.rs:835 — "self.notified += u64::from(notification.ways.has(Way::Desktop));"; crates/mu-tui/tests/notify.rs:69 — "[b"\\x1b]99;i=mu1:d=0:e=1:p=title;YWxwaGEvYXJpYQ==\\x1b\\\\\\"; crates/mu-tui/tests/notify.rs:80 — "[b"\\x1b]9;alpha/aria: 4;1;50\\x1b\\\\"]" |  | 7 |
+| The client core gives each notification one time | MET | crates/mu-model/src/core.rs:333 — "self.act(\|state\| std::mem::take(&mut state.notifications))"; crates/mu-model/tests/notifications.rs:202 — "assert_eq!(first, [told(ARIA, "Hi Aria", 0, &[Way::Desktop])]);"; crates/mu-model/tests/notifications.rs:203 — "assert_eq!(rig.core.take_notifications(), []);" |  | 7 |
+| The field notify is a list of ways | MET | crates/mu-core/src/rules.rs:189 — "let texts = texts(name, "notify", value)?;"; crates/mu-core/src/rules.rs:197 — "Way::from_word(text).ok_or_else(\|\| {"; crates/mu-cli/tests/world_config.rs:4953 — ""bell\\tHi Aria\\n""; crates/mu-cli/tests/world_config.rs:4963 — "assert_eq!(ways(&rules, &["Hi Aria"]), ["notice,desktop"]);"; crates/mu-cli/tests/world_config.rs:4917 — "&["games/alpha.toml", "rules.chan.notify", part]," |  | 7 |
+| A line has the ways of each rule that applies | MET | crates/mu-core/src/rules.rs:692 — "ways = ways.or(applied.ways);"; crates/mu-core/src/rules.rs:693 — "if rule.stop {"; crates/mu-cli/tests/world_config.rs:4977 — "assert_eq!(ways(&rules, &["Hi Aria"]), ["notice,bell,desktop"]);"; crates/mu-cli/tests/world_config.rs:4986 — "["notice", "bell"]"; crates/mu-cli/tests/world_config.rs:4993 — "assert_eq!(match_lines(&config, &["Hi Aria"]), "main\\tHi Aria\\n");" |  | 7 |
+| A capture has ways only on its first line | MET | crates/mu-core/src/rules.rs:733 — "ways: Ways::NONE,"; crates/mu-core/src/rules.rs:761 — "ways: rule.ways,"; crates/mu-cli/tests/world_config.rs:5004 — "["bell", "", ""]"; crates/mu-core/src/rules.rs:1707 — "assert_eq!(later.ways, Ways::NONE);" |  | 7 |
+| `mu world match --notify` shows the ways of each line | MET | crates/mu-cli/src/world.rs:79 — "#[arg(long, conflicts_with_all = ["names", "pages", "styles"])]"; crates/mu-cli/src/world.rs:275 — "Ok(world) if *notify => run_match(&world, \|route\| route.ways.to_string()),"; crates/mu-config/src/ways.rs:123 — "for (at, way) in self.iter().enumerate() {"; crates/mu-cli/tests/world_config.rs:5016 — ""notice,bell,desktop\\tHi Aria\\n\\tHi Bob\\n""; crates/mu-cli/tests/world_config.rs:5031 — "assert_eq!(limits.count(), 1, "{error}");"; crates/mu-cli/tests/world_config.rs:5041 — "assert_eq!(output.status.code(), Some(2), "{error}");" |  | 7 |
+| A rule is a match part and actions | MET | crates/mu-core/src/rules.rs:47 — "const ACTIONS: &[&str] = &["stream", "stop", "style", "ic", "notify"];"; crates/mu-core/src/rules.rs:267 — "if let Some(key) = table.keys().find(\|key\| !FIELDS.contains(&key.as_str())) {"; crates/mu-core/src/rules.rs:272 — ".ok_or_else(\|\| field_error(name, "pattern", "a rule with an action must have it"))?;"; crates/mu-cli/tests/world_config.rs:4927 — "table["rules"]["me"]["notify"].as_str(),"; crates/mu-cli/tests/world_config.rs:2416 — "fails_naming(&config.list(), &["games/alpha.toml", "chan", "colour"]);"; crates/mu-cli/tests/world_config.rs:2456 — "fails_naming(&config.list(), &["games/alpha.toml", "chan", "pattern"]);"; crates/mu-cli/tests/world_config.rs:1900 — "fails_naming(&config.list(), &["games/alpha.toml", "rules.chan.id"]);" |  | 7 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A server table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_server_table"}] | covered | pass | 4 |
-| An unknown field | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_field"}] | covered | pass | 4 |
-| Not TOML | [{"file":"crates/mu-cli/tests/config_store.rs","test":"not_toml"}] | covered | pass | 4 |
-| A file that cannot be read | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_file_that_cannot_be_read"}] | covered | pass | 4 |
-| The three new fields | [{"file":"crates/mu-cli/tests/config_store.rs","test":"the_three_new_fields"}] | covered | pass | 4 |
-| A layout table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_layout_table"}] | covered | pass | 4 |
-| An unknown field of tabs | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_field_of_tabs"}] | covered | pass | 4 |
-| A world layouts table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_world_layouts_table"}] | covered | pass | 4 |
-| An older server that sends neither table | [{"file":"crates/mu-cli/src/config_verb.rs","test":"config_verb::tests::tables_that_an_older_server_does_not_send_have_their_defaults"}] | covered | pass | 4 |
-| A new line and a later read | [{"file":"crates/mu-cli/tests/line_notify.rs","test":"a_new_line_and_a_later_read"}] | covered | pass | 4 |
-| A rule that comes after the line | [{"file":"crates/mu-cli/tests/line_notify.rs","test":"a_rule_that_comes_after_the_line"}] | covered | pass | 4 |
-| A line during a lost connection | [{"file":"crates/mu-cli/tests/line_notify.rs","test":"a_line_during_a_lost_connection"}] | covered | pass | 4 |
-| A client takes a notification | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_client_takes_a_notification"}] | covered | pass | 4 |
-| One word | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_one_word"}] | covered | pass | 4 |
-| A list with a word two times | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_a_word_two_times"}] | covered | pass | 4 |
-| An unknown word | [{"file":"crates/mu-cli/tests/world_config.rs","test":"an_unknown_way"}] | covered | pass | 4 |
-| An empty list of ways | [{"file":"crates/mu-cli/tests/world_config.rs","test":"an_empty_list_of_ways"}] | covered | pass | 4 |
-| A value that is no word | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_way_that_is_no_word"}] | covered | pass | 4 |
-| A list of three lines | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_a_capture"}] | covered | pass | 4 |
-| A line with ways and a line with none | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_in_order"}] | covered | pass | 4 |
-| A pattern of notify that backtracks too much | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_a_slow_pattern"}] | covered | pass | 4 |
-| Notify with another flag | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_with_another_flag"}] | covered | pass | 4 |
-| A rule with a stream loads | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_a_stream_loads"}] | covered | pass | 4 |
-| An unknown field | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_an_unknown_field"}] | covered | pass | 4 |
-| A rule with no action | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_no_action"}] | covered | pass | 4 |
-| An action with no pattern | [{"file":"crates/mu-cli/tests/world_config.rs","test":"an_action_with_no_pattern"}] | covered | pass | 4 |
-| A field id in a rule | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_field_id_in_a_rule"}] | covered | pass | 4 |
-| A rule with only ic loads | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_only_ic_loads"}] | covered | pass | 4 |
-| A rule with only notify loads | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_only_notify_loads"}] | covered | pass | 4 |
-| Two rules with ways | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_two_rules"},{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_two_rules_with_different_ways"}] | covered | pass | 5 |
-| A rule after a stop | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_after_a_stop"}] | covered | pass | 5 |
-| A rule with only notify changes no stream | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_only_notify_changes_no_stream"}] | covered | pass | 5 |
-| The defaults of notify | [{"file":"crates/mu-cli/tests/config_store.rs","test":"the_defaults_of_notify"}] | covered | pass | 6 |
-| One way off for one device | [{"file":"crates/mu-cli/tests/config_store.rs","test":"one_way_off_for_one_device"}] | covered | pass | 6 |
-| A bad value of notify | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_bad_value_of_notify"}] | covered | pass | 6 |
-| An unknown field of notify | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_field_of_notify"}] | covered | pass | 6 |
-| A reload turns a way off | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_reload_turns_a_way_off"}] | covered | pass | 6 |
-| A refused line goes to the notices | [{"file":"crates/mu-tui/tests/app.rs","test":"a_refused_line_goes_to_the_notices_block"},{"file":"crates/mu-cli/tests/client.rs","test":"a_refused_line_goes_to_the_notices"}] | covered | pass | 6 |
-| A refused line of a world that lost the focus | [{"file":"crates/mu-tui/tests/app.rs","test":"a_refused_line_of_another_world_waits_in_its_notices"},{"file":"crates/mu-cli/tests/client.rs","test":"a_refused_line_of_a_world_that_lost_the_focus"}] | covered | pass | 6 |
-| A refused line after a Reset | [{"file":"crates/mu-tui/tests/update.rs","test":"a_refused_line_notice_comes_back_after_a_reset"}] | covered | pass | 6 |
-| A line with no world goes to the notices | [{"file":"crates/mu-tui/tests/app.rs","test":"enter_with_no_world_goes_to_the_notices_block"},{"file":"crates/mu-cli/tests/client.rs","test":"a_line_with_no_world_goes_to_the_notices"}] | covered | pass | 6 |
-| A notice shows under the world in focus only | [{"file":"crates/mu-tui/tests/app.rs","test":"a_notice_shows_under_the_world_in_focus_only"},{"file":"crates/mu-cli/tests/client.rs","test":"a_notice_shows_under_the_world_in_focus_only"}] | covered | pass | 6 |
-| An output that comes later starts with new lines | [{"file":"crates/mu-tui/tests/app.rs","test":"an_output_that_comes_later_starts_with_new_lines"},{"file":"crates/mu-cli/tests/client.rs","test":"an_output_that_comes_later_starts_with_new_lines"}] | covered | pass | 6 |
-| A rewritten plan | [{"file":"crates/mu-tui/tests/app.rs","test":"a_rewritten_plan"},{"file":"crates/mu-config/tests/theme.rs","test":"the_built_in_values"}] | covered | pass | 6 |
-| The notice goes after 5 seconds | [{"file":"crates/mu-tui/tests/app.rs","test":"the_notice_goes_after_5_seconds"}] | covered | pass | 6 |
-| A refused line of a world that lost the focus | [{"file":"crates/mu-tui/tests/app.rs","test":"a_refused_line_of_a_world_that_lost_the_focus"},{"file":"crates/mu-cli/tests/client.rs","test":"a_refused_line_of_a_world_that_lost_the_focus"}] | covered | pass | 6 |
-| A notice of no world | [{"file":"crates/mu-tui/tests/app.rs","test":"a_notice_of_no_world"}] | covered | pass | 6 |
-| The sub-models keep the rule | [{"file":"crates/mu-cli/tests/source_rules.rs","test":"sub_models_of_mu_tui_keep_their_fields_private"},{"file":"crates/mu-cli/tests/source_rules.rs","test":"sub_models_of_mu_model_keep_their_fields_private"}] | covered | pass | 6 |
-| An open field is reported | [{"file":"crates/mu-cli/tests/source_rules.rs","test":"an_open_field_is_reported"}] | covered | pass | 6 |
-| An open field of a tuple struct is reported | [{"file":"crates/mu-cli/tests/source_rules.rs","test":"an_open_field_of_a_tuple_struct_is_reported"}] | covered | pass | 6 |
-| An open method passes | [{"file":"crates/mu-cli/tests/source_rules.rs","test":"an_open_method_passes"}] | covered | pass | 6 |
-| Nobody sees the line | [{"file":"crates/mu-model/tests/notifications.rs","test":"nobody_sees_the_line"}] | covered | pass | 6 |
-| The player looks at the pane | [{"file":"crates/mu-model/tests/notifications.rs","test":"the_player_looks_at_the_pane"}] | covered | pass | 6 |
-| The player comes back in time | [{"file":"crates/mu-model/tests/notifications.rs","test":"the_player_comes_back_in_time"}] | covered | pass | 6 |
-| Another client shows the line | [{"file":"crates/mu-model/tests/notifications.rs","test":"another_client_shows_the_line"}] | covered | pass | 6 |
-| A line during a load | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_line_during_a_load"}] | covered | pass | 6 |
-| Five lines in a short time | [{"file":"crates/mu-model/tests/notifications.rs","test":"five_lines_in_a_short_time"}] | covered | pass | 6 |
-| A line that is too young | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_line_that_is_too_young"}] | covered | pass | 6 |
-| Two worlds | [{"file":"crates/mu-model/tests/notifications.rs","test":"two_worlds"}] | covered | pass | 6 |
-| The ways of several lines | [{"file":"crates/mu-model/tests/notifications.rs","test":"the_ways_of_several_lines"}] | covered | pass | 6 |
-| Only the bell is off | [{"file":"crates/mu-model/tests/notifications.rs","test":"only_the_bell_is_off"}] | covered | pass | 6 |
-| A world goes | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_world_goes"}] | covered | pass | 6 |
-| A world gets another name | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_world_gets_another_name"}] | covered | pass | 6 |
-| A change of the rules during the wait | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_change_of_the_rules_during_the_wait"}] | covered | pass | 6 |
-| Colors and control characters | [{"file":"crates/mu-model/src/state/notify.rs","test":"state::notify::tests::colors_and_control_characters"}] | covered | pass | 6 |
-| The longest text | [{"file":"crates/mu-model/src/state/notify.rs","test":"state::notify::tests::the_longest_text"}] | covered | pass | 6 |
-| A hidden character | [{"file":"crates/mu-model/src/state/notify.rs","test":"state::notify::tests::a_hidden_character"}] | covered | pass | 6 |
-| A notice of another world | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_notice_of_another_world"}] | covered | pass | 6 |
-| A layout with an output for the notices | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_layout_with_an_output_for_the_notices"}] | covered | pass | 6 |
-| A layout with no output for the notices | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_layout_with_no_output_for_the_notices"}] | covered | pass | 6 |
-| An output that shows each stream | [{"file":"crates/mu-model/tests/notifications.rs","test":"an_output_that_shows_each_stream"}] | covered | pass | 6 |
-| One bell for several lines | [{"file":"crates/mu-tui/tests/notify.rs","test":"one_bell_for_several_lines"}] | covered | pass | 6 |
-| A terminal with OSC 99 | [{"file":"crates/mu-cli/tests/line_notify.rs","test":"a_terminal_with_osc_99"},{"file":"crates/mu-tui/tests/probe.rs","test":"an_osc_99_answer"}] | covered | pass | 6 |
-| A terminal with no answer | [{"file":"crates/mu-cli/tests/line_notify.rs","test":"a_terminal_with_no_osc_99"},{"file":"crates/mu-tui/tests/probe.rs","test":"no_osc_99_answer"}] | covered | pass | 6 |
-| The sequence OSC 99 | [{"file":"crates/mu-tui/tests/notify.rs","test":"the_sequence_osc_99"},{"file":"crates/mu-tui/tests/notify.rs","test":"a_second_id"}] | covered | pass | 6 |
-| The sequence OSC 9 | [{"file":"crates/mu-tui/tests/notify.rs","test":"the_sequence_osc_9"}] | covered | pass | 6 |
+| The defaults of notify | [{"file":"crates/mu-cli/tests/config_store.rs","test":"the_defaults_of_notify"}] | covered | pass | 7 |
+| One way off for one device | [{"file":"crates/mu-cli/tests/config_store.rs","test":"one_way_off_for_one_device"}] | covered | pass | 7 |
+| A bad value of notify | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_bad_value_of_notify"}] | covered | pass | 7 |
+| An unknown field of notify | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_field_of_notify"}] | covered | pass | 7 |
+| A reload turns a way off | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_reload_turns_a_way_off"}] | covered | pass | 7 |
+| A server table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_server_table"}] | covered | pass | 7 |
+| An unknown field | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_field"}] | covered | pass | 7 |
+| Not TOML | [{"file":"crates/mu-cli/tests/config_store.rs","test":"not_toml"}] | covered | pass | 7 |
+| A file that cannot be read | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_file_that_cannot_be_read"}] | covered | pass | 7 |
+| The three new fields | [{"file":"crates/mu-cli/tests/config_store.rs","test":"the_three_new_fields"}] | covered | pass | 7 |
+| A layout table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_layout_table"}] | covered | pass | 7 |
+| An unknown field of tabs | [{"file":"crates/mu-cli/tests/config_store.rs","test":"an_unknown_field_of_tabs"}] | covered | pass | 7 |
+| A world layouts table | [{"file":"crates/mu-cli/tests/config_store.rs","test":"a_world_layouts_table"}] | covered | pass | 7 |
+| A refused line goes to the notices | [{"file":"crates/mu-tui/tests/app.rs","test":"a_refused_line_goes_to_the_notices_block"},{"file":"crates/mu-cli/tests/client.rs","test":"a_refused_line_goes_to_the_notices"}] | covered | pass | 7 |
+| A refused line of a world that lost the focus | [{"file":"crates/mu-tui/tests/app.rs","test":"a_refused_line_of_another_world_waits_in_its_notices"},{"file":"crates/mu-cli/tests/client.rs","test":"a_refused_line_of_a_world_that_lost_the_focus"}] | covered | pass | 7 |
+| A refused line after a Reset | [{"file":"crates/mu-tui/tests/update.rs","test":"a_refused_line_notice_comes_back_after_a_reset"}] | covered | pass | 7 |
+| A line with no world goes to the notices | [{"file":"crates/mu-tui/tests/app.rs","test":"enter_with_no_world_goes_to_the_notices_block"},{"file":"crates/mu-cli/tests/client.rs","test":"a_line_with_no_world_goes_to_the_notices"}] | covered | pass | 7 |
+| A notice shows under the world in focus only | [{"file":"crates/mu-tui/tests/app.rs","test":"a_notice_shows_under_the_world_in_focus_only"},{"file":"crates/mu-cli/tests/client.rs","test":"a_notice_shows_under_the_world_in_focus_only"}] | covered | pass | 7 |
+| An output that comes later starts with new lines | [{"file":"crates/mu-tui/tests/app.rs","test":"an_output_that_comes_later_starts_with_new_lines"},{"file":"crates/mu-cli/tests/client.rs","test":"an_output_that_comes_later_starts_with_new_lines"}] | covered | pass | 7 |
+| A rewritten plan | [{"file":"crates/mu-tui/tests/app.rs","test":"a_rewritten_plan"},{"file":"crates/mu-config/tests/theme.rs","test":"the_built_in_values"}] | covered | pass | 7 |
+| The notice goes after 5 seconds | [{"file":"crates/mu-tui/tests/app.rs","test":"the_notice_goes_after_5_seconds"}] | covered | pass | 7 |
+| A refused line of a world that lost the focus | [{"file":"crates/mu-tui/tests/app.rs","test":"a_refused_line_of_a_world_that_lost_the_focus"}] | covered | pass | 7 |
+| A notice of no world | [{"file":"crates/mu-tui/tests/app.rs","test":"a_notice_of_no_world"}] | covered | pass | 7 |
+| An older server that sends neither table | [{"file":"crates/mu-cli/src/config_verb.rs","test":"config_verb::tests::tables_that_an_older_server_does_not_send_have_their_defaults"}] | covered | pass | 7 |
+| The sub-models keep the rule | [{"file":"crates/mu-cli/tests/source_rules.rs","test":"sub_models_of_mu_tui_keep_their_fields_private"},{"file":"crates/mu-cli/tests/source_rules.rs","test":"sub_models_of_mu_model_keep_their_fields_private"}] | covered | pass | 7 |
+| An open field is reported | [{"file":"crates/mu-cli/tests/source_rules.rs","test":"an_open_field_is_reported"}] | covered | pass | 7 |
+| An open field of a tuple struct is reported | [{"file":"crates/mu-cli/tests/source_rules.rs","test":"an_open_field_of_a_tuple_struct_is_reported"}] | covered | pass | 7 |
+| An open method passes | [{"file":"crates/mu-cli/tests/source_rules.rs","test":"an_open_method_passes"}] | covered | pass | 7 |
+| A new line and a later read | [{"file":"crates/mu-cli/tests/line_notify.rs","test":"a_new_line_and_a_later_read"}] | covered | pass | 7 |
+| A rule that comes after the line | [{"file":"crates/mu-cli/tests/line_notify.rs","test":"a_rule_that_comes_after_the_line"}] | covered | pass | 7 |
+| A line during a lost connection | [{"file":"crates/mu-cli/tests/line_notify.rs","test":"a_line_during_a_lost_connection"}] | covered | pass | 7 |
+| Nobody sees the line | [{"file":"crates/mu-model/tests/notifications.rs","test":"nobody_sees_the_line"}] | covered | pass | 7 |
+| The player looks at the pane | [{"file":"crates/mu-model/tests/notifications.rs","test":"the_player_looks_at_the_pane"}] | covered | pass | 7 |
+| The player comes back in time | [{"file":"crates/mu-model/tests/notifications.rs","test":"the_player_comes_back_in_time"}] | covered | pass | 7 |
+| Another client shows the line | [{"file":"crates/mu-model/tests/notifications.rs","test":"another_client_shows_the_line"}] | covered | pass | 7 |
+| A line during a load | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_line_during_a_load"}] | covered | pass | 7 |
+| Five lines in a short time | [{"file":"crates/mu-model/tests/notifications.rs","test":"five_lines_in_a_short_time"}] | covered | pass | 7 |
+| A line that is too young | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_line_that_is_too_young"}] | covered | pass | 7 |
+| Two worlds | [{"file":"crates/mu-model/tests/notifications.rs","test":"two_worlds"}] | covered | pass | 7 |
+| The ways of several lines | [{"file":"crates/mu-model/tests/notifications.rs","test":"the_ways_of_several_lines"}] | covered | pass | 7 |
+| Only the bell is off | [{"file":"crates/mu-model/tests/notifications.rs","test":"only_the_bell_is_off"}] | covered | pass | 7 |
+| A world goes | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_world_goes"}] | covered | pass | 7 |
+| A world gets another name | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_world_gets_another_name"}] | covered | pass | 7 |
+| A change of the rules during the wait | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_change_of_the_rules_during_the_wait"}] | covered | pass | 7 |
+| Colors and control characters | [{"file":"crates/mu-model/src/state/notify.rs","test":"state::notify::tests::colors_and_control_characters"}] | covered | pass | 7 |
+| The longest text | [{"file":"crates/mu-model/src/state/notify.rs","test":"state::notify::tests::the_longest_text"}] | covered | pass | 7 |
+| A hidden character | [{"file":"crates/mu-model/src/state/notify.rs","test":"state::notify::tests::a_hidden_character"}] | covered | pass | 7 |
+| A notice of another world | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_notice_of_another_world"}] | covered | pass | 7 |
+| A layout with an output for the notices | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_layout_with_an_output_for_the_notices"}] | covered | pass | 7 |
+| A layout with no output for the notices | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_layout_with_no_output_for_the_notices"}] | covered | pass | 7 |
+| An output that shows each stream | [{"file":"crates/mu-model/tests/notifications.rs","test":"an_output_that_shows_each_stream"}] | covered | pass | 7 |
+| One bell for several lines | [{"file":"crates/mu-tui/tests/notify.rs","test":"one_bell_for_several_lines"}] | covered | pass | 7 |
+| A terminal with OSC 99 | [{"file":"crates/mu-cli/tests/line_notify.rs","test":"a_terminal_with_osc_99"},{"file":"crates/mu-tui/tests/probe.rs","test":"an_osc_99_answer"}] | covered | pass | 7 |
+| A terminal with no answer | [{"file":"crates/mu-cli/tests/line_notify.rs","test":"a_terminal_with_no_osc_99"},{"file":"crates/mu-tui/tests/probe.rs","test":"no_osc_99_answer"}] | covered | pass | 7 |
+| The sequence OSC 99 | [{"file":"crates/mu-tui/tests/notify.rs","test":"the_sequence_osc_99"},{"file":"crates/mu-tui/tests/notify.rs","test":"a_second_id"}] | covered | pass | 7 |
+| The sequence OSC 9 | [{"file":"crates/mu-tui/tests/notify.rs","test":"the_sequence_osc_9"}] | covered | pass | 7 |
+| A client takes a notification | [{"file":"crates/mu-model/tests/notifications.rs","test":"a_client_takes_a_notification"}] | covered | pass | 7 |
+| One word | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_one_word"}] | covered | pass | 7 |
+| A list with a word two times | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_a_word_two_times"}] | covered | pass | 7 |
+| An unknown word | [{"file":"crates/mu-cli/tests/world_config.rs","test":"an_unknown_way"}] | covered | pass | 7 |
+| An empty list of ways | [{"file":"crates/mu-cli/tests/world_config.rs","test":"an_empty_list_of_ways"}] | covered | pass | 7 |
+| A value that is no word | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_way_that_is_no_word"}] | covered | pass | 7 |
+| Two rules with ways | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_two_rules"},{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_two_rules_with_different_ways"}] | covered | pass | 7 |
+| A rule after a stop | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_after_a_stop"}] | covered | pass | 7 |
+| A rule with only notify changes no stream | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_only_notify_changes_no_stream"}] | covered | pass | 7 |
+| A list of three lines | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_a_capture"}] | covered | pass | 7 |
+| A line with ways and a line with none | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_in_order"}] | covered | pass | 7 |
+| A pattern of notify that backtracks too much | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_a_slow_pattern"}] | covered | pass | 7 |
+| Notify with another flag | [{"file":"crates/mu-cli/tests/world_config.rs","test":"match_notify_with_another_flag"}] | covered | pass | 7 |
+| A rule with a stream loads | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_a_stream_loads"}] | covered | pass | 7 |
+| An unknown field | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_an_unknown_field"}] | covered | pass | 7 |
+| A rule with no action | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_no_action"}] | covered | pass | 7 |
+| An action with no pattern | [{"file":"crates/mu-cli/tests/world_config.rs","test":"an_action_with_no_pattern"}] | covered | pass | 7 |
+| A field id in a rule | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_field_id_in_a_rule"}] | covered | pass | 7 |
+| A rule with only ic loads | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_only_ic_loads"}] | covered | pass | 7 |
+| A rule with only notify loads | [{"file":"crates/mu-cli/tests/world_config.rs","test":"a_rule_with_only_notify_loads"}] | covered | pass | 7 |
 
 ### Not run
 
@@ -160,117 +168,117 @@ None.
 
 ## Verification runs
 
-- exit 0: `mise run check` (round 6)
-- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(/the_ways_join/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/only_notify_loads|an_unknown_way|list_of_ways|way_that_is_no_word/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/rules::tests/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/match_notify|only_notify/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/keeps_no_way/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(/later_read|after_the_line|lost_connection/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(/of_notify|one_way_off/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/config_verb/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/notify::tests/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/short_time|too_young|two_worlds|several_lines|counts_one_time/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(/bell_is_off|way_off/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test probe --test update --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test notify --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked` (round 6)
-- exit 0: `mise run docs:check` (round 6)
-- exit 0: `mise run lint:changes` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(/the_person_read/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(/older_than_a_change/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test notify --locked -E 'test(/a_bad_name/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(/osc_answer/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_notify)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=one_way_off_for_one_device)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_value_of_notify)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_notify)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_reload_turns_a_way_off)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_refused_line_goes_to_the_notices_block)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_refused_line_goes_to_the_notices)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_refused_line_of_another_world_waits_in_its_notices)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_refused_line_of_a_world_that_lost_the_focus)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_refused_line_notice_comes_back_after_a_reset)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_with_no_world_goes_to_the_notices_block)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_line_with_no_world_goes_to_the_notices)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_shows_under_the_world_in_focus_only)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_notice_shows_under_the_world_in_focus_only)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_output_that_comes_later_starts_with_new_lines)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=an_output_that_comes_later_starts_with_new_lines)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_rewritten_plan)'` (round 6)
-- exit 0: `cargo nextest run -p mu-config --test theme --locked -E 'test(=the_built_in_values)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_notice_goes_after_5_seconds)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_refused_line_of_a_world_that_lost_the_focus)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_of_no_world)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(=config_verb::tests::tables_that_an_older_server_does_not_send_have_their_defaults)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=sub_models_of_mu_tui_keep_their_fields_private)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=sub_models_of_mu_model_keep_their_fields_private)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=an_open_field_is_reported)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=an_open_field_of_a_tuple_struct_is_reported)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=an_open_method_passes)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(=a_new_line_and_a_later_read)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(=a_rule_that_comes_after_the_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(=a_line_during_a_lost_connection)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=nobody_sees_the_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=the_player_looks_at_the_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=the_player_comes_back_in_time)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=another_client_shows_the_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_line_during_a_load)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=five_lines_in_a_short_time)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_line_that_is_too_young)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=two_worlds)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=the_ways_of_several_lines)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=only_the_bell_is_off)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_world_goes)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_world_gets_another_name)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_change_of_the_rules_during_the_wait)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'test(=state::notify::tests::colors_and_control_characters)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'test(=state::notify::tests::the_longest_text)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --locked -E 'test(=state::notify::tests::a_hidden_character)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_notice_of_another_world)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_layout_with_an_output_for_the_notices)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_layout_with_no_output_for_the_notices)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=an_output_that_shows_each_stream)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test notify --locked -E 'test(=one_bell_for_several_lines)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(=a_terminal_with_osc_99)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test probe --locked -E 'test(=an_osc_99_answer)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(=a_terminal_with_no_osc_99)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test probe --locked -E 'test(=no_osc_99_answer)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test notify --locked -E 'test(=the_sequence_osc_99)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test notify --locked -E 'test(=a_second_id)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test notify --locked -E 'test(=the_sequence_osc_9)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_client_takes_a_notification)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_one_word)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_a_word_two_times)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_unknown_way)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_empty_list_of_ways)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_way_that_is_no_word)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_a_capture)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_in_order)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_a_slow_pattern)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_with_another_flag)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_a_stream_loads)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_an_unknown_field)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_no_action)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_action_with_no_pattern)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_field_id_in_a_rule)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_only_ic_loads)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_only_notify_loads)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_two_rules)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_two_rules_with_different_ways)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_after_a_stop)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_only_notify_changes_no_stream)'` (round 6)
+- exit 0: `mise run check` (round 7)
+- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(/the_ways_join/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/only_notify_loads|an_unknown_way|list_of_ways|way_that_is_no_word/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/rules::tests/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(/match_notify|only_notify/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/keeps_no_way/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(/later_read|after_the_line|lost_connection/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(/of_notify|one_way_off/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/config_verb/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/notify::tests/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(/short_time|too_young|two_worlds|several_lines|counts_one_time/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(/bell_is_off|way_off/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test probe --test update --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test notify --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked` (round 7)
+- exit 0: `mise run docs:check` (round 7)
+- exit 0: `mise run lint:changes` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(/the_person_read/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(/older_than_a_change/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test notify --locked -E 'test(/a_bad_name/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(/osc_answer/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(=config_verb::tests::tables_that_an_older_server_does_not_send_have_their_defaults)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(=a_new_line_and_a_later_read)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(=a_rule_that_comes_after_the_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(=a_line_during_a_lost_connection)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_client_takes_a_notification)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_one_word)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_a_word_two_times)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_unknown_way)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_empty_list_of_ways)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_way_that_is_no_word)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_a_capture)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_in_order)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_a_slow_pattern)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_with_another_flag)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_a_stream_loads)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_an_unknown_field)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_no_action)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_action_with_no_pattern)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_field_id_in_a_rule)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_only_ic_loads)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_only_notify_loads)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_two_rules)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_two_rules_with_different_ways)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=match_notify_after_a_stop)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_rule_with_only_notify_changes_no_stream)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_notify)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=one_way_off_for_one_device)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_value_of_notify)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_notify)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_reload_turns_a_way_off)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_refused_line_goes_to_the_notices_block)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_refused_line_goes_to_the_notices)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_refused_line_of_another_world_waits_in_its_notices)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_refused_line_of_a_world_that_lost_the_focus)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_refused_line_notice_comes_back_after_a_reset)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_with_no_world_goes_to_the_notices_block)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_line_with_no_world_goes_to_the_notices)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_shows_under_the_world_in_focus_only)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_notice_shows_under_the_world_in_focus_only)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_output_that_comes_later_starts_with_new_lines)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=an_output_that_comes_later_starts_with_new_lines)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_rewritten_plan)'` (round 7)
+- exit 0: `cargo nextest run -p mu-config --test theme --locked -E 'test(=the_built_in_values)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_notice_goes_after_5_seconds)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_refused_line_of_a_world_that_lost_the_focus)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_of_no_world)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=sub_models_of_mu_tui_keep_their_fields_private)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=sub_models_of_mu_model_keep_their_fields_private)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=an_open_field_is_reported)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=an_open_field_of_a_tuple_struct_is_reported)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=an_open_method_passes)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=nobody_sees_the_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=the_player_looks_at_the_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=the_player_comes_back_in_time)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=another_client_shows_the_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_line_during_a_load)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=five_lines_in_a_short_time)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_line_that_is_too_young)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=two_worlds)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=the_ways_of_several_lines)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=only_the_bell_is_off)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_world_goes)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_world_gets_another_name)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_change_of_the_rules_during_the_wait)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(=state::notify::tests::colors_and_control_characters)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(=state::notify::tests::the_longest_text)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --locked -E 'test(=state::notify::tests::a_hidden_character)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_notice_of_another_world)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_layout_with_an_output_for_the_notices)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=a_layout_with_no_output_for_the_notices)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test notifications --locked -E 'test(=an_output_that_shows_each_stream)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test notify --locked -E 'test(=one_bell_for_several_lines)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(=a_terminal_with_osc_99)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test probe --locked -E 'test(=an_osc_99_answer)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test line_notify --locked -E 'test(=a_terminal_with_no_osc_99)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test probe --locked -E 'test(=no_osc_99_answer)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test notify --locked -E 'test(=the_sequence_osc_99)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test notify --locked -E 'test(=a_second_id)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test notify --locked -E 'test(=the_sequence_osc_9)'` (round 7)
 
 ## Dropped
 
@@ -278,19 +286,22 @@ None.
 
 ## Lens notes
 
-- verify: Each read check of tasks.md holds at head: guides/configuration.md, guides/client.md, glossary.md, decisions/path-of-a-line.mdx, decisions/client-notices.md, decisions/character-width.md, architecture/target.mdx and explore.md.
-- verify: unlisted-edge: the player presses Alt+] and types a text that can start the answer about OSC 99, such as 9, at the end of a probe with no DA1, and the late DA1 comes before the next key. LateReplies::end in crates/mu-tui/src/model/late_replies.rs then drops these keys. No requirement covers this input.
-- verify: LateReplies gives the keys back when a text after Alt+] does not go on as the start of the answer about OSC 99. D9 of design.md and the page character-width.md do not name this. It contradicts neither, so it is no drift.
-- verify: The test one_way_off_for_one_device runs mu config show as the host device laptop, and the scenario names --device tablet. The layer and the source that it checks are those of a device file in both cases.
-- verify: State::move_clock now corrects the times of the queue only when the clock goes back. Each time of the queue comes from State::now, so no time can be after the clock without such a step, and a_clock_that_goes_back covers it.
-- verify: The requirement says that each notice is a line for the current world. The warning about a style rule (state.rs, warn_of_rule) and the hint of a stream with no output (server.rs, on_event) go to the world that they are about. The change did not add this behavior, the sentence of the live spec has the same words, and the live requirement about a stream with no output states it for the hint. So it lowers no grade.
-- verify: The new guard of move_clock in state.rs moves the times of the queue only for a clock that goes back. Each time of the queue comes from the clock of its step, so no time is after the clock in the other case. The test a_clock_that_goes_back covers the case of the guard.
-- verify: The change of move_clock holds: each time of the queue is the clock at its moment, so only a clock that goes back can leave a time in the future. a_clock_that_goes_back covers it.
-- verify: The changes to the answer about OSC 99 in late_replies.rs, notify.rs of mu-tui, probe.rs and update.rs touch no requirement of this batch. Batch 5 grades their requirement, so this batch does not judge them.
-- verify: The change of `move_clock` keeps the behavior: the arrival of a line and the time of the last notification are each taken from the clock of the state, so only a clock that goes back can leave one of them in the future. `a_clock_that_goes_back` tests both.
-- verify: A late answer whose first ESC ends one read of the event reader does not reach the editor as text, because `Cargo.toml` pins a fork of termina that waits after an ESC that ends a read.
-- verify: `a_notice_of_another_world` asserts the notice of the snapshot of the core, which the segment `notice` draws. It does not draw the row itself.
-- verify: unlisted-edge: the player presses Escape as the probe of a silent terminal ends, and then types `]`. The client takes both as the start of an answer about OSC 99, and the next other key gives them back as Alt+`]`, so the typed `]` does not reach the editor.
+- verify: The read checks of the tasks 1.5, 5.1, 6.1, 6.2, 6.3 and 8.7 hold at head.
+- verify: The defect of R-20 is gone: late_replies.rs gives the key after a wrong start to take again, and the test a_late_graphics_answer_after_alt_right_bracket_is_not_typed asserts it.
+- verify: decisions/character-width.md does not say that the client gives back the keys after Alt+] that only look like the start of an answer about OSC 99. No read check asks for it.
+- verify: ver-1 is about the text of the delta and not about a fault that this change put into the code: fill.rs and texts.rs are not in the diff, and the lines of warn_of_rule in state.rs are not changed. The sentence of the main spec before the change, `A notice SHALL be a line of the stream notices for the current world`, had the same gap.
+- verify: The sentence of the delta of client-notices, `Each warning or error in the alert bar ... SHALL belong to the world that was the current world when the notice came`, is broken by the same input. Another batch grades that requirement.
+- verify: The part that this change adds holds: show_notification routes the line with Outputs::Naming to the world of the line, each other notice keeps Outputs::Showing, and a_layout_with_an_output_for_the_notices and the_line_of_a_notice_after_a_reset in crates/mu-model/tests/notifications.rs check it. D7 is followed.
+- verify: The new sentence of 'The alert bar and the statusline notice belong to a world' has no scenario in client-notices. The test a_notice_of_another_world proves it: the notice shows with beta/bryn and then with alpha/aria as the current world.
+- verify: The first sentence of that requirement gives a notice to the current world, but its scenario 'A refused line of a world that lost the focus' gives a refusal to the world of the line. The code follows the scenario. The main spec has the same text, so this change did not cause it.
+- verify: For this batch, decision D7 was compared with the code. The other decisions, the read checks and the row R-20 belong to requirements of other batches.
+- verify: The two lists of the test were compared with the files of the folders at head: 6 sub-models in crates/mu-tui/src/model and 17 in crates/mu-model/src/state, notify included. They agree.
+- verify: The row R-20 of prior.json is gone at head: `take` of LateReplies gives the key that breaks a held OSC start to `take` again, so Alt+`_` starts a graphics answer, and a_late_graphics_answer_after_alt_right_bracket_is_not_typed tests it. ver-2 is another input: there the probe holds no OSC start at all.
+- verify: While a paste is open at 500 milliseconds, the probe reads on for at most 500 milliseconds more. An answer about OSC 99 in the read that ends such a paste still chooses OSC 99, but the requirement and Not covered of design.md say OSC 9 after 500 milliseconds. Not covered lists the late answer and the terminal knows OSC 99, so this is no finding and lowers no grade. The owner can correct that line of Not covered.
+- verify: The waits of crates/mu-cli/tests/line_notify.rs prove the live subscription. Each test first waits for a line that the same stream gave, and a subscription fixes its last stored number when it opens, so each later line comes live with its ways.
+- verify: The test a_terminal_with_osc_99 needs the thread of the pseudo terminal to answer within the 500 milliseconds of the probe. That is a time limit of the product, and the test has no wait to correct there, so it is no finding.
+- verify: unlisted-edge: a line of the game that holds U+10EEEE, the placeholder of a kitty image, loses that character in the text of the notification. The comment of `text_of` says so, and no requirement names it.
+- verify: The tests of the refused values name the rule `chan`, and the scenarios name it `me`. The checked behavior is the same.
 
 ## Ledger
 
@@ -314,7 +325,12 @@ None.
 | R-16 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A line waits two seconds before it notifies"] | resolved | resolved in round 4 from fixed 29d5f4101d1393a0d361d6e3a700ebd89c8197fb | 3 |  |  | the requirement 'A line waits two seconds before it notifies' is PARTIAL: Each scenario holds and has a test. The sentence "IF the line counts as seen at the end of the wait, THEN the client SHALL NOT notify about it" breaks on one input: event 10 waits in `main` with the way `bell`, the core holds the read position 11 of `chat`, and a change of the rules makes the replay give event 10 in `chat`. The position then covers the line, and the client still rings at the time 2000, because `move_line` takes the new streams with no look at the positions. See ver-1. |
 | R-17 | 4 | 5 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/world_config.rs",4969] | resolved | resolved in round 5 from fixed 9714f724ede41c37ada76a72ff4762bcd21555a5 | 4 |  | severity? should-fix 0.67 | The test `match_notify_two_rules` still passes when the walk does not join the ways of two rules. The rules run in the order of the file, and the last rule `hi` alone has `notice` and `desktop`, which is the whole expected value. With `ways = applied.ways` in place of `ways = ways.or(applied.ways)`, the way of the rule `me` is lost and the result is still `notice,desktop`. No other test has two rules with `notify` that apply to one line. |
 | R-18 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A line has the ways of each rule that applies"] | resolved | resolved in round 5 from fixed 9714f724ede41c37ada76a72ff4762bcd21555a5 | 4 |  |  | the requirement 'A line has the ways of each rule that applies' is PARTIAL: The code holds for the whole requirement. The scenario `Two rules with ways` has no test that fails without its behavior: the rule `hi` alone gives `notice,desktop`, so `match_notify_two_rules` passes when the walk keeps only the ways of the last rule. See ver-1. The other two scenarios have a good test. |
-| R-20 | 6 | 6 | should-fix | in-change | wrong-behaviour | ["path","crates/mu-tui/src/model/late_replies.rs",178] | fixed | 54aeb3fd4e6fa96d0aee23121ed3447a2d89f0fc | 6 |  |  | While `LateReplies` holds a start that can become an answer about OSC 99, the key Alt+`_` goes back as a key and does not start a late graphics answer. Input: the player presses Alt+`]` as the probe ends, so the probe leaves ESC `]` open, and the terminal then answers the queries late. Alt+`_` of its graphics answer does not match `9`, the state goes to `Waiting`, and the text `Gi=31;OK` of the answer goes into the editor. A held CSI start does not have this fault, because `take_cut` gives the key to `take` again. |
+| R-20 | 6 | 7 | should-fix | in-change | wrong-behaviour | ["path","crates/mu-tui/src/model/late_replies.rs",178] | resolved | resolved in round 7 from fixed 54aeb3fd4e6fa96d0aee23121ed3447a2d89f0fc | 6 |  |  | While `LateReplies` holds a start that can become an answer about OSC 99, the key Alt+`_` goes back as a key and does not start a late graphics answer. Input: the player presses Alt+`]` as the probe ends, so the probe leaves ESC `]` open, and the terminal then answers the queries late. Alt+`_` of its graphics answer does not match `9`, the state goes to `Waiting`, and the text `Gi=31;OK` of the answer goes into the editor. A held CSI start does not have this fault, because `take_cut` gives the key to `take` again. |
+| R-21 | 7 | 7 | blocker | in-change | unmet-requirement | ["artifact",["specs/client-layout/spec.md","Requirement: A line stays in the output where it arrived"],"Each notice, except one of line-notifications, SHALL be a line of the stream `notices` for the current world."] | accepted | ticket: none; reason: The code is older than this change and looks intended, and the sentence on main has the same gap. The owner accepted it for this change, and issue 1227 holds the fix of the text. |  | operator override | severity? should-fix 0.64 | The delta says that each notice, except one of line-notifications, is a line of `notices` for the current world. The code gives some other notices to the world that they are about. Input: `alpha/aria` is the current world, the stream is up, and the call of the fill of `beta/bryn` fails. The warning `the input history of beta/bryn did not load: <reason>` goes to the notices of `beta/bryn`, and `alpha/aria` gets no line. A failed style rule and the end of a paced send of another world do the same. The change did not touch this code, but it rewrote the sentence from `A notice` to `Each notice, except one of line-notifications`, so the sentence now lists its exceptions and lacks these. |
+| R-22 | 7 | 7 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/probe.rs",669] |  |  |  |  | severity? should-fix 0.60 | An answer about OSC 99 that comes after the DA1 answer and that the last read of the probe cuts goes into the editor. Input: one read gives ESC `[?62;22c` and then ESC `]99;i=mu:p=?;p=ti`. DA1 ends the loop with the open OSC in `pending`. `cut` is true, but `outcome.complete` is true too, so the bytes go through `flush` as keys. No late wait runs after a complete probe, so `99;i=mu:p=?;p=ti` and then the rest `tle,body` are typed text. The requirement covers an answer after DA1 with its `else OSC 9`, and it says that no byte of the answer reaches the editor. |
+| R-23 | 7 | 7 | blocker | in-change | unmet-requirement | ["path","crates/mu-tui/src/probe.rs",659] |  |  |  |  |  | With Alt+`]` pressed just before the answer, a cut after the first byte of the answer puts the answer into the editor. Input: the probe ends with ESC `]` ESC in `pending`, where the last ESC starts the answer. `scan` says Open, `can_be_answer` gets the text ESC and says false, and `flush` gives the keys Alt+`]` and Escape. `Outcome::open` stays empty, so `LateReplies` only waits, and in that state it gives each key back. The rest `]99;i=mu:p=?;p=title,body` is then typed text. Alt+`_` before the answer does the same. This also breaks I6 of design.md. The test an_osc_answer_cut_at_each_byte has no key before the answer. |
+| R-24 | 7 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A line stays in the output where it arrived"] | accepted | ticket: none; reason: The code is older than this change and looks intended, and the sentence on main has the same gap. The owner accepted it for this change, and issue 1227 holds the fix of the text. |  | operator override |  | the requirement 'A line stays in the output where it arrived' is PARTIAL: Each of the six scenarios holds and has a good test. The sentence "Each notice, except one of line-notifications, SHALL be a line of the stream `notices` for the current world" breaks on one input: `alpha/aria` is the current world, and the fill of the history of `beta/bryn` fails. The warning goes to the notices of `beta/bryn`. The code is older than the change and looks intended, so the text of the delta is the likely thing to correct. See ver-1. |
+| R-25 | 7 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client asks the terminal for OSC 99"] |  |  |  |  |  | the requirement 'The client asks the terminal for OSC 99' is PARTIAL: Both scenarios hold and have a good test. The sentence "No byte of the answer SHALL reach the editor." breaks on two inputs. First, one read gives the DA1 answer and then the cut answer ESC `]99;i=mu:p=?;p=ti`: the editor gets `99;i=mu:p=?;p=title,body` (ver-1). Second, the player presses Alt+`]` and the probe ends after the first ESC of the answer: the editor gets `]99;i=mu:p=?;p=title,body` (ver-2). Not covered of design.md names neither input. |
 
 ## Reviewed files
 
@@ -380,15 +396,15 @@ None.
 | crates/mu-server/tests/support/mod.rs | 40611b292a27527e59c67d7e283baea4bc74da0a | sha256:a786fb3088c548ee5c78c4eb28bcac445054ec7db7837b65c47f7bfe23520257 |
 | crates/mu-tui/src/lib.rs | 8ee09b0f0b2b53baca286c117381285b8b239e5b | sha256:9fc2735a9f4d069b796811a960a0d6c751a55607a88f3fd3d6511b68549c434c |
 | crates/mu-tui/src/model.rs | 257eeefed2c32710e59d9f0b4bb4c2ae4b5d4d4f | sha256:63003e04990739c3a5c35e37985fc201123ca78e5956716ea21098ecb2a7b586 |
-| crates/mu-tui/src/model/late_replies.rs | 2fa418c32cc8fdce77e2b08e3212e85ca022c510 | sha256:bab4783e339416536d231c93ba3d098a2c26e72312ef8c92ec8fe609c865cde8 |
+| crates/mu-tui/src/model/late_replies.rs | 532b73c7d5b12e711062239779f007f59231e2c6 | sha256:79c90fb75ad9bd3fec37b6364cced21f0d734ddb72f8163372ed40ff27de7c2c |
 | crates/mu-tui/src/notify.rs | 5ca71cae317301f7f2a58bdc435c18ec539cdd25 | sha256:d830531fcee3b9a56d0b2ebdbc8defc6987ecca9d51b32708694f7d55a4045b7 |
 | crates/mu-tui/src/probe.rs | 22a85a070ef17590cf283436cfe195a19d0c1721 | sha256:1f3c0a0547055e4687afa97def969ff611e55054439c853ace12585e0e9012a8 |
 | crates/mu-tui/src/run.rs | 5f591d4c3953ae6ad4bfc1b6d586b47947ab4aa6 | sha256:19c59c183fad3fe6175f55e8f2fe4452bae8edf6aa2b0ab340f946fd5c0f781d |
-| crates/mu-tui/src/update.rs | 677db03053be0d70b439cc08240855911ebfd54b | sha256:8fb86aaae1dd24ca55c1926e13bd557de297ad953aa04cfd464dae332476c5bd |
+| crates/mu-tui/src/update.rs | f1a681d2d63e7767b8453fb9410ea1552edb9f33 | sha256:a78f35f4a172052ce2589ea68c19169bc6d9ff4cde13b40f8eff2e7f9f155cfe |
 | crates/mu-tui/tests/notify.rs | 26e1e123139a8b1073107d139f8dbcec542a1b50 | sha256:64285c5f222f94eab6584f0697c2987a01947ec165b00663e84a6d8e8292f11b |
 | crates/mu-tui/tests/probe.rs | 115d04118230fff6add9c3d22fb9e9d58d73a4a9 | sha256:18611bbb91a725f8efd7b471f283255c6869e3d68b30fc0fd16bd480295a18d2 |
 | crates/mu-tui/tests/support/client.rs | e20cd5d5cf0783205393829372ea9aa8643ae1ac | sha256:639c9df6236fe2facac97ce85f6f6557dbe9723d2b47a6474c5bfe7f3110d55a |
-| crates/mu-tui/tests/update.rs | 098938aa31b0fe86464f9246e8c849275004393f | sha256:5bd4504b2e1c5995a22c56db828235c0c4d91cf2f3fe9c8ab0409ec103b19d10 |
+| crates/mu-tui/tests/update.rs | b1cdc85ce440fb20bfa115c51ebb903987430ca9 | sha256:c52a2688349b5e55c7c4b9bb766fcdc4195ba43b815fdbb104226ad6f4330ec7 |
 | docs/src/content/docs/architecture/target.mdx | f6808978c007f2b247c6cacdc07b45f99a18e790 | sha256:17cc6667fcebc8603b8cf4c676733bcd95a17eb95cfe3e619eaad6f8ec8a62d9 |
 | docs/src/content/docs/decisions/character-width.md | 92db9b895b732ec7d175936d5322ec05c9d9fffe | sha256:1dc01e7f701b6d6d7b211b50c47c2e3f4fb6eeddf5286d51f364a9f49b2732d6 |
 | docs/src/content/docs/decisions/client-notices.md | 125c5f376bedfdcd5b9d60d02fbd2c8746990605 | sha256:2134df18078911437f01489c3ee96e695f894e87ab78e4bc8d7cd5abbe1f59c7 |
