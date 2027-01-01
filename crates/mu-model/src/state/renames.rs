@@ -1,11 +1,10 @@
 //! The renames of blocks: the panes that swap with each one, and the renames of a configuration.
 
-use mu_config::layout::{BlockName, Change, Layout};
+use mu_config::layout::{BlockName, Layout};
 use mu_proto::LayoutStep;
 
 use crate::edge::{Owner, PaneKey};
 use crate::state::State;
-use crate::state::session::World;
 
 /// The old and the new name of a rename.
 pub(crate) type Rename = (BlockName, BlockName);
@@ -148,24 +147,6 @@ pub(crate) fn path(
         .collect()
 }
 
-/// Whether `after` is `before` with nothing but the renames `renames`, or `before` is `after` with
-/// nothing but those renames taken back.
-fn only_renames(before: &Layout, after: &Layout, renames: &[Rename]) -> bool {
-    let apply = |layout: &Layout, renames: Vec<Rename>| {
-        renames
-            .into_iter()
-            .try_fold(layout.clone(), |layout, each| {
-                let (old, new) = each;
-                layout
-                    .apply(Change::Rename(old, new))
-                    .ok()
-                    .map(|changed| changed.layout)
-            })
-    };
-    apply(before, renames.to_vec()).as_ref() == Some(after)
-        || apply(after, between(renames, &[])).as_ref() == Some(before)
-}
-
 impl State {
     /// The owners of panes and editors whose layout is the layout `name`.
     pub(crate) fn owners_of(&self, name: &str) -> Vec<Owner> {
@@ -219,8 +200,8 @@ impl State {
     }
 
     /// Runs `change`, which puts another layout on the screen, and swaps the panes of each owner of
-    /// `swaps` as its moves say. A change of the layout on the screen that is only these renames
-    /// keeps the tabs.
+    /// `swaps` as its moves say. The tabs of a renamed output of the layout on the screen stay, if
+    /// its table stays.
     pub(crate) fn relayout(
         &mut self,
         swaps: &[(Owner, Vec<Move>)],
@@ -231,7 +212,6 @@ impl State {
             return;
         }
         self.layout_id();
-        let before = self.layout().clone();
         change(self);
         for (owner, moves) in swaps {
             for each in moves {
@@ -249,11 +229,7 @@ impl State {
         for (old, new) in &renames {
             self.layouts.swap_fronts(old, new);
         }
-        if only_renames(&before, self.layout(), &renames) {
-            let world = self.session.focused().map(World::name);
-            let id = self.layouts.stamp(world);
-            self.tabs.adopt(id, self.layouts.of(world));
-        }
+        self.layout_id_after(&renames);
     }
 
     /// Swaps the panes of `owner` as `each` says, unless its block joins a pane.

@@ -8,6 +8,7 @@ use mu_config::layout::{BlockKind, BlockName, Layout};
 use crate::WorldId;
 use crate::edge::{LayoutId, Owner, PaneId, PaneKey, TabId, TabInfo, TabKey};
 use crate::key::{moved_key, moved_tab, tab_key_of};
+use crate::state::renames::Rename;
 use crate::state::renames::swapped;
 
 /// The most tabs of a pane beside the tab `all`.
@@ -102,10 +103,25 @@ impl PaneTabs {
     }
 }
 
-/// Whether both layouts hold the output `block`, with the same table.
-fn unchanged(old: &Layout, new: &Layout, block: &BlockName) -> bool {
-    let holds = |layout: &Layout| layout.holds(BlockKind::Output, block);
-    holds(old) && holds(new) && old.table(block) == new.table(block)
+/// The name that the output `now` had before `renames`. Each rename swaps the panes of its two
+/// names, so this takes each of them back, from the last one.
+fn name_before<'a>(now: &'a BlockName, renames: &'a [Rename]) -> &'a BlockName {
+    renames.iter().rev().fold(now, |name, (old, new)| {
+        if name == new {
+            old
+        } else if name == old {
+            new
+        } else {
+            name
+        }
+    })
+}
+
+/// Whether `old` holds the output `was` and `new` holds the output `now`, with the same table.
+fn unchanged(old: &Layout, new: &Layout, was: &BlockName, now: &BlockName) -> bool {
+    old.holds(BlockKind::Output, was)
+        && new.holds(BlockKind::Output, now)
+        && old.table(was) == new.table(now)
 }
 
 /// The tabs of each pane of an output with a group, by the key of the output pane, and the layout
@@ -232,27 +248,27 @@ impl Tabs {
         panes.map(|pane| pane.tabs[0].pane).collect()
     }
 
-    /// Takes `layout` with the id `id` as the layout of the tabs, and keeps them.
-    pub(crate) fn adopt(&mut self, id: LayoutId, layout: &Layout) {
-        self.layout = Some((id, layout.clone()));
-    }
-
     /// Records `layout` with the id `id` as the layout of the tabs. When the id differs from the id
     /// recorded last, drops each tab beside `all` of each pane whose output is not [`unchanged`],
-    /// and gives the panes of the dropped tabs and the panes `all` that lost their tabs.
+    /// and gives the panes of the dropped tabs and the panes `all` that lost their tabs. `renames`
+    /// are the renames of blocks that led from the layout recorded last to `layout`.
     pub(crate) fn keep_layout(
         &mut self,
         id: LayoutId,
         layout: &Layout,
+        renames: &[Rename],
     ) -> (Vec<PaneId>, Vec<PaneId>) {
         if self.layout.as_ref().is_some_and(|(held, _)| *held == id) {
             return (Vec::new(), Vec::new());
         }
         let before = self.layout.replace((id, layout.clone()));
         let before = before.as_ref().map(|(_, before)| before);
-        let lost = self
-            .panes
-            .extract_if(|key, _| !before.is_some_and(|old| unchanged(old, layout, &key.block)));
+        let lost = self.panes.extract_if(|key, _| {
+            !before.is_some_and(|old| {
+                let was = name_before(&key.block, renames);
+                unchanged(old, layout, was, &key.block)
+            })
+        });
         let mut dropped = Vec::new();
         let mut alls = Vec::new();
         for (_, tabs) in lost {

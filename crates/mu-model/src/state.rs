@@ -25,6 +25,7 @@ use crate::input::{Effect, Input};
 use crate::key::{key_of, world_block};
 use crate::load::Load;
 use crate::outbox::Outbox;
+use crate::state::renames::Rename;
 
 pub(crate) mod dividers;
 pub(crate) mod drafts;
@@ -426,9 +427,15 @@ impl State {
     /// The id of the layout on the screen. A new id drops the tabs of each pane whose output
     /// changed or left the screen, with their lines.
     pub(crate) fn layout_id(&mut self) -> LayoutId {
+        self.layout_id_after(&[])
+    }
+
+    /// [`Self::layout_id`] after the renames of blocks `renames`, which keep the tabs of each
+    /// renamed output whose table stays.
+    pub(crate) fn layout_id_after(&mut self, renames: &[Rename]) -> LayoutId {
         let world = self.session.focused().map(World::name);
         let id = self.layouts.stamp(world);
-        let (dropped, alls) = self.tabs.keep_layout(id, self.layouts.of(world));
+        let (dropped, alls) = self.tabs.keep_layout(id, self.layouts.of(world), renames);
         for pane in dropped {
             self.panes.remove(pane);
         }

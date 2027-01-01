@@ -4,7 +4,7 @@
 mod support;
 
 use mu_client::{ClientEvent, LayoutVersion};
-use mu_config::layout::{Change, Layout};
+use mu_config::layout::{Change, Layout, PartSize, Size};
 use mu_model::{Command, EditKind, Front, Input, LayoutError, PaneId};
 use mu_proto::{GetClientConfigResponse, LayoutStep, NamedLayout};
 use support::{ARIA, BRYN, Rig, block, plan, reply};
@@ -172,6 +172,36 @@ fn a_tab_stays_over_a_rename_and_its_undo() {
     assert_eq!(tabs("comms"), before);
     rig.core.show_edit(edit, talk, renames);
     assert_eq!(tabs("talk"), before);
+}
+
+#[test]
+fn a_rename_and_a_resize_taken_back_keep_the_tabs() {
+    let rig = Rig::with_groups(
+        &[
+            "output",
+            "editor below main",
+            "output as comms right of main",
+        ],
+        &[("comms", &["chan-*"], &[], "stream")],
+    );
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    let tabs = |name: &str| {
+        let snapshot = rig.snapshot();
+        let pane = snapshot.pane_of(&block(name)).expect("a pane");
+        let info = snapshot.panes.iter().find(|info| info.id == pane);
+        info.map_or_else(Vec::new, |info| info.tabs.clone())
+    };
+    rig.run(Command::TabNext(None));
+    let before = tabs("comms");
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let talk = renamed(&rig.layout(), "comms", "talk");
+    let resize = Change::Size(block("talk"), Size::Part(PartSize::Percent(30)));
+    let talk = talk.apply(resize).expect("a size").layout;
+    rig.core
+        .show_edit(edit, talk, vec![(block("comms"), block("talk"))]);
+    assert_eq!(tabs("talk"), before);
+    rig.core.end_edit(edit, false);
+    assert_eq!(tabs("comms"), before);
 }
 
 #[test]
