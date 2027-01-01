@@ -1035,6 +1035,20 @@ async fn surface_remove_with_a_yes() {
 }
 
 #[tokio::test]
+async fn surface_remove_with_settings_that_are_no_text() {
+    let server = desk().start().await;
+    made(&server, "chat").await;
+    let file = give(&server, "chat", HIDE).await;
+    std::fs::write(&file, [0xff]).unwrap();
+    let mut verb = remove_with(&server, "y").await;
+    let (code, text) = verb.exit().await;
+    assert_eq!(code, Some(0), "{text}");
+    let question = "Remove chat and delete its settings? [y/N]";
+    assert!(text.contains(question), "{text}");
+    assert!(!file.exists());
+}
+
+#[tokio::test]
 async fn surface_remove_with_a_no() {
     let server = desk().start().await;
     made(&server, "chat").await;

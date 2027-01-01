@@ -154,12 +154,9 @@ fn edit(name: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
 fn remove(name: &str, yes: bool, bootstrap: &BootstrapArgs) -> Result<String, String> {
     let server = bootstrap.server()?;
     remote::run(&server, async |client| {
-        let (key, _) = Box::pin(named(&server, &client, name)).await?;
-        if !yes {
-            let settings = Box::pin(answered(&server, client.surface_settings(key))).await?;
-            if !is_wanted(VERB, "Remove", name, settings.text.is_some()).await {
-                return Err(format!("{name}: not removed"));
-            }
+        let (key, surface) = Box::pin(named(&server, &client, name)).await?;
+        if !yes && !is_wanted(VERB, "Remove", name, surface.has_settings).await {
+            return Err(format!("{name}: not removed"));
         }
         Box::pin(answered(&server, client.remove_surface(key))).await?;
         Ok(format!("{name}: removed\n"))

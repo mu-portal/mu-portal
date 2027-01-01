@@ -93,8 +93,11 @@ impl proto::SurfaceService for PortalApi {
     ) -> ServiceResult<proto::ListSurfacesResponse> {
         traced(&ctx, async {
             let records = self.presence().records(self.portal().journal().as_ref());
-            let surfaces = surface_messages(self.devices(), records.surfaces)
+            let mut surfaces = surface_messages(self.devices(), records.surfaces)
                 .map_err(|error| file_status(&error))?;
+            for (key, surface) in &mut surfaces {
+                surface.has_settings = self.store().has_settings(SettingsId::Surface(*key));
+            }
             let caller = Caller::of(ctx.extensions());
             Response::ok(proto::ListSurfacesResponse {
                 surfaces: surfaces.into_iter().map(|(_, surface)| surface).collect(),

@@ -227,7 +227,7 @@ fn record_messages(
 ) -> Result<Vec<proto::PresenceRecord>, PrivateFileError> {
     let (names, host) = devices.names_and_host()?;
     let mut surfaces: HashMap<DeviceId, Vec<proto::Surface>> = HashMap::new();
-    for (device, surface) in surface_messages(devices, records.surfaces)? {
+    for ((device, _), surface) in surface_messages(devices, records.surfaces)? {
         surfaces.entry(device).or_default().push(surface);
     }
     let mut messages: Vec<_> = names
@@ -256,12 +256,13 @@ fn record_messages(
     Ok(messages)
 }
 
-/// The message of each surface of the device file with its device, in the order of the names of the
-/// devices and then of the surfaces. `seen` holds the record of each surface that has one.
+/// The message of each surface of the device file with its ids, in the order of the names of the
+/// devices and then of the surfaces. `seen` holds the record of each surface that has one. The
+/// caller sets `has_settings`.
 pub(crate) fn surface_messages(
     devices: &Devices,
     mut seen: HashMap<SurfaceKey, SeenSurface>,
-) -> Result<Vec<(DeviceId, proto::Surface)>, PrivateFileError> {
+) -> Result<Vec<(SurfaceKey, proto::Surface)>, PrivateFileError> {
     let names = devices.names()?;
     let surfaces = devices.surfaces()?.into_iter();
     Ok(surfaces
@@ -280,7 +281,7 @@ pub(crate) fn surface_messages(
                 current_world_id: convert::world_id(world.map(|world| world.id)),
                 ..Default::default()
             };
-            Some((surface.device, message))
+            Some((surface.key(), message))
         })
         .collect())
 }

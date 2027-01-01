@@ -1167,6 +1167,9 @@ message Surface {
   optional string current_world = 7;
   // The id of `current_world`: a ULID as text. Empty for no current world.
   string current_world_id = 8;
+  // Whether the surface has settings, also ones that the server cannot read. Only `ListSurfaces`
+  // sets it.
+  bool has_settings = 9;
 }
 
 message OpenSurfaceRequest {
