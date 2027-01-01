@@ -4,6 +4,7 @@
 use termina::Event;
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
+use crate::notify::ANSWER_START;
 use crate::probe::{self, PENDING_MAX};
 
 /// The most keys that the client keeps of the text of a graphics answer. The rest of a longer
@@ -44,8 +45,9 @@ enum Late {
     /// [`PENDING_MAX`] bytes.
     Csi(Vec<u8>),
     /// The probe stopped inside an answer about OSC 99, or after the ESC of one. The answer came
-    /// too late, so the client keeps nothing of it. Its text starts with `9`. `keys` counts the
-    /// keys of the text, at most [`OSC_KEYS`]. The text that the probe read counts as one key.
+    /// too late, so the client keeps nothing of it. `keys` counts the keys of the text, at most
+    /// [`OSC_KEYS`]. Up to the end of [`ANSWER_START`], each key was the next one of that start.
+    /// Of a longer text that the probe read, only the start counts.
     Osc { keys: usize },
     /// The answer about OSC 99 that the probe cut goes on, and the key Escape came. A `\` key ends
     /// the answer.
@@ -73,12 +75,13 @@ fn text(key: KeyEvent) -> Option<char> {
     }
 }
 
-/// Alt+`start` and `key`, when `key` shows that they are no answer. The keys between them are lost.
-fn no_answer(start: char, key: KeyEvent) -> Taken {
-    Taken::Keys(vec![
-        KeyEvent::new(KeyCode::Char(start), Modifiers::ALT),
-        key,
-    ])
+/// Alt+`start`, the keys of `text` and `key`, when `key` shows that they are no answer.
+fn no_answer(start: char, text: &[u8], key: KeyEvent) -> Taken {
+    let first = KeyEvent::new(KeyCode::Char(start), Modifiers::ALT);
+    let text = text
+        .iter()
+        .map(|&byte| KeyCode::Char(char::from(byte)).into());
+    Taken::Keys(std::iter::once(first).chain(text).chain([key]).collect())
 }
 
 impl LateReplies {
@@ -124,7 +127,7 @@ impl LateReplies {
         self.late = match bytes.as_slice() {
             [_, b']', .., 0x1b] => Late::OscEscape,
             [_, b']', text @ ..] => Late::Osc {
-                keys: usize::from(!text.is_empty()),
+                keys: text.len().min(ANSWER_START.len()),
             },
             _ => Late::Csi(bytes),
         };
@@ -164,17 +167,21 @@ impl LateReplies {
                     }
                     (Late::Graphics(body), Taken::Part)
                 }
-                _ => (Late::Waiting, no_answer('_', key)),
+                _ => (Late::Waiting, no_answer('_', b"", key)),
             },
-            Late::GraphicsEscape(_) => (Late::Waiting, no_answer('_', key)),
-            Late::Osc { keys: 1.. } if alt('\\') || bell => (Late::Waiting, Taken::Part),
-            Late::Osc { keys: 1.. } if escape => (Late::OscEscape, Taken::Part),
-            Late::Osc { keys } => match text(key) {
-                Some(c) if (keys > 0 || c == '9') && keys < OSC_KEYS => {
+            Late::GraphicsEscape(_) => (Late::Waiting, no_answer('_', b"", key)),
+            Late::Osc { keys } if keys < ANSWER_START.len() => {
+                if text(key) == Some(char::from(ANSWER_START[keys])) {
                     (Late::Osc { keys: keys + 1 }, Taken::Part)
+                } else {
+                    // The player pressed Alt+`]` at the end of the probe, and then these keys.
+                    (Late::Waiting, no_answer(']', &ANSWER_START[..keys], key))
                 }
-                // The player pressed Alt+`]` at the end of the probe.
-                _ if keys == 0 => (Late::Waiting, no_answer(']', key)),
+            }
+            Late::Osc { .. } if alt('\\') || bell => (Late::Waiting, Taken::Part),
+            Late::Osc { .. } if escape => (Late::OscEscape, Taken::Part),
+            Late::Osc { keys } => match text(key) {
+                Some(_) if keys < OSC_KEYS => (Late::Osc { keys: keys + 1 }, Taken::Part),
                 _ => {
                     self.late = Late::Waiting;
                     return self.take(key);

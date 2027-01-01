@@ -11,9 +11,18 @@ use mu_model::{Notification, clean};
 /// The query for OSC 99. A terminal that knows OSC 99 answers it.
 pub(crate) const QUERY: &str = "\x1b]99;i=mu:p=?;\x1b\\";
 
+/// The start of the text of each answer to [`QUERY`], after ESC `]`.
+pub(crate) const ANSWER_START: &[u8] = b"99;i=mu:p=?;";
+
 /// Whether `text`, the text of an OSC between ESC `]` and its end, answers [`QUERY`].
 pub(crate) fn is_answer(text: &[u8]) -> bool {
-    text.starts_with(b"99;i=mu:p=?;")
+    text.starts_with(ANSWER_START)
+}
+
+/// Whether `text`, the text of an OSC after ESC `]` with no end yet, can become an answer to
+/// [`QUERY`].
+pub(crate) fn can_be_answer(text: &[u8]) -> bool {
+    is_answer(text) || ANSWER_START.starts_with(text)
 }
 
 /// The sequence of a desktop notification.

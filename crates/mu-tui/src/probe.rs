@@ -622,8 +622,9 @@ fn write_and_read(
 ///
 /// The text of a paste that is still open at the end is one paste event. The first bytes of a
 /// cut end mark or of a cut UTF-8 character at its end are dropped, and the rest of the paste
-/// reaches the event reader as keys. Else, if DA1 did not come, an open CSI, an open OSC
-/// that can be an answer about OSC 99, or a lone ESC at the end is in [`Outcome::open`]. Every other byte that the framer still holds is input.
+/// reaches the event reader as keys. Else, if DA1 did not come, an open CSI, an open OSC that can
+/// be an answer about OSC 99, or a lone ESC at the end is in [`Outcome::open`]. Every other byte
+/// that the framer still holds is input.
 ///
 /// # Errors
 ///
@@ -653,6 +654,11 @@ pub fn read_answers(
         events.extend(framed.events);
     }
     let mut outcome = Outcome::learn(&answers);
+    let cut = match pending.as_slice() {
+        [ESC] | [ESC, b'[', ..] => true,
+        [ESC, b']', text @ ..] => notify::can_be_answer(text),
+        _ => false,
+    };
     if skip == Skip::Paste {
         // The rest of a paste that did not end in time reaches the event reader as keys. The
         // first bytes of a cut end mark or of a cut UTF-8 character are dropped.
@@ -660,12 +666,7 @@ pub fn read_answers(
         if !text.is_empty() {
             events.push(Event::Paste(String::from_utf8_lossy(text).into_owned()));
         }
-    } else if !outcome.complete
-        && matches!(
-            pending.as_slice(),
-            [ESC] | [ESC, b'[', ..] | [ESC, b']'] | [ESC, b']', b'9', ..]
-        )
-    {
+    } else if !outcome.complete && cut {
         outcome.open = pending;
     } else {
         events.extend(flush(&pending));
