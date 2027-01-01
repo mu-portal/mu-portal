@@ -58,13 +58,18 @@ fn paged(lines: &[&str], persons: &[&str], theme: &[(&str, &str)]) -> Client {
     }
     let mut app = support::clocked(Client::new(["alpha/aria".to_owned()]));
     app.apply_config(reply);
+    page(&mut app, persons);
+    app
+}
+
+/// A page of `persons` that the game of `alpha/aria` sends.
+fn page(app: &mut Client, persons: &[&str]) {
     let game = support::game_event("alpha/aria", "Bob pages: hi", &["pages"]);
     let ClientEvent::Event(mut event) = game else {
         unreachable!("a game event");
     };
     event.page_names = persons.iter().map(ToString::to_string).collect();
-    update(&mut app, Msg::Client(ClientEvent::Event(event)));
-    app
+    update(app, Msg::Client(ClientEvent::Event(event)));
 }
 
 fn draw(app: &mut Client, width: u16) -> Buffer {
@@ -221,6 +226,39 @@ fn two_outputs_of_pages() {
         "{}",
         row(&buffer, answer_line)
     );
+}
+
+#[test]
+fn a_step_to_another_tab_and_back() {
+    let mut app = bound(&WIDE, &["Bob"], &[]);
+    page(&mut app, &["Joe"]);
+    click(&mut app, 80, "Bob");
+    type_text(&mut app, "yes, one mom");
+    click(&mut app, 80, "Joe");
+    assert_eq!(app.input(), "");
+    click(&mut app, 80, "Bob");
+    assert_eq!(app.input(), "yes, one mom");
+}
+
+#[test]
+fn the_binding_goes() {
+    let place = [
+        "output",
+        "output as pages above main",
+        "editor as reply below main",
+        "editor as other below reply",
+    ];
+    let mut app = bound(&place, &["Bob"], &[]);
+    click(&mut app, 80, "Bob");
+    type_text(&mut app, "secret");
+    let (first, _, top, _) = support::rect_of(&app, "other");
+    click_at(&mut app, first - 1, top - 1);
+    support::run_command(&mut app, "/editor-set reply to none");
+    let reply = support::block("reply");
+    let held = |app: &Client| app.editor(&reply).map(mu_tui::EditorState::text);
+    assert_eq!(held(&app).unwrap_or_default(), "");
+    support::run_command(&mut app, "/editor-set reply to pages");
+    assert_eq!(held(&app).as_deref(), Some("secret"));
 }
 
 #[test]

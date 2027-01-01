@@ -18,7 +18,7 @@ use mu_config::layout::{BlockKind, BlockName, Layout};
 use mu_config::theme::{Part, Theme};
 use mu_model::{
     Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Seen,
-    Snapshot, StatePart, TabInfo, WorldId,
+    Snapshot, StatePart, TabInfo, Target, WorldId,
 };
 pub use mu_model::{Level, Owner, PaneId, PaneKey};
 
@@ -232,6 +232,10 @@ impl Model {
         let shown: std::collections::HashSet<PaneId> =
             self.seen.panes.iter().map(|info| info.id).collect();
         self.panes.retain(|id| shown.contains(&id));
+        // The completion of one target is wrong for the text of another one.
+        if last.targets != self.seen.targets {
+            self.editors.completion_mut().edited();
+        }
         let before = self.follow_moves(last.focus);
         self.follow_swaps(before);
         let loads = last.loads != self.seen.loads;
@@ -686,8 +690,28 @@ impl Model {
     /// current world.
     #[must_use]
     pub fn editor(&self, block: &BlockName) -> Option<&EditorState> {
-        self.editors
-            .get(&PaneKey::new(Owner::of(self.seen.focus), block.clone()))
+        self.editors.get(&self.editor_key(self.seen.focus, block))
+    }
+
+    /// The key of the text of the editor `block` of `world`. A bound editor of the current world
+    /// has one key for each target, and the text of a conversation belongs to its world.
+    fn editor_key(&self, world: Option<WorldId>, block: &BlockName) -> PaneKey {
+        let bound = self
+            .seen
+            .targets
+            .get(block)
+            .filter(|_| world == self.seen.focus);
+        let Some(target) = bound else {
+            return PaneKey::new(Owner::of(world), block.clone());
+        };
+        let owner = match target {
+            Target::Conversation(conversation) => Some(conversation.world),
+            Target::Missing | Target::All => world,
+        };
+        PaneKey {
+            tab: Some(target.tab_key()),
+            ..PaneKey::new(Owner::of(owner), block.clone())
+        }
     }
 
     /// The editor `block` of `world`, made if it does not exist yet.
@@ -696,8 +720,8 @@ impl Model {
         world: Option<WorldId>,
         block: &BlockName,
     ) -> &mut EditorState {
-        self.editors
-            .at(PaneKey::new(Owner::of(world), block.clone()), &self.caps)
+        let key = self.editor_key(world, block);
+        self.editors.at(key, &self.caps)
     }
 
     /// The editor with the input focus: of the current world, or of no world when there is no
@@ -720,7 +744,7 @@ impl Model {
     #[must_use]
     pub fn text_of(&self, world: Option<WorldId>, block: &BlockName) -> Option<String> {
         self.editors
-            .get(&PaneKey::new(Owner::of(world), block.clone()))
+            .get(&self.editor_key(world, block))
             .map(EditorState::text)
     }
 

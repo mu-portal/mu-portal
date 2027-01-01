@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use mu_config::layout::{BlockKind, BlockName, Group};
 
 use crate::WorldId;
-use crate::edge::{Seen, SendMode};
+use crate::edge::{Seen, SendMode, TabKey, TabPart};
 use crate::state::{State, tab_lead};
 use crate::texts::{NO_NAME, NO_TARGET, TAB_CHANGED, no_world};
 
@@ -144,6 +144,22 @@ impl Conversation {
             .collect();
         names.sort_unstable();
         names
+    }
+}
+
+impl Target {
+    /// The tab key of the text that a bound editor holds for this target. Two targets that are
+    /// equal give one key, apart from the world, which the owner of the editor holds. An editor
+    /// with no binding has no tab key.
+    #[must_use]
+    pub fn tab_key(&self) -> TabKey {
+        let part = match self {
+            // No stream has an empty name, so no other key takes this one.
+            Self::Missing => TabPart::Stream(String::new()),
+            Self::All => TabPart::Persons(Vec::new()),
+            Self::Conversation(conversation) => TabPart::Persons(conversation.folded()),
+        };
+        TabKey { world: None, part }
     }
 }
 
