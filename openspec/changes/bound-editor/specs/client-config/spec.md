@@ -44,7 +44,7 @@ A client layer SHALL hold only the fields `echo`, `game-blink` and `layout`, and
 #### Scenario: The three new fields
 - **GIVEN** `clients/global.toml` holds `layout = "bare"`, `[tabs]` with `label = "{character}"`, and `[statusline]` with `left = ["world"]`
 - **AND** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and a server serves that directory on `<dir>/s.sock`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stderr is empty
 - **AND** stdout holds `layout = "bare"`, `label = "{character}"` and `left = ["world"]`, each with the source `clients/global.toml`
 
@@ -60,6 +60,6 @@ A client layer SHALL hold only the fields `echo`, `game-blink` and `layout`, and
 
 #### Scenario: A world layouts table
 - **GIVEN** `clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "bare"`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and a server serves that directory on `<dir>/s.sock`
-- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock`
 - **THEN** stderr is empty
 - **AND** stdout holds `world-layouts."alpha/aria" = "bare"` with the source `clients/global.toml`

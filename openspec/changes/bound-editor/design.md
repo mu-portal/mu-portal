@@ -5,8 +5,7 @@
 See `proposal.md` for the reason. Today an editor is a text of one world, keyed by the world and the
 block, and the client core does not know which editor sent a line. A history is one list for each
 world. The drafts file has no column for a target. A layout change other than a rename drops the tabs
-of each pane. The change `older-streams` adds `metadata` to each journal event and does not send it to
-the clients, and it is not merged yet.
+of each pane. Each journal event holds `metadata`, which the server does not send to the clients.
 
 ## Goals / Non-Goals
 
@@ -79,8 +78,10 @@ limit, and the fill from the journal would not know which targets exist.
 
 The key is `mu.typed_to`. Its value is a JSON array of the names of the conversation, and an empty
 array for the tab `all`. An event of an unbound editor has no key. `RecordTypedRequest` and `Event` of
-the API get an optional message with the names, so an empty list and no list differ. The server writes
-the key and reads it back into `Event`. The names are stored as the tab spells them, and are compared as D2
+the API get an optional message with the names, so an empty list and no list differ. A constructor of `Metadata` in
+`crates/mu-core/src/metadata.rs` writes the key, `Command::Typed` and the record of the session carry
+it, and the server reads it back into `Event`. The journal, its hash and a backup of the version 3
+already keep the key. The names are stored as the tab spells them, and are compared as D2
 says. The metadata of 4096 bytes holds the names of each page that a
 game accepts. IF the names do not fit, THEN the server refuses the record and the client keeps the text
 in its history. A new kind of event was the alternative. It needs a format of its own.
@@ -131,7 +132,6 @@ Tests enforce each requirement. Review alone enforces the docs pages.
 
 - [A path sends a bound text as typed] → One function writes each bound send (D3), and a test walks each
   target and each send key.
-- [`older-streams` changes its metadata before it merges] → The tasks of D6 start after the merge.
 - [The per-target state touches many callers of the editors] → The key of an editor holds the target, so
   the compiler names each caller.
 - [An older build ignores or removes a binding] → The change note tells the player to upgrade the server
@@ -139,7 +139,7 @@ Tests enforce each requirement. Review alone enforces the docs pages.
 
 ## Migration Plan
 
-The server needs no migration of its own, because the journal format of `older-streams` holds the key.
+The server needs no migration of its own, because the journal format on `main` holds the key.
 The client migrates the drafts file at its open (D7). No downgrade is supported. The change note names
 the order: the server, then each device, then the first binding.
 
@@ -191,6 +191,7 @@ the order: the server, then each device, then the first binding.
 - A returned page uses `crates/mu-model/src/state/session.rs` and `crates/mu-model/src/texts.rs`.
 - The template of the label follows `crates/mu-config/src/label.rs`, and its cut
   `crates/mu-tui/src/width.rs`.
+- The key of the typed record follows `mu.reply` in `crates/mu-core/src/metadata.rs`.
 - The history uses `crates/mu-model/src/history.rs` and the fill of `crates/mu-model/src/state/fill.rs`.
 - The text of each target uses the store of `crates/mu-tui/src/model/editors.rs` and the drafts of
   `crates/mu-tui/src/drafts.rs`.

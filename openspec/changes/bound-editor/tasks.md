@@ -5,7 +5,7 @@ modified requirement keeps the test that it has today.
 
 ## 1. Start from the merged metadata
 
-- [ ] 1.1 Merge `origin/main` that holds the change `older-streams` into the branch, read its `Metadata` type and its messages of the API, and correct D6 of `design.md` if they differ. Verify with `mise run check`. Covers: none
+- [x] 1.1 Merge `origin/main` that holds the change `older-streams` into the branch, read its `Metadata` type and its messages of the API, and correct D6 of `design.md` if they differ. Verify with `mise run check`. Covers: none
 
 ## 2. The table of an editor in a layout
 
