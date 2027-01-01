@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The question of `mu device revoke` now says that the surfaces of the device go too: `Revoke laptop with its surfaces? [y/N]`. If the device or one of its surfaces has settings, the question is `Revoke laptop with its surfaces and delete its settings? [y/N]`.'
+time: 2027-01-01T13:23:46.540869-05:00

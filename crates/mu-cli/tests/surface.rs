@@ -1186,7 +1186,7 @@ async fn the_question_of_a_revoke_names_the_settings_of_a_surface() {
     let mut verb = Verb::start(&["device", "revoke", "laptop", "--server", &url], &[]);
     verb.answer("n").await;
     let text = verb.fails().await;
-    let question = "Revoke laptop and delete its settings? [y/N]";
+    let question = "Revoke laptop with its surfaces and delete its settings? [y/N]";
     assert!(text.contains(question), "{text}");
     assert!(file.exists());
 }

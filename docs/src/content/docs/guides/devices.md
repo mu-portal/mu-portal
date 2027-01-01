@@ -151,10 +151,10 @@ For a paired device, start with step 2, because it already has an id. The notice
 
 ## Revoke a device
 
-If you lose a device, run `mu device revoke <name>`. The verb asks one question, and `--yes` skips it. If the device or one of its surfaces has settings, the question says that they go too:
+If you lose a device, run `mu device revoke <name>`. The verb asks one question, and `--yes` skips it. The question says that the surfaces of the device go too. If the device or one of its surfaces has settings, the question also names them:
 
 ```text
-Revoke laptop and delete its settings? [y/N]
+Revoke laptop with its surfaces and delete its settings? [y/N]
 ```
 
 The server closes the open connections of the device before the verb ends, and the device cannot connect again. A client that runs on the device shows this warning:

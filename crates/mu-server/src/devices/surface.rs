@@ -21,7 +21,8 @@ use super::store::DeviceFile;
 /// client a moment after a person starts the next one.
 const FREE_WAIT: Duration = Duration::from_millis(500);
 
-/// The id of a surface: a ULID. The id of a device does not fit where it belongs.
+/// The id of a surface: a ULID. It is a type of its own, so no code can take the id of a device for
+/// it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SurfaceId(Ulid);
 
