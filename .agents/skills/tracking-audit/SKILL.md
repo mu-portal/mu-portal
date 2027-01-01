@@ -1,6 +1,6 @@
 ---
 name: tracking-audit
-description: Audit and repair the tracking state of mu-portal, so that it agrees with the code. The state is the Project board, the labels, the milestones, the phase plan and the OpenSpec change folders. Use it after an archive, at the end of a phase, and before you choose the next item. Also use it for a request to triage, sync or clean up the issues, the board or the changes.
+description: Audit and repair the tracking state of mu-portal, so that it agrees with the code. The state is the Project board, the labels, the milestones, the phase plans and the OpenSpec change folders. Use it after an archive, at the end of a phase, and before you choose the next item. Also use it for a request to triage, sync or clean up the issues, the board or the changes.
 ---
 
 # Tracking audit
@@ -28,12 +28,12 @@ The script runs with `uv run --script` and needs `gh`. It is read-only. It print
 | `change-names-no-issue`, `change-issue-status` | Name the issue in the proposal, or set its status to In progress |
 | `draft-change-issue-not-open` | A draft change is a folder with a proposal and no other artifact. Its issue is closed or missing. Open the issue again, or delete the folder |
 | `archived-change-issue-open` | If the change is merged, close the issue |
-| `change-not-in-plan` | Add the change as a sub-issue of the plan, at its place in the order: `gh api -X POST repos/mu-portal/mu-portal/issues/<plan>/sub_issues -F sub_issue_id=<id>`, then `gh api -X PATCH repos/mu-portal/mu-portal/issues/<plan>/sub_issues/priority -F sub_issue_id=<id> -F after_id=<id of the change before it>`. The id is the `id` field of `gh api repos/mu-portal/mu-portal/issues/<n>`, not the number |
-| `next-out-of-order` | Ask the owner which change is next. Then move the other change back to Parked, or change the order or the blockers of the plan: `gh api -X POST repos/mu-portal/mu-portal/issues/<n>/dependencies/blocked_by -F issue_id=<id of the blocker>` |
+| `change-not-in-plan` | Add the change as a sub-issue of one plan of its milestone that holds fewer than 100 sub-issues, at its place in the order. If each plan is full, open a further one, as the page states. The calls are `gh api -X POST repos/mu-portal/mu-portal/issues/<plan>/sub_issues -F sub_issue_id=<id>`, then `gh api -X PATCH repos/mu-portal/mu-portal/issues/<plan>/sub_issues/priority -F sub_issue_id=<id> -F after_id=<id of the change before it>`. For the first place in a plan, use `before_id` in place of `after_id`. The id is the `id` field of `gh api repos/mu-portal/mu-portal/issues/<n>`, not the number |
+| `next-out-of-order` | Ask the owner which change is next. Then move the other change back to Parked, or change the order in a plan or the blockers: `gh api -X POST repos/mu-portal/mu-portal/issues/<n>/dependencies/blocked_by -F issue_id=<id of the blocker>` |
 
 ## 2. Check what the script cannot check
 
-- Each blocker of a change in the plan matches what the change needs first.
+- Each blocker of a change in a plan matches what the change needs first.
 - Each `kind:followup` issue either has a parent issue or is Parked. At the end of a phase, group the follow-up issues into themed parent issues with sub-issues, so that no review row is lost.
 - Each issue at Next, and each themed parent issue, has a Priority.
 - Each sub-issue has the milestone of its parent.
