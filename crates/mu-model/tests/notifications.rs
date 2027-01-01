@@ -76,12 +76,17 @@ fn told(world: &str, text: &str, more: u32, ways: &[Way]) -> Notification {
 
 /// The person read the stream `main` of `alpha/aria` in `journal` up to `seq`.
 fn read(rig: &Rig, journal: &str, seq: u64) {
+    read_stream(rig, journal, "main", seq);
+}
+
+/// The [`read`] of the stream `stream`.
+fn read_stream(rig: &Rig, journal: &str, stream: &str, seq: u64) {
     let presence = WatchPresenceResponse {
         journal_id: journal.to_owned(),
         positions: vec![ReadPosition {
             world: ARIA.to_owned(),
             world_id: id(ARIA).to_string(),
-            stream: "main".to_owned(),
+            stream: stream.to_owned(),
             seq,
             ..Default::default()
         }],
@@ -172,6 +177,18 @@ fn a_read_position_that_does_not_cover_the_line() {
         line(&rig, ARIA, 10, "Hi", BELL);
         read(&rig, journal, seq);
         assert_eq!(bodies(&rig, 2000), ["Hi"], "{journal} {seq}");
+    }
+}
+
+#[test]
+fn a_line_moves_to_a_stream_that_the_person_read() {
+    for (seq, want) in [(9, vec!["Hi"]), (10, vec![])] {
+        let rig = away(Rig::new());
+        line(&rig, ARIA, 10, "Hi", BELL);
+        read_stream(&rig, JOURNAL, "chat", seq);
+        rig.streams_changed(10);
+        again(&rig, 10, "Hi", "chat");
+        assert_eq!(bodies(&rig, 2000), want, "{seq}");
     }
 }
 

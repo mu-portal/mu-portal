@@ -173,7 +173,7 @@ No stored data changes, so no migration runs. An older build refuses `notify` in
 - While a journal loads, no notification shows. The wait of each line lasts until the end of the load.
 - A terminal that answers the query of OSC 99 after 500 milliseconds gets OSC 9. The documents of kitty and foot, which know OSC 99, also give OSC 9.
 - A client that starts again in the same window of a terminal uses the same ids of OSC 99 again. Its notification can replace one of the client before it.
-- The kept lines of the notices have no limit in number. At one in 10 seconds for each world, they stay small for a run of weeks.
+- A client keeps the newest 100,000 lines of the notifications of a world, as many as a pane holds. After a Reset, an older one does not come back.
 - A matched line with no text, such as an empty line, gives a notification with only the name of the world.
 - The cut at 200 characters can fall inside a character that the screen joins from several ones, such as some emoji.
 - A terminal that shows no notification, and a desktop that hides it, such as in a focus mode.

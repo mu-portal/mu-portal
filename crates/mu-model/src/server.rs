@@ -220,12 +220,17 @@ impl State {
                 })
                 .collect(),
         );
+        self.look_at_positions();
+        // A line that another client showed can be the one that held a position of this client back.
+        self.look(None);
+    }
+
+    /// Counts each waiting line that a read position of the person covers as seen.
+    fn look_at_positions(&mut self) {
         let sight = &self.sight;
         self.notify.look(None, |world, streams, number| {
             sight.has_read(world, streams, number)
         });
-        // A line that another client showed can be the one that held a position of this client back.
-        self.look(None);
     }
 
     /// Starts the load of a journal with the events `first` to `last`. Another journal ends the edit
@@ -253,6 +258,8 @@ impl State {
         if let Some(load) = self.load.take() {
             self.say_ended("the journal loaded again", load.ended);
             self.look(None);
+            // The load can give a waiting line other streams, or its world another id.
+            self.look_at_positions();
             self.notify_due();
             self.outbox.mark(StatePart::Worlds);
         }
