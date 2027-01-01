@@ -79,6 +79,7 @@ The change adds no client command and no verb, so the dictionary of the commands
 - `config-store`: the defaults of the table `[notify]` with an older server.
 - `client-notices`: a notice of a notification shows with each current world, and it goes to fewer outputs.
 - `client-layout`: the line of such a notice goes to the world that sent the line.
+- `developer-workflow`: the test of the source rules names the parts of `mu-tui` and `mu-model`, and the spec no longer lists them.
 
 ## Impact
 

@@ -171,7 +171,7 @@ Before its first frame, the terminal client SHALL write the query ESC `]99;i=mu:
 - **THEN** the client writes a sequence that starts with ESC `]9;`, and none that starts with ESC `]99;` after its first frame
 
 ### Requirement: The way desktop writes one notification
-With OSC 99, a notification with the way `desktop` SHALL write the name of the world as the title and the text as the body, both in Base64, under one id that no other notification of this client has. With OSC 9, it SHALL write ESC `]9;<world>: <text>` ESC `\`.
+With OSC 99, a notification with the way `desktop` SHALL write the name of the world as the title and the text as the body, both in Base64, under one id that no other notification of this client has. The name and the text that it writes SHALL hold no control character and no hidden character. With OSC 9, it SHALL write ESC `]9;<world>: <text>` ESC `\`, where `<world>: <text>` starts at its first ASCII letter.
 
 #### Scenario: The sequence OSC 99
 - **GIVEN** a terminal client that uses OSC 99 and showed no notification before

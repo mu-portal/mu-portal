@@ -79,13 +79,13 @@ A pane shows U+FFFD for a control character. A notification leaves the character
 
 The new module `crates/mu-tui/src/notify.rs` holds the query, the form of its answer and the bytes of each way. It gives bytes and writes nothing. The update turns each notification into one effect with its bytes, and the loop writes them between two frames, as it writes the clipboard. The number in the id of OSC 99 counts up in the model.
 
-The text holds no control character, and the name of a world cannot hold one, so no text can end a sequence early. The name comes first in OSC 9, and a name starts with a letter, so a text such as `4;1;50` cannot be a progress bar.
+The text holds no control character. A valid name of a world holds none and starts with a letter, but the client does not check a name that the server sends. So the module leaves out each control character and each hidden character, and the text of OSC 9 starts at its first ASCII letter. Then no text can end a sequence early, and a name such as `4;1;50` cannot be a progress bar.
 
 ### D9: The probe learns one more kind of answer
 
 The query goes before the query of the device attributes, in the one write of the probe. The framer gets a third kind of sequence, which starts with ESC `]` and ends with ESC `\` or BEL. An answer with the id `mu` sets a fact in `Outcome`. Another one is dropped.
 
-If the time of the probe ends inside such an answer, its bytes stay in `Outcome::open`, and `LateReplies` takes the keys of the rest, as it does for a cut graphics answer. The rest ends with Alt+`\`, or with Ctrl+G for a BEL. Such an answer came too late, so it sets no fact. `Skip` gets a state for a sequence of this kind that passes the limit of the framer, and it ends at the same two ends. Alt+`]` from the player during the probe stays a key, because the next sequence ends the open one as broken.
+If the time of the probe ends inside such an answer, its bytes stay in `Outcome::open`, and `LateReplies` takes the keys of the rest, as it does for a cut graphics answer. The rest ends with Alt+`\`, or with Ctrl+G for a BEL. It also ends after 256 characters, so an answer with no end does not take more of what the player types. Such an answer came too late, so it sets no fact. `Skip` gets a state for a sequence of this kind that passes the limit of the framer, and it ends at the same two ends. Alt+`]` from the player during the probe stays a key, because the next sequence ends the open one as broken.
 
 ### D10: The table `[notify]` follows `[time-dividers]`
 
@@ -144,6 +144,7 @@ No stored data changes, so no migration runs. An older build refuses `notify` in
 | The client asks the terminal for OSC 99 | D9 |
 | The way desktop writes one notification | D8 |
 | The client core gives each notification one time | D7 |
+| The sub-models of the terminal client keep their fields private | D4 |
 
 ## Reuse
 
@@ -174,6 +175,9 @@ No stored data changes, so no migration runs. An older build refuses `notify` in
 - A terminal that answers the query of OSC 99 after 500 milliseconds gets OSC 9. The documents of kitty and foot, which know OSC 99, also give OSC 9.
 - A client that starts again in the same window of a terminal uses the same ids of OSC 99 again. Its notification can replace one of the client before it.
 - A client keeps the newest 100,000 lines of the notifications of a world, as many as a pane holds. After a Reset, an older one does not come back.
+- The lines that wait have no limit in number. While a journal loads, their wait has no limit in time, so a hostile `mu` server can fill the memory of the client.
+- The 10 seconds count for each world. A hostile `mu` server can list many worlds, and each of them can notify.
+- If an answer about OSC 99 that the probe cut goes on for more than 256 characters, the rest reaches the editor.
 - A matched line with no text, such as an empty line, gives a notification with only the name of the world.
 - The cut at 200 characters can fall inside a character that the screen joins from several ones, such as some emoji.
 - A terminal that shows no notification, and a desktop that hides it, such as in a focus mode.
