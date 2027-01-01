@@ -98,13 +98,12 @@ Whether it is the turn of the person in a scene is another fact, and mu does not
 
 ### What is built
 
-The terminal client runs a surface, and `mu surface` lists, shows, renames, edits and removes them. The guide [The client configuration](/guides/client/#the-surfaces-of-a-device) shows how to use them. The server stores the id, the name, the settings, the time of the last use and the current world of each surface.
+The terminal client runs a surface, and `mu surface` lists, shows, renames, edits and removes them. The guide [The client configuration](/guides/client/#the-surfaces-of-a-device) shows how to use them. The server stores the id, the name, the settings, the time of the last use and the current world of each surface. A layout can bind an editor to an output of pages.
 
 These parts are not built yet:
 
 - The choice of the world tabs and their orders. Each surface has a world tab for each world that the server lists.
 - The focus of a surface. The server does not store it.
-- The target of an editor that is not the current world.
 - A surface with no name, such as a second window of an app. It goes when the person closes it. It comes with the app for the Mac.
 - The apps for the Mac, the iPad and the iPhone.
 

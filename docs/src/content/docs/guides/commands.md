@@ -91,7 +91,7 @@ The pose editor, where you write the text for a world.
 | `draft-next-world` |  | modal | `ctrl+w` | no | In the list of the drafts, show the drafts of the next world, or of all worlds |
 | `draft-delete` |  | modal | `ctrl+x` | no | In the list of the drafts, ask whether to delete the selected draft |
 
-The entry `editor-set` binds an editor to an output whose `group` is `player`, such as an output of the pages. Run `/editor-set reply to pages` to bind the editor `reply` to the output `pages`, and `/editor-set reply to none` to unbind it. A bound editor sends a page to the persons of the pane tab in front of that output. An editor with no binding sends its text to the current world, as you typed it. The guide [Layouts](/guides/layouts/#an-editor-for-the-pages) says what a bound editor sends.
+The entry `editor-set` binds an editor to an output whose `group` is `player`, such as an output of the pages. Run `/editor-set reply to pages` to bind the editor `reply` to the output `pages`, and `/editor-set reply to none` to unbind it. A bound editor sends your text as a page to the persons of the pane tab in front of that output. A page command that you type, such as `p jo=hi`, goes to the names in it. An editor with no binding sends its text to the current world, as you typed it. The guide [Layouts](/guides/layouts/#an-editor-for-the-pages) says what a bound editor sends.
 
 ### Completion
 

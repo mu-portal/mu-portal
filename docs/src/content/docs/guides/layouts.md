@@ -397,7 +397,7 @@ The client writes the page command of the game around your text. With the tab of
 
 With the tab `all` in front, or with no tab yet, there is no person to send to. To start a page, type the names, `=` and the text, such as `Jo=meet at the inn`, with a comma between two names.
 
-The editor has no target when no line of the layout places its output. A send key then sends nothing, the client says `no target`, and your text stays in the editor. A send key also sends nothing if the world has no page command, or if another tab came to the front just before you pressed it.
+The editor has no target when no line of the layout places its output, or when the tab in front is the tab of a stream. An output that several worlds share can hold such a tab. A send key then sends nothing, the client says `no target`, and your text stays in the editor. A send key also sends nothing if the world has no page command, or if another tab came to the front just before you pressed it.
 
 Each conversation has its own unsent text and its own history. When you step to the tab of another person, the editor shows what you typed for that person. Up, Down and the history search take only the texts of the conversation in front. While a bound editor has the input focus, Alt+. and Alt+, step the tabs of its output.
 
