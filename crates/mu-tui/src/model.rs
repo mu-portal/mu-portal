@@ -17,8 +17,8 @@ use mu_config::layout::{BlockKind, BlockName, Layout};
 use mu_config::theme::{Part, Theme};
 use mu_config::{KeyContext, Way};
 use mu_model::{
-    Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Seen,
-    Snapshot, StatePart, TabInfo, WorldId,
+    Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Place, Seen,
+    Snapshot, StatePart, TabInfo, Target, WorldId, persons_key,
 };
 pub use mu_model::{Level, Owner, PaneId, PaneKey};
 
@@ -136,6 +136,19 @@ pub struct Model {
     pub(crate) zone: TimeZone,
 }
 
+/// The key of the editor that takes a returned text of `world`: the editor of the place `bound`,
+/// or the editor `block` for a text that no bound editor sent.
+fn returned_key(world: WorldId, block: &BlockName, bound: Option<&Place>) -> PaneKey {
+    let owner = Owner::of(Some(world));
+    let Some(place) = bound else {
+        return PaneKey::new(owner, block.clone());
+    };
+    PaneKey {
+        tab: Some(place.tab.clone()),
+        ..PaneKey::new(owner, place.block.clone())
+    }
+}
+
 impl Model {
     /// The model of the client of `core`.
     #[must_use]
@@ -214,15 +227,16 @@ impl Model {
         self.follow_history();
     }
 
-    /// Reads the history of the current world again into an open history search.
+    /// Reads the history of the editor with the input focus again into an open history search.
     fn follow_history(&mut self) {
-        if let Some(focus) = self.seen.focus
+        let key = self.input_key();
+        if let Owner::World(world) = key.owner
             && let Some(search) = self
                 .modal
                 .as_mut()
                 .and_then(crate::modal::Modal::search_mut)
         {
-            search.set_history(&self.core.history(focus));
+            search.set_history(&self.core.history(world, key.tab));
         }
     }
 
@@ -240,8 +254,18 @@ impl Model {
         let shown: std::collections::HashSet<PaneId> =
             self.seen.panes.iter().map(|info| info.id).collect();
         self.panes.retain(|id| shown.contains(&id));
+        // The completion of one target is wrong for the text of another one.
+        let targets = last.targets != self.seen.targets;
+        if targets {
+            self.editors.completion_mut().edited();
+        }
         let before = self.follow_moves(last.focus);
         self.follow_swaps(before);
+        // Another target has another history. The swaps give the input focus to a renamed editor,
+        // so they come first.
+        if targets {
+            self.follow_history();
+        }
         let loads = last.loads != self.seen.loads;
         if loads {
             self.leave_edits();
@@ -426,26 +450,32 @@ impl Model {
             return;
         }
         // The world can be one that left the list, so its editor comes from the returned text.
-        let editors: BTreeMap<WorldId, BlockName> = self
-            .seen
-            .returned
-            .iter()
-            .map(|each| (each.world, self.editors.input_in(&each.editors)))
-            .collect();
-        let held: Vec<Held> = editors
-            .iter()
-            .map(|(&world, block)| Held {
-                world,
-                text: self.text_of(Some(world), block).unwrap_or_default(),
-            })
-            .collect();
+        let mut editors = BTreeMap::new();
+        let mut held = Vec::new();
+        for each in &self.seen.returned {
+            let block = self.editors.input_in(&each.editors);
+            let places = each.bound.iter().cloned().map(Some);
+            for bound in std::iter::once(None).chain(places) {
+                let key = returned_key(each.world, &block, bound.as_ref());
+                let state = self.editors.get(&key);
+                let text = state.map_or_else(String::new, EditorState::text);
+                held.push(Held {
+                    world: each.world,
+                    bound,
+                    text,
+                });
+            }
+            editors.insert(each.world, block);
+        }
         let returned = self.core.take_returned(held);
         if returned.is_empty() {
             return;
         }
         for back in &returned {
             if let Some(block) = editors.get(&back.world) {
-                self.editor_of(Some(back.world), block)
+                let key = returned_key(back.world, block, back.bound.as_ref());
+                self.editors
+                    .at(key, &self.caps)
                     .set_text_at_start(&back.text);
             }
         }
@@ -459,12 +489,13 @@ impl Model {
         self.sync();
     }
 
-    /// What this client showed: the last snapshot, and the block in front of the pane that has the
-    /// scroll keys. Each command and each send takes this value, because [`Snapshot::seen`] alone
-    /// names no such block.
+    /// What this client showed: the last snapshot, the block in front of the pane that has the
+    /// scroll keys, and the editor with the input focus. Each command and each send takes this
+    /// value, because [`Snapshot::seen`] alone names neither.
     pub(crate) fn seen_now(&self) -> Seen {
         Seen {
             scroll: geometry::scroll_front(self),
+            editor: Some(self.input_block()),
             ..self.seen.seen()
         }
     }
@@ -693,8 +724,28 @@ impl Model {
     /// current world.
     #[must_use]
     pub fn editor(&self, block: &BlockName) -> Option<&EditorState> {
-        self.editors
-            .get(&PaneKey::new(Owner::of(self.seen.focus), block.clone()))
+        self.editors.get(&self.editor_key(self.seen.focus, block))
+    }
+
+    /// The key of the text of the editor `block` of `world`. A bound editor of the current world
+    /// has one key for each target, and the text of a conversation belongs to its world.
+    pub(crate) fn editor_key(&self, world: Option<WorldId>, block: &BlockName) -> PaneKey {
+        let bound = self
+            .seen
+            .targets
+            .get(block)
+            .filter(|_| world == self.seen.focus);
+        let Some(target) = bound else {
+            return PaneKey::new(Owner::of(world), block.clone());
+        };
+        let owner = match target {
+            Target::Conversation(conversation) => Some(conversation.world),
+            Target::Missing | Target::All => world,
+        };
+        PaneKey {
+            tab: Some(target.tab_key()),
+            ..PaneKey::new(Owner::of(owner), block.clone())
+        }
     }
 
     /// The editor `block` of `world`, made if it does not exist yet.
@@ -703,8 +754,8 @@ impl Model {
         world: Option<WorldId>,
         block: &BlockName,
     ) -> &mut EditorState {
-        self.editors
-            .at(PaneKey::new(Owner::of(world), block.clone()), &self.caps)
+        let key = self.editor_key(world, block);
+        self.editors.at(key, &self.caps)
     }
 
     /// The editor with the input focus: of the current world, or of no world when there is no
@@ -727,7 +778,7 @@ impl Model {
     #[must_use]
     pub fn text_of(&self, world: Option<WorldId>, block: &BlockName) -> Option<String> {
         self.editors
-            .get(&PaneKey::new(Owner::of(world), block.clone()))
+            .get(&self.editor_key(world, block))
             .map(EditorState::text)
     }
 
@@ -753,6 +804,28 @@ impl Model {
         let info = self.seen.panes.iter().find(|info| info.id == id);
         let front = info.and_then(|info| info.tabs.iter().find(|tab| tab.front));
         front.map_or(id, |tab| tab.pane)
+    }
+
+    /// Whether a bound editor of the `output` `block` holds unsent text for `tab`, which is not
+    /// in front.
+    pub(crate) fn holds_text_for(&self, block: &BlockName, tab: &TabInfo) -> bool {
+        let Some(persons) = tab.persons.as_ref().filter(|_| !tab.front) else {
+            return false;
+        };
+        let Some(world) = tab.world.or(self.seen.focus) else {
+            return false;
+        };
+        let editors = self.layout().editors().iter();
+        let mut bound = editors
+            .filter(|(editor, output)| *output == block && self.seen.targets.contains_key(*editor));
+        bound.any(|(editor, _)| {
+            let key = PaneKey {
+                tab: Some(persons_key(persons)),
+                ..PaneKey::new(Owner::World(world), editor.clone())
+            };
+            let state = self.editors.get(&key);
+            state.is_some_and(|state| !state.draft_text().is_empty())
+        })
     }
 
     /// The theme of the chrome.

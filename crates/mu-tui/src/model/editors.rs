@@ -91,15 +91,15 @@ impl Editors {
         let mut loose = Vec::new();
         for (key, state) in &mut self.states {
             if key.owner == Owner::Client {
-                loose.push((key.block.clone(), state.text()));
+                loose.push((key.clone(), state.text()));
                 state.set_text("");
             }
         }
-        for (block, text) in loose {
+        for (key, text) in loose {
             if !text.is_empty() {
                 // The editor of the world can already hold text. The loose text goes below it.
-                self.at(PaneKey::new(Owner::of(Some(world)), block), caps)
-                    .put_below(&text);
+                let owner = Owner::World(world);
+                self.at(PaneKey { owner, ..key }, caps).put_below(&text);
             }
         }
     }
@@ -107,14 +107,26 @@ impl Editors {
     /// Exchanges what the editors of `from` and `to` hold, after a rename of a block. With
     /// `focused`, the keys are of the world on the screen, so the input focus goes along.
     pub(crate) fn swap(&mut self, from: &PaneKey, to: &PaneKey, focused: bool) {
-        let old = self.states.remove(from);
-        if let Some(mut state) = self.states.remove(to) {
-            state.draft.touch();
-            self.states.insert(from.clone(), state);
-        }
-        if let Some(mut state) = old {
-            state.draft.touch();
-            self.states.insert(to.clone(), state);
+        // A bound editor has a state for each of its targets.
+        let mut take = |name: &PaneKey| -> Vec<_> {
+            self.states
+                .extract_if(|key, _| key.owner == name.owner && key.block == name.block)
+                .collect()
+        };
+        let old = take(from);
+        let new = take(to);
+        for (name, states) in [(from, new), (to, old)] {
+            for (key, mut state) in states {
+                state.draft.touch();
+                let tab = key.tab;
+                self.states.insert(
+                    PaneKey {
+                        tab,
+                        ..name.clone()
+                    },
+                    state,
+                );
+            }
         }
         // A held send follows the text that it guards.
         let held = self.holds.remove(&Some(from.clone()));
@@ -151,7 +163,10 @@ impl Editors {
     /// that world to another id. An editor that `to` held before goes.
     pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
         let owner = Owner::World(from);
-        let moved = |key: PaneKey| PaneKey::new(Owner::World(to), key.block);
+        let moved = |key: PaneKey| PaneKey {
+            owner: Owner::World(to),
+            ..key
+        };
         let states: Vec<_> = self
             .states
             .extract_if(|key, _| key.owner == owner)
@@ -192,7 +207,39 @@ impl Editors {
 
 #[cfg(test)]
 mod tests {
+    use mu_model::Target;
+
     use super::*;
+
+    #[test]
+    fn a_text_stays_with_its_target() {
+        let id = |text| WorldId::parse(text).expect("an id");
+        let [from, to] = ["01ARZ3NDEKTSV4RRFFQ69G5FAV", "01BX5ZZKBKACTAV9WEVGEMMVRZ"].map(id);
+        let block = |name| BlockName::new(name).expect("a name");
+        let key = |world, name, target: Option<&Target>| PaneKey {
+            tab: target.map(Target::tab_key),
+            ..PaneKey::new(Owner::World(world), block(name))
+        };
+        let texts = [
+            (None, "ordinary"),
+            (Some(Target::All), "for all"),
+            (Some(Target::Missing), "for nobody"),
+        ];
+        let mut editors = Editors::new(&Arc::default());
+        for (target, text) in &texts {
+            let at = key(from, "reply", target.as_ref());
+            editors.at(at, &Arc::default()).set_text(text);
+        }
+        editors.swap(&key(from, "reply", None), &key(from, "say", None), false);
+        editors.move_world(from, to);
+        for (target, text) in &texts {
+            let at = key(to, "say", target.as_ref());
+            assert_eq!(
+                editors.get(&at).map(EditorState::text).as_deref(),
+                Some(*text)
+            );
+        }
+    }
 
     #[test]
     fn a_held_send_follows_its_renamed_editor() {

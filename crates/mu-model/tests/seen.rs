@@ -5,8 +5,8 @@ mod support;
 use mu_client::ClientEvent;
 use mu_config::{Choice, Kind};
 use mu_model::{
-    AlertId, Changed, Command, ControlError, Effect, Front, Input, Level, NextLayout, NoticeInfo,
-    Seen, Sent, Setup, ShownTab, StatePart, TabFront, TabId, TabInfo,
+    AlertId, Changed, Command, ControlError, Conversation, Effect, Front, Input, Level, NextLayout,
+    NoticeInfo, Seen, Sent, Setup, ShownTab, StatePart, TabFront, TabId, TabInfo, Target,
 };
 use mu_proto::{GetClientConfigResponse, NamedLayout};
 use support::{
@@ -485,7 +485,7 @@ fn a_typed_layout_command_stays_in_the_editor() {
         (rig.layout(), rig.alert()),
         (layout, Some(warning(STOPPED)))
     );
-    assert_eq!(rig.core.history(id(ARIA)), [""; 0]);
+    assert_eq!(rig.core.history(id(ARIA), None), [""; 0]);
 }
 
 #[test]
@@ -621,7 +621,7 @@ fn a_typed_step_of_a_stack_stays_in_the_editor() {
     rig.take();
     assert_eq!(rig.send_seen(&seen, "/pane-next"), Sent::Refused);
     assert_eq!((rig.changed(), rig.alert()), (vec![], None));
-    assert_eq!(rig.core.history(id(ARIA)), [""; 0]);
+    assert_eq!(rig.core.history(id(ARIA), None), [""; 0]);
 }
 
 #[test]
@@ -872,11 +872,11 @@ fn a_full_pane_keeps_a_line_in_its_existing_tab() {
     assert!(!tab_names(&rig, "comms").contains(&"chan-c40".to_owned()));
 }
 
-/// The layout `mine` of `comms` with one more line, as a new configuration.
-fn another_comms_layout(rig: &Rig) {
-    let mut lines = COMMS.to_vec();
-    lines.push("output as notes below comms");
-    let plan = support::grouped(&lines, &[("comms", &["chan-*"], &[], "stream")]);
+/// The layout `mine` of `comms` whose output `comms` has the table that `change` gives, as a new
+/// configuration.
+fn another_comms_layout(rig: &Rig, change: impl FnOnce(&mut mu_proto::OutputTable)) {
+    let mut plan = support::grouped(COMMS, &[("comms", &["chan-*"], &[], "stream")]);
+    change(plan.outputs.get_mut("comms").expect("the table of comms"));
     apply(
         rig,
         GetClientConfigResponse {
@@ -892,7 +892,7 @@ fn a_new_layout_drops_the_tabs() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
     rig.run(Command::TabNext(None));
-    another_comms_layout(&rig);
+    another_comms_layout(&rig, |comms| comms.show = vec!["chan-p*".to_owned()]);
     assert_eq!(tab_names(&rig, "comms"), ["[all]"]);
     assert_eq!(tab_texts(&rig, "comms", "all"), ["[Public] Bob: hi"]);
 }
@@ -902,8 +902,19 @@ fn a_new_layout_gives_new_tab_ids() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
     let before: Vec<TabId> = tabs(&rig, "comms").iter().map(|tab| tab.id).collect();
-    another_comms_layout(&rig);
-    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    assert_eq!(before.len(), 2);
+    // Other `worlds` give the pane another owner, so only the way back shows that its tabs went.
+    another_comms_layout(&rig, |comms| comms.worlds = vec!["*".to_owned()]);
+    rig.snapshot();
+    let first = support::grouped(COMMS, &[("comms", &["chan-*"], &[], "stream")]);
+    let back = GetClientConfigResponse {
+        layout_name: "mine".to_owned(),
+        layout: first.into(),
+        ..reply("3")
+    };
+    apply(&rig, back);
+    assert_eq!(tab_names(&rig, "comms"), ["[all]"]);
+    rig.line_in(ARIA, "[Public] Bob: yo", &["chan-public"]);
     let after = tabs(&rig, "comms");
     assert_eq!(after.len(), 2);
     assert!(after.iter().all(|tab| !before.contains(&tab.id)));
@@ -914,10 +925,40 @@ fn a_line_after_a_layout_change_keeps_its_tab() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
     rig.snapshot();
-    another_comms_layout(&rig);
+    another_comms_layout(&rig, |comms| comms.omit = vec!["chan-public".to_owned()]);
     rig.line_in(ARIA, "[Weather] Rain", &["chan-weather"]);
     assert_eq!(tab_names(&rig, "comms"), ["[all]", "chan-weather"]);
     assert_eq!(tab_texts(&rig, "comms", "chan-weather"), ["[Weather] Rain"]);
+}
+
+#[test]
+fn a_resize_keeps_the_tabs() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.run(Command::TabNext(None));
+    rig.run(Command::PaneSize("comms 40%".to_owned()));
+    assert_eq!(tab_names(&rig, "comms"), ["all", "[chan-public]"]);
+    assert_eq!(
+        tab_texts(&rig, "comms", "chan-public"),
+        ["[Public] Bob: hi"]
+    );
+}
+
+#[test]
+fn a_binding_keeps_the_tabs() {
+    let lines = [
+        "output",
+        "output as pages right of main",
+        "editor as reply below pages",
+    ];
+    let rig = Rig::with_groups(&lines, &[("pages", &["pages"], &[], "player")]);
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+    rig.run(Command::TabNext(None));
+    let before = tab_names(&rig, "pages");
+    rig.run(Command::EditorSet("reply to pages".to_owned()));
+    assert_eq!(rig.layout().editors().len(), 1);
+    assert_eq!(tab_names(&rig, "pages"), before);
+    assert_eq!(before.len(), 2);
 }
 
 #[test]
@@ -1025,8 +1066,8 @@ fn the_layout_changed_before_a_tab_step() {
         block: block("comms"),
         tab: tab(&rig, "comms", "chan-weather").id,
     };
-    // No snapshot follows the new configuration, so no client saw the new layout yet.
-    another_comms_layout(&rig);
+    // No snapshot follows the new layout, so no client saw it yet. A size keeps the tabs.
+    rig.run(Command::PaneSize("comms 40%".to_owned()));
     rig.take();
     for command in [
         Command::TabNext(None),
@@ -1454,7 +1495,7 @@ fn refused(rig: &Rig, text: &str) -> (Sent, Vec<(String, String)>, String, Vec<S
     rig.take();
     let sent = rig.send(text);
     let alert = rig.alert().map_or_else(String::new, |alert| alert.text);
-    (sent, sends(rig), alert, rig.core.history(id(ARIA)))
+    (sent, sends(rig), alert, rig.core.history(id(ARIA), None))
 }
 
 #[test]
@@ -1494,4 +1535,75 @@ fn each_refusal_of_a_reply_keeps_the_text() {
         assert!(alert.contains(word), "{word}: {alert}");
         assert_eq!(history, [""; 0], "{word}");
     }
+}
+
+const BOUND: &[&str] = &[
+    "output",
+    "output as pages right of main",
+    "output as talk with pages",
+    "editor as reply below pages",
+];
+
+/// A core of [`BOUND`] that binds `reply` to `pages`, whose game sent a page of Bob and one of Joe.
+fn bound() -> Rig {
+    let rig = Rig::with_groups(BOUND, &[("pages", &["pages"], &[], "player")]);
+    rig.run(Command::EditorSet("reply to pages".to_owned()));
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+    rig.page(ARIA, "Joe pages: yo", &["pages"], &["Joe"]);
+    rig
+}
+
+fn reply_target(rig: &Rig) -> Option<Target> {
+    rig.snapshot().targets.remove(&block("reply"))
+}
+
+/// The target of the conversation with `person` in `alpha/aria`.
+fn with(person: &str) -> Target {
+    Target::Conversation(Conversation {
+        world: id(ARIA),
+        persons: vec![person.to_owned()],
+        tab: person.to_owned(),
+    })
+}
+
+#[test]
+fn the_target_follows_a_click() {
+    let rig = bound();
+    assert_eq!(reply_target(&rig), Some(Target::All));
+    show_tab(&rig, "pages", "Bob");
+    assert_eq!(reply_target(&rig), Some(with("Bob")));
+    show_tab(&rig, "pages", "Joe");
+    assert_eq!(reply_target(&rig), Some(with("Joe")));
+}
+
+#[test]
+fn a_hidden_output_keeps_the_target() {
+    let rig = bound();
+    let world = mu_proto::World {
+        reply_form: FORM.to_owned(),
+        ..listed(ARIA)
+    };
+    rig.port.feed(Input::Listed(Ok(vec![world])));
+    show_tab(&rig, "pages", "Bob");
+    rig.run(Command::PaneNext);
+    assert_eq!(rig.warnings(), Vec::<String>::new());
+    assert_eq!(reply_target(&rig), Some(with("Bob")));
+    let mut seen = rig.seen();
+    seen.editor = Some(block("reply"));
+    rig.take();
+    assert_eq!(rig.send_seen(&seen, "yes"), Sent::Taken);
+    assert_eq!(sends(&rig), [(ARIA.to_owned(), "page Bob=yes".to_owned())]);
+}
+
+#[test]
+fn no_output_of_the_binding() {
+    let lines = ["output", "editor as reply below main"];
+    let mut plan = support::grouped(&lines, &[]);
+    let table = mu_proto::EditorTable {
+        to: "pages".to_owned(),
+        ..Default::default()
+    };
+    plan.editors.insert("reply".to_owned(), table);
+    let rig = Rig::with_plan(plan);
+    assert_eq!(reply_target(&rig), Some(Target::Missing));
 }

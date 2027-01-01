@@ -137,7 +137,8 @@ impl Port {
         self.shared.state().kept_notices()
     }
 
-    /// The place of the open walk of `world` in its history, for a test.
+    /// The place of the open walk of the editors of `world` with no binding in their history, for a
+    /// test.
     #[must_use]
     pub fn walk_place(&self, world: WorldId) -> Option<usize> {
         self.shared.state().walk_place(world)

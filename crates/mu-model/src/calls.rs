@@ -268,8 +268,13 @@ impl Calls {
                 let found = client.search_lines(Some(&world), request).await;
                 Input::Searched(found.map(Box::new).map_err(|error| CallError::of(&error)))
             }),
-            Effect::RecordTyped { call, world, text } => self.spawn(Call::Typed, async move {
-                let result = client.record_typed(&world, &text).await;
+            Effect::RecordTyped {
+                call,
+                world,
+                text,
+                to,
+            } => self.spawn(Call::Typed, async move {
+                let result = client.record_typed(&world, &text, to).await;
                 Input::Typed {
                     call,
                     result: result.map_err(|error| CallError::of(&error)),

@@ -2258,3 +2258,20 @@ async fn a_rename_onto_a_leftover_table_says_so() {
     support::succeeded(&output);
     assert!(stderr(&output).contains("channels"), "{}", stderr(&output));
 }
+
+#[tokio::test]
+async fn plan_show_holds_a_binding() {
+    let text =
+        layout_file(&["output", "editor below main"]) + "\n[editors.editor]\nto = \"pages\"\n";
+    let dir = ConfigDir::empty().file("clients/layouts/mine.toml", &text);
+    let server = start(dir.path()).await;
+
+    let output = layout(&server, &["plan-show", "mine"]).await;
+
+    support::succeeded(&output);
+    let shown = stdout(&output);
+    assert!(
+        shown.contains("[editors.editor]\nto = \"pages\"\n"),
+        "{shown}"
+    );
+}

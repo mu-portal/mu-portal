@@ -5,9 +5,9 @@ use std::collections::{HashSet, VecDeque};
 
 use mu_client::WorldId;
 use mu_config::layout::BlockName;
-use mu_drafts::{DraftId, ListedDraft};
+use mu_drafts::{DraftId, DraftTarget, ListedDraft};
 
-use crate::edge::{AlertId, DraftAsk, DraftRefusal, DraftReply, Level, StatePart};
+use crate::edge::{AlertId, DraftAsk, DraftRefusal, DraftReply, Level, StatePart, other_target};
 use crate::input::{DraftAnswer, DraftStep, Effect, ReadError, UnsavedDrafts};
 use crate::state::State;
 
@@ -45,8 +45,9 @@ pub(crate) struct Drafts {
     /// The warning of a write that failed. It goes when a step changes the file and no failed write
     /// is left.
     warning: Option<AlertId>,
-    /// The editors whose text is over the limit, so the person knows of each one.
-    too_large: HashSet<(WorldId, BlockName)>,
+    /// The editors whose text is over the limit, so the person knows of each one. A bound editor
+    /// has one text for each target.
+    too_large: HashSet<(WorldId, BlockName, Option<DraftTarget>)>,
 }
 
 impl Drafts {
@@ -109,12 +110,24 @@ impl Drafts {
 impl State {
     /// Asks for the newest free draft of `editor` of `world`. The client asks for each new editor,
     /// so the person does not know yet of a text over the limit in it.
-    pub(crate) fn ask_draft(&mut self, world: WorldId, editor: BlockName) -> DraftAsk {
+    pub(crate) fn ask_draft(
+        &mut self,
+        world: WorldId,
+        editor: BlockName,
+        target: Option<DraftTarget>,
+    ) -> DraftAsk {
         let ask = self.drafts.ask();
         if self.drafts.has_file {
             let world = self.session.moved(world);
-            self.drafts.too_large.remove(&(world, editor.clone()));
-            self.draft_step(DraftStep::Take { ask, world, editor });
+            let place = (world, editor, target);
+            self.drafts.too_large.remove(&place);
+            let (world, editor, target) = place;
+            self.draft_step(DraftStep::Take {
+                ask,
+                world,
+                editor,
+                target,
+            });
         } else {
             self.drafts
                 .replies
@@ -136,6 +149,7 @@ impl State {
         id: DraftId,
         world: WorldId,
         editor: BlockName,
+        target: Option<DraftTarget>,
         leave: Option<DraftId>,
     ) -> DraftAsk {
         let ask = self.drafts.ask();
@@ -145,6 +159,7 @@ impl State {
             id,
             world,
             editor,
+            target,
             leave,
             now_ms: self.now,
         });
@@ -165,10 +180,11 @@ impl State {
         id: Option<DraftId>,
         world: WorldId,
         editor: BlockName,
+        target: Option<DraftTarget>,
         text: String,
     ) -> Option<DraftId> {
         let world = self.session.moved(world);
-        let place = (world, editor);
+        let place = (world, editor, target);
         let closed = self.drafts.closed.clone();
         let fits = !over_draft_max(text.len());
         if !fits && closed.is_none() {
@@ -194,11 +210,12 @@ impl State {
             self.warn_not_saved(&reason);
         }
         if self.drafts.has_file && fits {
-            let (world, editor) = place;
+            let (world, editor, target) = place;
             self.draft_write(DraftStep::Put {
                 id,
                 world,
                 editor,
+                target,
                 text,
                 changed_ms: self.now,
             });
@@ -338,6 +355,7 @@ impl State {
             DraftRefusal::InUse => "another client uses this draft".to_owned(),
             DraftRefusal::Gone => "this draft is gone".to_owned(),
             DraftRefusal::Changed => "another client changed this draft".to_owned(),
+            DraftRefusal::OtherTarget(target) => other_target(target.clone()),
             DraftRefusal::Failed(reason) => format!("{what}: {reason}"),
         };
         self.notice(Level::Warning, &text);

@@ -32,6 +32,7 @@ use crate::state::session::ListAge;
 use crate::state::session::Returns;
 use crate::state::session::World;
 use crate::state::sight::{Counted, Kind};
+use crate::target::Line;
 use crate::text::echo_rows;
 use crate::texts::{no_world_id, not_listed};
 
@@ -994,10 +995,10 @@ impl State {
             None => refusal_reason(error),
         });
         let paced = step != Step::Typed;
-        let texts: Vec<String> = back
+        let texts: Vec<Line> = back
             .into_iter()
             .filter(|send| !(paced && send.id() == id))
-            .map(mu_client::Send::into_text)
+            .map(|send| self.session.line_of(send))
             .collect();
         let comes_back = !texts.is_empty();
         if let (Some(reason), Some(world), true) = (&reason, world, comes_back) {

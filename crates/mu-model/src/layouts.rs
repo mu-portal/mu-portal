@@ -4,8 +4,8 @@
 
 use mu_client::SurfaceId;
 use mu_config::layout::{
-    Block, BlockKind, BlockName, BuiltIn, Change, Layout, LineRef, REWRITTEN, Step, TableChange,
-    group_value, leftover_notice, list_text, lost_notice,
+    Block, BlockKind, BlockName, BuiltIn, Change, GROUP_NONE, Layout, LineRef, REWRITTEN, Step,
+    TableChange, group_value, list_text, lost_notice,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_value};
@@ -241,6 +241,10 @@ impl State {
             Ok(changed) if &changed.layout == self.layout() => {}
             Ok(_) if !self.can_save_shown() => {}
             Ok(changed) => {
+                let leftover = changed
+                    .leftover
+                    .zip(new_name.as_ref())
+                    .map(|(leftover, name)| changed.layout.leftover_notice(name, leftover));
                 // The notice goes to an output of the new layout, so it shows after the change.
                 let name = self.layouts.name_of(self.focused_name()).to_owned();
                 self.screen_renamed(&name, &renames, |state| {
@@ -253,8 +257,8 @@ impl State {
                 if let Some(notice) = lost_notice(&changed.lost) {
                     self.notice(Level::Info, &notice);
                 }
-                if let (Some(leftover), Some(name)) = (changed.leftover, new_name) {
-                    self.notice(Level::Info, &leftover_notice(&name, leftover));
+                if let Some(notice) = leftover {
+                    self.notice(Level::Info, &notice);
                 }
                 self.save_shown();
             }
@@ -316,6 +320,30 @@ impl State {
         let names = BlockName::new(old).and_then(|block| Ok((block, BlockName::new(name.trim())?)));
         match names {
             Ok((block, name)) => self.change_layout(Change::Rename(block, name)),
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{text}: {reason}"));
+            }
+        }
+    }
+
+    /// The change of `/editor-set <editor> to <output|none>`.
+    pub(crate) fn editor_set(&mut self, text: &str) {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let [editor, "to", output] = words.as_slice() else {
+            self.notice(
+                Level::Warning,
+                "/editor-set needs the name of an editor, the word to, and an output or none",
+            );
+            return;
+        };
+        let names = BlockName::new(editor).and_then(|editor| {
+            let output = (*output != GROUP_NONE)
+                .then(|| BlockName::new(output))
+                .transpose()?;
+            Ok((editor, output))
+        });
+        match names {
+            Ok((editor, output)) => self.change_layout(Change::Editor(editor, output)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
             }

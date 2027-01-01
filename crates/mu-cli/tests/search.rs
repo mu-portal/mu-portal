@@ -391,7 +391,7 @@ async fn sent_and_typed() -> Session {
     session.client.send_text(ARIA, "/me waves").await.unwrap();
     session
         .client
-        .record_typed(&named(&session.client, ARIA).await, "//me waves")
+        .record_typed(&named(&session.client, ARIA).await, "//me waves", None)
         .await
         .unwrap();
     session
@@ -447,7 +447,7 @@ async fn no_kind_gives_no_typed_text() {
     let session = Session::with_worlds(&[ARIA]).await;
     session
         .client
-        .record_typed(&named(&session.client, ARIA).await, "look")
+        .record_typed(&named(&session.client, ARIA).await, "look", None)
         .await
         .unwrap();
     let reply = search(&session.server, Some(ARIA), lines_of("look")).await;

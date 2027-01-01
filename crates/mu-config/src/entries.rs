@@ -216,6 +216,7 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     },
     plain("editor-redo"),
     plain("editor-next"),
+    needs("editor-set"),
     takes("draft-list"),
     modal("draft-next-world"),
     modal("draft-delete"),

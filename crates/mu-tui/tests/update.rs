@@ -6229,18 +6229,18 @@ fn forward_and_back_with_the_default_keys() {
     assert_eq!(model.input(), "");
 }
 
-/// The layout with the output `pages` of the group `player`, at `width` of the screen.
-fn pages_at(model: &mut Client, width: &str) {
-    let place = format!("output as pages right of main, {width}");
+/// The layout with the output `pages` of `group` on the line `place`.
+fn pages_at(model: &mut Client, place: &str, group: &str) {
+    let group = format!(r#"group = "{group}""#);
     with_layouts(
         model,
         &[
             "output",
             "editor below main",
-            &place,
+            place,
             "[outputs.pages]",
             r#"show = ["pages"]"#,
-            r#"group = "player""#,
+            &group,
         ],
         &[],
     );
@@ -6249,13 +6249,20 @@ fn pages_at(model: &mut Client, width: &str) {
 #[test]
 fn a_new_layout_drops_the_state_of_each_tab() {
     let mut model = model();
-    pages_at(&mut model, "60%");
-    page_line(&mut model, "alpha/aria", "Bob pages: hi", &["Bob"]);
     let pages = block("pages");
-    let bob = model.tabs_of_block(&pages)[1].pane;
-    assert!(model.pane(bob).is_some());
-    pages_at(&mut model, "50%");
-    assert!(model.pane(bob).is_none());
+    let place = "output as pages right of main, 60%";
+    // The new layout gives the tabs of the output another group, then has no output `pages`.
+    for (new_place, new_group) in [
+        (place, "stream"),
+        ("output as notes right of main", "player"),
+    ] {
+        pages_at(&mut model, place, "player");
+        page_line(&mut model, "alpha/aria", "Bob pages: hi", &["Bob"]);
+        let bob = model.tabs_of_block(&pages)[1].pane;
+        assert!(model.pane(bob).is_some());
+        pages_at(&mut model, new_place, new_group);
+        assert!(model.pane(bob).is_none(), "{new_place} {new_group}");
+    }
 }
 
 #[test]

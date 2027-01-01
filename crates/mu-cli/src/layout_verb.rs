@@ -6,9 +6,7 @@ use std::process::ExitCode;
 
 use clap::{ArgGroup, Args, Subcommand};
 use mu_client::{ClientError, PortalClient, Refusal, SettingsOf};
-use mu_config::layout::{
-    BlockName, Layout, Leftover, REWRITTEN, leftover_notice, lost_notice, numbered, preview,
-};
+use mu_config::layout::{BlockName, Layout, Leftover, REWRITTEN, lost_notice, numbered, preview};
 use mu_config::layout::{Group, group_value};
 use mu_config::stream::Patterns;
 use mu_config::{STORE, SurfaceName, WorldPatterns, filter, worlds_value};
@@ -556,7 +554,10 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
         Some(proto::LeftoverTable::LEFTOVER_TABLE_UNSPECIFIED) | None => None,
     };
     if let (Some(block), Some(leftover)) = (renamed, leftover) {
-        crate::warn(VERB, &leftover_notice(&block, leftover));
+        // A server with a newer plan grammar gives a plan that this binary cannot read.
+        if let Ok(layout) = Layout::from_file(&mu_model::layout_file(&reply.plan)) {
+            crate::warn(VERB, &layout.leftover_notice(&block, leftover));
+        }
     }
     let saved = proto::NamedLayout {
         name: reply.name.clone(),

@@ -5,7 +5,7 @@
 //! The folder `state` holds one sub-model for each file. A sub-model keeps its fields private, so
 //! only its own methods change it.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use jiff::tz::TimeZone;
 use mu_client::{
@@ -27,6 +27,7 @@ use crate::input::{Effect, Input};
 use crate::key::{key_of, world_block};
 use crate::load::Load;
 use crate::outbox::Outbox;
+use crate::state::renames::Rename;
 
 pub(crate) mod dividers;
 pub(crate) mod drafts;
@@ -176,6 +177,7 @@ impl State {
             moves: Vec::new(),
             layout: layout_info(&layouts, None),
             layout_id: LayoutId::NONE,
+            targets: BTreeMap::new(),
             world_block: world_block(layouts.of(None), |blocks| layouts.front_of(blocks)),
             edit: None,
             panes: Vec::new(),
@@ -471,6 +473,7 @@ impl State {
         Snapshot {
             revision: self.outbox.close(),
             layout_id,
+            targets: self.targets(),
             panes: self
                 .panes
                 .iter()
@@ -493,11 +496,18 @@ impl State {
         }
     }
 
-    /// The id of the layout on the screen. A new id drops each tab beside `all`, with its lines.
+    /// The id of the layout on the screen. A new id drops the tabs of each pane whose output
+    /// changed or left the layout, with their lines.
     pub(crate) fn layout_id(&mut self) -> LayoutId {
+        self.layout_id_after(&[])
+    }
+
+    /// [`Self::layout_id`] after the renames of blocks `renames`, which keep the tabs of each
+    /// renamed output whose table stays.
+    pub(crate) fn layout_id_after(&mut self, renames: &[Rename]) -> LayoutId {
         let world = self.session.focused().map(World::name);
         let id = self.layouts.stamp(world);
-        let (dropped, alls) = self.tabs.keep_layout(id);
+        let (dropped, alls) = self.tabs.keep_layout(id, self.layouts.of(world), renames);
         for pane in dropped {
             self.panes.remove(pane);
         }
@@ -545,6 +555,7 @@ impl State {
             moves: self.session.moves(),
             layout: layout_info(&self.layouts, name),
             layout_id: LayoutId::NONE,
+            targets: BTreeMap::new(),
             world_block: self.world_block(name),
             edit: self.layouts.edit(),
             panes: Vec::new(),
@@ -567,7 +578,8 @@ impl State {
                 .map(|world| ReturnedFor {
                     world,
                     name: self.session.name_of(world).unwrap_or_default().to_owned(),
-                    editors: self.editors_of(world),
+                    editors: self.plain_editors_of(world),
+                    bound: self.session.returned_places(world),
                 })
                 .collect(),
             pictures: count(self.pictures.waiting()),
@@ -653,6 +665,19 @@ impl State {
         layout.names_of(BlockKind::Editor).cloned().collect()
     }
 
+    /// The editors of the layout of `world` that take a text that no bound editor sent, as
+    /// [`ReturnedFor::editors`] says.
+    fn plain_editors_of(&self, world: WorldId) -> Vec<BlockName> {
+        let bound = self.layouts.of(self.session.name_of(world)).editors();
+        let all = self.editors_of(world);
+        if all.iter().all(|editor| bound.contains_key(editor)) {
+            return all;
+        }
+        all.into_iter()
+            .filter(|editor| !bound.contains_key(editor))
+            .collect()
+    }
+
     /// Takes out the effects, and the next change.
     pub(crate) fn take_out(&mut self) -> Taken {
         line_styles::start_passes(&mut self.session);
@@ -672,10 +697,10 @@ impl State {
         .collect()
     }
 
-    /// The place of the open walk of `world` in its history.
+    /// The place of the open walk of the editors of `world` with no binding in their history.
     pub(crate) fn walk_place(&self, world: WorldId) -> Option<usize> {
         let world = self.session.at(self.session.find(world)?);
-        world.history().walk_place()
+        world.history().walk_place(None)
     }
 
     /// A page of the pane `id`, as [`Panes::page`] gives it, with the styles of the rules. Also
@@ -1116,7 +1141,7 @@ fn pane_at(panes: &mut Panes, outbox: &mut Outbox, key: &PaneKey) -> PaneId {
 
 /// The text before the name of a tab of a shared pane: the character part of `name` and `:`.
 /// `name` is the name of the world of the tab.
-fn tab_lead(name: Option<&str>) -> String {
+pub(crate) fn tab_lead(name: Option<&str>) -> String {
     let name = name.unwrap_or_default();
     let character = name
         .split_once('/')

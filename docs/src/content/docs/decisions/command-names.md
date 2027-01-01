@@ -50,6 +50,8 @@ The entries `block-rename`, `arrange-rename`, `arrange-show` and `arrange-save-a
 
 The entries `arrange-omit` and `arrange-list-unshown` came after this decision and follow its rules. `omit` is a new verb of the dictionary, the word of the field of an output that the entry sets. `list` is a verb of the dictionary, and `unshown` is the detail.
 
+The entry `editor-set` came after this decision and follows its rules. Its noun is `editor` and its verb is `set`. It binds an editor to an output of pages, or unbinds it.
+
 The entry `scroll-next` came after this decision too. It gives the scroll keys to the next output pane. Its noun is `scroll` and not `pane`, because it changes which pane the entries of the group Scroll move, and `pane-next` already steps the blocks of a stack. It does not change the focus, because the keys that you type still go to the editor.
 
 A later change let a binding give its entry an argument, such as `"f8" = "world-switch beta/bryn"`. The nine entries `world-switch-1` to `world-switch-9` then went away. `world-switch` takes a place from 1 to 9 in place of a name, and the default keys of a place are `leader w 1` to `leader w 9`. So an entry needs no detail for each value of its argument. The same change gave the two entries of a pane tab their names: `tab-next` is now `pane-tab-next`, and `tab-send` is now `pane-tab-send`. The configuration step `key-arguments` of `mu migrate` writes the new values into the client layers.

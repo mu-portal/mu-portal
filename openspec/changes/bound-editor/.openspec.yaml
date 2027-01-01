@@ -1,0 +1,9 @@
+schema: spec-driven-reviewed
+created: 2026-12-31
+goal: |
+  A player wants to type in an editor below a pane and send to the conversation that the pane shows,
+  without the command and the names of the page.
+  If typing to Bob, and I then tab to Joe's tab, shouldn't the bound editor clear ( or restore what
+  might've bene previously typed and waiting there )? And then a tab back to Bob restores the
+  previous 'draft' ?
+  I want a golden copy though of what went to/from the server

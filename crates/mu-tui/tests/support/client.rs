@@ -240,7 +240,9 @@ impl From<mu_model::Effect> for Effect {
                 from,
                 limit,
             },
-            Core::RecordTyped { call, world, text } => Self::RecordTyped {
+            Core::RecordTyped {
+                call, world, text, ..
+            } => Self::RecordTyped {
                 call,
                 world: name(&world),
                 text,
@@ -634,14 +636,14 @@ impl Client {
     /// The input history of `world`, the oldest entry first, or none for an unknown world.
     pub fn history(&self, world: &str) -> Option<Vec<&'static str>> {
         let world = self.core.snapshot().world(world)?.id;
-        Some(leaked(self.core.history(world)))
+        Some(leaked(self.core.history(world, None)))
     }
 
     /// The place of the open walk of `world` in its history, and the length of that history.
     pub fn walk(&self, world: &str) -> Option<(usize, usize)> {
         let world = self.core.snapshot().world(world)?.id;
         let place = self.port.walk_place(world)?;
-        Some((place, self.core.history(world).len()))
+        Some((place, self.core.history(world, None).len()))
     }
 
     pub fn focused_pane(&self) -> PaneId {

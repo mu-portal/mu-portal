@@ -9,14 +9,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use mu_config::layout::BlockName;
 use mu_config::layout::Layout;
 use mu_config::stream::StreamName;
-use mu_drafts::DraftId;
+use mu_drafts::{DraftId, DraftTarget};
 use tokio::sync::Notify;
 
 use crate::WorldId;
 use crate::edge::{
     Change, Command, DraftAsk, DraftReply, EditId, EditKind, EntryInfo, FoundLine, Held, Level,
     Matches, Notification, Page, PaneId, PictureAnswer, QuoteEnds, QuotePlan, Returned,
-    SearchKinds, Seen, SendMode, Sent, Snapshot, Toward,
+    SearchKinds, Seen, SendMode, Sent, Snapshot, TabKey, Toward,
 };
 use crate::input::{Effect, Input};
 use crate::state::State;
@@ -118,10 +118,11 @@ impl Core {
         lines
     }
 
-    /// Runs the typed `text` as a command, or sends it to the current world of `seen`, which is
-    /// what the client showed. The current world of the core can be another one already, and the
-    /// text never goes to that one. A command acts on `seen`, as [`Self::run`] says. If the core
-    /// did not refuse the text, the client clears its editor.
+    /// Runs the typed `text` as a command, or sends it: to the target of a bound editor, and else
+    /// to the current world of `seen`, which is what the client showed. The current world of the
+    /// core can be another one already, and the text never goes to that one. A command acts on
+    /// `seen`, as [`Self::run`] says. If the core did not refuse the text, the client clears its
+    /// editor.
     #[must_use]
     pub fn send(&self, seen: Seen, text: String, mode: SendMode) -> Sent {
         self.act(|state| state.send(&seen, &text, mode))
@@ -223,38 +224,62 @@ impl Core {
         self.shared.state().matches(&text, cursor)
     }
 
-    /// The input history of `world`, the oldest entry first.
+    /// The input history of `world`, the oldest entry first: the part of the bound editors with the
+    /// tab key `tab`, or with none the part of the editors with no binding.
     #[must_use]
-    pub fn history(&self, world: WorldId) -> Vec<String> {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the interface of the core takes owned values"
+    )]
+    pub fn history(&self, world: WorldId, tab: Option<TabKey>) -> Vec<String> {
         let state = self.shared.state();
-        state.history(state.session.moved(world))
+        state.history(state.session.moved(world), tab.as_ref())
     }
 
-    /// The next older text of the history of `world`. The first step keeps `draft`, the text of the
-    /// editor of that world.
+    /// The next older text of the part `tab` of the history of `world`. The first step keeps
+    /// `draft`, the text of the editor of that world.
     #[must_use]
-    pub fn older(&self, world: WorldId, draft: String) -> Option<String> {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the interface of the core takes owned values"
+    )]
+    pub fn older(&self, world: WorldId, tab: Option<TabKey>, draft: String) -> Option<String> {
         let mut state = self.shared.state();
         let world = state.session.moved(world);
-        state.older(world, draft)
+        state.older(world, tab.as_ref(), draft)
     }
 
-    /// The next newer text of the history of `world`. After the newest one, it is the draft of the
-    /// first step.
+    /// The next newer text of the part `tab` of the history of `world`. After the newest one, it is
+    /// the draft of the first step.
     #[must_use]
-    pub fn newer(&self, world: WorldId) -> Option<String> {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the interface of the core takes owned values"
+    )]
+    pub fn newer(&self, world: WorldId, tab: Option<TabKey>) -> Option<String> {
         let mut state = self.shared.state();
         let world = state.session.moved(world);
-        state.newer(world)
+        state.newer(world, tab.as_ref())
     }
 
-    /// The text at `place` of the history of `world`, from 0 for the oldest. The next step of
-    /// [`Self::older`] or [`Self::newer`] starts there. If no walk is open, `draft` is the draft.
+    /// The text at `place` of the part `tab` of the history of `world`, from 0 for the oldest. The
+    /// next step of [`Self::older`] or [`Self::newer`] starts there. If no walk is open, `draft` is
+    /// the draft.
     #[must_use]
-    pub fn walk_to(&self, world: WorldId, place: u32, draft: String) -> Option<String> {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the interface of the core takes owned values"
+    )]
+    pub fn walk_to(
+        &self,
+        world: WorldId,
+        tab: Option<TabKey>,
+        place: u32,
+        draft: String,
+    ) -> Option<String> {
         let mut state = self.shared.state();
         let world = state.session.moved(world);
-        state.walk_to(world, place, draft)
+        state.walk_to(world, tab.as_ref(), place, draft)
     }
 
     /// Ends the walk through the history of `world`, for an editor that got another text. The next
@@ -265,10 +290,10 @@ impl Core {
         clippy::needless_pass_by_value,
         reason = "the interface of the core takes owned values"
     )]
-    pub fn end_walk(&self, world: WorldId, known: Vec<String>) {
+    pub fn end_walk(&self, world: WorldId, tab: Option<TabKey>, known: Vec<String>) {
         self.act(|state| {
             let world = state.session.moved(world);
-            state.end_walk(world, &known);
+            state.end_walk(world, tab.as_ref(), &known);
         });
     }
 
@@ -281,7 +306,9 @@ impl Core {
 
     /// Takes the texts that came back for the worlds of `held`, each one time. The client puts
     /// each result into the editor of its world, which the result names by the id that `held`
-    /// gave. The other texts of a world and the text that its editor held go into its history.
+    /// gave, or into the editor of the place of a bound editor. The other texts of a world and the
+    /// text that the editor held go into its history. The texts that came back together wait until
+    /// `held` names the place of each of them.
     #[must_use]
     pub fn take_returned(&self, held: Vec<Held>) -> Vec<Returned> {
         self.act(|state| state.take_returned(held))
@@ -349,12 +376,18 @@ impl Core {
         self.act(|state| std::mem::take(&mut state.notifications))
     }
 
-    /// Asks for the newest draft of the editor `editor` of `world` that no running client holds.
+    /// Asks for the newest draft of the editor `editor` of `world` with the target `target` that
+    /// no running client holds.
     /// [`Self::take_drafts`] gives the answer with the number that this gives. The client asks one
     /// time for each of its editors.
     #[must_use]
-    pub fn ask_draft(&self, world: WorldId, editor: BlockName) -> DraftAsk {
-        self.act(|state| state.ask_draft(world, editor))
+    pub fn ask_draft(
+        &self,
+        world: WorldId,
+        editor: BlockName,
+        target: Option<DraftTarget>,
+    ) -> DraftAsk {
+        self.act(|state| state.ask_draft(world, editor, target))
     }
 
     /// Takes the answers for the drafts, each one time, the oldest first.
@@ -373,9 +406,10 @@ impl Core {
         id: Option<DraftId>,
         world: WorldId,
         editor: BlockName,
+        target: Option<DraftTarget>,
         text: String,
     ) -> Option<DraftId> {
-        self.act(|state| state.save_draft(id, world, editor, text))
+        self.act(|state| state.save_draft(id, world, editor, target, text))
     }
 
     /// Asks for each draft of this device. The answer holds each save before this call that
@@ -387,16 +421,18 @@ impl Core {
 
     /// Asks to give the draft `id` to the editor `editor` of `world`. The draft `leave`, which
     /// this editor held, gets free and stays in the file. If a save of one of the two still fails,
-    /// or another client holds the draft, nothing changes.
+    /// another client holds the draft, or the draft has another target than `target`, nothing
+    /// changes. A draft with no target goes to each editor.
     #[must_use]
     pub fn pull_draft(
         &self,
         id: DraftId,
         world: WorldId,
         editor: BlockName,
+        target: Option<DraftTarget>,
         leave: Option<DraftId>,
     ) -> DraftAsk {
-        self.act(|state| state.pull_draft(id, world, editor, leave))
+        self.act(|state| state.pull_draft(id, world, editor, target, leave))
     }
 
     /// Asks to delete the draft `id`, whose text in the list is `shown`. A draft that another

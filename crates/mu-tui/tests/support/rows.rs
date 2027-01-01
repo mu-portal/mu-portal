@@ -3,8 +3,8 @@
 
 use mu_config::layout::BlockName;
 use mu_model::{
-    Draft, DraftAnswer, DraftHolder, DraftId, DraftRefusal, DraftStep, Input, ListedDraft, Port,
-    ReadError, UnsavedDrafts, WorldId,
+    Draft, DraftAnswer, DraftHolder, DraftId, DraftRefusal, DraftStep, DraftTarget, Input,
+    ListedDraft, Port, ReadError, UnsavedDrafts, WorldId,
 };
 use mu_tui::save_last;
 
@@ -19,6 +19,7 @@ pub struct Row {
     pub id: DraftId,
     pub world: WorldId,
     pub editor: BlockName,
+    pub target: Option<DraftTarget>,
     pub text: String,
     pub changed_ms: i64,
     pub holder: DraftHolder,
@@ -64,6 +65,7 @@ impl Rows {
             id,
             world,
             editor: block(editor),
+            target: None,
             text: text.to_owned(),
             changed_ms,
             holder: DraftHolder::Nobody,
@@ -80,11 +82,16 @@ impl Rows {
     /// The answer of the file to `step`.
     pub fn answer(&mut self, step: DraftStep) -> DraftAnswer {
         match step {
-            DraftStep::Take { ask, world, editor } => {
+            DraftStep::Take {
+                ask,
+                world,
+                editor,
+                target,
+            } => {
                 self.takes += 1;
                 DraftAnswer::Found {
                     ask,
-                    result: self.take(world, &editor),
+                    result: self.take(world, &editor, target.as_ref()),
                 }
             }
             DraftStep::List { ask } => {
@@ -103,14 +110,22 @@ impl Rows {
                 id,
                 world,
                 editor,
+                target,
                 leave,
                 now_ms,
             } => {
                 let changed = self.retry();
-                let result = self.found(id).map(|at| {
+                let result = self.found(id).and_then(|at| {
+                    let row = &self.all[at];
+                    if let Some(theirs) = &row.target
+                        && (row.world != world || Some(theirs) != target.as_ref())
+                    {
+                        return Err(DraftRefusal::OtherTarget(theirs.clone()));
+                    }
                     let mut row = self.all.remove(at);
                     row.world = world;
                     row.editor = editor;
+                    row.target = target;
                     row.changed_ms = now_ms;
                     row.holder = DraftHolder::ThisClient;
                     let text = row.text.clone();
@@ -120,7 +135,7 @@ impl Rows {
                             row.holder = DraftHolder::Nobody;
                         }
                     }
-                    Draft { id, text }
+                    Ok(Draft { id, text })
                 });
                 let writes = self.written(changed || result.is_ok());
                 DraftAnswer::Pulled {
@@ -162,14 +177,20 @@ impl Rows {
         }
     }
 
-    /// Gives this client the newest free draft of `editor` of `world`.
-    fn take(&mut self, world: WorldId, editor: &BlockName) -> Result<Option<Draft>, ReadError> {
+    /// Gives this client the newest free draft of `editor` of `world` with `target`.
+    fn take(
+        &mut self,
+        world: WorldId,
+        editor: &BlockName,
+        target: Option<&DraftTarget>,
+    ) -> Result<Option<Draft>, ReadError> {
         if let Some(error) = self.read_error {
             return Err(error(FAULT.to_owned()));
         }
         let mut rows = self.all.iter_mut().rev();
         let found = rows.find(|row| {
-            row.holder == DraftHolder::Nobody && row.world == world && row.editor == *editor
+            let is_place = row.world == world && row.editor == *editor;
+            row.holder == DraftHolder::Nobody && is_place && row.target.as_ref() == target
         });
         Ok(found.map(|row| {
             row.holder = DraftHolder::ThisClient;
@@ -187,6 +208,7 @@ impl Rows {
         rows.into_iter()
             .cloned()
             .map(|row| ListedDraft {
+                target: row.target,
                 id: row.id,
                 world: row.world,
                 editor: row.editor,
@@ -221,6 +243,7 @@ impl Rows {
                 id,
                 world,
                 editor,
+                target,
                 text,
                 changed_ms,
             } => {
@@ -229,6 +252,7 @@ impl Rows {
                     id,
                     world,
                     editor,
+                    target,
                     text,
                     changed_ms,
                     holder: DraftHolder::ThisClient,

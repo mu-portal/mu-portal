@@ -73,7 +73,7 @@ Each append writes the event, `last_seq`, `last_hash` and the entry of the index
 
 The metadata of an event holds what mu knows about the event and cannot find out again from its text. It has zero or more keys, each with a text as its value. A key has 1 to 64 characters in parts with a `.` between them, and a part has lower-case letters, digits, `-` and `_`. The keys and the values of one event have at most 4096 bytes of UTF-8 together. The journal refuses an event that breaks a rule, and it never cuts a value.
 
-A key that starts with `mu.` belongs to mu. Today mu writes one key: `mu.reply` with the value `player_names` marks a line that answers the command with which mu asks for the [list of players](/decisions/internal-streams/). The player did not send that command, and the text of the line does not show it. So nothing else in the file says it.
+A key that starts with `mu.` belongs to mu. Today mu writes two keys. `mu.reply` with the value `player_names` marks a line that answers the command with which mu asks for the [list of players](/decisions/internal-streams/). The player did not send that command, and the text of the line does not show it. So nothing else in the file says it. `mu.typed_to` is on a `typed` event of an editor that is bound to an output of pages. Its value is a JSON array of the names of the persons that the text was for, and an empty array for the tab `all`. The text of the event is what the editor held, so it does not name them.
 
 A later build can write a key that an older build of the same format does not know. The older build keeps that key, and the key changes nothing else. The hash of the event covers it, and a backup holds it.
 

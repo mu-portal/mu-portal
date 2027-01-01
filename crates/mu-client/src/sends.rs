@@ -104,6 +104,12 @@ impl Sends {
         released
     }
 
+    /// The identity of the send that [`Self::add`] took last.
+    #[must_use]
+    pub const fn last_id(&self) -> SendId {
+        SendId(self.next)
+    }
+
     /// Takes the answer `answer` to the send `id`. An answer to a send that is not the released
     /// send of its world changes nothing.
     pub fn answered(&mut self, id: SendId, answer: &SendAnswer) -> Answered {

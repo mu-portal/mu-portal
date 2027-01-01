@@ -2853,3 +2853,34 @@ fn a_lone_pane_with_a_group_has_a_title_row() {
     };
     assert_eq!((title(&grouped), title(&plain)), (true, false));
 }
+
+#[test]
+fn a_table_of_an_editor() {
+    let layout = good(&COMMS[..2], "[editors.editor]\nto = \"pages\"\n");
+    assert_eq!(layout.tables_text(), ["[editors.editor]", "to = \"pages\""]);
+}
+
+#[test]
+fn a_table_of_an_output() {
+    let text = bad(&COMMS[..2], "[editors.main]\nto = \"main\"\n");
+    assert!(text.contains("editors.main"), "{text}");
+}
+
+#[test]
+fn another_field() {
+    let text = bad(&["editor"], "[editors.editor]\nfrom = \"main\"\n");
+    assert!(text.contains("from"), "{text}");
+}
+
+#[test]
+fn a_to_that_is_no_block_name() {
+    let text = bad(&COMMS[..2], "[editors.editor]\nto = \"a.b\"\n");
+    assert!(text.contains("editors.editor.to"), "{text}");
+}
+
+#[test]
+fn two_keys_for_one_editor() {
+    let tables = "[editors.reply]\nto = \"main\"\n[editors.Reply]\nto = \"main\"\n";
+    let text = bad(&COMMS[..2], tables);
+    assert!(text.contains("reply"), "{text}");
+}

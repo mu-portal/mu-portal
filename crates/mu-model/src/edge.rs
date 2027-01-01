@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, HashSet};
 
 use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
-use mu_config::{EditorCounts, KeyContext, Label, Segment, TimeDividers, Ways};
-use mu_drafts::{Draft, DraftId, ListedDraft};
+use mu_config::{EditorCounts, EditorTarget, KeyContext, Label, Segment, TimeDividers, Ways};
+use mu_drafts::{Draft, DraftId, DraftTarget, ListedDraft};
 
-use crate::WorldId;
+use crate::{Target, WorldId, clean};
 
 /// Gives the type of an id its first value and its next one, for the core alone. The type itself is
 /// outside the macro, because the source rule of the interface reads no macro.
@@ -43,14 +43,15 @@ pub enum Owner {
 }
 
 /// The key of an output pane or an editor: its owner and the name of its block, and for the pane
-/// of a tab, the key of the tab.
+/// of a tab or a bound editor, the key of the tab.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PaneKey {
     /// The owner.
     pub owner: Owner,
     /// The name of the block.
     pub block: BlockName,
-    /// The key of the tab, or none for the pane of the output, which is the tab `all`.
+    /// For an output, the key of the tab, or none for the pane of the output, which is the tab
+    /// `all`. For an editor, the key that [`Target::tab_key`] gives, or none with no binding.
     pub tab: Option<TabKey>,
 }
 
@@ -67,7 +68,8 @@ pub struct TabKey {
 /// The part of a tab key that its group gives.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TabPart {
-    /// The name of a stream, for `group = "stream"`.
+    /// The name of a stream, for `group = "stream"`. The empty name is a bound editor with no
+    /// target.
     Stream(String),
     /// The names of the other persons in lower case and in sorted order, for `group = "player"`.
     Persons(Vec<String>),
@@ -285,6 +287,8 @@ pub struct Snapshot {
     pub layout: LayoutInfo,
     /// The id of the layout on the screen.
     pub layout_id: LayoutId,
+    /// The target of each editor of the layout on the screen that has a binding, by its block.
+    pub targets: BTreeMap<BlockName, Target>,
     /// The block of the pane of the current world, or of no world, in the layout on the screen.
     /// A client finds that pane with [`Snapshot::world_pane`].
     pub world_block: BlockName,
@@ -457,8 +461,8 @@ pub enum Toward {
 
 /// What a client showed when its user gave a command. The state of the core can be newer, and a
 /// command acts on what the user saw. So a client takes this value from the snapshot that it
-/// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it with no block in
-/// [`Seen::scroll`], and the client fills that field.
+/// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it with none in
+/// [`Seen::scroll`] and [`Seen::editor`], and the client fills both fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
     /// The current world.
@@ -472,8 +476,15 @@ pub struct Seen {
     /// The tab in front of each pane with a group that showed.
     pub tabs: Vec<ShownTab>,
     /// The block in front of the pane that the scroll keys of the client move, or none for a client
-    /// with no such pane. A tab step with no name takes this block, if it has tabs.
+    /// with no such pane. [`Command::TabNext`] says when a tab step takes this block.
     pub scroll: Option<BlockName>,
+    /// The editor with the input focus, whose text a send takes. An editor that the layout binds
+    /// sends to its target. With none, a text goes to the current world, and the core refuses it
+    /// if [`Seen::bound`] holds an editor.
+    pub editor: Option<BlockName>,
+    /// The editors that showed as bound. A send from one of them never goes as an ordinary line,
+    /// also after its binding went.
+    pub bound: Vec<BlockName>,
 }
 
 /// The tab in front of a pane with a group, as a client showed it.
@@ -493,8 +504,12 @@ pub struct ReturnedFor {
     pub world: WorldId,
     /// The name of the world.
     pub name: String,
-    /// The editors of the layout of the world, in the order of the plan.
+    /// The editors of the layout of the world with no binding, in the order of the plan. A text
+    /// that no bound editor sent goes to one of them. If each editor has a binding, this holds
+    /// each editor.
     pub editors: Vec<BlockName>,
+    /// The places of bound editors that a returned text goes to.
+    pub bound: Vec<Place>,
 }
 
 /// One world.
@@ -630,6 +645,9 @@ pub struct TabInfo {
     pub name: String,
     /// The world of the key, in a pane of an output with `worlds`.
     pub world: Option<WorldId>,
+    /// The other persons of the tab, as they were spelled first. An empty list is the tab `all`.
+    /// `None` is the tab of a stream.
+    pub persons: Option<Vec<String>>,
     /// Whether the tab is in front.
     pub front: bool,
     /// The pane that holds the lines of the tab.
@@ -702,6 +720,8 @@ pub struct Configuration {
     pub notify: Ways,
     /// The readout that each editor shows about its text.
     pub counts: EditorCounts,
+    /// The words of a bound editor, and the draft mark.
+    pub target: EditorTarget,
 }
 
 impl Default for Configuration {
@@ -720,6 +740,7 @@ impl Default for Configuration {
             dividers: TimeDividers::default(),
             notify: Ways::ALL,
             counts: EditorCounts::default(),
+            target: EditorTarget::default(),
         }
     }
 }
@@ -924,6 +945,8 @@ pub enum Command {
     BlockRename(String),
     /// Print or change the table of an output: its name, then a field and a value.
     Output(String),
+    /// Bind an editor: its name, then `to`, then an output or `none`.
+    EditorSet(String),
     /// Print or set the quiet streams.
     Quiet(Option<String>),
     /// Show the next block of the first stack.
@@ -951,8 +974,9 @@ pub enum Command {
     /// Remove the layout of the current world, so another layout of the settings shows.
     LayoutForget,
     /// Show the next tab of the pane of this block, after the last tab the tab `all`. With no name,
-    /// the pane is the one of [`Seen::scroll`]. If that is none or has no tabs, it is the first pane
-    /// with tabs, in the order of the lines of the plan.
+    /// the pane is the one of the output of [`Seen::editor`] if that editor is bound, and else the
+    /// one of [`Seen::scroll`]. If that is none or has no tabs, it is the first pane with tabs, in
+    /// the order of the lines of the plan.
     TabNext(Option<String>),
     /// Show the tab before in the pane that [`Command::TabNext`] takes, and before the tab `all` the
     /// last tab.
@@ -995,11 +1019,23 @@ pub struct Match {
     pub after: String,
 }
 
-/// The text that the editor of a world holds.
+/// Where the text of a bound editor belongs: the block of the editor and the tab of its target.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Place {
+    /// The block of the editor.
+    pub block: BlockName,
+    /// The key that [`Target::tab_key`](crate::Target::tab_key) gives.
+    pub tab: TabKey,
+}
+
+/// The text that an editor of a world holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
     /// The world.
     pub world: WorldId,
+    /// The place of a bound editor, or none for the editor of the texts that no bound editor
+    /// sent.
+    pub bound: Option<Place>,
     /// The text of its editor.
     pub text: String,
 }
@@ -1009,6 +1045,8 @@ pub struct Held {
 pub struct Returned {
     /// The world, by the id that the client gave in its [`Held`].
     pub world: WorldId,
+    /// The place that the client gave in its [`Held`].
+    pub bound: Option<Place>,
     /// The text.
     pub text: String,
 }
@@ -1061,8 +1099,26 @@ pub enum DraftRefusal {
     Gone,
     /// The text of the draft is not the one that the list showed. Only a delete gives it.
     Changed,
+    /// The draft is of this target, and the target of the editor or its world is another one. Only
+    /// a pull gives it.
+    OtherTarget(DraftTarget),
     /// The file did not work, for this reason.
     Failed(String),
+}
+
+/// The warning for a pull of a draft with `target` into an editor with another one.
+#[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the interface of the core takes owned values"
+)]
+pub fn other_target(target: DraftTarget) -> String {
+    let whose = match target {
+        DraftTarget::Missing => "an editor with no target".to_owned(),
+        DraftTarget::Persons(ref names) if names.is_empty() => "the tab all".to_owned(),
+        DraftTarget::Persons(ref names) => clean(&names.join("+")),
+    };
+    format!("this draft belongs to {whose}")
 }
 
 /// A notification about a line of the game that a line rule with `notify` matched.

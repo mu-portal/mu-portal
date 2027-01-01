@@ -50,6 +50,12 @@ pub enum Part {
     EditorCount,
     /// The counts of a text over the draft limit, added to the style of `notice-warning`.
     EditorCountOver,
+    /// The label of a bound editor with a person in front, added to the style of the line.
+    EditorTarget,
+    /// The label of a bound editor with no person to send to, added to the style of `notice-info`.
+    EditorTargetOpen,
+    /// The draft mark after the name of a tab, added to the style of the name.
+    TabDraft,
     /// The statusline.
     Statusline,
     /// The hint with no world.
@@ -126,7 +132,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in the order of `mu config show`.
-    pub const ALL: [Self; 50] = [
+    pub const ALL: [Self; 53] = [
         Self::Tab,
         Self::TabFocus,
         Self::TabUnseen,
@@ -143,6 +149,9 @@ impl Part {
         Self::TimeDivider,
         Self::EditorCount,
         Self::EditorCountOver,
+        Self::EditorTarget,
+        Self::EditorTargetOpen,
+        Self::TabDraft,
         Self::Statusline,
         Self::Hint,
         Self::NoticeInfo,
@@ -209,6 +218,9 @@ impl Part {
             Self::TimeDivider => "time-divider",
             Self::EditorCount => "editor-count",
             Self::EditorCountOver => "editor-count-over",
+            Self::EditorTarget => "editor-target",
+            Self::EditorTargetOpen => "editor-target-open",
+            Self::TabDraft => "tab-draft",
             Self::Statusline => "statusline",
             Self::Hint => "hint",
             Self::NoticeInfo => "notice-info",

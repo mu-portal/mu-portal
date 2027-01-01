@@ -13,9 +13,9 @@ use mu_config::layout::{
 };
 use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
-    Choice, ClientLayer, Echo, EditorCounts, FIELD_PATHS, KeyContext, KeyError, KeyTables,
-    KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules,
-    Segment, SurfaceName, TimeDividers, WORLD_LAYOUTS_TABLE, Ways, WorldKey, WorldName,
+    Choice, ClientLayer, Echo, EditorCounts, EditorTarget, FIELD_PATHS, KeyContext, KeyError,
+    KeyTables, KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget,
+    SeenRules, Segment, SurfaceName, TimeDividers, WORLD_LAYOUTS_TABLE, Ways, WorldKey, WorldName,
     check_fields, check_keys, drop_shadowed, filter, key_tables, keyed_path, layout_for,
     save_target,
 };
@@ -99,7 +99,7 @@ impl fmt::Display for Notice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum State {
     /// A good layer, its keys under their canonical names.
-    Good(ClientLayer),
+    Good(Box<ClientLayer>),
     /// A good layout file.
     Layout(Layout),
     /// A bad entry, with its notice.
@@ -219,6 +219,8 @@ pub struct ClientConfig {
     pub time_dividers: TimeDividers,
     /// The readout that each editor shows about its text.
     pub editor_counts: EditorCounts,
+    /// The words of a bound editor, and the draft mark.
+    pub editor_target: EditorTarget,
     /// The theme, as [`Theme::to_reply`] writes it.
     pub theme: BTreeMap<String, String>,
     /// The path of each field, such as `echo` or `keys.alt+n`, and the layer that set it, or
@@ -598,7 +600,7 @@ fn layer_state(path: &str, entry: &SnapEntry) -> State {
     if let Err((path, error)) = check_fields(&layer) {
         return bad(&format!("{path}: {error}"));
     }
-    State::Good(layer)
+    State::Good(Box::new(layer))
 }
 
 /// Drops each key of `[keys]` that clashes with a key of a later layer, with its source, and
@@ -871,27 +873,7 @@ impl ClientPart {
                 Some(State::Layout(_)) | None => {}
             }
         }
-        let defaults = ClientLayer::defaults();
-        let mut layers = vec![&defaults];
-        layers.extend(good.iter().map(|(_, layer)| *layer));
-        let paths = merge_paths(&layers);
-        let (mut merged, places) = merge_layers(&layers, &paths).unwrap_or_else(|error| {
-            notices.push(Notice::new(
-                CLIENTS_DIR,
-                &format!("the merge of the layers failed, so the defaults apply: {error}"),
-            ));
-            (defaults.clone(), BTreeMap::new())
-        });
-        let mut sources: BTreeMap<String, String> = places
-            .iter()
-            .map(|(path, place)| {
-                let source = place
-                    .checked_sub(1)
-                    .and_then(|place| good.get(place))
-                    .map_or("default", |(path, _)| path);
-                (path.clone(), source.to_owned())
-            })
-            .collect();
+        let (mut merged, places, mut sources) = merged_layers(&good, &mut notices);
         let chosen = self.chosen(
             merged.layout.take(),
             merged.world_layouts.take().unwrap_or_default(),
@@ -951,11 +933,50 @@ impl ClientPart {
                 .unwrap_or_default()
                 .counts()
                 .unwrap_or_default(),
+            editor_target: merged
+                .editor_target
+                .unwrap_or_default()
+                .target()
+                .unwrap_or_default(),
             theme: theme.to_reply(),
             sources,
             notices,
         }
     }
+}
+
+/// The merge of the layers of `good` over the defaults, with the place of each field among the
+/// layers, the defaults first, and with the file that set it.
+fn merged_layers(
+    good: &[(&str, &ClientLayer)],
+    notices: &mut Vec<Notice>,
+) -> (
+    ClientLayer,
+    BTreeMap<String, usize>,
+    BTreeMap<String, String>,
+) {
+    let defaults = ClientLayer::defaults();
+    let mut layers = vec![&defaults];
+    layers.extend(good.iter().map(|(_, layer)| *layer));
+    let paths = merge_paths(&layers);
+    let (merged, places) = merge_layers(&layers, &paths).unwrap_or_else(|error| {
+        notices.push(Notice::new(
+            CLIENTS_DIR,
+            &format!("the merge of the layers failed, so the defaults apply: {error}"),
+        ));
+        (defaults.clone(), BTreeMap::new())
+    });
+    let sources = places
+        .iter()
+        .map(|(path, place)| {
+            let source = place
+                .checked_sub(1)
+                .and_then(|place| good.get(place))
+                .map_or("default", |(path, _)| path);
+            (path.clone(), source.to_owned())
+        })
+        .collect();
+    (merged, places, sources)
 }
 
 /// The directories and the files of the layers of a client of `kind` on `os` with the settings of

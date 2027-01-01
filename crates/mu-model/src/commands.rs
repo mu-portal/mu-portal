@@ -1,6 +1,8 @@
 //! The commands: the table of the entries that each client has, the check of a typed command, and
 //! what each [`Command`] does.
 
+use mu_config::layout::BlockName;
+
 use crate::command::{self, Parse};
 use crate::edge::{
     ALL_WORLDS, Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, Seen, SendMode, Sent,
@@ -8,6 +10,7 @@ use crate::edge::{
 };
 use crate::input::Effect;
 use crate::state::State;
+use crate::target::Target;
 use crate::texts::TAB_CHANGED;
 use crate::texts::{NAME_WITH_SPACE, no_world, unknown_world};
 use crate::{NamedWorld, WorldId};
@@ -144,6 +147,13 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
         ArgKind::Text,
         true,
         |text| Command::Output(text.unwrap_or_default()),
+    ),
+    with_arg(
+        "editor-set",
+        "set the target of an editor: its name, then to, then an output or none",
+        ArgKind::Text,
+        true,
+        |text| Command::EditorSet(text.unwrap_or_default()),
     ),
     with_arg(
         "quiet-set",
@@ -325,6 +335,7 @@ impl Needs {
             | Command::PaneHide(_)
             | Command::PaneSize(_)
             | Command::BlockRename(_)
+            | Command::EditorSet(_)
             | Command::LayoutInsert(_)
             | Command::LayoutDelete(_)
             | Command::LayoutEdit(_)
@@ -372,13 +383,34 @@ impl State {
         }
     }
 
-    /// Runs `text` as a command, or sends it to the current world of `seen`, whose editor held it.
-    /// A text that the state took goes into the history of that world.
+    /// The bound editor of `seen` with its target. The editor is bound if it is bound now, or if
+    /// the client showed it so. An editor whose binding went then fails the check of the shown
+    /// layout.
+    pub(crate) fn bound_editor<'a>(&self, seen: &'a Seen) -> Option<(&'a BlockName, Target)> {
+        let editor = seen.editor.as_ref()?;
+        let target = self.targets().remove(editor);
+        let shown = seen.bound.contains(editor);
+        (shown || target.is_some()).then(|| (editor, target.unwrap_or(Target::Missing)))
+    }
+
+    /// Runs `text`, which the editor of `seen` held, as a command, or sends it: to the target of a
+    /// bound editor, and else to the current world of `seen`. A text that the state took goes into
+    /// the history of that target or world. A bound editor with no target has no history. A command
+    /// goes into no history if the target is not the one that the client showed.
     pub(crate) fn send(&mut self, seen: &Seen, text: &str, mode: SendMode) -> Sent {
         let seen = &self.after_moves(seen);
         let world = seen.focus;
+        let bound = self.bound_editor(seen);
         let sent = match command::parse(text, text.len()) {
-            None => self.send_text(world, text, mode).map(|()| Sent::Taken),
+            None => match &bound {
+                Some((editor, target)) => self.bound_send(seen, editor, target, text, mode),
+                // The text can be one of a bound editor, which never goes as an ordinary line.
+                None if seen.editor.is_none() && !seen.bound.is_empty() => {
+                    Err("the client did not say which editor holds the text".to_owned())
+                }
+                None => self.send_text(world, text, mode),
+            }
+            .map(|()| Sent::Taken),
             Some(parse) => self.check(world, &parse).map(|checked| {
                 // The text of a command that stops stays in its editor.
                 if let Checked::Run(command) = &checked
@@ -388,17 +420,20 @@ impl State {
                 }
                 // A reply that cannot go stays in its editor, and the history does not take it.
                 if let Checked::Run(Command::TabSend(text)) = &checked
-                    && let Err(reason) = self.reply_check(text)
+                    && let Err(reason) = self.reply_check(seen, text)
                 {
                     self.hint(Level::Warning, &reason);
                     return Sent::Refused;
                 }
-                if let Some(index) = world.and_then(|world| self.session.find(world))
-                    && let Some(typed) = self.session.at_mut(index).record(text)
-                {
-                    let named = self.session.at(index).named().clone();
-                    self.record_typed(&named, typed);
-                }
+                let target = bound.as_ref().map(|(editor, target)| {
+                    if self.shows_its_target(seen, editor) {
+                        target
+                    } else {
+                        &Target::Missing
+                    }
+                });
+                let typed_in = target.map_or(world, |target| target.world_or(world));
+                self.enter_history(typed_in, target, text);
                 match checked {
                     Checked::Run(command) => {
                         self.perform(seen, command);
@@ -531,7 +566,7 @@ impl State {
         if needs == Needs::Nothing {
             return true;
         }
-        // The check stamps no new id, because a new id drops the tabs, and a refused command
+        // The check stamps no new id, because a new id can drop tabs, and a refused command
         // changes nothing.
         let focused = self.focused();
         let holds = self.layouts.has_id(self.focused_name(), seen.layout)
@@ -590,6 +625,7 @@ impl State {
             Command::PaneSize(text) => self.pane_size(&text),
             Command::BlockRename(text) => self.block_rename(&text),
             Command::Output(text) => self.output(&text),
+            Command::EditorSet(text) => self.editor_set(&text),
             Command::Quiet(text) => self.quiet(text.as_deref()),
             Command::PaneNext => self.pane_next(),
             Command::PaneFront(Front { stack, shown }) => {
@@ -612,7 +648,7 @@ impl State {
                 self.tab_step(seen, name.as_deref(), "pane-tab-prev", false);
             }
             Command::TabFront(TabFront { block, tab }) => self.tab_front(&block, tab),
-            Command::TabSend(text) => self.tab_send(&text),
+            Command::TabSend(text) => self.tab_send(seen, &text),
         }
     }
 

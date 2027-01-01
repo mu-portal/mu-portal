@@ -189,6 +189,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "proptest",
             "rusqlite",
             "rusqlite_migration",
+            "serde_json",
             "tempfile",
             "thiserror",
             "ulid",
