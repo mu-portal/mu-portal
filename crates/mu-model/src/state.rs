@@ -8,11 +8,13 @@
 use std::collections::HashSet;
 
 use jiff::tz::TimeZone;
-use mu_client::{ClientEvent, ConfigFollow, NamedWorld, PresenceState, WorldId};
-use mu_config::Echo;
+use mu_client::{
+    ClientEvent, ConfigFollow, NamedWorld, OpenedSurface, PresenceState, Surface, WorldId,
+};
 use mu_config::layout::{BlockKind, BlockName, Group, Layout};
 use mu_config::pattern::{RuleError, Watch};
 use mu_config::stream::StreamName;
+use mu_config::{Echo, SurfaceName};
 use mu_proto::{GetClientConfigResponse, LineStyles};
 
 use crate::drive::Taken;
@@ -127,8 +129,15 @@ pub(crate) struct State {
     pub(crate) loads: u64,
     /// The entries of the client.
     pub(crate) entries: Vec<EntryInfo>,
-    /// The name of this device, which a new layout takes. Empty until the server gives it.
+    /// The name of this device, which starts the name of a new layout. Empty until the server gives
+    /// it.
     pub(crate) device: String,
+    /// The surface of this client, or why it runs none.
+    pub(crate) surface: Result<Surface, String>,
+    /// The name of the surface of this client, if another client runs it now.
+    pub(crate) lost_surface: Option<String>,
+    /// The world that takes the focus at the end of the first list, if the list holds it.
+    pub(crate) last_world: Option<WorldId>,
     /// The time of the clock at this step, in milliseconds since the Unix epoch.
     pub(crate) now: i64,
     pub(crate) outbox: Outbox,
@@ -138,14 +147,18 @@ pub(crate) struct State {
 
 impl State {
     /// A state at the time `now` with the configuration `configuration` and the worlds `known`,
-    /// where the first one is the current world. With no `known`, the state waits for its first
-    /// list of the worlds, and asks for it. The dates of the lines are in `zone`.
+    /// where the last current world of `surface` is the current world, or else the first one. With no
+    /// `known`, the state waits for its first list of the worlds, and asks for it. With no
+    /// `surface`, the state holds why the client runs none. The dates of the lines are in `zone`.
     pub(crate) fn new(
         zone: TimeZone,
         configuration: Option<GetClientConfigResponse>,
         known: Option<Vec<NamedWorld>>,
+        surface: Result<OpenedSurface, String>,
         now: i64,
     ) -> Self {
+        let new_surface = new_surface(&surface);
+        let last_world = surface.as_ref().ok().and_then(|opened| opened.last_world);
         let session = if known.is_some() {
             Session::new()
         } else {
@@ -181,6 +194,7 @@ impl State {
             search: None,
             around: None,
             search_failed: false,
+            lost_surface: None,
         };
         let mut state = Self {
             session,
@@ -210,6 +224,9 @@ impl State {
             loads: 0,
             entries: Vec::new(),
             device: String::new(),
+            surface: surface.map(|opened| opened.surface),
+            lost_surface: None,
+            last_world,
             now,
             outbox: Outbox::default(),
             seen,
@@ -226,9 +243,12 @@ impl State {
                 // The first world that came in took the focus, and a later one can go before it.
                 let first = state.session.shown().map(|(index, _)| index).next();
                 if let Some(first) = first {
-                    state.set_focus(first);
+                    state.first_focus(first);
                 }
             }
+        }
+        if let Some(name) = new_surface {
+            state.notice(Level::Info, &format!("new surface {name}"));
         }
         state.make_world_pane();
         state.seen = state.parts();
@@ -315,6 +335,7 @@ impl State {
             StatePart::Drafts,
             StatePart::Search,
             StatePart::Around,
+            StatePart::Surface,
         ] {
             self.outbox.mark(part);
         }
@@ -557,6 +578,7 @@ impl State {
             search: self.searches.search_info(),
             around: self.searches.around_info(),
             search_failed: self.searches.failed(),
+            lost_surface: self.lost_surface.clone(),
         }
     }
 
@@ -1057,9 +1079,17 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
         }
         StatePart::Search => a.search != b.search || a.search_failed != b.search_failed,
         StatePart::Around => a.around != b.around,
+        StatePart::Surface => a.lost_surface != b.lost_surface,
         // The snapshot holds no history, so a mark is a change.
         StatePart::Streams | StatePart::History | StatePart::Pane(_) => true,
     }
+}
+
+/// The name of `surface`, if its open made it and a notice says so.
+fn new_surface(surface: &Result<OpenedSurface, String>) -> Option<String> {
+    let opened = surface.as_ref().ok()?;
+    let name = &opened.surface.name;
+    (opened.is_new && name != SurfaceName::DEFAULT).then(|| name.clone())
 }
 
 fn layout_info(layouts: &LayoutSet, world: Option<&str>) -> LayoutInfo {

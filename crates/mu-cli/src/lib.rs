@@ -21,6 +21,7 @@ pub mod migrate_verb;
 pub mod name_offer;
 pub mod pair_verb;
 pub mod password;
+mod print;
 mod question;
 pub mod reached;
 pub mod remote;
@@ -30,6 +31,8 @@ pub mod server;
 pub mod server_config;
 pub mod server_control;
 pub mod socket;
+mod surface_name;
+pub mod surface_verb;
 pub mod telemetry;
 pub mod world;
 pub mod world_import;
@@ -123,6 +126,8 @@ pub enum Verb {
     /// Run the server
     #[command(args_conflicts_with_subcommands = true)]
     Server(ServerArgs),
+    /// List, show, rename, edit or remove the surfaces of the devices
+    Surface(surface_verb::SurfaceArgs),
     /// Print the name and the version
     Version(VersionArgs),
     /// List, show, add and remove the configured worlds
@@ -170,6 +175,7 @@ pub fn run_with(cli: Cli, matches: &clap::ArgMatches) -> ExitCode {
         }
         Some(Verb::Secret(args)) => secret_verb::run(&args),
         Some(Verb::Server(args)) => server::run(&args),
+        Some(Verb::Surface(args)) => surface_verb::run(&args),
         Some(Verb::World(args)) => world::run(&args),
         Some(Verb::Version(args)) if args.verbose => print("version", &build_info::verbose()),
         Some(Verb::Version(_)) => print("version", &Cli::command().render_long_version()),

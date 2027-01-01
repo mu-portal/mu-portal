@@ -95,6 +95,9 @@ impl Changes {
 /// passes [`mu_model::system_ms`]. The times that the client shows are in `zone`, which is the zone
 /// of `core`. Gives the warning of [`save_last`], which no frame can show.
 ///
+/// It also ends when another client runs the surface of `core`. The snapshot of `core` then names
+/// that surface.
+///
 /// # Errors
 ///
 /// An I/O error of the terminal, or the error of a [`Panic`] after a task of the client
@@ -106,7 +109,7 @@ pub async fn run<D>(
     drive: impl FnOnce(Arc<dyn Listener>) -> D,
 ) -> io::Result<Option<String>>
 where
-    D: Future<Output = Panic> + Send + 'static,
+    D: Future<Output = Result<(), Panic>> + Send + 'static,
 {
     let mut model = Model::new(core).with_time_zone(zone);
     // The probe sets mode 2027, so a panic before its replies turns the mode off.
@@ -138,7 +141,6 @@ where
             // The core adds the image lines, so it learns of the terminal before its driver starts.
             let early = first_msgs(model.core(), cell, outcome, input);
             let (queue, changes) = queue(CHANGES_MAX);
-            // The driver runs until this set drops, after the last save of the drafts.
             let mut driver = JoinSet::new();
             driver.spawn(drive(Arc::new(queue)));
             let mut sources = Sources {
@@ -159,6 +161,9 @@ where
             let result = match result {
                 Ok(()) => {
                     let warning = save_last(&mut model, async || sources.changed().await).await;
+                    // The driver tells the server the last use of the client, and ends.
+                    model.core().close();
+                    sources.driver.join_next().await;
                     restore.check().map(|()| warning)
                 }
                 Err(error) => Err(error),
@@ -213,13 +218,13 @@ async fn after_the_hook(restore: &Restore) {
 struct Sources {
     terminal: EventStream,
     changes: Changes,
-    driver: JoinSet<Panic>,
+    driver: JoinSet<Result<(), Panic>>,
     timers: FuturesUnordered<BoxFuture<'static, Msg>>,
 }
 
 impl Sources {
     /// Waits for a source and adds its messages to `msgs`. Gives false at the end of the terminal
-    /// input.
+    /// input, and at the end of the driver.
     ///
     /// # Errors
     ///
@@ -234,7 +239,8 @@ impl Sources {
             }
             () = self.changes.next(msgs), if !self.changes.changes.is_closed() => {}
             Some(ended) = self.driver.join_next() => {
-                return Err(ended.unwrap_or(Panic::Task).into());
+                ended.unwrap_or(Err(Panic::Task))?;
+                return Ok(false);
             }
             Some(msg) = self.timers.next() => msgs.push_back(msg),
         }

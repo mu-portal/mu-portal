@@ -45,7 +45,9 @@ pub use layer::{
     SeenRules, Statusline, Tabs, TimeDividers, TimeDividersTable, WORLD_LAYOUTS_TABLE,
     check_fields, check_keys, drop_shadowed, key_tables, keyed_path, world_of_binding,
 };
-pub use names::{DEVICE_MAX, DeviceName, Kind, LayoutName, NameError, Os, free_name, listed};
+pub use names::{
+    DEVICE_MAX, DeviceName, Kind, LayoutName, NameError, Os, SurfaceName, free_name, listed,
+};
 pub use player_name::{NameList, PLAYER_NAME_MAX, PlayerName, is_name_space};
 pub use quote_text::{QUOTE_END_MAX, QUOTE_PREFIX_MAX, QuoteTextError, check_quote_text};
 pub use reply_form::{REPLY_MAX, ReplyForm};
@@ -53,6 +55,6 @@ pub use report::report;
 pub use ways::{Way, Ways};
 pub use world_name::{
     BadWorldKey, BadWorldName, Choice, GameName, PART_MAX, PART_RULE, SaveTarget, WORLD_KEY_MAX,
-    WORLDS_ALL, WORLDS_CURRENT, WorldKey, WorldName, WorldPattern, WorldPatterns, is_part,
-    layout_for, save_target, worlds_value,
+    WORLDS_ALL, WORLDS_CURRENT, WorldKey, WorldName, WorldPattern, WorldPatterns, base_name,
+    is_part, layout_for, save_target, worlds_value,
 };

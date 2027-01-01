@@ -1416,7 +1416,7 @@ fn a_change_after_a_failed_save_sets_the_choice_again() {
         &mut model,
         Msg::LayoutSaved(Err(LayoutError::Failed("down".to_owned()))),
     );
-    // The layout is the built-in one again, so the next save sets the choice of the device.
+    // The layout is the built-in one again, so the next save sets the choice of the surface.
     let effects = run_command(&mut model, "/block-hide tabs");
     assert!(
         matches!(
@@ -5559,6 +5559,13 @@ fn the_drop_of_the_last_change_takes_a_new_snapshot() {
     drop_change(&model);
     assert_eq!(mu_tui::update_at(&mut model, 0, mu_tui::Msg::Behind), []);
     assert_eq!(rows_of(&mut model, "main"), ["one"]);
+}
+
+#[test]
+fn a_lost_surface_ends_the_client_with_no_question() {
+    let mut model = model();
+    type_text(&mut model, "hi");
+    assert_eq!(model.lose_surface(), [Effect::Quit]);
 }
 
 #[test]

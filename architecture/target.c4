@@ -50,8 +50,8 @@ model {
       description 'It runs on another machine. It takes the link of mu pair, shows the code, and stores the server with the key of the device.'
     }
 
-    deviceVerb = client 'mu device' {
-      description 'It runs on the host or on a device with the scope owner. It lists the host and the paired devices with their presence, renames a device, edits its settings, and revokes a paired device.'
+    deviceVerb = client 'mu device and mu surface' {
+      description 'They run on the host or on a device with the scope owner. They list the devices and their surfaces with their presence, rename a device or a surface, and edit its settings. mu device revokes a paired device, and mu surface removes a surface.'
     }
 
     core = part 'Client core' {
@@ -120,7 +120,7 @@ model {
     }
 
     pairing = part 'Pairing and device registry' {
-      description 'Each device has one ML-DSA-65 key pair and one scope. It has an id that never changes and a name. Only the host of the server pairs a device. A revoked device loses its connections.'
+      description 'Each device has one ML-DSA-65 key pair and one scope. It has an id that never changes and a name, and so does each surface of it. Only the host of the server pairs a device. A revoked device loses its connections and its surfaces. A surface runs in one client at a time.'
     }
 
     input = part 'Input scripts' {
@@ -195,7 +195,7 @@ model {
   }
   mu.pairVerb -> mu.server.api 'starts a pairing'
   mu.joinVerb -> mu.server.listeners.iroh 'asks for a pairing with the token'
-  mu.deviceVerb -> mu.server.api 'reads the devices and their presence, and renames, edits or revokes a device'
+  mu.deviceVerb -> mu.server.api 'reads the devices, the surfaces and their presence, renames or edits one of them, revokes a device, and removes a surface'
 
   player -> mu.macApp 'plays in' {
     #planned
@@ -208,7 +208,7 @@ model {
   }
   player -> mu.pairVerb 'pairs a device'
   player -> mu.joinVerb 'joins a server'
-  player -> mu.deviceVerb 'lists, renames, edits and revokes devices'
+  player -> mu.deviceVerb 'lists, renames, edits and removes devices and surfaces'
   player -> agent 'runs' {
     #planned
   }

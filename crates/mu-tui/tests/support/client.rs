@@ -16,8 +16,8 @@ use mu_client::{
 use mu_config::layout::LayoutFile;
 use mu_config::{Choice, Echo, Kind};
 use mu_model::{
-    CallError, Core, DraftAnswer, DraftStep, FillKind, Input, NextLayout, Port, SearchFrom,
-    SearchKinds, Setup, TypedId,
+    CallError, Core, DraftAnswer, DraftStep, FillKind, Input, NextLayout, OpenedSurface, Port,
+    SearchFrom, SearchKinds, Setup, Surface, SurfaceId, SurfaceNews, TypedId,
 };
 pub use mu_model::{ControlError, LayoutError};
 use mu_proto::{Event, GetClientConfigResponse, SearchLinesResponse, World};
@@ -201,7 +201,7 @@ impl From<mu_model::Effect> for Effect {
             Core::RefreshPlayerNames { world } => Self::RefreshPlayerNames {
                 world: name(&world),
             },
-            Core::FetchConfig => Self::FetchConfig,
+            Core::FetchConfig { .. } => Self::FetchConfig,
             Core::RetryConfig { after } => Self::Wait {
                 after,
                 then: Timer::RetryConfig,
@@ -217,9 +217,12 @@ impl From<mu_model::Effect> for Effect {
                 name,
                 plan,
                 base,
-                then,
+                then: then.map(|then| then.choice),
             },
-            Core::UseLayout { name, choice } => Self::UseLayout { name, choice },
+            Core::UseLayout { name, choice } => Self::UseLayout {
+                name,
+                choice: choice.choice,
+            },
             Core::ListLayouts { next } => Self::ListLayouts { next },
             Core::LearnLayouts => Self::LearnLayouts,
             Core::Draft(step) => Self::Draft(step),
@@ -361,6 +364,14 @@ impl Client {
             configuration: configuration.clone(),
             worlds: worlds.clone(),
             drafts,
+            surface: Ok(OpenedSurface {
+                surface: Surface {
+                    id: SurfaceId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("an id"),
+                    name: "default".to_owned(),
+                },
+                is_new: false,
+                last_world: None,
+            }),
             ..Setup::new(Kind::Tui)
         });
         port.feed(Input::Event(ClientEvent::DeviceName(device.to_owned())));
@@ -526,6 +537,13 @@ impl Client {
         self.feed(Input::Event(event));
         while self.port.take().change.is_some() {}
         self.give(mu_tui::Msg::Behind)
+    }
+
+    /// Tells the core that another client runs its surface now. Gives the effects.
+    pub fn lose_surface(&mut self) -> Vec<Effect> {
+        let lost = SurfaceNews::Lost("default".to_owned());
+        self.feed(Input::Surface(lost));
+        self.drain()
     }
 
     /// Takes the texts of the effects `RecordTyped` since the last call, as pairs of a world and

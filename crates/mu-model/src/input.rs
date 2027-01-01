@@ -4,7 +4,8 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use mu_client::{
-    ClientError, ClientEvent, LayoutVersion, NamedWorld, Refusal, Send, SendAnswer, SendId, WorldId,
+    ClientError, ClientEvent, LayoutVersion, NamedWorld, Refusal, Send, SendAnswer, SendId,
+    SurfaceId, SurfaceNews, WorldId,
 };
 use mu_config::layout::BlockName;
 use mu_config::{Choice, layout::LayoutFile};
@@ -44,6 +45,8 @@ pub enum Input {
     Config(Result<Box<GetClientConfigResponse>, ClientError>),
     /// A message of the watch of the presence.
     Presence(Box<WatchPresenceResponse>),
+    /// What happened to the surface of this client.
+    Surface(SurfaceNews),
     /// The wait of an [`Effect::RetryConfig`] ended.
     RetryConfig,
     /// The wait of an [`Effect::PacedWait`] ended.
@@ -345,6 +348,15 @@ impl DraftAnswer {
     }
 }
 
+/// A choice of a layout in the settings of a surface of this device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SurfaceChoice {
+    /// The surface.
+    pub surface: SurfaceId,
+    /// The entry or the field that names the layout.
+    pub choice: Choice,
+}
+
 /// What the program must do for the state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
@@ -369,7 +381,10 @@ pub enum Effect {
         world: NamedWorld,
     },
     /// Ask the server for the client configuration, and give it back as an [`Input::Config`].
-    FetchConfig,
+    FetchConfig {
+        /// The surface of the configuration, or none for the configuration of the device.
+        surface: Option<SurfaceId>,
+    },
     /// Wait `after`, then give back an [`Input::RetryConfig`].
     RetryConfig {
         /// The wait.
@@ -393,21 +408,20 @@ pub enum Effect {
         plan: LayoutFile,
         /// The version of the file that the save replaces, or none if no file may exist.
         base: Option<LayoutVersion>,
-        /// The choice of the settings of this device that then names the layout, or none if they
-        /// stay as they are.
-        then: Option<Choice>,
+        /// The choice that then names the layout, or none if the settings stay as they are.
+        then: Option<SurfaceChoice>,
         /// The name of the layout that was on the screen.
         started_from: String,
         /// The net renames of blocks, old and new, in their order.
         renames: Vec<(BlockName, BlockName)>,
     },
-    /// Ask the server to set a layout choice of the device layer, and give the result back as an
+    /// Ask the server to set a choice of a layout, and give the result back as an
     /// [`Input::LayoutSaved`].
     UseLayout {
         /// The name of the layout, or none to remove the entry.
         name: Option<String>,
         /// The choice that takes the name.
-        choice: Choice,
+        choice: SurfaceChoice,
     },
     /// Ask the server for the names of the layouts, and give them back as an [`Input::Layouts`].
     ListLayouts {

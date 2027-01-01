@@ -3,7 +3,10 @@
 use std::fmt;
 use std::io;
 
-use mu_client::{ClientError, LayoutVersion, NamedWorld, PortalClient, SaveError, SaveFrom};
+use mu_client::{
+    ClientError, ConfigScope, LayoutVersion, NamedWorld, PortalClient, SaveError, SaveFrom,
+    SettingsOf, SurfaceId,
+};
 use mu_config::layout::BlockName;
 use mu_config::{Choice, Kind, Os};
 use mu_convert::plan_message;
@@ -15,6 +18,7 @@ use crate::drafts::DraftFile;
 use crate::edge::{Picture, PictureAnswer, PictureFailure, PictureResult, SearchKinds};
 use crate::input::{
     CallError, ControlError, DraftStep, Effect, FillKind, Input, LayoutError, SearchFrom,
+    SurfaceChoice,
 };
 
 /// The kind of a task of the client: a call to the server, or a timer of the client.
@@ -201,8 +205,8 @@ impl Calls {
                     refresh_player_names(client, world),
                 );
             }
-            Effect::FetchConfig => {
-                let call = config_of(client, self.kind);
+            Effect::FetchConfig { surface } => {
+                let call = config_of(client, self.kind, surface);
                 self.spawn(Call::Config, call);
             }
             Effect::RetryConfig { after } => self.spawn(Call::Timer, async move {
@@ -228,8 +232,9 @@ impl Calls {
             }
             Effect::UseLayout { name, choice } => self.spawn(Call::Layout, async move {
                 let name = name.as_deref().unwrap_or_default();
-                let used = client.use_layout(name, key_of(&choice)).await;
-                Input::LayoutSaved(used.map(|()| None).map_err(|error| failed(&error)))
+                let of = SettingsOf::Surface(choice.surface);
+                let used = client.use_layout(name, key_of(&choice.choice), of).await;
+                Input::LayoutSaved(used.map(|_| None).map_err(|error| failed(&error)))
             }),
             Effect::ListLayouts { next } => self.spawn(Call::Layout, async move {
                 let names = layout_names(client).await;
@@ -299,20 +304,21 @@ fn save_from(started_from: String, renames: Vec<(BlockName, BlockName)>) -> Save
 }
 
 /// The save of the layout `name` with `plan` over the version `base`. The settings of the
-/// device then name the layout as `then` says.
+/// surface of `then` then name the layout.
 async fn save_layout(
     client: PortalClient,
     name: String,
     plan: mu_proto::Plan,
     base: Option<LayoutVersion>,
-    then: Option<Choice>,
+    then: Option<SurfaceChoice>,
     from: SaveFrom,
 ) -> Input {
-    // The server writes the layout file and the choice of the device in one write.
-    let (for_device, key) = (then.is_some(), then.as_ref().and_then(key_of));
+    // The server writes the layout file and the choice of the surface in one write.
+    let of = then.as_ref().map(|then| SettingsOf::Surface(then.surface));
+    let key = then.as_ref().and_then(|then| key_of(&then.choice));
     let call = async {
         client
-            .save_layout(&name, plan, base.as_ref(), for_device, key, from)
+            .save_layout(&name, plan, base.as_ref(), of, key, from)
             .await
             .map(Some)
             .map_err(|error| match error {
@@ -397,11 +403,13 @@ async fn listed_of(client: PortalClient) -> Input {
     Input::Listed(call.await)
 }
 
-/// The client configuration of `kind` and the OS of the machine.
-async fn config_of(client: PortalClient, kind: Kind) -> Input {
+/// The client configuration of `kind` and the OS of the machine for `surface`, or for the device
+/// with none.
+async fn config_of(client: PortalClient, kind: Kind, surface: Option<SurfaceId>) -> Input {
+    let scope = surface.map_or(ConfigScope::Own, ConfigScope::Surface);
     let call = async {
         client
-            .client_config(kind.name(), Os::current().name(), None)
+            .client_config(kind.name(), Os::current().name(), scope)
             .await
             .map(Box::new)
     };
@@ -658,11 +666,13 @@ mod tests {
             let (_, events) = mpsc::unbounded_channel();
             let (_, presence) = mpsc::unbounded_channel();
             let (reports, _) = mpsc::unbounded_channel();
+            let (opens, _) = mpsc::unbounded_channel();
             let (asked, requests) = mpsc::unbounded_channel();
             let server = FakeServer::new(Talk {
                 events,
                 presence,
                 report_ends: Vec::new(),
+                opens,
                 reports,
                 asked,
             });
@@ -719,6 +729,55 @@ mod tests {
             ),
             "{answer:?}"
         );
+    }
+
+    /// A choice of the field `layout` in the settings of the surface `id`.
+    fn chosen(id: &str) -> SurfaceChoice {
+        SurfaceChoice {
+            surface: SurfaceId::parse(id).expect("an id"),
+            choice: Choice::Default,
+        }
+    }
+
+    #[tokio::test]
+    async fn each_layout_call_names_the_surface() {
+        let mut served = Served::new();
+        served.calls.perform(Effect::UseLayout {
+            name: Some("bare".to_owned()),
+            choice: chosen(ARIA),
+        });
+        let Some(Asked::UseLayout(used)) = served.requests.recv().await else {
+            panic!("no request of UseLayout");
+        };
+        served.calls.perform(Effect::SaveLayout {
+            name: "mine".to_owned(),
+            plan: LayoutFile::default(),
+            base: None,
+            then: Some(chosen(ARIA)),
+            started_from: "default".to_owned(),
+            renames: Vec::new(),
+        });
+        let Some(Asked::SaveLayout(saved)) = served.requests.recv().await else {
+            panic!("no request of SaveLayout");
+        };
+        assert_eq!(
+            (used.name.as_str(), used.surface_id.as_str()),
+            ("bare", ARIA)
+        );
+        assert_eq!((saved.for_device, saved.surface_id.as_str()), (true, ARIA));
+    }
+
+    #[tokio::test]
+    async fn a_fetch_of_the_configuration_names_the_surface() {
+        let mut served = Served::new();
+        for surface in [None, SurfaceId::parse(ARIA)] {
+            served.calls.perform(Effect::FetchConfig { surface });
+            let Some(Asked::GetClientConfig(request)) = served.requests.recv().await else {
+                panic!("no request of GetClientConfig");
+            };
+            let expected = surface.map_or_else(String::new, |id| id.to_string());
+            assert_eq!(request.surface_id, expected);
+        }
     }
 
     #[tokio::test]

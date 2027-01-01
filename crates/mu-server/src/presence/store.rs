@@ -1,5 +1,6 @@
-//! The file of the presence. A lost file costs only the marks of the lines that a person saw, so
-//! it stands beside the journal and not in it. The file names a world by its id, so a rename of a
+//! The file of the presence. A lost file costs only the marks of the lines that a person saw, the
+//! times of the last use and the last world of each surface, so it stands beside the journal and
+//! not in it. The file names a world by its id, so a rename of a
 //! world changes no row.
 
 use std::collections::BTreeMap;
@@ -14,8 +15,9 @@ use mu_identity::private_file::{self, CopiesStay, Kind, PrivateFileError};
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 use rusqlite_migration::{HookResult, M};
 
-use super::Owner;
+use super::{Owner, SurfaceKey};
 use crate::devices::id::DeviceId;
+use crate::devices::surface::SurfaceId;
 
 /// The format 1.
 const FORMAT_1: &str = "
@@ -61,6 +63,17 @@ DELETE FROM records;
 DELETE FROM positions WHERE kind <> 'person';
 ";
 
+/// The format 4, which adds a record of each surface.
+const FORMAT_4: &str = "
+CREATE TABLE surfaces (
+    device_id TEXT NOT NULL,
+    surface_id TEXT NOT NULL,
+    last_used_ms INTEGER NOT NULL,
+    current_world_id TEXT,
+    PRIMARY KEY (device_id, surface_id)
+) STRICT, WITHOUT ROWID;
+";
+
 /// The id of each world that the journal holds, by its name.
 pub(super) type Names = BTreeMap<WorldName, Ulid>;
 
@@ -103,9 +116,9 @@ const BUSY_TIME: Duration = Duration::from_millis(500);
 const APPLICATION_ID: i32 = 0x6d75_7073;
 
 /// The format that this build writes.
-const FORMAT: i64 = 3;
+const FORMAT: i64 = 4;
 
-/// The time of the last use and the id of the current world of a device.
+/// The time of the last use and the id of the current world of a device or of a surface.
 pub(super) type RecordRow = (i64, Option<Ulid>);
 
 /// The state that a file holds.
@@ -113,7 +126,8 @@ pub(super) type RecordRow = (i64, Option<Ulid>);
 pub(super) struct Saved {
     /// The journal of the positions, or none for a file with no write.
     pub(super) journal: Option<Ulid>,
-    pub(super) records: Vec<(DeviceId, i64, Option<Ulid>)>,
+    pub(super) records: Vec<(DeviceId, RecordRow)>,
+    pub(super) surfaces: Vec<(SurfaceKey, RecordRow)>,
     pub(super) positions: Vec<(Owner, Ulid, StreamName, u64)>,
 }
 
@@ -122,6 +136,7 @@ pub(super) struct Saved {
 pub(super) struct Changes {
     pub(super) journal: Ulid,
     pub(super) records: Vec<(DeviceId, Option<RecordRow>)>,
+    pub(super) surfaces: Vec<(SurfaceKey, Option<RecordRow>)>,
     pub(super) positions: Vec<(Owner, Ulid, StreamName, Option<u64>)>,
     /// A revoke ran, so the write deletes the copies of the file.
     pub(super) removal: bool,
@@ -151,7 +166,9 @@ pub(super) fn write(
     names: &Arc<Names>,
     changes: &Changes,
 ) -> Written {
-    let has_rows = !changes.records.is_empty() || !changes.positions.is_empty();
+    let has_rows = !(changes.records.is_empty()
+        && changes.surfaces.is_empty()
+        && changes.positions.is_empty());
     if file.is_none() && has_rows {
         match PresenceFile::open_or_create(path, names) {
             Ok(open) => *file = Some(open),
@@ -196,6 +213,7 @@ fn open_with<T>(
         M::up(FORMAT_1),
         M::up_with_hook(FORMAT_2, to_ids),
         M::up(FORMAT_3),
+        M::up(FORMAT_4),
     ];
     let opened = open(&Kind {
         application_id: APPLICATION_ID,
@@ -217,8 +235,8 @@ fn open_with<T>(
 
 impl PresenceFile {
     /// Opens the file at `path`, or gives none if it is missing. It moves a file of an older format
-    /// to the format of this build, which drops the records of the devices. Only the format 1 needs
-    /// `names`, for the id of each world.
+    /// to the format of this build, which drops the records of the devices of the formats 1 and 2.
+    /// Only the format 1 needs `names`, for the id of each world.
     pub(super) fn open(path: &Path, names: &Arc<Names>) -> Result<Option<Self>, PrivateFileError> {
         let conn = open_with(path, names, private_file::BUSY_TIME, |kind| {
             private_file::open(path, kind)
@@ -274,7 +292,29 @@ impl PresenceFile {
             let world = world
                 .map(|world| world.parse().map_err(|_| damaged()))
                 .transpose()?;
-            records.push((key, last_used_ms, world));
+            records.push((key, (last_used_ms, world)));
+        }
+
+        let query = "SELECT device_id, surface_id, last_used_ms, current_world_id FROM surfaces";
+        let mut statement = self.conn.prepare(query).map_err(self.at())?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>("device_id")?,
+                    row.get::<_, String>("surface_id")?,
+                    row.get("last_used_ms")?,
+                    row.get::<_, Option<String>>("current_world_id")?,
+                ))
+            })
+            .map_err(self.at())?;
+        let mut surfaces = Vec::new();
+        for row in rows {
+            let (device, surface, last_used_ms, world) = row.map_err(self.at())?;
+            let key = DeviceId::parse(&device).zip(SurfaceId::parse(&surface));
+            let world = world
+                .map(|world| world.parse().map_err(|_| damaged()))
+                .transpose()?;
+            surfaces.push((key.ok_or_else(damaged)?, (last_used_ms, world)));
         }
 
         let query = "SELECT kind, key, world_id, stream, seq FROM positions";
@@ -303,6 +343,7 @@ impl PresenceFile {
         Ok(Saved {
             journal,
             records,
+            surfaces,
             positions,
         })
     }
@@ -335,6 +376,26 @@ impl PresenceFile {
                 None => transaction.execute(
                     "DELETE FROM records WHERE kind = ?1 AND key = ?2",
                     params![kind, key],
+                )?,
+            };
+        }
+        for ((device, surface), row) in &changes.surfaces {
+            let (device, surface) = (device.to_string(), surface.to_string());
+            match row {
+                Some((last_used_ms, world)) => transaction.execute(
+                    "INSERT OR REPLACE INTO surfaces
+                     (device_id, surface_id, last_used_ms, current_world_id)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        device,
+                        surface,
+                        last_used_ms,
+                        world.map(|id| id.to_string())
+                    ],
+                )?,
+                None => transaction.execute(
+                    "DELETE FROM surfaces WHERE device_id = ?1 AND surface_id = ?2",
+                    params![device, surface],
                 )?,
             };
         }
@@ -443,6 +504,7 @@ mod tests {
         let changes = Changes {
             journal: Ulid::generate(),
             records: vec![(DeviceId::generate(), None)],
+            surfaces: Vec::new(),
             positions: Vec::new(),
             removal: true,
         };
@@ -458,6 +520,7 @@ mod tests {
         let changes = Changes {
             journal: Ulid::generate(),
             records: vec![(DeviceId::generate(), None)],
+            surfaces: Vec::new(),
             positions: Vec::new(),
             removal: true,
         };

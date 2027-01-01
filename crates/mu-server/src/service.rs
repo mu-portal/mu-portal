@@ -27,13 +27,14 @@ use crate::backup;
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
 use crate::devices::api::iroh_state;
-use crate::devices::id::DeviceId;
+use crate::devices::surface::{Existing, SurfaceId, SurfaceKey};
+use crate::devices::surface_api::{own_surface, surface_id};
 use crate::devices::{self, Devices};
 use crate::host::WorldRecipe;
 use crate::images::Images;
 use crate::migrate::Outcome;
 use crate::presence::{self, Presence};
-use mu_config::{DeviceName, Kind, NameError, Os};
+use mu_config::{Kind, NameError, Os};
 use mu_convert::{group_of, layout_file, plan_message};
 
 use crate::secrets::{
@@ -41,7 +42,7 @@ use crate::secrets::{
 };
 use crate::store::{
     AddWorld, ClientPart, ConflictKind, FileVersion, LayoutStep, NamedLayout, Notice, Reloaded,
-    SaveFrom, SettingsOf, Store, WorldAdded, WorldChange, WriteError, of_device, settings_path,
+    SaveFrom, SettingsId, SettingsOf, Store, WorldAdded, WorldChange, WriteError, named_notice,
 };
 use mu_config::WorldPatterns;
 use mu_config::layout::{
@@ -243,12 +244,28 @@ impl PortalApi {
             }))
     }
 
-    /// The settings of the device that makes the call with `ctx`.
-    fn settings_of(&self, ctx: &RequestContext) -> SettingsOf {
-        match Caller::of(ctx.extensions()).and_then(Caller::id) {
+    /// The settings of the device that makes the call with `ctx`, or of its surface `surface_id`, if
+    /// that is not empty.
+    fn settings_of(
+        &self,
+        ctx: &RequestContext,
+        surface_id: &str,
+    ) -> Result<SettingsOf, ConnectError> {
+        let caller = Caller::of(ctx.extensions());
+        if !surface_id.is_empty() {
+            let surface = own_surface(&self.devices, caller, surface_id)?;
+            return Ok(SettingsOf::surface(&self.devices, surface));
+        }
+        Ok(match caller.and_then(Caller::id) {
             Some(id) => SettingsOf::device(&self.devices, id),
             None => SettingsOf::host(&self.devices),
-        }
+        })
+    }
+
+    /// The surface with the id `id`, of any device.
+    fn surface_with(&self, id: SurfaceId) -> Option<SurfaceKey> {
+        let existing = self.devices.existing().ok()?;
+        existing.surfaces.into_keys().find(|(_, each)| *each == id)
     }
 
     /// The calls of the services.
@@ -260,6 +277,7 @@ impl PortalApi {
         let router = proto::SecretServiceExt::register(Arc::clone(&self), router);
         let router = proto::ServerServiceExt::register(Arc::clone(&self), router);
         let router = proto::DeviceServiceExt::register(Arc::clone(&self), router);
+        let router = proto::SurfaceServiceExt::register(Arc::clone(&self), router);
         proto::PairingServiceExt::register(self, router)
     }
 }
@@ -393,8 +411,8 @@ pub fn event_stream(
     Box::pin(head.chain(events))
 }
 
-/// The configuration of the client of `kind` and `os` in `part`, with the settings of `device`. A
-/// notice about these settings holds the name of `device`. A bad kind or OS is `invalid_argument`,
+/// The configuration of the client of `kind` and `os` in `part`, with the settings of `of`. A notice
+/// about settings holds the name that `names` has for them. A bad kind or OS is `invalid_argument`,
 /// and its message names it. `device_name` is the name of the device of the caller.
 ///
 /// # Errors
@@ -404,23 +422,24 @@ pub fn client_config(
     part: &ClientPart,
     kind: &str,
     os: &str,
-    device: Option<&(DeviceId, DeviceName)>,
+    of: Option<SettingsId>,
+    names: Option<&Existing>,
     device_name: String,
 ) -> Result<proto::GetClientConfigResponse, ConnectError> {
     let refused = |error: NameError| ConnectError::invalid_argument(error.to_string());
     let kind = Kind::parse(kind).map_err(refused)?;
     let os = Os::parse(os).map_err(refused)?;
-    let mut config = part.resolve(kind, os, device.map(|(id, _)| *id));
-    if let Some((id, name)) = device {
-        let settings = settings_path(*id);
-        for notice in &mut config.notices {
-            if notice.path == settings {
-                *notice = of_device(notice.clone(), name);
-            }
-        }
-    }
+    let config = part.resolve(kind, os, of);
+    let notices = config.notices.into_iter();
+    let notices = notices.map(|each| notice(&named_notice(each, names)));
+    let surface_name = match of {
+        Some(SettingsId::Surface(key)) => names.and_then(|names| names.surfaces.get(&key)),
+        Some(SettingsId::Device(_)) | None => None,
+    };
     Ok(proto::GetClientConfigResponse {
         device_name,
+        surface_name: surface_name.map_or_else(String::new, ToString::to_string),
+        notices: notices.collect(),
         store_hash: config.store_hash,
         revision: config.revision,
         echo: config.echo.name().to_owned(),
@@ -436,7 +455,6 @@ pub fn client_config(
         confirm_bindings: config.confirm_bindings.into_iter().map(binding).collect(),
         shadowed_keys: config.shadowed_keys,
         sources: config.sources.into_iter().collect(),
-        notices: config.notices.iter().map(notice).collect(),
         layout_name: config.layout_name,
         layout: plan_message(config.layout).into(),
         layout_version: version_text(config.layout_version.as_ref()),
@@ -777,7 +795,7 @@ pub(crate) fn write_status(error: &WriteError) -> ConnectError {
         WriteError::Refused(reason) => ConnectError::invalid_argument(reason.clone()),
         WriteError::Exists(reason) => ConnectError::already_exists(reason.clone()),
         WriteError::OnlyOnHost(reason) => ConnectError::permission_denied(reason.clone()),
-        WriteError::OtherWorld(_) | WriteError::UnknownDevice => {
+        WriteError::OtherWorld(_) | WriteError::UnknownDevice | WriteError::UnknownSurface => {
             ConnectError::not_found(error.to_string())
         }
         WriteError::State(reason) => ConnectError::failed_precondition(reason.clone()),
@@ -1509,27 +1527,42 @@ impl proto::ViewService for PortalApi {
         request: ServiceRequest<'_, proto::GetClientConfigRequest>,
     ) -> ServiceResult<proto::GetClientConfigResponse> {
         traced(&ctx, async {
+            checked(request.view())?;
+            if !request.device.is_empty() && !request.surface_id.is_empty() {
+                return Err(ConnectError::invalid_argument(
+                    "a request names a device or a surface, and not both",
+                ));
+            }
             let caller = Caller::of(ctx.extensions());
-            // The named device, or the one of the caller. The connection of a paired caller holds
-            // its id. With a device file that fails, the host gets no settings, and a named device
-            // is an error.
-            let (device, is_unknown) = if request.device.is_empty() {
-                let host = || Some(self.devices.host().ok()??.id);
-                let id = caller.and_then(Caller::id).or_else(host);
-                (id.map(|id| (id, self.devices.name_of(caller))), false)
+            // The named device, the named surface, or the device of the caller. The connection of a
+            // paired caller holds its id. With a device file that fails, the host gets no settings,
+            // no surface has the id, and a named device is an error.
+            let (of, is_unknown) = if request.device.is_empty() {
+                let own = || {
+                    let host = || Some(self.devices.host().ok()??.id);
+                    caller.and_then(Caller::id).or_else(host)
+                };
+                let surface = if request.surface_id.is_empty() {
+                    None
+                } else {
+                    self.surface_with(surface_id(request.surface_id)?)
+                };
+                let of = surface.map(SettingsId::Surface);
+                (of.or_else(|| own().map(SettingsId::Device)), false)
             } else {
                 let name = devices::api::device_name(request.device)?;
                 let id = self
                     .devices
                     .id_of(name.as_str())
                     .map_err(|error| ConnectError::failed_precondition(error.to_string()))?;
-                (id.map(|id| (id, name)), id.is_none())
+                (id.map(SettingsId::Device), id.is_none())
             };
             let mut reply = client_config(
                 &self.store.client(),
                 request.kind,
                 request.os,
-                device.as_ref(),
+                of,
+                self.devices.existing().ok().as_ref(),
                 self.devices.name_of(caller).to_string(),
             )?;
             if is_unknown {
@@ -1786,9 +1819,18 @@ impl proto::LayoutService for PortalApi {
         request: ServiceRequest<'_, proto::SaveLayoutRequest>,
     ) -> ServiceResult<proto::SaveLayoutResponse> {
         traced(&ctx, async {
+            checked(request.view())?;
             let request = request.to_owned_message();
             self.mark_world(&request.key);
-            let device = request.for_device.then(|| self.settings_of(&ctx));
+            if !request.for_device && !request.surface_id.is_empty() {
+                return Err(ConnectError::invalid_argument(
+                    "a surface_id needs for_device: the settings of the surface then name the layout",
+                ));
+            }
+            let of = request
+                .for_device
+                .then(|| self.settings_of(&ctx, &request.surface_id))
+                .transpose()?;
             let key = (!request.key.is_empty()).then_some(request.key.as_str());
             let from = SaveFrom {
                 started_from: request.started_from,
@@ -1804,7 +1846,7 @@ impl proto::LayoutService for PortalApi {
                     &request.name,
                     layout_file(&request.plan.into_option().unwrap_or_default()),
                     FileVersion::named(&request.base_version),
-                    device,
+                    of,
                     key,
                     from,
                 )
@@ -1824,6 +1866,7 @@ impl proto::LayoutService for PortalApi {
         request: ServiceRequest<'_, proto::EditLayoutRequest>,
     ) -> ServiceResult<proto::EditLayoutResponse> {
         traced(&ctx, async {
+            checked(request.view())?;
             let request = request.to_owned_message();
             self.mark_world(&request.world);
             let change = change_of(request.change)?;
@@ -1833,7 +1876,7 @@ impl proto::LayoutService for PortalApi {
                 .edit_layout(
                     &request.name,
                     change,
-                    self.settings_of(&ctx),
+                    self.settings_of(&ctx, &request.surface_id)?,
                     world,
                     request.replace_existing,
                 )
@@ -1854,6 +1897,7 @@ impl proto::LayoutService for PortalApi {
                     })
                     .collect(),
                 version: version_text(edited.version.as_ref()),
+                kept_by: edited.kept_by.iter().map(ToString::to_string).collect(),
                 ..Default::default()
             })
         })
@@ -1866,13 +1910,19 @@ impl proto::LayoutService for PortalApi {
         request: ServiceRequest<'_, proto::UseLayoutRequest>,
     ) -> ServiceResult<proto::UseLayoutResponse> {
         traced(&ctx, async {
+            checked(request.view())?;
             self.mark_world(request.key);
             let key = (!request.key.is_empty()).then_some(request.key);
-            self.store
-                .use_layout(self.settings_of(&ctx), request.name, key)
+            let of = self.settings_of(&ctx, request.surface_id)?;
+            let kept_by = self
+                .store
+                .use_layout(of, request.name, key)
                 .await
                 .map_err(|error| write_status(&error))?;
-            Response::ok(proto::UseLayoutResponse::default())
+            Response::ok(proto::UseLayoutResponse {
+                kept_by: kept_by.iter().map(ToString::to_string).collect(),
+                ..Default::default()
+            })
         })
         .await
     }
@@ -2341,7 +2391,10 @@ mod tests {
     use mu_core::{EventKind, FileJournal, MemoryJournal, NewEvent, Source, WorldSetup};
 
     use super::*;
+    use mu_config::SurfaceName;
+
     use crate::access::Scope;
+    use crate::devices::surface::{Opening, Wish};
     use crate::test_api::{Logs, Parts, TestApi, aria, line};
     use proto::__buffa::oneof::get_secret_store_request::Scope as OwnedStoreScope;
 
@@ -3001,6 +3054,56 @@ mod tests {
         assert_eq!(presence.journal, backup);
     }
 
+    #[tokio::test]
+    async fn a_remove_whose_caller_leaves() {
+        let dir = tempfile::tempdir().unwrap();
+        let journal = Arc::new(MemoryJournal::new(16).unwrap());
+        let portal = Portal::start(journal, Vec::new(), Vec::new());
+        let api = api_over(portal, Some(dir.path()));
+        let host = api.devices().host_or_new().unwrap();
+        let wish = Wish {
+            name: SurfaceName::DEFAULT.to_owned(),
+            id: None,
+            client: Ulid::generate(),
+        };
+        let opening = api.devices().open_surface(host.id, &wish).await;
+        let Opening::Open(open) = opening.unwrap() else {
+            panic!("the surface of the test is not open");
+        };
+        let key = open.surface.key();
+        drop(open);
+        let id = SettingsId::Surface(key);
+        let text = "echo = \"hide\"\n".to_owned();
+        let saved = api.store().save_settings(api.devices(), id, text, None);
+        saved.await.unwrap();
+        let request = proto::RemoveSurfaceRequest {
+            device_id: key.0.to_string(),
+            id: key.1.to_string(),
+            ..Default::default()
+        };
+        let body = Bytes::from(request.encode_to_vec());
+        let view = proto::RemoveSurfaceRequest::decode_view(&body).unwrap();
+        let request = ServiceRequest::from_parts(&view, &body);
+        let mut settings = api.store().watch();
+        settings.mark_unchanged();
+        let writes = api.store().held().await;
+        let mut call = Box::pin(proto::SurfaceService::remove_surface(
+            &api,
+            RequestContext::default(),
+            request,
+        ));
+        // The first poll starts the remove, which then waits for the queue of the writes.
+        assert!(futures::poll!(&mut call).is_pending());
+        drop(call);
+        drop(writes);
+        tokio::time::timeout(BOUND, settings.changed())
+            .await
+            .expect("the settings are deleted")
+            .unwrap();
+        assert!(!api.store().has_settings(id));
+        assert!(!api.devices().has_surface(key).unwrap());
+    }
+
     /// A server with the world `alpha/aria` that waits for a restore of its journal file, and the
     /// directory of its files.
     struct Waiting {
@@ -3048,7 +3151,18 @@ mod tests {
         /// stream `main`, as a client sends it that knows the ids of `journal`.
         async fn report(&self, journal: &dyn Journal) {
             let id = journal.world_id(&aria()).unwrap().to_string();
+            let wish = Wish {
+                name: SurfaceName::DEFAULT.to_owned(),
+                id: None,
+                client: Ulid::generate(),
+            };
+            let host = self.api.devices().host_or_new().unwrap();
+            let opening = self.api.devices().open_surface(host.id, &wish).await;
+            let Opening::Open(open) = opening.unwrap() else {
+                panic!("the surface of the test is not open");
+            };
             let report = proto::ReportPresenceRequest {
+                surface_id: open.surface.id.to_string(),
                 journal_id: journal.journal_id().to_string(),
                 positions: vec![proto::ReadPosition {
                     world_id: id.clone(),
@@ -3080,8 +3194,9 @@ mod tests {
             assert_eq!(positions, [(id, "main", 10)]);
             let current: Vec<_> = state
                 .records
-                .iter()
-                .map(|(_, seen)| seen.current_world.as_ref().map(|world| world.id))
+                .devices
+                .values()
+                .map(|seen| seen.current_world.as_ref().map(|world| world.id))
                 .collect();
             assert_eq!(current, [Some(id)]);
         }

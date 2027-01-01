@@ -242,9 +242,101 @@ mod tests {
         let position = ReportPresenceRequest {
             positions: vec![ReadPosition::default()],
             current: Some(NoCurrentWorld::default().into()),
+            surface_id: ID.to_owned(),
             ..Default::default()
         };
         assert_eq!(broken(&position), ["positions[0].world_id: required"]);
+    }
+
+    /// The broken rules of each request about a surface, whose ids are all `id`.
+    fn broken_surface_ids(id: &str) -> [Vec<String>; 6] {
+        let id = || id.to_owned();
+        [
+            broken(&ReportPresenceRequest {
+                surface_id: id(),
+                current: Some(NoCurrentWorld::default().into()),
+                ..Default::default()
+            }),
+            broken(&OpenSurfaceRequest {
+                client_id: id(),
+                ..Default::default()
+            }),
+            broken(&RenameSurfaceRequest {
+                device_id: id(),
+                id: id(),
+                ..Default::default()
+            }),
+            broken(&GetSurfaceSettingsRequest {
+                device_id: id(),
+                id: id(),
+                ..Default::default()
+            }),
+            broken(&SaveSurfaceSettingsRequest {
+                device_id: id(),
+                id: id(),
+                ..Default::default()
+            }),
+            broken(&RemoveSurfaceRequest {
+                device_id: id(),
+                id: id(),
+                ..Default::default()
+            }),
+        ]
+    }
+
+    #[test]
+    fn a_request_about_a_surface_needs_each_id() {
+        for (id, rule) in [("", "required"), ("chat", "string.ulid")] {
+            let of = |field: &str| format!("{field}: {rule}");
+            let both = || vec![of("device_id"), of("id")];
+            let expected = [
+                vec![of("surface_id")],
+                vec![of("client_id")],
+                both(),
+                both(),
+                both(),
+                both(),
+            ];
+            assert_eq!(broken_surface_ids(id), expected);
+        }
+        assert_eq!(broken_surface_ids(ID), [const { Vec::<String>::new() }; 6]);
+    }
+
+    #[test]
+    fn an_optional_id_of_a_surface_can_be_empty() {
+        let broken_with = |id: &str| {
+            let id = || id.to_owned();
+            [
+                broken(&OpenSurfaceRequest {
+                    id: id(),
+                    client_id: ID.to_owned(),
+                    ..Default::default()
+                }),
+                broken(&GetClientConfigRequest {
+                    surface_id: id(),
+                    ..Default::default()
+                }),
+                broken(&SaveLayoutRequest {
+                    surface_id: id(),
+                    ..Default::default()
+                }),
+                broken(&UseLayoutRequest {
+                    surface_id: id(),
+                    ..Default::default()
+                }),
+                broken(&EditLayoutRequest {
+                    surface_id: id(),
+                    ..Default::default()
+                }),
+            ]
+        };
+        for good in ["", ID] {
+            assert_eq!(broken_with(good), [const { Vec::<String>::new() }; 5]);
+        }
+        let of = |field: &str| vec![format!("{field}: string.ulid")];
+        let surface = || of("surface_id");
+        let expected = [of("id"), surface(), surface(), surface(), surface()];
+        assert_eq!(broken_with("chat"), expected);
     }
 
     #[test]
@@ -331,11 +423,15 @@ mod tests {
 
     #[test]
     fn a_choice_with_no_value_breaks_the_rule() {
+        let report = ReportPresenceRequest {
+            surface_id: ID.to_owned(),
+            ..Default::default()
+        };
         assert_eq!(
             (
                 broken(&SearchLinesRequest::default()),
                 broken(&GetSecretStoreRequest::default()),
-                broken(&ReportPresenceRequest::default())
+                broken(&report)
             ),
             (
                 vec!["scope: required".to_owned()],

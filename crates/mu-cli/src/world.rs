@@ -181,9 +181,7 @@ fn listed_as_json(bootstrap: &BootstrapArgs) -> Result<String, String> {
         .iter()
         .map(listed_entry)
         .collect::<Result<Vec<serde_json::Value>, String>>()?;
-    let mut text = serde_json::to_string_pretty(&entries).map_err(|error| error.to_string())?;
-    text.push('\n');
-    Ok(text)
+    crate::print::json_text(&entries)
 }
 
 /// The entry of `world` in the JSON list. A server of an older version of mu gives no id, and a

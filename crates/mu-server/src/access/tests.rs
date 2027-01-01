@@ -22,7 +22,7 @@ use crate::test_api::{Logs, Parts, TestApi, line};
 const BOUND: Duration = Duration::from_secs(15);
 
 /// Each call of the API with the scope that it needs, by the tables of the spec `api-access`.
-const CALLS: [(&str, Scope); 41] = [
+const CALLS: [(&str, Scope); 47] = [
     ("/mu.v1.ViewService/GetServerStatus", Scope::Read),
     ("/mu.v1.ViewService/Subscribe", Scope::Read),
     ("/mu.v1.ViewService/ListWorlds", Scope::Read),
@@ -43,6 +43,7 @@ const CALLS: [(&str, Scope); 41] = [
     ("/mu.v1.LayoutService/SaveLayout", Scope::Play),
     ("/mu.v1.LayoutService/EditLayout", Scope::Play),
     ("/mu.v1.LayoutService/UseLayout", Scope::Play),
+    ("/mu.v1.SurfaceService/OpenSurface", Scope::Play),
     ("/mu.v1.WorldService/AddWorld", Scope::Owner),
     ("/mu.v1.WorldService/RemoveWorld", Scope::Owner),
     ("/mu.v1.WorldService/RenameWorld", Scope::Owner),
@@ -64,6 +65,11 @@ const CALLS: [(&str, Scope); 41] = [
     ("/mu.v1.DeviceService/RenameDevice", Scope::Owner),
     ("/mu.v1.DeviceService/GetDeviceSettings", Scope::Owner),
     ("/mu.v1.DeviceService/SaveDeviceSettings", Scope::Owner),
+    ("/mu.v1.SurfaceService/ListSurfaces", Scope::Owner),
+    ("/mu.v1.SurfaceService/RenameSurface", Scope::Owner),
+    ("/mu.v1.SurfaceService/GetSurfaceSettings", Scope::Owner),
+    ("/mu.v1.SurfaceService/SaveSurfaceSettings", Scope::Owner),
+    ("/mu.v1.SurfaceService/RemoveSurface", Scope::Owner),
 ];
 
 /// The path of each call of `service`.
@@ -177,9 +183,19 @@ async fn a_service_with_no_rule_is_refused() {
     }
 }
 
+/// Each call about the devices and the surfaces that needs the scope `owner`.
+fn owner_calls() -> Vec<&'static str> {
+    let of_surfaces = calls_of("SurfaceService").into_iter();
+    let of_surfaces = of_surfaces.filter(|path| !path.ends_with("/OpenSurface"));
+    calls_of("DeviceService")
+        .into_iter()
+        .chain(of_surfaces)
+        .collect()
+}
+
 #[tokio::test]
 async fn an_owner_device_makes_each_call_about_the_devices() {
-    for path in calls_of("DeviceService") {
+    for path in owner_calls() {
         let answer = checked_by(&Access::new(), path, laptop(Scope::Owner)).await;
         assert!(answer.is_ok(), "{path}");
     }
@@ -188,7 +204,7 @@ async fn an_owner_device_makes_each_call_about_the_devices() {
 #[tokio::test]
 async fn a_lower_scope_makes_no_call_about_the_devices() {
     let access = Access::new();
-    let calls = calls_of("DeviceService").into_iter();
+    let calls = owner_calls().into_iter();
     for (path, scope) in calls.flat_map(|path| [(path, Scope::Read), (path, Scope::Play)]) {
         let error = checked_by(&access, path, laptop(scope)).await.unwrap_err();
         let scope = scope.as_str();

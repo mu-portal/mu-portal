@@ -37,5 +37,10 @@ tracing = { workspace = true }
 ulid = { workspace = true }
 
 [dev-dependencies]
+hyper-util = { workspace = true, features = [
+  "http2",
+  "server-auto",
+  "service",
+] }
 proptest = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

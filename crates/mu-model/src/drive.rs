@@ -4,11 +4,14 @@
 use std::future::pending;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use futures::{FutureExt as _, Stream, StreamExt as _};
 use jiff::tz::TimeZone;
-use mu_client::{ClientEvent, NamedWorld, PortalClient, PresenceState, WorldId};
+use mu_client::{
+    ClientEvent, NamedWorld, OpenSurface, OpenedSurface, PortalClient, PresenceState, WorldId,
+};
 use mu_config::Kind;
 use mu_proto::{GetClientConfigResponse, WatchPresenceResponse};
 use tokio::sync::watch;
@@ -39,11 +42,14 @@ pub struct Setup {
     /// The data directory, which holds the file of the drafts. With none, the core finds no draft
     /// and saves none.
     pub drafts: Option<PathBuf>,
+    /// The surface that the client runs, or why it runs none. A client with no surface chooses no
+    /// layout, and a warning then gives this reason.
+    pub surface: Result<OpenedSurface, String>,
 }
 
 impl Setup {
     /// The setup of a client of `kind` with the clock of the system, the time zone UTC,
-    /// no configuration, no known world and no file of the drafts.
+    /// no configuration, no known world, no file of the drafts and no surface.
     #[must_use]
     pub const fn new(kind: Kind) -> Self {
         Self {
@@ -53,6 +59,7 @@ impl Setup {
             configuration: None,
             worlds: None,
             drafts: None,
+            surface: Err(String::new()),
         }
     }
 }
@@ -67,8 +74,9 @@ pub fn core(setup: Setup) -> (Core, Port) {
         configuration,
         worlds,
         drafts,
+        surface,
     } = setup;
-    let mut state = State::new(zone, configuration, worlds, clock());
+    let mut state = State::new(zone, configuration, worlds, surface, clock());
     state.drafts = Drafts::new(drafts.is_some());
     let shared = Arc::new(Shared::new(state, clock));
     let port = Port {
@@ -100,7 +108,7 @@ pub struct Taken {
 impl Port {
     /// Gives `input` to the core, at the time of its clock.
     pub fn feed(&self, input: Input) {
-        self.shared.state().step(input, self.shared.now());
+        self.shared.feed(input);
     }
 
     /// Takes the effects, and the next change.
@@ -139,33 +147,52 @@ impl Port {
 /// The most inputs that [`drive`] takes before it gives the changes to the listener.
 const INPUTS_MAX: usize = 256;
 
-/// Runs the core of `port` against the server of `client` until a task of it panics, and gives each
-/// change to `listener`. The future makes each call of the server on its own task, so it needs a
-/// runtime. Drop it to stop the core.
+/// Runs the core of `port` against the server of `client` until a task of it panics or
+/// [`Core::close`], and gives each change to `listener`. The future makes each call of the server on
+/// its own task, so it needs a runtime.
+///
+/// It runs `surface`, which is the one of [`Setup::surface`], and reports the use of the client while
+/// that surface is open. After [`Core::close`], it waits a short time for the answer to the last
+/// report. With no surface, it reports nothing.
 ///
 /// It holds no lock while `listener` runs. A listener that is slow slows the read of the events.
-pub async fn drive(port: Port, client: PortalClient, listener: Arc<dyn Listener>) -> Panic {
+///
+/// # Errors
+///
+/// The panic of a task.
+pub async fn drive(
+    port: Port,
+    client: PortalClient,
+    surface: Option<Box<OpenSurface>>,
+    listener: Arc<dyn Listener>,
+) -> Result<(), Panic> {
     let (states, reported) = watch::channel(port.presence());
+    let shared = Arc::clone(&port.shared);
     let caller = client.clone();
-    let clock = port.shared.clock;
-    let reports = async move {
-        caller.report_presence(clock, reported).await;
-        // A server that takes no report does not end the core.
-        pending().await
+    let kept = async move {
+        if let Some(surface) = surface {
+            let tell = |news| {
+                shared.feed(Input::Surface(news));
+                shared.wake.notify_one();
+            };
+            caller
+                .keep_surface(surface, shared.clock, reported, tell)
+                .await;
+        }
+        Ok(())
     };
-    tokio::select! {
-        panic = run(port, client, listener, states) => panic,
-        never = reports => never,
-    }
+    tokio::try_join!(run(port, client, listener, states), kept)?;
+    Ok(())
 }
 
-/// [`drive`] with no report. It gives each new state of the presence to `states`.
+/// [`drive`] with no surface. It gives each new state of the presence to `states`, and drops
+/// `states` at its end.
 async fn run(
     port: Port,
     client: PortalClient,
     listener: Arc<dyn Listener>,
     states: watch::Sender<PresenceState>,
-) -> Panic {
+) -> Result<(), Panic> {
     let events = Box::pin(client.events(None).fuse());
     let hashes = Box::pin(client.config_hashes().fuse());
     let presence = Box::pin(client.presence().fuse());
@@ -187,6 +214,8 @@ async fn run(
         answers,
     };
     loop {
+        // The close is the last call of the client, so what follows holds each call before it.
+        let is_closed = port.shared.closed.load(Ordering::Acquire);
         // The listener can call the core, so the loop ends with no change and no effect.
         loop {
             let Taken { effects, change } = port.take();
@@ -207,6 +236,9 @@ async fn run(
             }
             is_new
         });
+        if is_closed {
+            return Ok(());
+        }
         let first = tokio::select! {
             // A call of the client made changes or effects. A call before this wait left a permit.
             () = port.shared.wake.notified() => continue,
@@ -223,7 +255,7 @@ async fn run(
                     }
                     port.feed(input);
                 }
-                Err(panic) => return panic,
+                Err(panic) => return Err(panic),
             }
             taken += 1;
             next = if taken < INPUTS_MAX {

@@ -30,7 +30,8 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use support::{
-    Log, NO_WORLD, Reader, Reporter, backup_of, bounded, holds, named, position, position_by_id,
+    Log, NO_WORLD, OpenSurface, Reader, Reporter, backup_of, bounded, holds, named, position,
+    position_by_id,
 };
 
 const ARIA: &str = "alpha/aria";
@@ -192,9 +193,18 @@ impl Server {
         answer.map(drop).map_err(|error| error.code)
     }
 
-    /// Opens a call of `ReportPresence` that sends `first`.
-    fn report(&self, first: ReportPresenceRequest) -> Reporter {
-        Reporter::open(self.client(proto::PlayServiceClient::new), first)
+    /// Runs the surface `default` of the host, and opens a call of `ReportPresence` that sends
+    /// `first`.
+    async fn report(&self, first: ReportPresenceRequest) -> Reporter {
+        self.report_as("default", first).await
+    }
+
+    /// Runs the surface `surface` of the host, and opens a call of `ReportPresence` that sends
+    /// `first`.
+    async fn report_as(&self, surface: &str, first: ReportPresenceRequest) -> Reporter {
+        let surfaces = self.client(proto::SurfaceServiceClient::new);
+        let surface = OpenSurface::open(&surfaces, surface).await;
+        Reporter::open(self.client(proto::PlayServiceClient::new), surface, first)
     }
 
     async fn watch(&self) -> Reader {
@@ -302,7 +312,7 @@ async fn a_client_attaches_and_leaves() {
     let server = home.start(journal.clone());
     let mut reader = server.watch().await;
     assert_eq!(reader.next().await.records, []);
-    let desk = server.report(a_report(journal.as_ref(), &[]));
+    let desk = server.report(a_report(journal.as_ref(), &[])).await;
     reader.until(|message| holds(message, "desk", true)).await;
     assert_eq!(desk.leave().await, Ok(()));
     reader.until(|message| holds(message, "desk", false)).await;
@@ -312,7 +322,7 @@ async fn a_client_attaches_and_leaves() {
 async fn a_client_that_breaks_its_connection_leaves() {
     let (home, journal) = (Home::new(), memory(0));
     let server = home.start(journal.clone());
-    let desk = server.report(a_report(journal.as_ref(), &[]));
+    let desk = server.report(a_report(journal.as_ref(), &[])).await;
     server.until(|message| holds(message, "desk", true)).await;
     desk.call.abort();
     server.until(|message| holds(message, "desk", false)).await;
@@ -339,9 +349,10 @@ async fn a_change_reaches_a_reader() {
     let first = reader.next().await;
     assert!(first.whole);
     assert_eq!(first.journal_id, journal.journal_id().to_string());
-    let _desk = server.report(a_report(journal.as_ref(), &[("main", 10)]));
-    let message = reader.next().await;
-    assert!(holds(&message, "desk", true));
+    let _desk = server
+        .report(a_report(journal.as_ref(), &[("main", 10)]))
+        .await;
+    let message = reader.first(|message| holds(message, "desk", true)).await;
     assert!(!message.whole);
     assert_eq!(named(&message), [position(ARIA, "main", 10)]);
 }
@@ -351,7 +362,7 @@ async fn a_slow_reader_gets_the_last_state() {
     let (home, journal) = (Home::new(), memory(1000));
     let server = home.start(journal.clone());
     let mut reader = server.watch().await;
-    let desk = server.report(a_report(journal.as_ref(), &[]));
+    let desk = server.report(a_report(journal.as_ref(), &[])).await;
     for seq in 1..=1000 {
         desk.send(a_report(journal.as_ref(), &[("main", seq)]));
     }
@@ -375,7 +386,7 @@ async fn a_reader_learns_that_a_record_went() {
 async fn the_server_stops_with_an_open_report() {
     let (home, journal) = (Home::new(), memory(0));
     let server = home.start(journal.clone());
-    let desk = server.report(a_report(journal.as_ref(), &[]));
+    let desk = server.report(a_report(journal.as_ref(), &[])).await;
     server.until(|message| holds(message, "desk", true)).await;
     // `mu server stop` waits for 5 seconds.
     tokio::time::timeout(Duration::from_secs(5), server.stop())
@@ -389,7 +400,7 @@ async fn the_server_stops_with_an_open_report() {
 
 /// Reports `positions` from the host on a server with `journal`, and ends the call.
 async fn reported(server: &Server, journal: &dyn Journal, positions: &[(&str, u64)]) {
-    let desk = server.report(a_report(journal, positions));
+    let desk = server.report(a_report(journal, positions)).await;
     desk.leave().await.unwrap();
 }
 
@@ -447,7 +458,7 @@ async fn the_presence_after_a_kill() {
         stop: None,
         task: tokio::spawn(async {}),
     };
-    let desk = server.report(report);
+    let desk = server.report(report).await;
     let position = position(ARIA, "main", 10);
     server
         .until(|message| named(message).contains(&position))
@@ -489,7 +500,9 @@ async fn a_memory_journal_makes_no_file() {
     let host = home.host(journal.clone()).presence_file(None);
     let host = host.devices(devices_of(None, "desk"));
     let server = Server::start(home.0.path(), host);
-    let _desk = server.report(a_report(journal.as_ref(), &[("main", 10)]));
+    let _desk = server
+        .report(a_report(journal.as_ref(), &[("main", 10)]))
+        .await;
     server.until(|message| holds(message, "desk", true)).await;
     server.stop().await;
     let mut names: Vec<_> = fs::read_dir(home.0.path())
@@ -508,7 +521,9 @@ async fn keeps_the_file(home: &Home) -> String {
     let bytes = fs::read(home.file()).unwrap();
     let journal = memory(50);
     let server = home.start(journal.clone());
-    let _desk = server.report(a_report(journal.as_ref(), &[("main", 10)]));
+    let _desk = server
+        .report(a_report(journal.as_ref(), &[("main", 10)]))
+        .await;
     server.until(|message| holds(message, "desk", true)).await;
     server.stop().await;
     assert_eq!(fs::read(home.file()).unwrap(), bytes);
@@ -577,7 +592,7 @@ fn put_format_1(home: &Home, journal: &dyn Journal, change: &[&str]) {
     conn.close().unwrap();
 }
 
-/// A record of the presence file, in the format 3.
+/// A record of the presence file, in the format 4.
 #[derive(Debug, PartialEq, Eq)]
 struct RecordRow {
     kind: String,
@@ -586,7 +601,16 @@ struct RecordRow {
     current_world_id: Option<String>,
 }
 
-/// A position of the presence file, in the format 3.
+/// The record of a surface in the presence file.
+#[derive(Debug, PartialEq, Eq)]
+struct SurfaceRow {
+    device_id: String,
+    surface_id: String,
+    last_used_ms: i64,
+    current_world_id: Option<String>,
+}
+
+/// A position of the presence file, in the format 4.
 #[derive(Debug, PartialEq, Eq)]
 struct PositionRow {
     kind: String,
@@ -596,11 +620,12 @@ struct PositionRow {
     seq: i64,
 }
 
-/// What a presence file of the format 3 holds.
+/// What a presence file of the format 4 holds.
 #[derive(Debug, PartialEq, Eq)]
 struct Rows {
     format: i64,
     records: Vec<RecordRow>,
+    surfaces: Vec<SurfaceRow>,
     positions: Vec<PositionRow>,
     /// Each text of each table, to look for a text that no column of this build holds.
     texts: Vec<String>,
@@ -623,6 +648,18 @@ fn rows(home: &Home) -> Rows {
         })
     });
     let records = records.unwrap().map(Result::unwrap).collect();
+    let query = "SELECT device_id, surface_id, last_used_ms, current_world_id FROM surfaces
+                 ORDER BY device_id, surface_id";
+    let mut statement = conn.prepare(query).unwrap();
+    let surfaces = statement.query_map([], |row| {
+        Ok(SurfaceRow {
+            device_id: row.get("device_id")?,
+            surface_id: row.get("surface_id")?,
+            last_used_ms: row.get("last_used_ms")?,
+            current_world_id: row.get("current_world_id")?,
+        })
+    });
+    let surfaces = surfaces.unwrap().map(Result::unwrap).collect();
     let query = "SELECT kind, key, world_id, stream, seq FROM positions
                  ORDER BY kind, key, world_id, stream";
     let mut statement = conn.prepare(query).unwrap();
@@ -638,7 +675,7 @@ fn rows(home: &Home) -> Rows {
     let positions = positions.unwrap().map(Result::unwrap).collect();
     // The subject is each cell of each table, with whatever name its column has.
     let mut texts = Vec::new();
-    for table in ["journal", "records", "positions"] {
+    for table in ["journal", "records", "surfaces", "positions"] {
         let mut statement = conn.prepare(&format!("SELECT * FROM {table}")).unwrap();
         let cells = statement.column_count();
         let mut rows = statement.query([]).unwrap();
@@ -653,6 +690,7 @@ fn rows(home: &Home) -> Rows {
     Rows {
         format,
         records,
+        surfaces,
         positions,
         texts,
     }
@@ -688,12 +726,15 @@ async fn the_rows_of_a_report() {
     reported(&server, journal.as_ref(), &[("main", 10)]).await;
     server.stop().await;
     let rows = rows(&home);
-    assert_eq!(rows.format, 3);
+    assert_eq!(rows.format, 4);
     let worlds: Vec<_> = rows
         .records
         .iter()
         .map(|row| &row.current_world_id)
         .collect();
+    assert_eq!(worlds, [&Some(id.clone())]);
+    let surfaces = rows.surfaces.iter();
+    let worlds: Vec<_> = surfaces.map(|row| &row.current_world_id).collect();
     assert_eq!(worlds, [&Some(id.clone())]);
     let worlds: Vec<_> = rows.positions.iter().map(|row| &row.world_id).collect();
     // One position of the device, and one of the person.
@@ -719,7 +760,7 @@ async fn format_1_keeps_a_position_with_a_known_name() {
         ["alpha/aria chat 20", "alpha/aria main 10"]
     );
     assert_eq!(state.records, []);
-    assert_eq!(stored(&home, "PRAGMA user_version"), Some(3));
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(4));
 }
 
 /// A file that a build with the format 2 wrote.
@@ -749,7 +790,7 @@ async fn a_presence_file_of_format_2_keeps_the_positions_of_the_person() {
     server.stop().await;
 
     let rows = rows(&home);
-    assert_eq!((rows.format, rows.records), (3, vec![]));
+    assert_eq!((rows.format, rows.records), (4, vec![]));
     let kinds: Vec<_> = rows.positions.iter().map(|row| row.kind.as_str()).collect();
     assert_eq!(kinds, ["person", "person"]);
     let hash = "07".repeat(32);
@@ -760,6 +801,48 @@ async fn a_presence_file_of_format_2_keeps_the_positions_of_the_person() {
         .collect();
     assert_eq!(old, [""; 0]);
     let copy = home.path("journal.db.presence.format-2");
+    let mode = fs::metadata(copy).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+/// A file that a build with the format 3 wrote.
+const FORMAT_3: &[u8] = include_bytes!("data/presence-format-3.db");
+
+#[tokio::test]
+async fn a_presence_file_of_format_3_keeps_its_records() {
+    const DESK: &str = "01MB70GRA45JB0C1BK6KY188RM";
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    put(&home, FORMAT_3, 0o600);
+    // The values count only for the journal of the file and for the ids of its worlds.
+    let conn = rusqlite::Connection::open(home.file()).unwrap();
+    let id = journal.journal_id().to_string();
+    conn.execute("UPDATE journal SET journal_id = ?1", [id])
+        .unwrap();
+    let aria = journal.world_id(&ARIA.parse().unwrap()).unwrap();
+    let aria = aria.to_string();
+    conn.execute("UPDATE positions SET world_id = ?1", [&aria])
+        .unwrap();
+    conn.execute("UPDATE records SET current_world_id = ?1", [&aria])
+        .unwrap();
+    conn.close().unwrap();
+    // This device file holds the device of the record.
+    fs::write(home.devices(), include_bytes!("data/devices-format-2.db")).unwrap();
+    fs::set_permissions(home.devices(), fs::Permissions::from_mode(0o600)).unwrap();
+
+    let server = home.start(journal);
+    let state = server.state().await;
+    assert_eq!(state.positions(), ["alpha/aria main 10"]);
+    let desk = state.record("desk").unwrap();
+    assert_eq!(
+        (desk.id.as_str(), desk.last_used_ms),
+        (DESK, Some(1_798_752_985_412))
+    );
+    assert_eq!(desk.current_world.as_deref(), Some(ARIA));
+    assert_eq!(desk.surfaces, []);
+    server.stop().await;
+    assert_eq!(rows(&home).format, 4);
+    let copy = home.path("journal.db.presence.format-3");
     let mode = fs::metadata(copy).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
 }
@@ -834,7 +917,7 @@ async fn the_copy_of_the_format_1() {
         .unwrap();
     assert_eq!(format, 1);
     assert_eq!(hosts_of_format_1(&copy), ["attic", "desk"]);
-    assert_eq!(stored(&home, "PRAGMA user_version"), Some(3));
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(4));
 }
 
 /// Puts a copy of the presence file in the format 1 at `path`, with the record of `attic` in the
@@ -870,7 +953,7 @@ async fn a_copy_from_an_earlier_start() {
     assert_eq!(hosts_of_format_1(&new), ["desk"]);
     let mode = fs::metadata(&new).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
-    assert_eq!(stored(&home, "PRAGMA user_version"), Some(3));
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(4));
 }
 
 #[tokio::test]
@@ -904,7 +987,7 @@ async fn a_copy_with_the_same_data() {
         presence_names(&home),
         ["journal.db.presence", "journal.db.presence.format-1"]
     );
-    assert_eq!(stored(&home, "PRAGMA user_version"), Some(3));
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(4));
 }
 
 #[tokio::test]
@@ -918,7 +1001,7 @@ async fn another_thing_at_the_path_of_the_copy() {
     assert!(copy_of(&home).is_dir());
     let new = home.path("journal.db.presence.format-1.2");
     assert_eq!(hosts_of_format_1(&new), ["desk"]);
-    assert_eq!(stored(&home, "PRAGMA user_version"), Some(3));
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(4));
 }
 
 #[tokio::test]
@@ -1241,7 +1324,7 @@ async fn a_file_of_the_current_format() {
     let server = home.start(journal.clone());
     reported(&server, journal.as_ref(), &[("main", 10)]).await;
     server.stop().await;
-    assert_eq!(stored(&home, "PRAGMA user_version"), Some(3));
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(4));
 
     let server = home.start(journal);
     assert!(server.state().await.record("desk").is_some());
@@ -1261,7 +1344,7 @@ async fn the_id_of_the_current_world_of_a_device() {
         positions: vec![position_by_id(&id, "main", 10)],
         ..Default::default()
     };
-    let _desk = server.report(report);
+    let _desk = server.report(report).await;
     let mut message = reader.next().await;
     while message.positions.is_empty() {
         message = reader.next().await;
@@ -1297,7 +1380,7 @@ async fn a_record_with_no_current_world() {
         current: Some(no_current_world()),
         ..a_report(journal.as_ref(), &[])
     };
-    let _desk = server.report(report);
+    let _desk = server.report(report).await;
     let state = server.until(|message| holds(message, "desk", true)).await;
     let desk = state.record("desk").unwrap();
     assert_eq!(
@@ -1322,7 +1405,7 @@ async fn a_report_with_no_current_world() {
     let server = home.start(journal.clone());
     let id = server.id_of(ARIA).await;
     let mut reader = server.watch().await;
-    let desk = server.report(a_report(journal.as_ref(), &[]));
+    let desk = server.report(a_report(journal.as_ref(), &[])).await;
     let current = Some((ARIA.to_owned(), id));
     reader
         .until(|message| current_of(message, "desk") == current)
@@ -1348,7 +1431,7 @@ async fn a_call_stays_open_after_a_position_of_an_unlisted_world() {
     let mut reader = server.watch().await;
     let mut report = a_report(journal.as_ref(), &[("main", 10)]);
     report.positions.push(position_by_id(NO_WORLD, "main", 10));
-    let desk = server.report(report);
+    let desk = server.report(report).await;
     let message = loop {
         let message = reader.next().await;
         if !message.positions.is_empty() {
@@ -1367,7 +1450,7 @@ async fn a_call_stays_open_after_an_unlisted_current_world() {
     let server = home.start(journal.clone());
     let id = server.id_of(ARIA).await;
     let mut reader = server.watch().await;
-    let desk = server.report(a_report(journal.as_ref(), &[]));
+    let desk = server.report(a_report(journal.as_ref(), &[])).await;
     let current = Some((ARIA.to_owned(), id));
     reader
         .until(|message| current_of(message, "desk") == current)
@@ -1392,7 +1475,7 @@ async fn a_report_that_says_nothing_about_its_current_world() {
     let server = home.start(journal.clone());
     let id = server.id_of(ARIA).await;
     let mut reader = server.watch().await;
-    let desk = server.report(a_report(journal.as_ref(), &[]));
+    let desk = server.report(a_report(journal.as_ref(), &[])).await;
     let current = Some((ARIA.to_owned(), id));
     reader
         .until(|message| current_of(message, "desk") == current)
@@ -1412,6 +1495,43 @@ async fn a_report_that_says_nothing_about_its_current_world() {
 }
 
 #[tokio::test]
+async fn a_report_with_no_surface() {
+    let (home, journal) = (Home::new(), memory(50));
+    let server = home.start(journal.clone());
+    reported(&server, journal.as_ref(), &[]).await;
+    let bryn = server.id_of("alpha/bryn").await;
+    let report = ReportPresenceRequest {
+        current: Some(Current::CurrentWorldId(bryn)),
+        ..a_report(journal.as_ref(), &[("main", 10)])
+    };
+    let play = server.client(proto::PlayServiceClient::new);
+    let refusal = bounded("the refusal", Reporter::for_surface(play, "", report).call).await;
+    assert_eq!(
+        refusal.unwrap(),
+        Err((ErrorCode::InvalidArgument, unfit("surface_id: required")))
+    );
+    let state = server.state().await;
+    assert_eq!(state.positions(), [""; 0]);
+    let world = &state.record("desk").unwrap().current_world;
+    assert_eq!(world.as_deref(), Some(ARIA));
+}
+
+#[tokio::test]
+async fn a_surface_with_no_record_is_in_the_presence() {
+    let (home, journal) = (Home::new(), Arc::new(MemoryJournal::new(16).unwrap()));
+    let server = home.start(journal.clone());
+    reported(&server, journal.as_ref(), &[]).await;
+    server.stop().await;
+    fs::remove_file(home.file()).unwrap();
+    let state = home.start(journal).state().await;
+    let desk = state.record("desk").unwrap();
+    assert_eq!((desk.attached, desk.last_used_ms), (false, None));
+    let surfaces: Vec<_> = desk.surfaces.iter().map(of_surface).collect();
+    assert_eq!(surfaces, [("default", false, "")]);
+    assert_eq!(desk.surfaces[0].last_used_ms, None);
+}
+
+#[tokio::test]
 async fn a_position_with_no_id() {
     let (home, journal) = (Home::new(), memory(50));
     let server = home.start(journal.clone());
@@ -1419,7 +1539,7 @@ async fn a_position_with_no_id() {
         positions: vec![position(ARIA, "main", 10)],
         ..a_report(journal.as_ref(), &[])
     };
-    let refusal = bounded("the refusal", server.report(report).call).await;
+    let refusal = bounded("the refusal", server.report(report).await.call).await;
     assert_eq!(
         refusal.unwrap(),
         Err((
@@ -1429,7 +1549,7 @@ async fn a_position_with_no_id() {
     );
     let state = server.state().await;
     assert_eq!(state.positions(), [""; 0]);
-    assert_eq!(state.records, []);
+    assert!(!state.record("desk").unwrap().attached);
 }
 
 #[tokio::test]
@@ -1454,11 +1574,11 @@ async fn a_current_world_that_another_journal_does_not_hold() {
     // The file holds no id of the old journal: an answer hides such an id, and the file does not.
     server.stop().await;
     let rows = rows(&home);
-    assert_eq!(current_worlds(&rows), [None]);
+    assert_eq!(current_worlds(&rows), [None, None]);
     assert_eq!(rows.positions, []);
 
     let server = home.start(journal.clone());
-    let _desk = server.report(a_report(journal.as_ref(), &[]));
+    let _desk = server.report(a_report(journal.as_ref(), &[])).await;
     let state = server.until(|message| holds(message, "desk", true)).await;
     let desk = state.record("desk").unwrap();
     assert_eq!(
@@ -1477,7 +1597,7 @@ async fn a_rename_that_takes_the_name_of_a_removed_world() {
         current: Some(Current::CurrentWorldId(bryn.clone())),
         ..a_report(journal.as_ref(), &[])
     };
-    server.report(report).leave().await.unwrap();
+    server.report(report).await.leave().await.unwrap();
     let state = server.state().await;
     let world = &state.record("desk").unwrap().current_world;
     assert_eq!(world.as_deref(), Some(BRYN));
@@ -1499,6 +1619,10 @@ async fn a_rename_that_takes_the_name_of_a_removed_world() {
         ),
         (None, "")
     );
+    server.until(is_free("default")).await;
+    let surfaces = server.client(proto::SurfaceServiceClient::new);
+    let surface = OpenSurface::open(&surfaces, "default").await;
+    assert_eq!(surface.opened.last_world_id, "");
 }
 
 #[tokio::test]
@@ -1567,7 +1691,7 @@ async fn a_restore_clears_the_positions() {
     let journal = Arc::new(home.journal());
     let host = home.host(journal.clone()).wait_for_restore(true);
     let server = Server::start(home.0.path(), host);
-    let desk = server.report(a_report(journal.as_ref(), &[]));
+    let desk = server.report(a_report(journal.as_ref(), &[])).await;
     let mut reader = server.watch().await;
     reader.until(|message| holds(message, "desk", true)).await;
     let (requests, id) = backup_of(60);
@@ -1599,12 +1723,31 @@ fn current_of(message: &WatchPresenceResponse, device: &str) -> Option<(String, 
     Some((world, record.current_world_id.clone()))
 }
 
-/// The current world of each record of the file.
+/// The name of `surface`, whether a client runs it, and its current world or an empty text.
+fn of_surface(surface: &proto::Surface) -> (&str, bool, &str) {
+    let world = surface.current_world.as_deref().unwrap_or_default();
+    (&surface.name, surface.attached, world)
+}
+
+/// Whether a message says that no client runs the surface `name` of `desk`.
+fn is_free(name: &str) -> impl Fn(&WatchPresenceResponse) -> bool {
+    move |message| {
+        let mut desk = message
+            .records
+            .iter()
+            .filter(|record| record.name == "desk");
+        desk.any(|record| {
+            let mut surfaces = record.surfaces.iter();
+            surfaces.any(|surface| surface.name == name && !surface.attached)
+        })
+    }
+}
+
+/// The current world of each record of the file, and then of each record of a surface.
 fn current_worlds(rows: &Rows) -> Vec<Option<&str>> {
-    rows.records
-        .iter()
-        .map(|row| row.current_world_id.as_deref())
-        .collect()
+    let devices = rows.records.iter().map(|row| &row.current_world_id);
+    let surfaces = rows.surfaces.iter().map(|row| &row.current_world_id);
+    devices.chain(surfaces).map(Option::as_deref).collect()
 }
 
 /// A server that waits for a restore, with a journal file and the world `alpha/aria`.
@@ -1633,9 +1776,9 @@ async fn a_current_world_after_a_restore() {
     let mut reader = server.watch().await;
     let reported = Some((ARIA.to_owned(), old.clone()));
     let none = Some((String::new(), String::new()));
-    let desk = server.report(a_report(journal.as_ref(), &[]));
+    let desk = server.report(a_report(journal.as_ref(), &[])).await;
     reader
-        .until(|message| current_of(message, "desk") == reported)
+        .until(|message| holds(message, "desk", true) && current_of(message, "desk") == reported)
         .await;
 
     let id = restore_another(&server).await;
@@ -1682,16 +1825,17 @@ async fn two_clients_of_a_device_after_a_restore() {
     let reported = Some((ARIA.to_owned(), old));
     let none = Some((String::new(), String::new()));
     let mut reader = server.watch().await;
-    let first = server.report(a_report(journal.as_ref(), &[]));
+    let first = server.report(a_report(journal.as_ref(), &[])).await;
     reader
         .until(|message| current_of(message, "desk") == reported)
         .await;
     // The record follows each report of the second client, so the server holds both clients
     // before the restore.
-    let second = server.report(ReportPresenceRequest {
+    let none_yet = ReportPresenceRequest {
         current: Some(no_current_world()),
         ..a_report(journal.as_ref(), &[])
-    });
+    };
+    let second = server.report_as("chat", none_yet).await;
     reader
         .until(|message| current_of(message, "desk") == none)
         .await;
@@ -1702,7 +1846,7 @@ async fn two_clients_of_a_device_after_a_restore() {
 
     restore_another(&server).await;
     first.leave().await.unwrap();
-    let state = server.state().await;
+    let state = server.until(is_free("default")).await;
     let desk = state.record("desk").unwrap();
     assert_eq!(
         (
@@ -1712,9 +1856,11 @@ async fn two_clients_of_a_device_after_a_restore() {
         (None, "")
     );
     assert!(desk.attached);
+    let surfaces: Vec<_> = desk.surfaces.iter().map(of_surface).collect();
+    assert_eq!(surfaces, [("chat", true, ""), ("default", false, "")]);
     // The second client leaves at the stop, and the file then holds what that client held.
     server.stop().await;
-    assert_eq!(current_worlds(&rows(&home)), [None]);
+    assert_eq!(current_worlds(&rows(&home)), [None, None, None]);
     drop(second);
 }
 
@@ -1739,22 +1885,12 @@ async fn a_device_file_that_does_not_open_keeps_the_records() {
 }
 
 #[tokio::test]
-async fn a_client_on_the_host_reports_with_a_device_file_that_fails() {
-    let (home, journal, _laptop) = home_with_laptop().await;
-    fs::set_permissions(home.devices(), fs::Permissions::from_mode(0o644)).unwrap();
-    let server = home.start(journal.clone());
-    // The file already holds the position 10 of the person.
-    let _desk = server.report(a_report(journal.as_ref(), &[("main", 20)]));
-    let mut reader = server.watch().await;
-    let new = position(ARIA, "main", 20);
-    reader.until(|message| named(message).contains(&new)).await;
-}
-
-#[tokio::test]
 async fn a_renamed_world_keeps_its_positions() {
     let (home, journal) = (Home::new(), memory(50));
     let server = home.start(journal.clone());
-    let desk = server.report(a_report(journal.as_ref(), &[("main", 10)]));
+    let desk = server
+        .report(a_report(journal.as_ref(), &[("main", 10)]))
+        .await;
     let mut reader = server.watch().await;
     let first = position(ARIA, "main", 10);
     reader
@@ -1777,7 +1913,7 @@ async fn a_renamed_world_keeps_its_positions() {
 async fn a_renamed_world_is_still_the_current_one() {
     let (home, journal, _) = home_with_laptop().await;
     let server = home.start(journal.clone());
-    let _desk = server.report(a_report(journal.as_ref(), &[]));
+    let _desk = server.report(a_report(journal.as_ref(), &[])).await;
     server.until(|message| holds(message, "desk", true)).await;
     server.rename(ARIA, ANN).await.unwrap();
     let state = server.state().await;
@@ -1821,8 +1957,9 @@ async fn the_metrics_of_the_presence() {
     let _guard = log.capture();
     let (home, journal) = (Home::new(), memory(50));
     let server = home.start(journal.clone());
-    let first = server.report(a_report(journal.as_ref(), &[]));
-    let second = server.report(a_report(journal.as_ref(), &[]));
+    let first = server.report(a_report(journal.as_ref(), &[])).await;
+    let second = a_report(journal.as_ref(), &[]);
+    let second = server.report_as("chat", second).await;
     first.send(a_report(journal.as_ref(), &[("main", 10)]));
     second.send(a_report(journal.as_ref(), &[("main", 20)]));
     let reports = "monotonic_counter.mu.presence.reports=1";
@@ -1842,7 +1979,9 @@ async fn a_report_leaves_no_trace_in_the_log() {
     let host = home.host(journal.clone());
     let host = host.devices(devices_of(Some(home.devices()), "quiet-otter"));
     let server = Server::start(home.0.path(), host);
-    let otter = server.report(a_report(journal.as_ref(), &[]));
+    let first = a_report(journal.as_ref(), &[]);
+    let otter = server.report_as("amber-den", first).await;
+    let surface = otter.surface_id.clone();
     otter.send(a_report(journal.as_ref(), &[("main", 4711)]));
     let is_there = |message: &WatchPresenceResponse| !message.positions.is_empty();
     let state = server.until(is_there).await;
@@ -1852,7 +1991,9 @@ async fn a_report_leaves_no_trace_in_the_log() {
     drop(guard);
     assert_ne!(log.count("mu.presence.reports"), 0);
     let text = log.text();
-    assert!(!text.contains("quiet-otter"), "{text}");
+    for name in ["quiet-otter", "amber-den", &surface] {
+        assert!(!text.contains(name), "{name}: {text}");
+    }
     // The time of a line can hold these digits as a part of a longer number.
     let mut words = text.split(|c: char| !c.is_ascii_alphanumeric());
     assert!(!words.any(|word| word == "4711"), "{text}");

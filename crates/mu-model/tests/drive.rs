@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc as blocking};
 use std::time::Duration;
 
 use futures::future::BoxFuture;
-use mu_client::fake::{FakeServer, Talk};
-use mu_client::{ApiStream, ApiTransport, OpenError, PortalClient};
+use mu_client::fake::{FakeServer, Opening, Talk};
+use mu_client::{ApiStream, ApiTransport, OpenError, PortalClient, SurfaceAnswer};
 use mu_config::Kind;
 use mu_model::{
     Call, Change, Changed, Command, Core, Level, Listener, PaneKey, Panic, SendMode, Sent, Setup,
@@ -16,7 +16,7 @@ use mu_model::{
 use mu_proto::__buffa::oneof::report_presence_request::Current;
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::{
-    Hello, NoCurrentWorld, ReadPosition, ReportPresenceRequest, SubscribeResponse,
+    Hello, NoCurrentWorld, ReadPosition, ReportPresenceRequest, SubscribeResponse, SurfaceOpened,
     WatchPresenceResponse,
 };
 use tokio::sync::mpsc;
@@ -25,7 +25,7 @@ use tokio::time::Instant;
 use tracing::span::{Attributes, Id};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
 
-use support::{ARIA, BRYN, JOURNAL, game_line, id, named, notice, reply};
+use support::{ARIA, BRYN, JOURNAL, SURFACE, game_line, id, named, notice, reply};
 
 mod support;
 
@@ -64,7 +64,7 @@ impl<F: Fn(Change) + Send + Sync> Listener for Run<F> {
 fn started(
     setup: Setup,
     listener: impl Fn(Change) + Send + Sync + 'static,
-) -> (Core, JoinHandle<Panic>) {
+) -> (Core, JoinHandle<Result<(), Panic>>) {
     started_with(Silent, setup, listener)
 }
 
@@ -73,11 +73,44 @@ fn started_with(
     transport: impl ApiTransport,
     setup: Setup,
     listener: impl Fn(Change) + Send + Sync + 'static,
-) -> (Core, JoinHandle<Panic>) {
+) -> (Core, JoinHandle<Result<(), Panic>>) {
     let (core, port) = core(setup);
     let client = PortalClient::over(transport);
-    let driver = tokio::spawn(drive(port, client, Arc::new(Run(listener))));
+    let driver = tokio::spawn(drive(port, client, None, Arc::new(Run(listener))));
     (core, driver)
+}
+
+/// A fake server, and the surfaces that a client opens on it.
+type Served = (FakeServer, mpsc::UnboundedReceiver<Opening>);
+
+/// Starts the driver of the core of `setup` with `listener` against `server`, with the surface
+/// `chat`, whose open comes to `opens`.
+async fn started_on(
+    (server, mut opens): Served,
+    setup: Setup,
+    listener: impl Fn(Change) + Send + Sync + 'static,
+) -> (Core, JoinHandle<Result<(), Panic>>, Opening) {
+    let client = PortalClient::over(server);
+    let open = async {
+        let open = opens.recv().await.expect("the open of the surface");
+        open.say(SurfaceOpened {
+            id: SURFACE.to_owned(),
+            name: "chat".to_owned(),
+            ..Default::default()
+        });
+        open
+    };
+    let (answer, open) = tokio::join!(client.open_surface("chat"), open);
+    let Ok(SurfaceAnswer::Opened(surface)) = answer else {
+        panic!("the surface is not open");
+    };
+    let (core, port) = core(Setup {
+        surface: Ok(surface.opened().clone()),
+        ..setup
+    });
+    let listener = Arc::new(Run(listener));
+    let driver = tokio::spawn(drive(port, client, Some(surface), listener));
+    (core, driver, open)
 }
 
 /// A core whose listener gives each change to the receiver.
@@ -201,7 +234,10 @@ async fn a_panic_of_a_call_ends_the_drive() {
     let (core, driver) = started(setup(), |_| {});
     run(&core, Command::ListWorlds);
     let panic = driver.await.expect("the end of the driver");
-    assert_eq!(panic.to_string(), "the list call panicked");
+    assert_eq!(
+        panic.expect_err("a panic").to_string(),
+        "the list call panicked"
+    );
 }
 
 /// A core against a [`FakeServer`], and the side of the test of its talk.
@@ -209,8 +245,11 @@ struct Talking {
     core: Core,
     presence: mpsc::UnboundedSender<WatchPresenceResponse>,
     reports: mpsc::UnboundedReceiver<ReportPresenceRequest>,
+    driver: JoinHandle<Result<(), Panic>>,
     /// The stream of the events stays open while this lives.
     _events: mpsc::UnboundedSender<SubscribeResponse>,
+    /// The surface stays open while this lives.
+    _open: Opening,
 }
 
 /// A server that ends each call of the reports as `report_ends` says, and the side of the test of
@@ -218,7 +257,7 @@ struct Talking {
 fn fake(
     report_ends: Vec<&'static str>,
 ) -> (
-    FakeServer,
+    Served,
     mpsc::UnboundedSender<SubscribeResponse>,
     mpsc::UnboundedSender<WatchPresenceResponse>,
     mpsc::UnboundedReceiver<ReportPresenceRequest>,
@@ -226,16 +265,18 @@ fn fake(
     let (events, heard_events) = mpsc::unbounded_channel();
     let (presence, heard_presence) = mpsc::unbounded_channel();
     let (sent_reports, reports) = mpsc::unbounded_channel();
+    let (opens, opened) = mpsc::unbounded_channel();
     // No test of this file reads a request of another call.
     let (asked, _) = mpsc::unbounded_channel();
     let server = FakeServer::new(Talk {
         events: heard_events,
         presence: heard_presence,
         report_ends,
+        opens,
         reports: sent_reports,
         asked,
     });
-    (server, events, presence, reports)
+    ((server, opened), events, presence, reports)
 }
 
 /// A core whose server has one line of each world, where the main pane of `alpha/aria` is visible,
@@ -262,9 +303,10 @@ async fn talking(report_ends: Vec<&'static str>) -> Talking {
         clock: tokio_ms,
         ..setup()
     };
-    let (core, _) = started_with(server, setup, move |_| {
+    let woke = move |_| {
         let _ = woke.send(());
-    });
+    };
+    let (core, driver, open) = started_on(server, setup, woke).await;
     while !has_mark(&core, BRYN) {
         wakes.recv().await.expect("a change");
     }
@@ -274,7 +316,9 @@ async fn talking(report_ends: Vec<&'static str>) -> Talking {
         core,
         presence,
         reports,
+        driver,
         _events: events,
+        _open: open,
     }
 }
 
@@ -342,7 +386,35 @@ async fn a_report_with_no_current_world() {
         worlds: None,
         ..setup()
     };
-    let (_core, _) = started_with(server, waiting, |_| {});
+    let (_core, _, _open) = started_on(server, waiting, |_| {}).await;
     let report = reports.recv().await.expect("the first report");
     assert_eq!(report.current, Some(NoCurrentWorld::default().into()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_close_of_a_core_sends_its_last_report() {
+    let mut server = talking(Vec::new()).await;
+    server.reports.recv().await.expect("the first report");
+    run(&server.core, Command::Focus(BRYN.to_owned()));
+    server.core.close();
+    let end = server.driver.await.expect("the end of the driver");
+    assert!(end.is_ok());
+    let mut last = None;
+    while let Some(report) = server.reports.recv().await {
+        last = Some(report);
+    }
+    let last = last.expect("the last report");
+    let bryn = id(BRYN).to_string();
+    assert_eq!(last.current, Some(Current::CurrentWorldId(bryn)));
+    assert_eq!(last.surface_id, SURFACE);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_core_with_no_surface_reports_nothing_and_ends() {
+    let ((server, _opens), _events, _presence, mut reports) = fake(Vec::new());
+    let (core, driver) = started_with(server, setup(), |_| {});
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    core.close();
+    assert!(driver.await.expect("the end of the driver").is_ok());
+    assert!(reports.recv().await.is_none());
 }

@@ -13,12 +13,13 @@ use mu_client::{
     ClientError, ClientEvent, Code, LostCause, NamedWorld, PortalClient, Refusal, ResetCause, Send,
     SendAnswer, StreamsVersion, WorldId,
 };
-use mu_config::Kind;
 use mu_config::layout::{BlockKind, BlockName, Change as LayoutChange, Layout, LayoutFile};
+use mu_config::{Choice, Kind};
 use mu_model::{
     CallError, Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, Listener,
-    NoticeInfo, PaneId, PaneKey, PictureAnswer, PictureFailure, PictureResult, Port, Returned,
-    Seen, SendMode, Sent, Setup, Snapshot, StatePart, TypedId, core, drive,
+    NoticeInfo, OpenedSurface, PaneId, PaneKey, PictureAnswer, PictureFailure, PictureResult, Port,
+    Returned, Seen, SendMode, Sent, Setup, Snapshot, StatePart, Surface, SurfaceChoice, SurfaceId,
+    TypedId, core, drive,
 };
 use mu_proto::{
     Event, EventKind, GetClientConfigResponse, NamedLayout, SearchLinesResponse, Source,
@@ -55,6 +56,29 @@ pub fn named(name: &str) -> NamedWorld {
 
 /// The id of the journal of [`Rig::reset`] and of [`Rig::found`].
 pub const JOURNAL: &str = "i";
+
+/// The id of the surface of a [`Rig`].
+pub const SURFACE: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+
+/// A surface with the id `id` and the name `name` that existed before its open, with no last world.
+pub fn opened(id: &str, name: &str) -> OpenedSurface {
+    OpenedSurface {
+        surface: Surface {
+            id: SurfaceId::parse(id).expect("the id of a surface"),
+            name: name.to_owned(),
+        },
+        is_new: false,
+        last_world: None,
+    }
+}
+
+/// `choice` in the settings of the surface of a [`Rig`].
+pub fn chosen(choice: Choice) -> SurfaceChoice {
+    SurfaceChoice {
+        surface: SurfaceId::parse(SURFACE).expect("the id of a surface"),
+        choice,
+    }
+}
 
 /// The error of a call to a server that is not there.
 pub fn down() -> ClientError {
@@ -113,15 +137,17 @@ impl Rig {
         let (events, heard_events) = mpsc::unbounded_channel();
         let (presence, heard_presence) = mpsc::unbounded_channel();
         let (reports, _) = mpsc::unbounded_channel();
+        let (opens, _) = mpsc::unbounded_channel();
         let (took, asked) = mpsc::unbounded_channel();
         let server = FakeServer::new(Talk {
             events: heard_events,
             presence: heard_presence,
             report_ends: Vec::new(),
+            opens,
             reports,
             asked: took,
         });
-        tokio::spawn(drive(self.port, PortalClient::over(server), listener));
+        tokio::spawn(drive(self.port, PortalClient::over(server), None, listener));
         Served {
             asked,
             _events: events,
@@ -175,11 +201,17 @@ impl Rig {
         rig
     }
 
-    /// A core of `setup` on the device `laptop` at the time 0.
+    /// A core of `setup` on the device `laptop` at the time 0, which runs the surface `default`.
     pub fn of(setup: Setup) -> Self {
+        Self::with_surface(setup, Ok(opened(SURFACE, "default")))
+    }
+
+    /// The core of [`Self::of`] with `surface`.
+    pub fn with_surface(setup: Setup, surface: Result<OpenedSurface, String>) -> Self {
         NOW.set(0);
         let (core, port) = core(Setup {
             clock: || NOW.get(),
+            surface,
             ..setup
         });
         port.feed(Input::Event(ClientEvent::DeviceName("laptop".to_owned())));

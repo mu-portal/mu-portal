@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Output;
 
+use mu_client::{ConfigScope, SettingsOf};
 use mu_fake_server::{Listening, RefusedPort, Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 use support::process::{
@@ -648,7 +649,7 @@ async fn a_moved_value_is_no_change() {
 async fn noticed(server: &ServerProcess) -> (String, bool) {
     let reply = server
         .client()
-        .client_config("tui", "linux", None)
+        .client_config("tui", "linux", ConfigScope::Own)
         .await
         .unwrap();
     let names = reply.notices.iter().any(|notice| {
@@ -665,7 +666,11 @@ async fn a_later_client_gets_the_world_notice() {
     reload(server.socket()).await;
     let after_reload = noticed(&server).await.1;
     // A write reads the directory again, and keeps the notices of the worlds.
-    server.client().use_layout("default", None).await.unwrap();
+    server
+        .client()
+        .use_layout("default", None, SettingsOf::Device)
+        .await
+        .unwrap();
     assert_eq!((after_reload, noticed(&server).await.1), (true, true));
     drop(dir);
 }

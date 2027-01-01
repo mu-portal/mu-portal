@@ -1,11 +1,29 @@
 //! The answer to a question with a yes or a no, from stdin.
 
-use std::io::{self, IsTerminal as _};
+use std::io::{self, IsTerminal as _, Write as _};
 
 use rustix::termios::{QueueSelector, tcflush};
 use tokio::sync::oneshot;
 
 use crate::password::{first_line, is_yes};
+
+/// Asks whether to do `action` to `name`, and says that its settings go if it `has_settings`. Only
+/// `y` and `yes` count as a yes.
+pub(crate) async fn is_wanted(
+    verb: &'static str,
+    action: &str,
+    name: &str,
+    has_settings: bool,
+) -> bool {
+    let settings = if has_settings {
+        " and delete its settings"
+    } else {
+        ""
+    };
+    // A closed stderr hides the question, and the read still works.
+    let _ = write!(io::stderr(), "{action} {name}{settings}? [y/N] ");
+    yes_from_stdin(verb).await
+}
 
 /// Whether the next line of stdin is a yes. What the user typed before the question does not
 /// count on a terminal. If stdin gives no answer, the verb `verb` says so.

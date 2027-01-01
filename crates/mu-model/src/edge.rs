@@ -330,6 +330,8 @@ pub struct Snapshot {
     /// Whether the reason of a failed call of the search or of the lines around a line waits for
     /// [`Core::take_search_failure`](crate::Core::take_search_failure).
     pub search_failed: bool,
+    /// The name of the surface of this client, if another client runs it now. The client must end.
+    pub lost_surface: Option<String>,
 }
 
 /// The kinds of line that a search reads.
@@ -802,6 +804,8 @@ pub enum StatePart {
     /// The sets of streams that the lines of the current world had: a line that reached no pane
     /// gave a new one.
     Streams,
+    /// Another client runs the surface of this client.
+    Surface,
     /// The entries of a history: the fill of a history added texts, a text of another client
     /// joined one, or a Reset cleared a history that held entries. A send and a command give no
     /// such change.
@@ -926,7 +930,7 @@ pub enum Command {
     PaneNext,
     /// Show a block of a stack.
     PaneFront(Front),
-    /// Set the layout of this device to the layout of this name.
+    /// Set the layout of this surface to the layout of this name.
     LayoutUse(String),
     /// Save the layout on the screen under this name.
     LayoutSave(String),
@@ -944,7 +948,7 @@ pub enum Command {
     LayoutEdit(String),
     /// Set the layout of the current world to the layout of this name.
     LayoutUseWorld(String),
-    /// Remove the layout of the current world, so the layout of its game or device shows.
+    /// Remove the layout of the current world, so another layout of the settings shows.
     LayoutForget,
     /// Show the next tab of the pane of this block, after the last tab the tab `all`. With no name,
     /// the pane is the one of [`Seen::scroll`]. If that is none or has no tabs, it is the first pane

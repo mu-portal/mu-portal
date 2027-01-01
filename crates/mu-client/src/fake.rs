@@ -14,6 +14,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo};
 use hyper_util::server::conn::auto;
 use hyper_util::service::TowerToHyperService;
 use mu_proto as proto;
+use proto::__buffa::oneof::open_surface_response::Message as SurfaceMessage;
 use tokio::sync::mpsc;
 
 use crate::{ApiStream, ApiTransport, OpenError};
@@ -30,10 +31,12 @@ pub struct Talk {
     /// The name of the code that ends each call of `ReportPresence` after its first report, in the
     /// order of the calls. A call after the last one stays open.
     pub report_ends: Vec<&'static str>,
+    /// Each call of `OpenSurface`. The test plays its answer.
+    pub opens: mpsc::UnboundedSender<Opening>,
     /// Each report that came.
     pub reports: mpsc::UnboundedSender<proto::ReportPresenceRequest>,
-    /// Each request of `Send`, `Connect`, `SearchLines` and `SaveLayout` that came. The server
-    /// answers each one with an empty message.
+    /// Each request of `Send`, `Connect`, `SearchLines`, `SaveLayout`, `UseLayout` and
+    /// `GetClientConfig` that came. The server answers each one with an empty message.
     pub asked: mpsc::UnboundedSender<Asked>,
 }
 
@@ -49,6 +52,35 @@ pub enum Asked {
     SearchLines(proto::SearchLinesRequest),
     /// A request of `SaveLayout`.
     SaveLayout(proto::SaveLayoutRequest),
+    /// A request of `UseLayout`.
+    UseLayout(proto::UseLayoutRequest),
+    /// A request of `GetClientConfig`.
+    GetClientConfig(proto::GetClientConfigRequest),
+}
+
+/// A call of `OpenSurface` that a [`FakeServer`] took.
+pub struct Opening {
+    /// The request.
+    pub request: proto::OpenSurfaceRequest,
+    answers: mpsc::UnboundedSender<Result<proto::OpenSurfaceResponse, ConnectError>>,
+}
+
+impl Opening {
+    /// Sends `message` on the stream of the call. The stream ends when the test drops this.
+    pub fn say(&self, message: impl Into<SurfaceMessage>) {
+        // A client that ended reads no message.
+        let _ = self.answers.send(Ok(proto::OpenSurfaceResponse {
+            message: Some(message.into()),
+            ..Default::default()
+        }));
+    }
+
+    /// Ends the stream of the call with the code of the name `code`.
+    pub fn refuse(self, code: &str) {
+        let code = code.parse().unwrap_or(ErrorCode::Unknown);
+        let error = ConnectError::new(code, "the refusal of the test server");
+        let _ = self.answers.send(Err(error));
+    }
 }
 
 /// A server that plays one [`Talk`]. It is the transport to itself.
@@ -62,6 +94,7 @@ impl FakeServer {
             events,
             presence,
             report_ends,
+            opens,
             reports,
             asked,
         } = talk;
@@ -82,6 +115,12 @@ impl FakeServer {
                     Response::ok(proto::ReportPresenceResponse::default())
                 }
             };
+        let open = move |_: RequestContext, request: proto::OpenSurfaceRequest| {
+            let (answers, messages_of_call) = mpsc::unbounded_channel();
+            // A test that plays no surface drops the receiver, and the stream ends with no message.
+            let _ = opens.send(Opening { request, answers });
+            std::future::ready(Response::ok(messages(messages_of_call).boxed()))
+        };
         let (view, play) = (
             proto::VIEW_SERVICE_SUBSCRIBE_SPEC.service(),
             proto::PLAY_SERVICE_REPORT_PRESENCE_SPEC.service(),
@@ -96,6 +135,11 @@ impl FakeServer {
                 view,
                 proto::VIEW_SERVICE_WATCH_PRESENCE_SPEC.method(),
                 streaming_handler_fn(once::<proto::WatchPresenceRequest, _>(presence)),
+            )
+            .route_server_stream(
+                proto::SURFACE_SERVICE_OPEN_SURFACE_SPEC.service(),
+                proto::SURFACE_SERVICE_OPEN_SURFACE_SPEC.method(),
+                streaming_handler_fn(open),
             )
             .route_client_stream(
                 play,
@@ -124,11 +168,27 @@ impl FakeServer {
                 )),
             )
             .route(
+                view,
+                proto::VIEW_SERVICE_GET_CLIENT_CONFIG_SPEC.method(),
+                handler_fn(taken::<_, proto::GetClientConfigResponse>(
+                    asked.clone(),
+                    Asked::GetClientConfig,
+                )),
+            )
+            .route(
                 proto::LAYOUT_SERVICE_SAVE_LAYOUT_SPEC.service(),
                 proto::LAYOUT_SERVICE_SAVE_LAYOUT_SPEC.method(),
                 handler_fn(taken::<_, proto::SaveLayoutResponse>(
-                    asked,
+                    asked.clone(),
                     Asked::SaveLayout,
+                )),
+            )
+            .route(
+                proto::LAYOUT_SERVICE_USE_LAYOUT_SPEC.service(),
+                proto::LAYOUT_SERVICE_USE_LAYOUT_SPEC.method(),
+                handler_fn(taken::<_, proto::UseLayoutResponse>(
+                    asked,
+                    Asked::UseLayout,
                 )),
             );
         Self(ConnectRpcService::new(router))

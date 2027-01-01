@@ -1,4 +1,4 @@
-// The scope that each service of the API needs. The scope "owner" is in "play", and "play" is
+// The scope that each service of the API needs, and for the surfaces the scope of each call. The scope "owner" is in "play", and "play" is
 // in "read". Cedar refuses each call that no rule permits.
 //
 // Write no `forbid` here: Cedar skips a rule whose evaluation fails, and a skipped `forbid`
@@ -14,7 +14,11 @@ permit (
 @id("play")
 permit (
   principal in Scope::"play",
-  action in [Action::"mu.v1.PlayService", Action::"mu.v1.LayoutService"],
+  action in [
+    Action::"mu.v1.PlayService",
+    Action::"mu.v1.LayoutService",
+    Action::"mu.v1.SurfaceService/OpenSurface"
+  ],
   resource
 );
 
@@ -25,7 +29,12 @@ permit (
     Action::"mu.v1.WorldService",
     Action::"mu.v1.SecretService",
     Action::"mu.v1.DeviceService",
-    Action::"mu.v1.ServerService"
+    Action::"mu.v1.ServerService",
+    Action::"mu.v1.SurfaceService/ListSurfaces",
+    Action::"mu.v1.SurfaceService/RenameSurface",
+    Action::"mu.v1.SurfaceService/GetSurfaceSettings",
+    Action::"mu.v1.SurfaceService/SaveSurfaceSettings",
+    Action::"mu.v1.SurfaceService/RemoveSurface"
   ],
   resource
 );

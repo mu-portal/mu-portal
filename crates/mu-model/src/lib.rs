@@ -47,9 +47,9 @@ pub use edge::{
 };
 pub use input::{
     CallError, ControlError, DraftAnswer, DraftStep, Effect, FillKind, Input, LayoutError,
-    NextLayout, ReadError, SearchFrom, TypedId, UnsavedDrafts,
+    NextLayout, ReadError, SearchFrom, SurfaceChoice, TypedId, UnsavedDrafts,
 };
-pub use mu_client::{NamedWorld, WorldId};
+pub use mu_client::{NamedWorld, OpenedSurface, Surface, SurfaceId, SurfaceNews, WorldId};
 pub use mu_convert::{layout_file, output_group, plan_message};
 pub use mu_drafts::{Draft, DraftHolder, DraftId, ListedDraft};
 pub use state::drafts::{DRAFT_MAX, draft_too_large, over_draft_max};

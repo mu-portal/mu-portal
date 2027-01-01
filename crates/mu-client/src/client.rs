@@ -22,7 +22,7 @@ use crate::events::Items;
 use crate::limit::{CALL_LIMIT, within};
 use crate::telemetry::{Named, Opened, call_span, ended, no_answer, open_span, opened};
 use crate::transport::{ApiStream, ApiTransport, NotAccepted, OpenError, UnixTransport};
-use crate::{ClientError, Code, DeviceId, NamedWorld, SaveError, SendAnswer, WorldId};
+use crate::{ClientError, Code, DeviceId, NamedWorld, SaveError, SendAnswer, SurfaceId, WorldId};
 
 pub(crate) type Transport = SharedHttp2Connection;
 pub(crate) type Events = ServerStream<
@@ -44,6 +44,11 @@ pub(crate) type Pairings = ServerStream<
     proto::__buffa::view::OpenPairingResponseView<'static>,
 >;
 
+pub(crate) type Surfaces = ServerStream<
+    <Transport as connectrpc::client::ClientTransport>::ResponseBody,
+    proto::__buffa::view::OpenSurfaceResponseView<'static>,
+>;
+
 /// The client of one server, over an [`ApiTransport`]. Its copies share one connection.
 #[derive(Clone)]
 pub struct PortalClient {
@@ -62,6 +67,38 @@ pub(crate) struct Services {
     server: proto::ServerServiceClient<Transport>,
     pairing: proto::PairingServiceClient<Transport>,
     device: proto::DeviceServiceClient<Transport>,
+    pub(crate) surface: proto::SurfaceServiceClient<Transport>,
+}
+
+/// Whose configuration a client asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigScope<'a> {
+    /// The one of the device of this client.
+    Own,
+    /// The one of the device with this name.
+    Device(&'a str),
+    /// The one of a surface.
+    Surface(SurfaceId),
+}
+
+/// The settings that a call for a layout changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsOf {
+    /// The settings of the device of this client.
+    Device,
+    /// The settings of a surface of the device of this client.
+    Surface(SurfaceId),
+}
+
+impl SettingsOf {
+    /// The id of the surface as a request holds it. It is empty for the device.
+    #[must_use]
+    pub fn surface_id(self) -> String {
+        match self {
+            Self::Device => String::new(),
+            Self::Surface(id) => id.to_string(),
+        }
+    }
 }
 
 /// What a save of a layout says about the change that it saves.
@@ -101,7 +138,8 @@ impl PortalClient {
             secret: proto::SecretServiceClient::new(connection.clone(), config.clone()),
             server: proto::ServerServiceClient::new(connection.clone(), config.clone()),
             pairing: proto::PairingServiceClient::new(connection.clone(), config.clone()),
-            device: proto::DeviceServiceClient::new(connection, config),
+            device: proto::DeviceServiceClient::new(connection.clone(), config.clone()),
+            surface: proto::SurfaceServiceClient::new(connection, config),
         };
         Self {
             services: Arc::new(services),
@@ -136,7 +174,7 @@ impl PortalClient {
     }
 
     /// Runs one call that gives one answer, under the limit of the client.
-    async fn call<T>(
+    pub(crate) async fn call<T>(
         &self,
         spec: Spec,
         world: Option<Named<'_>>,
@@ -424,8 +462,7 @@ impl PortalClient {
         Ok(())
     }
 
-    /// The configuration of the client of `kind` and `os` on the device with the name `device`, or
-    /// on the device of this client.
+    /// The configuration of the client of `kind` and `os` for `scope`.
     ///
     /// # Errors
     ///
@@ -434,12 +471,18 @@ impl PortalClient {
         &self,
         kind: &str,
         os: &str,
-        device: Option<&str>,
+        scope: ConfigScope<'_>,
     ) -> Result<proto::GetClientConfigResponse, ClientError> {
+        let (device, surface_id) = match scope {
+            ConfigScope::Own => (String::new(), String::new()),
+            ConfigScope::Device(name) => (name.to_owned(), String::new()),
+            ConfigScope::Surface(id) => (String::new(), id.to_string()),
+        };
         let request = proto::GetClientConfigRequest {
             kind: kind.to_owned(),
             os: os.to_owned(),
-            device: device.unwrap_or_default().to_owned(),
+            device,
+            surface_id,
             ..Default::default()
         };
         Ok(self
@@ -750,9 +793,8 @@ impl PortalClient {
     }
 
     /// Writes the layout file `name` with `plan`, which started from the version `base` of the
-    /// file, or from no file. With `for_device`, the settings of the device of this client then
-    /// name the layout, for the entry `key` if one is given. It gives the version of the file that
-    /// the server wrote.
+    /// file, or from no file. The settings of `then`, if given, then name the layout, for the entry
+    /// `key` if one is given. It gives the version of the file that the server wrote.
     ///
     /// # Errors
     ///
@@ -763,14 +805,15 @@ impl PortalClient {
         name: &str,
         plan: proto::Plan,
         base: Option<&LayoutVersion>,
-        for_device: bool,
+        then: Option<SettingsOf>,
         key: Option<&str>,
         from: SaveFrom,
     ) -> Result<LayoutVersion, SaveError> {
         let request = proto::SaveLayoutRequest {
             name: name.to_owned(),
             plan: plan.into(),
-            for_device,
+            for_device: then.is_some(),
+            surface_id: then.map_or_else(String::new, SettingsOf::surface_id),
             key: key.unwrap_or_default().to_owned(),
             base_version: base.map_or_else(String::new, |base| base.as_str().to_owned()),
             started_from: from.started_from,
@@ -799,25 +842,33 @@ impl PortalClient {
         }
     }
 
-    /// Sets the layout of the device of this client to `name`. With `key`, a world name or the name
-    /// of a game, it sets that entry, and an empty `name` removes the entry.
+    /// Sets the layout in the settings `of` to `name`. With `key`, a world name or the name of a
+    /// game, it sets that entry, and an empty `name` removes the entry. It gives the names of the
+    /// surfaces of the device that keep their own choice.
     ///
     /// # Errors
     ///
     /// A [`ClientError`] if the call fails.
-    pub async fn use_layout(&self, name: &str, key: Option<&str>) -> Result<(), ClientError> {
+    pub async fn use_layout(
+        &self,
+        name: &str,
+        key: Option<&str>,
+        of: SettingsOf,
+    ) -> Result<Vec<String>, ClientError> {
         let request = proto::UseLayoutRequest {
             name: name.to_owned(),
             key: key.unwrap_or_default().to_owned(),
+            surface_id: of.surface_id(),
             ..Default::default()
         };
-        self.call(
-            proto::LAYOUT_SERVICE_USE_LAYOUT_SPEC,
-            world_of(key),
-            self.services.layout.use_layout(request),
-        )
-        .await?;
-        Ok(())
+        let answer = self
+            .call(
+                proto::LAYOUT_SERVICE_USE_LAYOUT_SPEC,
+                world_of(key),
+                self.services.layout.use_layout(request),
+            )
+            .await?;
+        Ok(answer.into_owned().kept_by)
     }
 
     /// Applies one change to a layout, and saves the result.
@@ -1026,7 +1077,8 @@ impl PortalClient {
         Ok(())
     }
 
-    /// Removes the paired device `id` with its settings, and ends its connections.
+    /// Removes the paired device `id` with its surfaces and the settings of each, and ends its
+    /// connections.
     ///
     /// # Errors
     ///

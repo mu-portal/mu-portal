@@ -5,7 +5,7 @@ package mu.v1;
 import "buf/validate/validate.proto";
 
 // The API of the mu server. Each service needs one scope of its caller, and the policy of
-// `mu-server` holds which one.
+// `mu-server` holds which one. Only the calls of `SurfaceService` need two different scopes.
 
 // The calls that change no world, no layout and no configuration. They give the state of the
 // server and its worlds, the event stream, the journal, the pictures, the client configuration
@@ -28,8 +28,9 @@ service ViewService {
   // the player sent and the texts that the player typed. The call changes nothing.
   rpc SearchLines(SearchLinesRequest) returns (SearchLinesResponse);
 
-  // Returns the configuration of one client: its layers merged from the defaults to the device. It
-  // is the configuration of the device of the caller, or of the device that the request names.
+  // Returns the configuration of one client: its layers merged from the defaults to the surface. It
+  // is the configuration of the device of the caller, or of the device or the surface that the
+  // request names. A request that names both is `invalid_argument`.
   rpc GetClientConfig(GetClientConfigRequest) returns (GetClientConfigResponse);
 
   // Streams the current store hash, the count of the changes of the list of the worlds and the
@@ -73,24 +74,28 @@ service PlayService {
 
   // Reports the use of one client. The device of the client is attached from the first report to
   // the end of the call. The server ends the call when it stops. The connection says which device
-  // it is, and for a caller on the Unix socket it is the host. For a report that breaks a rule of
-  // the schema, the code is `invalid_argument`, and the call ends. The server ignores each other
-  // value that it cannot use, such as the id of a world that it does not list, and takes the rest
-  // of the report.
+  // it is, and for a caller on the Unix socket it is the host. The first report says which surface
+  // the client runs, and a surface that the device does not have is `not_found`. For a report that
+  // breaks a rule of the schema, the code is `invalid_argument`, and the call ends. The server
+  // ignores each other value that it cannot use, such as the id of a world that it does not list,
+  // and takes the rest of the report.
   rpc ReportPresence(stream ReportPresenceRequest) returns (ReportPresenceResponse);
 }
 
 // The calls that write a layout or choose one. They need the scope `play`. Each of them can write
-// the settings of the device of the caller, and it writes the settings of no other device. More than
-// one device can use the same layout file.
+// the settings of the device of the caller or of one surface of it, and it writes the settings of no
+// other device. A surface that the device does not have is `not_found`, and then the call writes
+// nothing. More than one device and more than one surface can use the same layout file.
 service LayoutService {
-  // Writes a layout file. The settings of the device of the caller then can name the layout.
+  // Writes a layout file. The settings of the device of the caller, or of a surface of it, then can
+  // name the layout.
   rpc SaveLayout(SaveLayoutRequest) returns (SaveLayoutResponse);
 
   // Applies one change to a layout, and saves the result.
   rpc EditLayout(EditLayoutRequest) returns (EditLayoutResponse);
 
-  // Sets the layout of the device of the caller, or of one world or one game for that device.
+  // Sets the layout of the device of the caller or of a surface of it, or of one world or one game
+  // for that device or that surface.
   rpc UseLayout(UseLayoutRequest) returns (UseLayoutResponse);
 }
 
@@ -201,11 +206,44 @@ service DeviceService {
   // that changed since `base_version` are `failed_precondition`. Both write nothing.
   rpc SaveDeviceSettings(SaveDeviceSettingsRequest) returns (SaveDeviceSettingsResponse);
 
-  // Removes a paired device with its settings, and ends its connections. The host and the device of
-  // the caller are `failed_precondition`, and they stay. If a copy of the device file from an older
-  // format or the settings stay, the device is revoked, and the answer is `failed_precondition`
-  // with a text that says so and names the file.
+  // Removes a paired device with its surfaces and the settings of each, and ends its connections.
+  // The host and the device of the caller are `failed_precondition`, and they stay. If a copy of the
+  // device file from an older format or the settings stay, the device is revoked, and the answer is
+  // `failed_precondition` with a text that says so and names the file.
   rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
+}
+
+// The calls about the surfaces. A surface is one running client of a device with its own settings.
+// `OpenSurface` needs the scope `play`, and each other call needs the scope `owner`. If the server
+// cannot read its device file, each call is refused with `failed_precondition` and a text that names
+// the file. Each call but the first two names a surface by its id and by the id of its device. An
+// unknown pair is `not_found`, and a text that is no id is `invalid_argument`.
+service SurfaceService {
+  // Runs a surface of the device of the caller as long as the stream is open. If the device has no
+  // surface with the name, the server makes it. The host becomes a device here. If another client
+  // runs the surface, the one message is `in_use`. The server ends the stream when it stops, and
+  // after a revoke of the device.
+  rpc OpenSurface(OpenSurfaceRequest) returns (stream OpenSurfaceResponse);
+
+  // Returns each surface of each device, in the order of the device names and then of the surface
+  // names.
+  rpc ListSurfaces(ListSurfacesRequest) returns (ListSurfacesResponse);
+
+  // Gives a surface another name, also while a client runs it. A name that another surface of the
+  // device has is `already_exists`, and a bad name is `invalid_argument`.
+  rpc RenameSurface(RenameSurfaceRequest) returns (RenameSurfaceResponse);
+
+  // Returns the text of the settings of a surface, also of settings that the server does not use.
+  rpc GetSurfaceSettings(GetSurfaceSettingsRequest) returns (GetSurfaceSettingsResponse);
+
+  // Writes the settings of a surface and applies them. Bad settings are `invalid_argument`. Settings
+  // that changed since `base_version` are `failed_precondition`. Both write nothing.
+  rpc SaveSurfaceSettings(SaveSurfaceSettingsRequest) returns (SaveSurfaceSettingsResponse);
+
+  // Removes a surface with its settings and its presence record. A surface that a client runs is
+  // `failed_precondition`, and it stays. If the settings stay, the surface is removed, and the
+  // answer is `failed_precondition` with a text that says so and names the file.
+  rpc RemoveSurface(RemoveSurfaceRequest) returns (RemoveSurfaceResponse);
 }
 
 // `from_seq` is the first sequence number that the client wants. 0 and 1
@@ -456,6 +494,12 @@ message GetClientConfigRequest {
   // The name of the device to show. Empty for the device of the caller. For a name that no device
   // has, the answer holds no settings of a device, and one more notice says so.
   string device = 3;
+  // The id of the surface to show: a ULID as text. Empty for no surface. For an id that no surface
+  // has, the answer holds the settings of the device of the caller and an empty `surface_name`.
+  string surface_id = 4 [
+    (buf.validate.field).string.ulid = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
 }
 
 message GetClientConfigResponse {
@@ -513,8 +557,11 @@ message GetClientConfigResponse {
   EditorCounts editor_counts = 24;
   // The name of the device of the caller, also in an answer about another device.
   string device_name = 25;
+  // The name of the surface that the request names. Empty for a request that names none, and for an
+  // id that no surface has.
+  string surface_name = 26;
   // The ways in which the client notifies about a line. A way that is off does not show.
-  Notify notify = 26;
+  Notify notify = 27;
 }
 
 // The table `[notify]` of a client: the ways in which it notifies about a line.
@@ -743,8 +790,15 @@ message SaveLayoutRequest {
   repeated Rename renames = 6;
   // The name of the layout that the player changed. Empty for `name`.
   string started_from = 7;
-  // Whether the settings of the device of the caller then name the layout.
+  // Whether the settings of the device of the caller, or of its surface `surface_id`, then name the
+  // layout.
   bool for_device = 8;
+  // The id of the surface whose settings then name the layout: a ULID as text. Empty for the
+  // settings of the device. It needs `for_device`.
+  string surface_id = 9 [
+    (buf.validate.field).string.ulid = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
 }
 
 message SaveLayoutResponse {
@@ -769,9 +823,18 @@ message UseLayoutRequest {
   // A world name or the name of a game, for an entry of `[world-layouts]`. Empty for the field
   // `layout`.
   string key = 3;
+  // The id of the surface to set: a ULID as text. Empty for the settings of the device.
+  string surface_id = 4 [
+    (buf.validate.field).string.ulid = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
 }
 
-message UseLayoutResponse {}
+message UseLayoutResponse {
+  // The name of each surface of the device whose own settings hold the same field or the same
+  // entry, so that the call does not change what it shows. Empty for a call that names a surface.
+  repeated string kept_by = 1;
+}
 
 message EditLayoutRequest {
   // The name of the layout to change.
@@ -803,6 +866,12 @@ message EditLayoutRequest {
   }
   // Whether a change of a built-in layout may replace a layout file that has the new name.
   bool replace_existing = 12;
+  // The id of the surface whose choice a change of a built-in layout sets: a ULID as text. Empty for
+  // the settings of the device.
+  string surface_id = 14 [
+    (buf.validate.field).string.ulid = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
 }
 
 message SizeChange {
@@ -840,6 +909,8 @@ message EditLayoutResponse {
   LeftoverTable leftover = 5;
   // Each size of the layout that the edit could not keep.
   repeated LostSize lost = 6;
+  // As in `UseLayoutResponse`. Empty for a change that sets no choice.
+  repeated string kept_by = 7;
 }
 
 // A size of a layout that an edit dropped.
@@ -1049,8 +1120,8 @@ message Device {
   bool on_host = 6;
   // Whether a client of the device reports now.
   bool attached = 7;
-  // The time of the last use, in milliseconds since the Unix epoch. None for a paired device that
-  // never attached.
+  // The time of the last use, in milliseconds since the Unix epoch. None for a device with no record
+  // of its use.
   optional int64 last_used_ms = 8;
   // The current world of the client that was used last.
   optional string current_world = 9;
@@ -1058,7 +1129,7 @@ message Device {
   string current_world_id = 10;
   // The id of the device: a ULID as text. It never changes.
   string id = 11;
-  // Whether the device has settings of its own.
+  // Whether the device or one of its surfaces has settings. A revoke of the device deletes them.
   bool has_settings = 12;
 }
 
@@ -1105,6 +1176,132 @@ message RevokeDeviceRequest {
 
 message RevokeDeviceResponse {}
 
+// A surface of a device, and what the server keeps about its use.
+message Surface {
+  // The name of the device.
+  string device = 1;
+  // The id of the device: a ULID as text.
+  string device_id = 2;
+  string name = 3;
+  // The id of the surface: a ULID as text. It never changes.
+  string id = 4;
+  // Whether a client runs the surface now.
+  bool attached = 5;
+  // The time of the last use, in milliseconds since the Unix epoch. None for a surface that the
+  // server has no presence record of.
+  optional int64 last_used_ms = 6;
+  // The last current world of the surface.
+  optional string current_world = 7;
+  // The id of `current_world`: a ULID as text. Empty for no current world.
+  string current_world_id = 8;
+  // Whether the surface has settings, also ones that the server cannot read. Only `ListSurfaces`
+  // sets it.
+  bool has_settings = 9;
+}
+
+message OpenSurfaceRequest {
+  // The name of the surface. It counts if the device has no surface with `id`.
+  string name = 1;
+  // The id of the surface that this client ran before: a ULID as text. Empty at the start of a
+  // client.
+  string id = 2 [
+    (buf.validate.field).string.ulid = true,
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE
+  ];
+  // A ULID as text that a client makes at its start and keeps until its end. With it, a client
+  // takes its surface over from an older call of its own.
+  string client_id = 3 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+}
+
+message OpenSurfaceResponse {
+  oneof message {
+    // The first message for a surface that the client runs now.
+    SurfaceOpened opened = 1;
+    // The only message for a surface that another client runs.
+    SurfaceInUse in_use = 2;
+    // The surface has another name now.
+    SurfaceRenamed renamed = 3;
+  }
+}
+
+message SurfaceOpened {
+  // The id of the surface: a ULID as text.
+  string id = 1;
+  string name = 2;
+  // Whether this call made the surface.
+  bool created = 3;
+  // The id of the last current world of the surface: a ULID as text. Empty for none.
+  string last_world_id = 4;
+}
+
+message SurfaceInUse {
+  // The name of the surface.
+  string name = 1;
+}
+
+message SurfaceRenamed {
+  // The new name of the surface.
+  string name = 1;
+}
+
+message ListSurfacesRequest {}
+
+message ListSurfacesResponse {
+  repeated Surface surfaces = 1;
+  // The name of the device of the caller. For the host before its first use, it is the name that it
+  // gets then.
+  string device = 2;
+}
+
+message RenameSurfaceRequest {
+  // The id of the device: a ULID as text.
+  string device_id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  // The id of the surface: a ULID as text.
+  string id = 2 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  string new_name = 3;
+}
+
+message RenameSurfaceResponse {}
+
+message GetSurfaceSettingsRequest {
+  // The id of the device: a ULID as text.
+  string device_id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  // The id of the surface: a ULID as text.
+  string id = 2 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+}
+
+message GetSurfaceSettingsResponse {
+  // The text of the settings. None for a surface with no settings.
+  optional string text = 1;
+  // The version of the settings, for `SaveSurfaceSettings`. Empty for a surface with no settings.
+  string version = 2;
+}
+
+message SaveSurfaceSettingsRequest {
+  // The id of the device: a ULID as text.
+  string device_id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  // The id of the surface: a ULID as text.
+  string id = 2 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  // The whole text of the new settings.
+  string text = 3;
+  // The version that the change started from. Empty for a surface with no settings.
+  string base_version = 4;
+}
+
+message SaveSurfaceSettingsResponse {
+  // The version of the settings that the save wrote. Never empty.
+  string version = 1;
+}
+
+message RemoveSurfaceRequest {
+  // The id of the device: a ULID as text.
+  string device_id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  // The id of the surface: a ULID as text.
+  string id = 2 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+}
+
+message RemoveSurfaceResponse {}
+
 message WatchPresenceRequest {}
 
 message WatchPresenceResponse {
@@ -1118,6 +1315,8 @@ message WatchPresenceResponse {
   repeated PresenceRecord records = 3;
   // The read positions of the person that changed since the message before.
   repeated ReadPosition positions = 4;
+  // Why the server cannot read the file of the devices, with the path of the file. Empty if it can.
+  string records_error = 5;
 }
 
 // What the server keeps about the use of one device.
@@ -1127,14 +1326,17 @@ message PresenceRecord {
   bool paired = 2;
   // Whether a client of the device reports now.
   bool attached = 3;
-  // The time of the last use, in milliseconds since the Unix epoch.
-  int64 last_used_ms = 4;
+  // The time of the last use, in milliseconds since the Unix epoch. None for a device with a
+  // surface that the server has no record of.
+  optional int64 last_used_ms = 4;
   // The current world of the client that was used last.
   optional string current_world = 5;
   // The id of `current_world`: a ULID as text. Empty for no current world.
   string current_world_id = 6;
   // The id of the device: a ULID as text. It never changes.
   string id = 7;
+  // Each surface of the device, in the order of the names.
+  repeated Surface surfaces = 8;
 }
 
 // The person saw each event of one stream of one world up to the event `seq`.
@@ -1168,6 +1370,9 @@ message ReportPresenceRequest {
     // The client has no current world.
     NoCurrentWorld no_current_world = 7;
   }
+  // The id of the surface that the client runs: a ULID as text. The first report of a call decides
+  // it.
+  string surface_id = 8 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 // The choice of no current world in a `ReportPresenceRequest`.

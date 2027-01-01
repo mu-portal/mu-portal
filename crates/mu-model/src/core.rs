@@ -3,6 +3,7 @@
 //! Each argument and each result is an owned value of [`edge`](crate::edge) with no type parameter,
 //! so a generated binding can carry it. A source rule of the workspace holds that.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use mu_config::layout::BlockName;
@@ -17,7 +18,7 @@ use crate::edge::{
     Matches, Notification, Page, PaneId, PictureAnswer, QuoteEnds, QuotePlan, Returned,
     SearchKinds, Seen, SendMode, Sent, Snapshot, Toward,
 };
-use crate::input::Effect;
+use crate::input::{Effect, Input};
 use crate::state::State;
 use crate::state::pictures::Request;
 
@@ -38,6 +39,8 @@ pub(crate) struct Shared {
     pub(crate) clock: fn() -> i64,
     /// Wakes the driver after each call that can give it work.
     pub(crate) wake: Notify,
+    /// Whether the client ended.
+    pub(crate) closed: AtomicBool,
 }
 
 impl Shared {
@@ -46,6 +49,7 @@ impl Shared {
             state: Mutex::new(state),
             clock,
             wake: Notify::const_new(),
+            closed: AtomicBool::new(false),
         }
     }
 
@@ -57,6 +61,11 @@ impl Shared {
 
     pub(crate) fn now(&self) -> i64 {
         (self.clock)()
+    }
+
+    /// Gives `input` to the state, at the time of the clock.
+    pub(crate) fn feed(&self, input: Input) {
+        self.state().step(input, self.now());
     }
 }
 
@@ -70,6 +79,13 @@ impl Core {
         let result = self.shared.state().call(self.shared.now(), act);
         self.shared.wake.notify_one();
         result
+    }
+
+    /// Ends the core: [`drive`](crate::drive) tells the server the last use of the client, and ends.
+    /// A program calls this one time, after its last other call.
+    pub fn close(&self) {
+        self.shared.closed.store(true, Ordering::Release);
+        self.shared.wake.notify_one();
     }
 
     /// The present state, with the number of the last change that it includes.

@@ -25,7 +25,7 @@ use crate::convert;
 use crate::presence::{Presence, Seen};
 use crate::serve::stopped;
 use crate::service::{PortalApi, checked, traced, write_status};
-use crate::store::{FileVersion, Store};
+use crate::store::{FileVersion, SettingsId, Store};
 
 #[expect(
     refining_impl_trait_reachable,
@@ -97,9 +97,14 @@ impl proto::DeviceService for PortalApi {
         traced(&ctx, async {
             let (host, paired) = self.devices().list().map_err(|error| file_status(&error))?;
             let records = self.presence().records(self.portal().journal().as_ref());
-            let mut devices = device_messages(host, &paired, records);
+            let surfaces = self.devices().surfaces();
+            let surfaces = surfaces.map_err(|error| file_status(&error))?;
+            let mut devices = device_messages(host, &paired, records.devices);
             for (id, device) in &mut devices {
-                device.has_settings = self.store().has_settings(*id);
+                let keys = surfaces.iter().map(|(surface, _)| surface.key());
+                let mut all = std::iter::once(SettingsId::Device(*id))
+                    .chain(keys.filter(|(of, _)| of == id).map(SettingsId::Surface));
+                device.has_settings = all.any(|id| self.store().has_settings(id));
             }
             Response::ok(proto::ListDevicesResponse {
                 devices: devices.into_iter().map(|(_, device)| device).collect(),
@@ -161,7 +166,7 @@ impl proto::DeviceService for PortalApi {
             let id = known(self.devices(), request.id)?;
             let settings = self
                 .store()
-                .read_settings(id)
+                .read_settings(SettingsId::Device(id))
                 .await
                 .map_err(|error| write_status(&error))?;
             let (text, version) = settings.unzip();
@@ -186,7 +191,7 @@ impl proto::DeviceService for PortalApi {
                 .store()
                 .save_settings(
                     self.devices(),
-                    id,
+                    SettingsId::Device(id),
                     request.text.to_owned(),
                     FileVersion::named(request.base_version),
                 )
@@ -207,7 +212,7 @@ pub(crate) fn device_name(name: &str) -> Result<DeviceName, ConnectError> {
 }
 
 /// The id `id` of a request.
-fn id_of(id: &str) -> Result<DeviceId, ConnectError> {
+pub(super) fn id_of(id: &str) -> Result<DeviceId, ConnectError> {
     DeviceId::parse(id)
         .ok_or_else(|| ConnectError::invalid_argument(format!("{id:?} is no id of a device")))
 }
@@ -234,7 +239,7 @@ struct RevokeParts {
 }
 
 impl RevokeParts {
-    /// Removes the device `id`, its record and its settings. The copies of the presence file go
+    /// Removes the device `id` with its surfaces, their records and their settings. The copies of the presence file go
     /// before the device, so a revoke that stops early can run again. The settings go after the
     /// device, so a device that stays keeps them. It runs in a task of its own, so a caller that
     /// goes away stops no part of it.
@@ -249,8 +254,12 @@ impl RevokeParts {
         let before = || self.presence.delete_copies();
         let removed = || self.presence.remove_device(id);
         let revoked = self.devices.revoke(id, caller, before, removed).await;
-        let (name, copies) = match revoked.map_err(|error| file_status(&error))? {
-            Revoked::Gone { name, copies } => (name, copies),
+        let (name, surfaces, copies) = match revoked.map_err(|error| file_status(&error))? {
+            Revoked::Gone {
+                name,
+                surfaces,
+                copies,
+            } => (name, surfaces, copies),
             Revoked::Unknown => return Err(unknown(id)),
             Revoked::Host(name) => {
                 return Err(ConnectError::failed_precondition(format!(
@@ -263,15 +272,10 @@ impl RevokeParts {
                 )));
             }
         };
-        let deleted = self.store.delete_settings(id).await;
-        // A delete that worked is also an error if the reload after it failed.
-        let settings = deleted.err().map(|error| {
-            if self.store.has_settings(id) {
-                format!("its settings stay: {error}")
-            } else {
-                error.to_string()
-            }
-        });
+        let surfaces = surfaces.into_iter();
+        let surfaces = surfaces.map(|surface| SettingsId::Surface((id, surface)));
+        let settings = std::iter::once(SettingsId::Device(id)).chain(surfaces);
+        let settings = deleted(&self.store, settings.collect()).await;
         if let Some(settings) = &settings {
             tracing::warn!("the device {name} is revoked, but {settings}");
         }
@@ -287,6 +291,18 @@ impl RevokeParts {
             stays.join("; ")
         )))
     }
+}
+
+/// Deletes the settings of each of `ids`, which are gone from the device file. It gives the text of
+/// an error.
+pub(super) async fn deleted(store: &Arc<Store>, ids: Vec<SettingsId>) -> Option<String> {
+    let error = store.delete_settings(ids.clone()).await.err()?;
+    // A delete that worked is also an error if the reload after it failed.
+    Some(if ids.into_iter().any(|id| store.has_settings(id)) {
+        format!("its settings stay: {error}")
+    } else {
+        error.to_string()
+    })
 }
 
 /// The events of `opened` up to the end of the pairing. A drop of the stream closes the pairing.
@@ -332,9 +348,8 @@ fn event_message(event: Event) -> Message {
 fn device_messages(
     host: Option<Host>,
     paired: &[Device],
-    records: Vec<(DeviceId, Seen)>,
+    mut records: HashMap<DeviceId, Seen>,
 ) -> Vec<(DeviceId, proto::Device)> {
-    let mut records: HashMap<DeviceId, Seen> = records.into_iter().collect();
     let host = host.map(|host| {
         let message = proto::Device {
             id: host.id.to_string(),
@@ -409,7 +424,7 @@ pub(crate) fn iroh_state(status: Status) -> (proto::IrohState, u32, u32) {
     }
 }
 
-fn file_status(error: &PrivateFileError) -> ConnectError {
+pub(super) fn file_status(error: &PrivateFileError) -> ConnectError {
     ConnectError::failed_precondition(error.to_string())
 }
 
@@ -433,8 +448,10 @@ fn pairing_status(error: &PairingError) -> ConnectError {
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
+    use std::path::PathBuf;
 
     use futures::poll;
+    use mu_config::SurfaceName;
     use mu_core::MemoryJournal;
     use mu_core::world::DirSnapshot;
     use mu_identity::endpoint::Sockets;
@@ -443,9 +460,15 @@ mod tests {
     use super::*;
     use crate::devices::registry::Registered;
     use crate::devices::store::NewDevice;
+    use crate::devices::surface::{Surface, SurfaceId, SurfaceKey};
+    use crate::devices::surface_api;
     use crate::presence::{Attached, Known, Report};
     use crate::store::settings_path;
     use crate::test_api::Logs;
+
+    fn laptop_settings(rig: &Rig) -> SettingsId {
+        SettingsId::Device(rig.laptop.id)
+    }
 
     /// The paired device `laptop` with settings and an attached client.
     struct Rig {
@@ -470,7 +493,9 @@ mod tests {
             };
             let devices = Devices::new(Some(path), None, Sockets::Loopback, "desk");
             let laptop = devices.registry.write(|file| file.put(&device)).unwrap();
-            let settings = dir.path().join(settings_path(laptop.id));
+            let settings = dir
+                .path()
+                .join(settings_path(SettingsId::Device(laptop.id)));
             std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
             std::fs::write(settings, "echo = \"hide\"\n").unwrap();
             let store = Store::open(
@@ -503,9 +528,10 @@ mod tests {
             };
             let id = self.laptop.id;
             let is_paired = || self.devices.has(id).unwrap();
+            let surface = (id, SurfaceId::generate());
             let attached = self
                 .presence
-                .attach(id, Report::default(), &known, is_paired);
+                .attach(surface, Report::default(), &known, is_paired);
             attached.expect("a paired device")
         }
 
@@ -535,9 +561,9 @@ mod tests {
         drop(connection);
         // The delete of the settings gives a new configuration.
         settings.changed().await.unwrap();
-        assert!(!rig.store.has_settings(rig.laptop.id));
+        assert!(!rig.store.has_settings(laptop_settings(&rig)));
         assert!(!rig.devices.has(rig.laptop.id).unwrap());
-        assert_eq!(rig.presence.records(&rig.journal).len(), 0);
+        assert_eq!(rig.presence.records(&rig.journal).devices.len(), 0);
     }
 
     #[tokio::test]
@@ -551,7 +577,7 @@ mod tests {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
         };
         locked(&copy, 0o000);
-        let settings = settings_path(rig.laptop.id);
+        let settings = settings_path(laptop_settings(&rig));
         let layers = rig.dir.path().join("clients/devices");
         locked(&layers, 0o500);
         let call = tracing::info_span!("call");
@@ -570,6 +596,92 @@ mod tests {
         assert!(!rig.devices.has(rig.laptop.id).unwrap());
     }
 
+    /// Gives the laptop of `rig` the surface `name` with settings, and gives their path.
+    fn with_surface(rig: &Rig, name: &str) -> PathBuf {
+        surface_of(rig, name).1
+    }
+
+    /// The surface of [`with_surface`], and the path of its settings.
+    fn surface_of(rig: &Rig, name: &str) -> (SurfaceKey, PathBuf) {
+        let surface = Surface {
+            id: SurfaceId::generate(),
+            device: rig.laptop.id,
+            name: SurfaceName::new(name).unwrap(),
+        };
+        let added = rig
+            .devices
+            .registry
+            .write(|file| file.add_surface(&surface));
+        added.unwrap();
+        let path = settings_path(SettingsId::Surface(surface.key()));
+        let path = rig.dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "echo = \"hide\"\n").unwrap();
+        (surface.key(), path)
+    }
+
+    #[tokio::test]
+    async fn a_revoke_deletes_the_settings_of_the_surfaces() {
+        let rig = Rig::new();
+        let [default, chat] = ["default", "chat"].map(|name| with_surface(&rig, name));
+        rig.revoke().await.unwrap();
+        assert!(!default.exists() && !chat.exists());
+        assert!(!chat.parent().unwrap().exists());
+        assert!(rig.dir.path().join("clients/surfaces").exists());
+    }
+
+    #[tokio::test]
+    async fn a_file_of_the_person_beside_the_settings_stays() {
+        let rig = Rig::new();
+        let chat = with_surface(&rig, "chat");
+        let notes = chat.with_file_name("notes.txt");
+        std::fs::write(&notes, "mine").unwrap();
+        rig.revoke().await.unwrap();
+        assert!(!chat.exists() && notes.exists());
+    }
+
+    #[tokio::test]
+    async fn a_revoke_names_the_settings_that_stay() {
+        let rig = Rig::new();
+        let chat = with_surface(&rig, "chat");
+        let dir = chat.parent().unwrap();
+        let set_mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(dir, mode).unwrap();
+        };
+        set_mode(0o500);
+        let answer = rig.revoke().await.unwrap_err();
+        set_mode(0o700);
+        let text = answer.message.unwrap_or_default();
+        let file = chat.strip_prefix(rig.dir.path()).unwrap();
+        for part in ["is revoked", file.to_str().unwrap()] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        // One delete that fails stops no other one.
+        assert!(!rig.store.has_settings(laptop_settings(&rig)));
+        assert!(!rig.devices.has(rig.laptop.id).unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_remove_names_the_settings_that_stay() {
+        let rig = Rig::new();
+        let (key, chat) = surface_of(&rig, "chat");
+        let set_mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(chat.parent().unwrap(), mode).unwrap();
+        };
+        set_mode(0o500);
+        let removed = surface_api::remove(&rig.devices, &rig.presence, &rig.store, key).await;
+        set_mode(0o700);
+        let text = removed.unwrap_err().message.unwrap_or_default();
+        let file = chat.strip_prefix(rig.dir.path()).unwrap();
+        for part in ["the surface chat is removed", file.to_str().unwrap()] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        assert!(!rig.devices.has_surface(key).unwrap());
+        assert!(rig.devices.has(rig.laptop.id).unwrap());
+    }
+
     #[tokio::test]
     async fn a_failed_reload_after_the_revoke_says_that_no_settings_stay() {
         let rig = Rig::new();
@@ -581,7 +693,7 @@ mod tests {
         set_mode(0o300);
         let answer = rig.revoke().await.unwrap_err();
         set_mode(0o700);
-        assert!(!rig.store.has_settings(rig.laptop.id));
+        assert!(!rig.store.has_settings(laptop_settings(&rig)));
         let text = answer.message.unwrap_or_default();
         assert!(
             text.contains("could not read the configuration directory")
@@ -599,7 +711,7 @@ mod tests {
             std::fs::set_permissions(&layers, mode).unwrap();
         };
         set_mode(0o000);
-        let has_settings = rig.store.has_settings(rig.laptop.id);
+        let has_settings = rig.store.has_settings(laptop_settings(&rig));
         set_mode(0o700);
         assert!(has_settings);
     }
@@ -607,10 +719,10 @@ mod tests {
     #[tokio::test]
     async fn a_save_before_the_revoke_leaves_no_settings() {
         let rig = Rig::new();
-        let file = rig.dir.path().join(settings_path(rig.laptop.id));
+        let file = rig.dir.path().join(settings_path(laptop_settings(&rig)));
         std::fs::remove_file(&file).unwrap();
         let save = rig.store.held().await;
-        let mut delete = Box::pin(rig.store.delete_settings(rig.laptop.id));
+        let mut delete = Box::pin(rig.store.delete_settings(vec![laptop_settings(&rig)]));
         assert!(poll!(&mut delete).is_pending());
         std::fs::write(&file, "echo = \"hide\"\n").unwrap();
         drop(save);
@@ -631,8 +743,9 @@ mod tests {
                  BEGIN SELECT RAISE(ABORT, 'no space'); END",
             )
             .unwrap();
-        let first = rig.devices.host_in_use();
-        assert_eq!(rig.devices.host_in_use(), first);
+        for _ in 0..2 {
+            assert!(rig.devices.host_or_new().is_err());
+        }
         let lines = logs.with("j.devices");
         assert!(
             lines.len() == 1 && lines[0].contains("no space"),
@@ -656,6 +769,6 @@ mod tests {
             .await;
         assert!(matches!(revoked.unwrap(), Revoked::Gone { .. }));
         assert!(rig.devices.names().is_err());
-        assert_eq!(rig.presence.records(&rig.journal).len(), 0);
+        assert_eq!(rig.presence.records(&rig.journal).devices.len(), 0);
     }
 }

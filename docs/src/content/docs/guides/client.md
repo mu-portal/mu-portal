@@ -1,11 +1,11 @@
 ---
 title: The client configuration
-description: Choose the server and the device of mu client, and change its keys, its echo line, its tab label and its statusline with the client layers of the server.
+description: Choose the server and the surface of mu client, and change its keys, its echo line, its tab label and its statusline with the client layers of the server.
 sidebar:
   order: 5
 ---
 
-This guide shows how `mu client` finds its server and how long it waits for it. It also shows how to change the keys, the echo line and the tab label of the client, and when the client shows pictures. The guide [Layouts](/guides/layouts/) shows how to change the screen. The echo line is the row that shows each text that you send, after `> `.
+This guide shows how `mu client` finds its server and how long it waits for it. It shows how to run a client in more than one terminal of a machine. It also shows how to change the keys, the echo line and the tab label of the client, and when the client shows pictures. The guide [Layouts](/guides/layouts/) shows how to change the screen. The echo line is the row that shows each text that you send, after `> `.
 
 The server owns the configuration. The client reads no configuration file. It gets its keys, its echo line, its layout, its tab label, its statusline and its rules for a seen line from the server that it attaches to.
 
@@ -23,7 +23,7 @@ The client takes the URL in this order:
 3. The joined server, if this device joined one server. If it joined more than one, the client exits with status 1, and the error names each of them. Then give `--server`.
 4. `unix://` and the default socket of `mu server`. That socket is `mu/server.sock` under `XDG_RUNTIME_DIR`. If `XDG_RUNTIME_DIR` is not set, the socket is in the directory `mu-<uid>` under the temporary directory.
 
-The verbs `mu config`, `mu layout`, `mu world`, `mu secret`, `mu journal` and `mu device` take the URL in the same order. The [scope](/guides/devices/#choose-what-a-device-can-do) of the device decides what they can do on a joined server.
+The verbs `mu config`, `mu layout`, `mu world`, `mu secret`, `mu journal`, `mu device` and `mu surface` take the URL in the same order. The [scope](/guides/devices/#choose-what-a-device-can-do) of the device decides what they can do on a joined server.
 
 The verbs `mu server`, `mu pair`, `mu doctor` and `mu migrate` work only on a server of this machine. They skip step 3, and a URL with `mu://` stops them with status 1.
 
@@ -39,7 +39,7 @@ The URL cannot hold a user, a password, a port or a fragment. A `unix://` URL ca
 
 The query option `connect_wait` is the longest time, in seconds, that the client waits for a server to answer. The default is 5 for a server on this machine and 15 for a joined server. A fraction such as `0.5` is a valid value. A value of 0 or less, a value under 1 ns, and a value that is not finite are errors. The only query option is `connect_wait`. An unknown option and an option that occurs twice are also errors. Each error names the option, and the exit status is 1.
 
-Before the screen opens, the client lists the worlds and gets its configuration from the server. All of these steps share the one wait. If nothing listens on the socket, the client starts a server for that socket and waits for it. That server finds its configuration directory from the environment, as `mu server` does. It writes its output to `server.log` next to the socket. If no server answers in time, the client exits with status 1, and the error names the socket and the time.
+Before the screen opens, the client lists the worlds, takes its [surface](#the-surfaces-of-a-device) and gets its configuration from the server. All of these steps share the one wait. If nothing listens on the socket, the client starts a server for that socket and waits for it. That server finds its configuration directory from the environment, as `mu server` does. It writes its output to `server.log` next to the socket. If no server answers in time, the client exits with status 1, and the error names the socket and the time.
 
 A client never starts a joined server. If a joined server does not answer in time, the client exits with status 1. If the server does not accept this device, the error says so and names `mu pair` and `mu join`.
 
@@ -79,7 +79,7 @@ The client saves a change within about 1 second, and it saves again when you qui
 
 A draft belongs to one world and to the name of one editor, such as `editor` or `notes`. When you go to a world for the first time after a start, each editor on the screen gets its newest draft. The cursor is at the end. If you typed text before the draft came, the draft goes first and your text goes on the line below it. A new name of the world does not lose the draft.
 
-Each running client has its own drafts. A second client on the same device does not change the drafts of the first one, and its list shows them as `in use`. After a client ends, its drafts are free, and the next client that you start gets them.
+Each running client has its own drafts. A second client on the same device, which runs another [surface](#the-surfaces-of-a-device), does not change the drafts of the first one, and its list shows them as `in use`. After a client ends, its drafts are free, and the next client that you start gets them.
 
 These are the limits:
 
@@ -152,12 +152,87 @@ The client does its work in separate tasks, such as each call to the server and 
 
 The device is the machine that the client runs on. The client does not say which device it is, because the server knows it from the connection:
 
-- A client on the socket of the server is a client of the host. Two clients there are the same device.
+- A client on the socket of the server is a client of the host. Two clients there run on the same device, and each one runs a surface of its own. So the second one needs the name of a surface.
 - A client on another machine is the device that proved its key at the [pairing](/guides/devices/).
 
 The server gives each device an id that never changes, and uses it to find the settings of the device. The name is for you, and `mu device rename` changes it. The guide [Devices on other machines](/guides/devices/#the-names) tells where the first name comes from.
 
 A device name has 1 to 64 characters. Each character is `a` to `z`, `0` to `9`, `-`, `_` or `.`. If a verb gets another name, it exits with status 1, and the error names it.
+
+## The surfaces of a device
+
+A surface is one running client of a device, with a name, a layout and a current world of its own. With more than one surface, each terminal of a machine can show another screen.
+
+`mu client` runs the surface `default` of the device. To run a second client on the same machine, give its surface a name. For example, the first terminal shows the game, and the second one shows only the channels:
+
+```bash
+# The first terminal
+mu client
+
+# The second terminal
+mu client --surface chat
+```
+
+The second terminal first shows the layout of the device. The first one shows it too, unless you chose another layout there. The part [A second screen](/guides/layouts/#a-second-screen) of the guide about layouts shows how to give it a layout with only some streams.
+
+The first start with a new name makes the surface, and a notice says `new surface chat`. So if you see this notice for a name that you used before, look for a typing error in the name. The server keeps the surface after you leave the client.
+
+At the next start with the same name, two things come back:
+
+- The current world. If the server does not list that world any more, the client starts with the first world. A new surface also starts with the first world.
+- The layout that you chose in that client. A command such as [`/layout-use`](/guides/layouts/#change-the-layout-in-the-client) changes the layout of its own surface, and no other one. A surface with no layout of its own shows the layout of the device.
+
+The surfaces share the worlds, the history and the unseen marks. A line that you saw on one surface counts as seen on each other one.
+
+The name of a surface follows the rules of a [device name](#the-device-name). Two surfaces of one device cannot have the same name, but two devices can each have a surface `chat`. If the name after `--surface` is not a good name, the client exits with status 1.
+
+### A surface in use
+
+One client runs a surface at a time. If a client already runs the surface, a second client exits with status 1 and this message:
+
+```text
+the surface default is in use on this device. Start another one with mu client --surface <name>
+```
+
+The first client goes on. Put a name of your choice in the place of `<name>`, or leave the first client. The surface is free as soon as its client ends, also if somebody killed it. If the network of a client on another machine fails, its surface can stay in use for about 15 seconds.
+
+A client keeps its surface when the server restarts. If a client loses its connection, another client can take the surface before the first one connects again. The first client then ends with status 1 and the same message, and its unsent text stays as [drafts](#the-drafts).
+
+### A client with no surface
+
+Two kinds of client run with no surface:
+
+- A client on a device with the [scope](/guides/devices/#choose-what-a-device-can-do) `read`. You can start it in any number of terminals.
+- A client on the host, while the server cannot read the file of its devices. The part [The files](/guides/devices/#the-files) of the guide about devices tells what to do.
+
+Such a client starts with the first world and the layout of the device. It cannot choose another layout, and a warning says that it runs no surface. With `--surface`, it exits with status 1 and gives the reason.
+
+### List and change the surfaces
+
+`mu surface` lists and changes the surfaces of all devices. On another machine, the device needs the scope `owner`.
+
+| Command | Result |
+|---|---|
+| `mu surface list` | One line for each surface |
+| `mu surface show <name>` | The line of one surface, and its settings |
+| `mu surface rename <old> <new>` | Gives a surface another name, also while a client runs it. The surface keeps its layout and its current world |
+| `mu surface edit <name>` | Opens the settings of a surface in your editor |
+| `mu surface remove <name>` | Removes a surface and its settings. The verb asks one question, and `--yes` skips it. A surface in use stays |
+
+```text
+$ mu surface list
+desk#chat       attached                    beta/bryn
+desk#default    last used 2026-12-22 21:40  alpha/aria
+laptop#default  not attached                -
+```
+
+The first column is the name of the device, then `#`, then the name of the surface. After it comes `attached` while a client runs the surface, or else the time of the last use, or `not attached` if the server does not know that time. The last column is the current world, and a `-` shows that the surface has none.
+
+For a surface of the device where you type the command, the name of the surface is enough, such as `chat`. For a surface of another device, type both names, such as `mu surface rename laptop#chat side`.
+
+With `--json`, `list` and `show` print the same values for a program, with the ids of the device and of the surface. `mu surface show --json` adds the settings.
+
+You can also rename or remove the surface `default`. The next `mu client` with no `--surface` then makes a new surface `default`. Your read positions stay after a remove, so no world gets its `*` back.
 
 ## The client layers
 
@@ -169,10 +244,11 @@ The client configuration is in the directory `clients/` in the configuration dir
 | `clients/kinds/<kind>.toml` | Each client of one kind. The only kind is `tui`, the terminal client |
 | `clients/os/<os>.toml` | Each client on one OS: `macos` or `linux` |
 | `clients/devices/<id>.toml` | Each client on the device with that id |
+| `clients/surfaces/<device id>/<surface id>.toml` | The client that runs the surface with that id |
 
-The last layer is the settings of one device. `mu device edit <name>` opens them in your editor, so you do not need the id. The guide [Devices on other machines](/guides/devices/#change-the-settings-of-a-device) describes the verb.
+The last two layers are the settings of one device and the settings of one [surface](#the-surfaces-of-a-device). `mu device edit <name>` and `mu surface edit <name>` open them in your editor, so you do not need an id. The guide [Devices on other machines](/guides/devices/#change-the-settings-of-a-device) describes how the verbs save a text.
 
-The layers merge in this order, from first to last: the defaults, the global layer, the kind, the OS and the device. A field takes its value from the last layer that sets it. The tables `[keys]`, `[keys.modal]`, `[keys.completion]`, `[keys.arrange]` and `[keys.confirm]` merge key by key. So a later layer replaces the binding of each key that it names, and keeps the other bindings.
+The layers merge in this order, from first to last: the defaults, the global layer, the kind, the OS, the device and the surface. A field takes its value from the last layer that sets it. The tables `[keys]`, `[keys.modal]`, `[keys.completion]`, `[keys.arrange]` and `[keys.confirm]` merge key by key. So a later layer replaces the binding of each key that it names, and keeps the other bindings.
 
 ```toml
 # clients/global.toml
@@ -389,7 +465,7 @@ Rex on macOS reports a change to another tab or app, but not a change to another
 
 Some cases can surprise you:
 
-- If you visit a world and no pane shows the unseen line, the `*` goes on this client only. Your other devices keep it, and so does this client after a restart.
+- If you visit a world and no pane shows the unseen line, the `*` goes on this client only. Your other clients keep it, and so does this client after a restart.
 - A tab of persons counts no line as seen. The tab `all` of the same pane does.
 - A line that your layout hides counts as seen when you see a later line of the same stream.
 - A device with the scope `read` marks nothing as seen on your other clients.
@@ -1445,6 +1521,7 @@ These layers are bad:
 - A layer with a bad binding. The notice names the file and the binding. These bindings are bad: a bad key name, an unknown entry, and a value that the part [A binding with an argument](#a-binding-with-an-argument) lists. A modal entry in `[keys]` is bad, and so is an entry other than a modal entry, `help-toggle`, `commands-toggle` and `client-quit` in `[keys.modal]`. An entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `client-quit` in `[keys.completion]` is bad. An arrange entry in `[keys]`, `[keys.modal]` or `[keys.completion]` is bad, and so is an entry other than an arrange entry, `editor-undo` and `client-quit` in `[keys.arrange]`. An entry other than `modal-run` and `modal-close` in `[keys.confirm]` is bad, and so is a step of the mouse wheel there. A table in `[keys]` other than `modal`, `completion`, `arrange` and `confirm`, such as `[keys.editor]`, is also bad. Two names of the same key in one layer are also bad, such as `ctrl+shift+z` and `shift+ctrl+z`. The part [Key sequences](#key-sequences) lists the bad key sequences.
 - A file under `clients/` that is not one of the layer files, such as `clients/extra.toml` or `clients/os/windows.toml`.
 - A file in `clients/devices/` whose name is not the id of a device, such as `clients/devices/laptop.toml`. The guide [Devices on other machines](/guides/devices/#move-an-old-settings-file) tells how to move an old file.
+- A file in `clients/surfaces/` whose path is not the id of a device and the id of one of its surfaces.
 
 A layer that binds a key to an old name of an entry, such as `focus-next` or `quit`, is bad too. The notice of such a layer ends with `old form, step command-names: run mu migrate --apply`. A layer with the value `tab-next`, `tab-send` or `world-switch-1` to `world-switch-9` is bad in the same way, and its notice names the step `key-arguments`. Run `mu migrate --apply` once, and each step writes the new values into the layer. It keeps each key and each comment. The page [Command names](/decisions/command-names/) lists the old names with their new names.
 
@@ -1456,11 +1533,11 @@ To see the configuration that a client on this machine gets, run:
 mu config show
 ```
 
-To see the one of another device, add its name, such as `--device laptop`.
+This is the configuration of the device, with no settings of a [surface](#the-surfaces-of-a-device). To see the one of a surface, add its name, such as `--surface chat`. To see the one of another device, add `--device laptop`, or `--surface laptop#chat` for a surface of that device. You cannot give both flags.
 
 The first line is `# revision <text>`. A change to a layer of that client gives a new revision. The output is TOML. A comment after each field and each binding names the layer that set it, or `default`. The notices of the bad layers of that client go to stderr.
 
-`mu config show` takes the flag `--server` with the same rules as `mu client`. If no device has the name of `--device`, it shows the configuration with no settings of a device, and stderr says so. The verb also takes `--kind`, with the default `tui`, and `--os`, with the default of the machine. It never starts a server. If no server answers, it exits with status 1, and the error names the URL.
+`mu config show` takes the flag `--server` with the same rules as `mu client`. If no device has the name of `--device`, it shows the configuration with no settings of a device, and stderr says so. If no surface has the name of `--surface`, it shows nothing and exits with status 1. The verb also takes `--kind`, with the default `tui`, and `--os`, with the default of the machine. It never starts a server. If no server answers, it exits with status 1, and the error names the URL.
 
 ## Reload the configuration
 

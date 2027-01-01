@@ -277,7 +277,8 @@ pub fn update_at(model: &mut Model, now_ms: i64, msg: Msg) -> Vec<Effect> {
 /// change that names them can be lost. For the same reason it takes the notifications and the
 /// answers for drafts. If an
 /// editor of a world needs a save, its draft came and no pause runs, an effect is the pause before
-/// the save. If the journal loads and no frame of its box waits, the last effect is that wait.
+/// the save. If the journal loads and no frame of its box waits, an effect is that wait. If another
+/// client runs the surface of this client now, the last effect ends this client.
 pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     let mut effects = step(model, msg);
     model.follow_unshown();
@@ -299,6 +300,9 @@ pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
             after: LOADING_FRAME,
             then: Timer::Loading,
         });
+    }
+    if model.seen.lost_surface.is_some() {
+        effects.push(Effect::Quit);
     }
     effects
 }
