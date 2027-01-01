@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Layout, TableFile};
+use super::{EditorFile, Layout, TableFile};
 
 /// The content of a layout file: the lines of the plan, the quiet streams and the tables of
-/// the outputs. The API carries a layout in the same three fields.
+/// the outputs and the editors. The API carries a layout in the same four fields.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LayoutFile {
@@ -19,6 +19,9 @@ pub struct LayoutFile {
     /// The table of each output that has one, by its name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub outputs: BTreeMap<String, TableFile>,
+    /// The table of each editor that has one, by its name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub editors: BTreeMap<String, EditorFile>,
 }
 
 /// A layout that mu ships: its name, its lines and its quiet streams.
@@ -62,6 +65,7 @@ impl BuiltIn {
             place: owned(self.lines),
             quiet: owned(self.quiet),
             outputs: BTreeMap::new(),
+            editors: BTreeMap::new(),
         }
     }
 

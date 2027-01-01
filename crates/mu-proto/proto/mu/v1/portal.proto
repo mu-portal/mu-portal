@@ -547,7 +547,7 @@ message LayoutStep {
   repeated Rename renames = 4;
 }
 
-// A whole layout: its lines, its quiet streams and the tables of its outputs.
+// A whole layout: its lines, its quiet streams and the tables of its outputs and editors.
 message Plan {
   // The lines of the plan, in order.
   repeated string lines = 1;
@@ -555,6 +555,14 @@ message Plan {
   repeated string quiet = 2;
   // The table of each output that has one, by its name.
   map<string, OutputTable> outputs = 3;
+  // The table of each editor that has one, by its name.
+  map<string, EditorTable> editors = 4;
+}
+
+// The table of one editor.
+message EditorTable {
+  // The output whose tab in front is the target of the editor.
+  string to = 1;
 }
 
 // The table of one output.

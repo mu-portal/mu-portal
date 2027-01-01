@@ -6,7 +6,7 @@
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockKind, BlockName, Border, Change, Changed, LINES_MAX, Layout,
     LayoutError, LostSize, Place, Placed, REWRITTEN, Side, Solved, Step, TableChange,
-    UnshownStream, leftover_notice, lost_notice, new_block_name,
+    UnshownStream, lost_notice, new_block_name,
 };
 use mu_config::stream::Patterns;
 use mu_config::{KeyContext, LayoutName, PICK_PREFIX, PICK_SLOTS};
@@ -549,7 +549,7 @@ impl Arrange {
                 if let Some((old, new)) = rename {
                     notice = changed
                         .leftover
-                        .map(|leftover| leftover_notice(&new, leftover));
+                        .map(|leftover| changed.layout.leftover_notice(&new, leftover));
                     self.picked = Some(Pick::Shown(new.clone()));
                     self.renames.push((old, new));
                 }

@@ -4,7 +4,7 @@
 
 use mu_config::layout::{
     Block, BlockKind, BlockName, Change, Layout, LineRef, REWRITTEN, Step, TableChange,
-    group_value, leftover_notice, list_text, lost_notice,
+    group_value, list_text, lost_notice,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_value};
@@ -202,6 +202,10 @@ impl State {
             // A change that gives the same plan changes nothing, so it saves nothing.
             Ok(changed) if &changed.layout == self.layout() => {}
             Ok(changed) => {
+                let leftover = changed
+                    .leftover
+                    .zip(new_name.as_ref())
+                    .map(|(leftover, name)| changed.layout.leftover_notice(name, leftover));
                 // The notice goes to an output of the new layout, so it shows after the change.
                 let name = self.layouts.name_of(self.focused_name()).to_owned();
                 self.screen_renamed(&name, &renames, |state| {
@@ -214,8 +218,8 @@ impl State {
                 if let Some(notice) = lost_notice(&changed.lost) {
                     self.notice(Level::Info, &notice);
                 }
-                if let (Some(leftover), Some(name)) = (changed.leftover, new_name) {
-                    self.notice(Level::Info, &leftover_notice(&name, leftover));
+                if let Some(notice) = leftover {
+                    self.notice(Level::Info, &notice);
                 }
                 self.save_shown();
             }

@@ -94,6 +94,14 @@ pub struct TableFile {
     pub group: Option<String>,
 }
 
+/// The table of an editor as a layout file and the API hold it, before its checks.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditorFile {
+    /// The output whose tab in front is the target of the editor.
+    pub to: String,
+}
+
 /// The new value of each field of a table that a change sets. A field with none stays.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TableChange {
@@ -294,6 +302,54 @@ pub(super) fn read(
         }
     }
     Ok((tables, seen))
+}
+
+/// The checked tables `[editors.<name>]` of `files`: each editor with the output that it names.
+pub(super) fn read_editors(
+    files: &BTreeMap<String, EditorFile>,
+) -> Result<BTreeMap<BlockName, BlockName>, LayoutError> {
+    let mut editors = BTreeMap::new();
+    for (key, file) in files {
+        let editor = BlockName::new(key)
+            .map_err(|reason| LayoutError::whole(key, format!("editors: {reason}")))?;
+        let output = BlockName::new(&file.to).map_err(|reason| {
+            LayoutError::whole(&file.to, format!("editors.{editor}.to: {reason}"))
+        })?;
+        if editors.insert(editor.clone(), output).is_some() {
+            return Err(LayoutError::whole(
+                editor.as_str(),
+                "editors: two tables have this name",
+            ));
+        }
+    }
+    Ok(editors)
+}
+
+/// Refuses a table of `editors` that names a block of `steps` that is no `editor`, and too many
+/// tables.
+pub(super) fn check_editors(
+    steps: &[Step],
+    editors: &BTreeMap<BlockName, BlockName>,
+) -> Result<(), LayoutError> {
+    if editors.len() > TABLES_MAX {
+        return Err(too_many(editors.len()));
+    }
+    match editors.keys().find(|block| {
+        steps
+            .iter()
+            .any(|step| step.name == **block && step.kind != BlockKind::Editor)
+    }) {
+        Some(block) => Err(LayoutError::whole(
+            block.as_str(),
+            format!("editors.{block}: this block is no `editor`"),
+        )),
+        None => Ok(()),
+    }
+}
+
+/// The lines of the table of the editor `editor`, as a layout file writes them.
+pub(super) fn editor_text(editor: &BlockName, output: &BlockName) -> [String; 2] {
+    [format!("[editors.{editor}]"), format!("to = \"{output}\"")]
 }
 
 /// Refuses a table of `blocks` that names a block of `steps` that is no `output`.

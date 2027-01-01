@@ -1,13 +1,79 @@
 //! The rename of a block: its line, its anchors, its table and what the output shows.
 
+use std::collections::BTreeMap;
+
 use mu_config::layout::{
-    Area, BLOCKS, BlockKind, BlockName, Change, Changed, Layout, LayoutFile, Leftover, Side, Step,
-    TableFile, leftover_notice, new_block_name, solve,
+    Area, BLOCKS, BlockKind, BlockName, Change, Changed, EditorFile, Layout, LayoutFile, Leftover,
+    Side, Step, TableFile, new_block_name, solve,
 };
 use proptest::prelude::*;
 use support::name_of;
 
 mod support;
+
+/// The layout of the lines of `place` with the editor tables `(editor, output)`.
+fn bound(place: &[&str], editors: &[(&str, &str)]) -> Layout {
+    let file = LayoutFile {
+        place: place.iter().map(ToString::to_string).collect(),
+        editors: editors
+            .iter()
+            .map(|(editor, to)| {
+                let table = EditorFile {
+                    to: (*to).to_owned(),
+                };
+                ((*editor).to_owned(), table)
+            })
+            .collect(),
+        ..LayoutFile::default()
+    };
+    Layout::from_file(&file).expect("a good layout")
+}
+
+/// Each binding of `layout` as `(editor, output)`.
+fn bindings(layout: &Layout) -> Vec<(&str, &str)> {
+    layout
+        .editors()
+        .iter()
+        .map(|(editor, output)| (editor.as_str(), output.as_str()))
+        .collect()
+}
+
+const PAGES: &[&str] = &[
+    "output",
+    "output as pages right of main",
+    "editor as reply below pages",
+];
+
+#[test]
+fn rename_the_output_of_a_binding() {
+    let plan = bound(PAGES, &[("reply", "pages")]);
+    let renamed = rename(&plan, "pages", "talk").layout;
+    assert_eq!(bindings(&renamed), [("reply", "talk")]);
+}
+
+#[test]
+fn rename_a_bound_editor() {
+    let plan = bound(PAGES, &[("reply", "pages")]);
+    let renamed = rename(&plan, "reply", "answer").layout;
+    assert_eq!(bindings(&renamed), [("answer", "pages")]);
+}
+
+#[test]
+fn a_rename_onto_a_leftover_table() {
+    let plan = bound(PAGES, &[("reply", "pages"), ("answer", "main")]);
+    let changed = rename(&plan, "reply", "answer");
+    assert_eq!(changed.leftover, Some(Leftover::Replaced));
+    assert_eq!(bindings(&changed.layout), [("answer", "pages")]);
+    let notice = changed
+        .layout
+        .leftover_notice(&name_of("answer"), Leftover::Replaced);
+    assert!(notice.contains("[editors.answer]"), "{notice}");
+
+    let plan = bound(PAGES, &[("answer", "pages")]);
+    let changed = rename(&plan, "reply", "answer");
+    assert_eq!(changed.leftover, Some(Leftover::Taken));
+    assert_eq!(bindings(&changed.layout), [("answer", "pages")]);
+}
 
 type Table<'a> = (&'a str, &'a [&'a str], &'a [&'a str], &'a [&'a str]);
 
@@ -30,6 +96,7 @@ fn layout(place: &[&str], tables: &[Table<'_>]) -> Layout {
         place: texts(place),
         quiet: Vec::new(),
         outputs,
+        editors: BTreeMap::new(),
     };
     Layout::from_file(&file).expect("a good layout")
 }
@@ -173,8 +240,10 @@ fn a_block_with_a_table() {
         show(&changed.layout, "channels"),
         Some(vec!["pages".to_owned()])
     );
-    let notice = leftover_notice(&name_of("channels"), Leftover::Replaced);
-    assert!(notice.contains("channels"), "{notice}");
+    let notice = changed
+        .layout
+        .leftover_notice(&name_of("channels"), Leftover::Replaced);
+    assert!(notice.contains("[outputs.channels]"), "{notice}");
 }
 
 #[test]
