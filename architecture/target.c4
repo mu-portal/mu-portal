@@ -132,8 +132,7 @@ model {
     }
 
     reactions = part 'Reactions' {
-      #planned
-      description 'Planned. A notification, a bell or a command, one time at most for each new line and never for an older one.'
+      description 'They act on each new line one time at most, and never on an older one. A notification exists. A command and a timer are planned.'
     }
 
     alerts = part 'Alert sender' {
@@ -160,15 +159,11 @@ model {
   mu.server.journal -> mu.server.lineView 'each line, new or older'
   mu.server.store -> mu.server.lineView 'the rules in use'
   mu.server.lineView -> mu.server.api 'each line with its streams'
-  mu.server.lineView -> mu.server.reactions 'each new line with its streams' {
-    #planned
-  }
+  mu.server.lineView -> mu.server.reactions 'each new line with its streams'
   mu.server.reactions -> mu.server.sessions 'a command for the game' {
     #planned
   }
-  mu.server.reactions -> mu.server.api 'a notification for the clients' {
-    #planned
-  }
+  mu.server.reactions -> mu.server.api 'the ways to notify, with the new line'
 
   // The new parts behind the API.
   mu.server.api -> mu.server.pairing 'makes a one-time token, stores a device, and lists, renames and revokes devices'

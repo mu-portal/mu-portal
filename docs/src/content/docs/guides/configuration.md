@@ -273,7 +273,7 @@ The rules of a world run in an order of their own. The section [Line rules](#lin
 
 ## Line rules
 
-A line rule sends a line from the game to one or more streams. It can also give the line, or a part of it, [colors and attributes](#colors-for-a-name-or-a-line). A stream is a named set of lines, and an output of the layout of the client shows the streams that it names. A line that no rule sends elsewhere is in the stream `main`.
+A line rule sends a line from the game to one or more streams. It can also give the line, or a part of it, [colors and attributes](#colors-for-a-name-or-a-line), and it can [notify you](#a-notification-for-a-line) about the line. A stream is a named set of lines, and an output of the layout of the client shows the streams that it names. A line that no rule sends elsewhere is in the stream `main`.
 
 ```toml
 # global.toml
@@ -291,6 +291,7 @@ A rule has a match part and actions:
 | `stop` | An action: with `true`, no later rule runs on the line. The default is `false` |
 | `style` | An action: the colors and the attributes of the text that matches, or of the line |
 | `ic` | An action: whether the line can be an [IC line](#ic-lines), `true` or `false`. A rule with `ic` cannot have `until` |
+| `notify` | An action: the ways to [notify you](#a-notification-for-a-line) about the line. It is `notice`, `bell` or `desktop`, or a list of them |
 | `until` | A regular expression that ends a capture of several lines |
 | `lines` | The most lines of a capture, the first included: 1 to 1000. The default is 100. A rule with `lines` must have `until` |
 
@@ -380,6 +381,33 @@ Only a line that the game sent gets a style. A prompt, a line that you sent, a l
 On a [link](/guides/client/#links), a color of a rule wins over the color of the link. `default` and `false` do not remove the color and the underline of a link.
 
 The server holds the rules, and each client finds the text that they style. After `mu config reload`, each client shows the new styles, also on the lines that it already shows. An older line gets the style too when you scroll back to it.
+
+### A notification for a line
+
+The action `notify` tells you about a new line that you did not see. This rule rings the bell and shows a notification of your desktop when a line has the name of your character:
+
+```toml
+# global.toml
+[rules.me]
+pattern = '\bAria\b'
+notify = ["bell", "desktop"]
+```
+
+`notify` takes one of these words, or a list of them:
+
+| Word | What it does |
+|---|---|
+| `notice` | The client shows the line as a [notice](/guides/client/#notices) |
+| `bell` | The client rings the bell of your terminal |
+| `desktop` | The client shows a notification of your desktop through your terminal |
+
+The guide [The client configuration](/guides/client/#notifications) tells when a notification shows and why one does not show. It also tells how to turn a way off on one device.
+
+A rule can have `notify` alone, or beside the other actions. `notify` changes no stream. If more than one rule applies to a line, the line gets the ways of all of them. A rule with `stop = true` that applies ends the check here too, so the rules after it add no way.
+
+In a rule with `until`, only the line that `pattern` matches notifies you. The other lines of the capture do not.
+
+Only a line that the game sends after the rule is in use can notify you. So a new rule gives no notification for an older line, also if it moves the line to another stream.
 
 ### Older lines
 
@@ -535,6 +563,14 @@ With `--styles`, the command prints the styles in place of the streams. For each
 $ printf 'Aria waves to Bob.\nBob smiles at Aria.\nhello\n' | mu world match alpha/aria --styles
 me 0-4 fg=yellow bold	Aria waves to Bob.
 me 14-18 fg=yellow bold	Bob smiles at Aria.
+	hello
+```
+
+With `--notify`, the command prints the ways in place of the streams, in the order `notice`, `bell`, `desktop`. A line that does not notify you has no text before the tab. With the rule `me` of [A notification for a line](#a-notification-for-a-line), this is the result:
+
+```text
+$ printf 'Hi Aria\nhello\n' | mu world match alpha/aria --notify
+bell,desktop	Hi Aria
 	hello
 ```
 

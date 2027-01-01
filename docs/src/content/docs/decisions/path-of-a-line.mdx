@@ -47,6 +47,8 @@ A view can still follow a mode, because the lines that you sent are in the journ
 
 A reaction gets the line with its view. So a reaction can act on each line of the stream `pages`, and it does not have to find the pages again.
 
+The notification is the first reaction. The server says which ways a new line has, and each client then decides when to notify you. Both parts belong to the reaction, because neither runs again for an older line.
+
 A reaction runs one time at most. If the server stops between the record and the reaction, the reaction does not run later.
 
 ### Which job a feature belongs to
@@ -58,7 +60,7 @@ A reaction runs one time at most. If the server stops between the record and the
 | The search for IC lines | View | Built |
 | The color of a line or of a name | View, in the client | Built |
 | Hiding a line, or showing it with another text | View | Planned |
-| A notice, a bell or a notification of the desktop | Reaction | Planned |
+| A [notification](/guides/client/#notifications): a notice, the bell or a notification of the desktop | Reaction | Built |
 | A command that a line starts | Reaction | Planned |
 | A timer or a variable that a line sets | Reaction | Planned |
 

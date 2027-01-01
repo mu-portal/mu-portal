@@ -59,15 +59,14 @@ views {
 
   dynamic view targetNewLine {
     title 'A new line from the game'
-    description 'The journal gets the line before a rule sees it. The view gives the line its streams, and then a reaction can act on it one time. Blue and gray mean built. Green means planned.'
+    description 'The journal gets the line before a rule sees it. The view gives the line its streams, and then a reaction can act on it one time. Blue and gray mean built.'
     games -> mu.server.sessions 'Bob pages you: hi'
     mu.server.sessions -> mu.server.journal 'records the line as the game sent it'
     mu.server.journal -> mu.server.lineView 'the line'
     mu.server.lineView -> mu.server.api 'the line, in the stream pages'
-    mu.terminal <- mu.server.api 'shows the line in the pane pages, with the color of the rule'
     mu.server.lineView -> mu.server.reactions 'the line, in the stream pages'
-    mu.server.reactions -> mu.server.api 'a notification, one time'
-    mu.terminal <- mu.server.api 'shows the notification'
+    mu.server.reactions -> mu.server.api 'the ways to notify, one time'
+    mu.terminal <- mu.server.api 'shows the line in the pane pages, and notifies if you did not see it'
   }
 
   dynamic view targetRuleChange {
