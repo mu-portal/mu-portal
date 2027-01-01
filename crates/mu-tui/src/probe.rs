@@ -2,14 +2,15 @@
 //!
 //! The probe writes every query in one write. An answer is the reply of the terminal to a query.
 //! The probe asks for the state of mode 2027, sets the mode, writes one grapheme of each width
-//! class with a cursor position query after each, asks whether the terminal draws kitty images
-//! and whether it knows the notification OSC 99, and ends with DA1. Every terminal answers DA1, so its answer ends the answers.
+//! class with a cursor position query after each, asks whether the terminal draws kitty images,
+//! asks for the flags of its keyboard mode, asks whether it knows the notification OSC 99, and ends
+//! with DA1. Every terminal answers DA1, so its answer ends the answers.
 //!
 //! The probe reads the answers itself, before the Termina event reader starts. The event reader
 //! gives the kitty graphics answer as keys, and its parser loses an answer that follows a stray
 //! ESC. The probe cuts the input into frames by the byte classes of ECMA-48 and by its own rule for
 //! a broken sequence. It gives each complete CSI to a Termina parser alone. It decodes the kitty
-//! graphics answer itself.
+//! graphics answer and the answer about OSC 99 itself.
 
 use std::fs::File;
 use std::io::{self, IsTerminal, Write};
@@ -161,13 +162,14 @@ pub const PASTE_END: &[u8] = b"\x1b[201~";
 
 /// Adds `read` to `pending` and frames the bytes of `pending` that make whole frames. A frame is
 /// a complete CSI, an APC, an OSC, a broken sequence, or a run of other bytes. A CSI, an APC or an
-/// OSC with no end, an ESC with at most one byte after it, and the first bytes of a UTF-8 character stay in
-/// `pending` for the next read. `pending` holds at most [`PENDING_MAX`] bytes, except for the text of an open bracketed
-/// paste. If an open CSI, APC or OSC grows past that limit, the framer drops its bytes, and `skip` makes it drop each byte of
-/// the later reads up to the end of that sequence.
+/// OSC with no end, an ESC with at most one byte after it, and the first bytes of a UTF-8 character
+/// stay in `pending` for the next read. `pending` holds at most [`PENDING_MAX`] bytes, except for
+/// the text of an open bracketed paste. If an open CSI, APC or OSC grows past that limit, the framer
+/// drops its bytes, and `skip` makes it drop each byte of the later reads up to the end of that
+/// sequence.
 ///
-/// - A complete CSI goes alone to a Termina parser. A cursor position, DECRPM or DA1 event is an
-///   [`Answer`]. Each other event is input.
+/// - A complete CSI goes alone to a Termina parser. A cursor position, DECRPM or DA1 event, or a
+///   report of the keyboard flags, is an [`Answer`]. Each other event is input.
 /// - An APC is the graphics answer, or it is dropped.
 /// - An OSC is the answer to the query for OSC 99, or it is dropped.
 /// - An ESC inside an open CSI, APC or OSC, or a byte outside the bytes of a CSI, ends the sequence

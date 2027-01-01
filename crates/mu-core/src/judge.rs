@@ -79,8 +79,8 @@ impl Judge {
         self.state.turn_on();
     }
 
-    /// Takes the rules of `next`, which have the same fingerprint, and keeps each capture. If the
-    /// rules changed, each of them is on again.
+    /// Takes the rules of `next`, which have the same fingerprint. If the rules changed, each of
+    /// them is on again, and the captures go on as [`RuleState::follow`] says.
     pub(crate) fn follow(&mut self, next: Self) {
         if !self.rules.same_tables(&next.rules) {
             self.state.follow(&self.rules, &next.rules);

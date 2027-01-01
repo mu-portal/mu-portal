@@ -1,5 +1,5 @@
 //! The answers of the terminal that came after the probe stopped reading. Termina gives the rest
-//! of a cut CSI answer, and each kitty graphics answer, as keys.
+//! of a cut CSI answer or of a cut answer about OSC 99, and each kitty graphics answer, as keys.
 
 use termina::Event;
 use termina::event::{KeyCode, KeyEvent, Modifiers};
@@ -9,6 +9,10 @@ use crate::probe::{self, PENDING_MAX};
 /// The most keys that the client keeps of the text of a graphics answer. The rest of a longer
 /// answer does nothing.
 const GRAPHICS_KEYS: usize = 256;
+
+/// The most keys that the client drops as the text of a cut answer about OSC 99. A later key is the
+/// user's.
+const OSC_KEYS: usize = 256;
 
 /// The wait for the late answers of the probe and for the answers to the pictures, and what the
 /// answers of the probe gave.
@@ -40,9 +44,9 @@ enum Late {
     /// [`PENDING_MAX`] bytes.
     Csi(Vec<u8>),
     /// The probe stopped inside an answer about OSC 99, or after the ESC of one. The answer came
-    /// too late, so the client keeps nothing of it. Its text starts with `9`, and `started` is
-    /// true after this character.
-    Osc { started: bool },
+    /// too late, so the client keeps nothing of it. Its text starts with `9`. `keys` counts the
+    /// keys of the text, at most [`OSC_KEYS`]. The text that the probe read counts as one key.
+    Osc { keys: usize },
     /// The answer about OSC 99 that the probe cut goes on, and the key Escape came. A `\` key ends
     /// the answer.
     OscEscape,
@@ -120,7 +124,7 @@ impl LateReplies {
         self.late = match bytes.as_slice() {
             [_, b']', .., 0x1b] => Late::OscEscape,
             [_, b']', text @ ..] => Late::Osc {
-                started: !text.is_empty(),
+                keys: usize::from(!text.is_empty()),
             },
             _ => Late::Csi(bytes),
         };
@@ -163,12 +167,14 @@ impl LateReplies {
                 _ => (Late::Waiting, no_answer('_', key)),
             },
             Late::GraphicsEscape(_) => (Late::Waiting, no_answer('_', key)),
-            Late::Osc { started: true } if alt('\\') || bell => (Late::Waiting, Taken::Part),
-            Late::Osc { started: true } if escape => (Late::OscEscape, Taken::Part),
-            Late::Osc { started } => match text(key) {
-                Some(c) if started || c == '9' => (Late::Osc { started: true }, Taken::Part),
+            Late::Osc { keys: 1.. } if alt('\\') || bell => (Late::Waiting, Taken::Part),
+            Late::Osc { keys: 1.. } if escape => (Late::OscEscape, Taken::Part),
+            Late::Osc { keys } => match text(key) {
+                Some(c) if (keys > 0 || c == '9') && keys < OSC_KEYS => {
+                    (Late::Osc { keys: keys + 1 }, Taken::Part)
+                }
                 // The player pressed Alt+`]` at the end of the probe.
-                _ if !started => (Late::Waiting, no_answer(']', key)),
+                _ if keys == 0 => (Late::Waiting, no_answer(']', key)),
                 _ => {
                     self.late = Late::Waiting;
                     return self.take(key);
@@ -190,8 +196,8 @@ impl LateReplies {
     /// Takes `key` while `bytes` of an answer that the probe cut wait for their rest. A key that is
     /// a CSI byte as text adds its byte. At the final byte, the bytes go to the decoder of the
     /// probe. After a lone ESC, `[` continues the CSI, `_` starts a graphics answer, and `]`
-    /// starts an answer about OSC 99. Any other key, or a byte past [`PENDING_MAX`], drops the held bytes, and the key acts as it does while
-    /// the client waits for late answers.
+    /// starts an answer about OSC 99. Any other key, or a byte past [`PENDING_MAX`], drops the held
+    /// bytes, and the key acts as it does while the client waits for late answers.
     fn take_cut(&mut self, mut bytes: Vec<u8>, key: KeyEvent) -> Taken {
         let byte = text(key)
             .and_then(|c| u8::try_from(c).ok())
@@ -203,7 +209,7 @@ impl LateReplies {
                 Taken::Part
             }
             Some(b']') if bytes.len() == 1 => {
-                self.late = Late::Osc { started: false };
+                self.late = Late::Osc { keys: 0 };
                 Taken::Part
             }
             Some(byte) if bytes.len() < PENDING_MAX && (bytes.len() > 1 || byte == b'[') => {

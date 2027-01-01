@@ -6,7 +6,7 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use mu_config::Way;
-use mu_model::Notification;
+use mu_model::{Notification, clean};
 
 /// The query for OSC 99. A terminal that knows OSC 99 answers it.
 pub(crate) const QUERY: &str = "\x1b]99;i=mu:p=?;\x1b\\";
@@ -38,17 +38,14 @@ pub fn bytes(notification: &Notification, desktop: Desktop, number: u64) -> Vec<
     if !notification.ways.has(Way::Desktop) {
         return bell.into();
     }
-    let (name, body) = (&notification.name, notification.body());
+    let (name, body) = (safe(&notification.name), safe(&notification.body()));
     let sequence = match desktop {
-        // The client does not check a name that the server sends. A control character in the text
-        // could end the sequence and start another one. A digit at the start could make the text a
-        // command, such as `4;1;50` for a progress bar. The name of a world starts with a letter.
+        // A digit at the start could make the text a command, such as `4;1;50` for a progress bar.
+        // The name of a world starts with a letter, but the client does not check a name that the
+        // server sends.
         Desktop::Osc9 => {
-            let text: String = format!("{name}: {body}")
-                .chars()
-                .filter(|c| !c.is_control())
-                .skip_while(|c| !c.is_ascii_alphabetic())
-                .collect();
+            let text = format!("{name}: {body}");
+            let text = text.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
             format!("{bell}\x1b]9;{text}\x1b\\")
         }
         Desktop::Osc99 => {
@@ -60,4 +57,10 @@ pub fn bytes(notification: &Notification, desktop: Desktop, number: u64) -> Vec<
         }
     };
     sequence.into_bytes()
+}
+
+/// `text` with no control character, which could end a sequence and start another one, and with no
+/// hidden character.
+fn safe(text: &str) -> String {
+    clean(&text.replace(char::is_control, ""))
 }

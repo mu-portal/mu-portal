@@ -1074,13 +1074,11 @@ impl Answerer {
             out.extend(answer);
         }
         // An escape near the end can start a query, or the begin or the end of an update, that
-        // the next read completes. A whole sequence is no start: the loop above took each whole
-        // query, and `shown` reads each whole begin and end.
-        let keep = self
-            .pending
-            .iter()
-            .rposition(|&byte| byte == 0x1b)
-            .filter(|&at| {
+        // the next read completes. A query can hold a second escape, so the first escape that fits
+        // counts. A whole sequence is no start: the loop above took each whole query, and `shown`
+        // reads each whole begin and end.
+        let keep = (0..self.pending.len())
+            .find(|&at| {
                 let tail = &self.pending[at..];
                 QUERIES
                     .iter()

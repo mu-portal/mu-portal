@@ -227,7 +227,7 @@ pub enum Effect {
     },
     /// Write `text` to the clipboard of the terminal.
     ClipboardWrite(String),
-    /// Write these bytes, which are the bell or a desktop notification.
+    /// Write these bytes, which are the bell, a desktop notification, or both.
     Notify(Vec<u8>),
     /// Send the PNG `png` to the terminal as `image`, with a virtual placement of its size,
     /// before the next frame.

@@ -257,8 +257,9 @@ impl From<mu_model::Effect> for Effect {
     }
 }
 
-/// The wait of the next tick of the clock. The driver of the core waits for the end of a notice by
-/// itself, and the client waits for the other ticks. This helper gives one wait for both.
+/// The wait of the next tick of the clock. The driver of the core waits for the end of a notice
+/// and for a notification by itself, and the client waits for the other ticks. This helper gives
+/// one wait for both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tick {
     /// No wait runs.

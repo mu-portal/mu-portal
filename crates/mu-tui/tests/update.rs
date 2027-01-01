@@ -282,6 +282,14 @@ fn alt_right_bracket_at_the_end_of_the_probe_keeps_the_next_key() {
 }
 
 #[test]
+fn a_cut_osc_answer_with_no_end_takes_256_characters() {
+    let mut model = model();
+    cut_at(&mut model, b"\x1b]");
+    type_text(&mut model, &format!("9{}hi", "a".repeat(255)));
+    assert_eq!(model.input(), "hi");
+}
+
+#[test]
 fn another_key_ends_a_cut_osc_answer() {
     let mut model = model();
     cut_at(&mut model, b"\x1b]99;i=mu");
