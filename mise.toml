@@ -37,7 +37,7 @@ taplo = "0.10.0"
 uv = "0.14.0"
 yq = "4.55.1"
 zig = "0.17.1"
-zizmor = "1.33.1"
+zizmor = "1.34.0"
 
 [tasks.build]
 description = "Build mu, sign it on macOS and put it at target/local/mu, unless that file is up to date"
