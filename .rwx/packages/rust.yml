@@ -1,6 +1,7 @@
 # The Rust tools and the test build. ci.yml and sandbox.yml share them, so they share the cache.
 package: true
 
+# The vault is locked to main, so a run of another branch reads the tool caches and never writes them.
 tool-cache:
   vault: mu_portal_ci_trial
 
@@ -56,8 +57,7 @@ tasks:
     runner: { cpus: 8 }
     run: |
       curl -fsSLo chef.tar.xz https://github.com/LukeMathWalker/cargo-chef/releases/download/v0.1.79/cargo-chef-x86_64-unknown-linux-gnu.tar.xz
-      curl -fsSLo chef.sha256 https://github.com/LukeMathWalker/cargo-chef/releases/download/v0.1.79/cargo-chef-x86_64-unknown-linux-gnu.tar.xz.sha256
-      echo "$(cut -d' ' -f1 chef.sha256)  chef.tar.xz" | sha256sum -c
+      echo "058db8a8d2e1f1948398319954d8793ca87f3cf917793b84fa482aaf1f895789  chef.tar.xz" | sha256sum -c
       mkdir -p x && tar -xJf chef.tar.xz -C x && sudo install "$(find x -type f -name cargo-chef)" /usr/local/bin/
       cargo install --locked --version 3.0.1 --root /tmp/timelord timelord-cli
       sudo install /tmp/timelord/bin/timelord /usr/local/bin/
