@@ -1,0 +1,11 @@
+schema: spec-driven-reviewed
+created: 2026-12-31
+goal: |
+  Make the git hooks cheap. The hooks cost too much time for each commit and each push, and CI runs the same checks.
+
+  1. The pre-push hook of hk goes away completely: the step `check` and the step `docs`.
+  2. The pre-commit hook keeps only the fast checks of the staged files: the gitleaks scan of the staged files, `cargo fmt --check`, the TOML check, the YAML syntax check and the check for merge conflict markers.
+  3. The commit-msg hook with the Conventional Commits check stays.
+  4. These steps leave the pre-commit hook: `actions`, `release`, `changes`, `specs`, `audit`, `scripts`, `config`.
+  5. CI stays the place where every check runs. No check gets weaker in CI.
+  6. The pages no longer tell a contributor to run `mise run check` before a push. They tell the contributor to run the tests of what changed. `mise run check` stays as a task for a person who wants the whole check.
