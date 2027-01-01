@@ -1,3 +1,0 @@
-kind: Added
-body: The command `/draft-list` lists the texts that you did not send, from every world and every editor of the device. Type to filter them. Enter pulls the selected draft into the editor, and the text that the editor held stays a draft. Ctrl+W shows the drafts of the next world or of all worlds. Ctrl+X and then Enter deletes a draft. `/draft-list beta/bryn` starts with one world, and `/draft-list *` with all worlds.
-time: 2026-12-29T20:47:44.764454-05:00

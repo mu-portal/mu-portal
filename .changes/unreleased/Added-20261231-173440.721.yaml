@@ -1,3 +1,0 @@
-kind: Added
-body: '`mu surface list`, `show`, `rename`, `edit` and `remove` list and change the surfaces of each device. `chat` names a surface of your own device, and `laptop#chat` names one of another device. `mu config show --surface <name>` shows the configuration of a client that runs that surface. `mu device revoke` also deletes the surfaces of the device.'
-time: 2026-12-31T17:34:40.721086-05:00

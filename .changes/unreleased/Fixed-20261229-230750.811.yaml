@@ -1,3 +1,0 @@
-kind: Fixed
-body: A world with `autoconnect = true` no longer stays disconnected when the server cannot read its password for a moment at its start, for example because it cannot reach 1Password yet. The world tries again with the waits of a reconnect. The same is true for each other connect that the server makes by itself. If the cause needs you, such as a password that is missing, the world stays disconnected as before.
-time: 2026-12-29T23:07:50.811924-05:00

@@ -1,3 +1,0 @@
-kind: Added
-body: The client keeps the text that you did not send. The draft of each editor in each world comes back after you quit the client, after a crash and after a restart. Each running client has its own drafts, and they stay on the device in `mu/drafts.db`.
-time: 2026-12-29T15:53:02.524026-05:00

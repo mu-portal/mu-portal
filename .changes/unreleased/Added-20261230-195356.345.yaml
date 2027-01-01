@@ -1,3 +1,0 @@
-kind: Added
-body: In arrange mode, press `;` to set the streams that the picked output leaves out. The picked output shows its patterns, and a row names each stream that no pane shows. Press `'` or click that row for a box with the reason of each.
-time: 2026-12-30T19:53:56.345265-05:00

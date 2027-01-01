@@ -1,3 +1,0 @@
-kind: Added
-body: 'A layout can bind an editor to an output of pages, with `to` in the table `[editors.<name>]` or with `/editor-set <editor> to <output>`. The editor then sends a page to the persons of the pane tab in front, the line below it names them, and each conversation keeps its own unsent text and history. Upgrade the server and `mu` on each device before you make the first binding: an older build ignores a binding, so its editor sends to the world, and a write of the layout from it can remove the binding.'
-time: 2027-01-01T10:50:10.420267-05:00
