@@ -452,7 +452,11 @@ The lines of the stream `main` show in no pane of this layout. So each world giv
 
 The pane of a world is the pane that the scroll keys move by default, that the alert bar covers, and that returns to the bottom after you send a line. With no world, it also shows the hint. In a layout with `main`, it is the pane of `main`. In a layout with no `main`, it is the pane of the output on the lowest-numbered output line of the plan, here `side`. If that output is in a stack, it is the pane of the block in front of the stack. Alt+S gives the scroll keys to the next output pane, as the part [The scroll of a pane](/guides/client/#the-scroll-of-a-pane) describes. The alert bar and the return to the bottom stay with the pane of the world.
 
-An entry of `[world-layouts]` in `clients/global.toml` beats the field `layout` of each later layer, on each surface. So if `global.toml` gives the world `alpha/aria` or the game `alpha` its own layout, the second screen shows that layout for that world, and not `side`. To keep `side` on the second screen, switch to that world there and run `/layout-use-world side`. The command writes the entry into the settings of the surface, and an entry of the surface beats an entry of `global.toml`. Do it for each game or world that has an entry in `global.toml`.
+An entry of `[world-layouts]` in `clients/global.toml` beats the field `layout` of each later layer, on each surface. So if `global.toml` gives the world `alpha/aria` or the game `alpha` its own layout, the second screen shows that layout for that world, and not `side`. An entry in the settings of the surface beats an entry of `global.toml`. So to keep `side` on the second screen, write an entry for each one of `global.toml`:
+
+- For an entry of a world, switch to that world on the second screen and run `/layout-use-world side`.
+- For an entry of a game, such as `alpha`, run `mu layout use side --game alpha --surface side` in a shell. The last word is the name of the surface.
+- If a world has an entry of its own, that entry still comes before the entry of its game.
 
 ## Change the layout in the client
 
@@ -484,7 +488,7 @@ A command that chooses a layout changes only the [surface](/guides/client/#the-s
 
 Commas or spaces separate the patterns of `/output-set` and `/quiet-set`.
 
-No command in the client removes the layout that `/layout-use` chose. To show the layout of the device again, run `mu surface edit <name>` in a shell and delete the line `layout`.
+No command in the client removes the layout that `/layout-use` chose. To show the layout of the device again, run `mu surface edit <name>` in a shell and delete the line `layout`. An entry of `[world-layouts]` in the same settings still gives its world or its game another layout, so delete that entry too. `/layout-forget` removes the entry of the current world.
 
 The layout on the screen can change just before you press Enter, for example because another client saved it. A command that changes or saves the layout then changes nothing, because its line numbers and its blocks belong to the old layout. A notice says `the layout on the screen changed first, so this command changed nothing`. Your command stays in the editor. Look at the new layout, correct the command if it needs it, and press Enter again. `/layout-use` names its layout, so it always runs.
 
@@ -628,7 +632,7 @@ If the layout rules refuse a change, the screen stays, and the last row shows th
 
 - If the layout on the screen is one of your own layouts, the change goes into that file. Each world that uses the layout gets the change.
 - If the layout is built in, the change makes a new layout. On the surface `default`, it has the name of the device, such as `desk`. On another surface, it has the name of the device and the name of the surface, such as `desk-chat`. The settings of the surface then name it.
-- If an entry of `[world-layouts]` chose the built-in layout, the name of the world follows with a dot before each part, such as `desk.alpha.aria` or `desk-chat.alpha.aria`. Only that entry then names the new layout, so the other worlds keep their screen.
+- If an entry of `[world-layouts]` chose the built-in layout, the key of the entry follows with a dot before each part. Only that entry then names the new layout. For an entry of a world, the name is such as `desk.alpha.aria` or `desk-chat.alpha.aria`, and the other worlds keep their screen. For an entry of a game, the name is such as `desk.alpha`. The change then shows in each world of that game on this surface that has no entry of its own.
 
 A layout file can serve more than one surface. If two surfaces use the layout `evening`, a change of its blocks shows on both of them.
 

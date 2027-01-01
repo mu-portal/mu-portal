@@ -49,7 +49,7 @@ A device has a scope, which is the set of the calls that the server allows it. G
 | `play` | Also send lines, connect worlds, reload the configuration and change the layouts. This is the default |
 | `owner` | Also change the worlds, the secrets and the server, back up the journal, and list, rename, edit and revoke the devices and their surfaces |
 
-A device with the scope `read` keeps no [surface](/guides/client/#the-surfaces-of-a-device). So `mu client` starts there with the first world and the layout of the device each time, and you can start it in any number of terminals.
+A client on a device with the scope `read` runs no [surface](/guides/client/#the-surfaces-of-a-device). So `mu client` starts there with the first world and the layout of the device each time, and you can start it in any number of terminals. If you pair a device again with the scope `read`, the server keeps the surfaces that the device had.
 
 A device cannot add a world with a [secret reference](/guides/secrets/), whatever its scope is, because the reference could send another secret of the server to a host of its choice. `mu world add` on a device asks for the password instead. A device also cannot add a new game that gets a login from its type or from `global.toml`, or a new game that has an old character file. Add these worlds on the machine of the server.
 
@@ -57,7 +57,7 @@ No scope lets a device pair another device, so only the host can add one. To cha
 
 ## The host is a device too
 
-The host becomes a device when `mu client` first runs on it, or when a verb such as `mu layout use` first writes its settings. Each client that uses the socket of the server is a client of the host. So two terminals on the host have the same device name and the same settings of the device. Each terminal runs a [surface](/guides/client/#the-surfaces-of-a-device) of its own, which has its own layout and its own current world. This also holds for a client on another machine that reaches the socket through a forward, such as `ssh -L`. The server cannot tell it from a client on the host. To use another machine as a device of its own, pair it.
+The host becomes a device when `mu client` first runs on it, or when a verb such as `mu layout use` first writes its settings. Each client that uses the socket of the server is a client of the host. So two terminals on the host have the same device name and the same settings of the device. Each terminal runs a [surface](/guides/client/#the-surfaces-of-a-device) of its own, which has its own layout and its own current world. The first `mu client` runs the surface `default`, so start the second one with a name: `mu client --surface <name>`. This also holds for a client on another machine that reaches the socket through a forward, such as `ssh -L`. The server cannot tell it from a client on the host. To use another machine as a device of its own, pair it.
 
 The host needs no pairing, and it always has the scope `owner`. You cannot revoke it.
 
@@ -151,7 +151,7 @@ For a paired device, start with step 2, because it already has an id. The notice
 
 ## Revoke a device
 
-If you lose a device, run `mu device revoke <name>`. The verb asks one question, and `--yes` skips it. If the device has settings, the question says that they go too:
+If you lose a device, run `mu device revoke <name>`. The verb asks one question, and `--yes` skips it. If the device or one of its surfaces has settings, the question says that they go too:
 
 ```text
 Revoke laptop and delete its settings? [y/N]

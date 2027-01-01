@@ -152,7 +152,7 @@ The client does its work in separate tasks, such as each call to the server and 
 
 The device is the machine that the client runs on. The client does not say which device it is, because the server knows it from the connection:
 
-- A client on the socket of the server is a client of the host. Two clients there run on the same device, and each one runs a surface of its own.
+- A client on the socket of the server is a client of the host. Two clients there run on the same device, and each one runs a surface of its own. So the second one needs the name of a surface.
 - A client on another machine is the device that proved its key at the [pairing](/guides/devices/).
 
 The server gives each device an id that never changes, and uses it to find the settings of the device. The name is for you, and `mu device rename` changes it. The guide [Devices on other machines](/guides/devices/#the-names) tells where the first name comes from.
@@ -173,7 +173,7 @@ mu client
 mu client --surface chat
 ```
 
-The second terminal first shows the same layout as the first one. The part [A second screen](/guides/layouts/#a-second-screen) of the guide about layouts shows how to give it a layout with only some streams.
+The second terminal first shows the layout of the device. The first one shows it too, unless you chose another layout there. The part [A second screen](/guides/layouts/#a-second-screen) of the guide about layouts shows how to give it a layout with only some streams.
 
 The first start with a new name makes the surface, and a notice says `new surface chat`. So if you see this notice for a name that you used before, look for a typing error in the name. The server keeps the surface after you leave the client.
 

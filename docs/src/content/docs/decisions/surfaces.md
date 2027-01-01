@@ -56,7 +56,7 @@ A surface does not keep what the person saw. A line that the person saw on one s
 - A terminal client with no name in its command runs the surface `default`. That surface is like each other one, so the lists show it, and a person can rename it or remove it.
 - A surface with a name lasts until the person removes it, or until the owner revokes its device.
 - One client runs a surface at a time. A second client that asks for the same surface gets an error that says so. The surface is free when the connection of its client ends. The server keeps in no file that a surface is in use, so a killed client or a killed server leaves no surface that nobody can use.
-- A device with the scope `read` can change nothing on the server, so it has no surfaces. Its clients run with the settings of the device.
+- A device with the scope `read` can change nothing on the server, so its clients run no surface. They run with the settings of the device.
 - A device gets an id from the server. It never changes, and the name of the device can change. The part [The id of a device](/decisions/ids-and-names/#the-id-of-a-device) gives the rules.
 - The host of the server is one device. Two terminals on the host are two surfaces of that device.
 

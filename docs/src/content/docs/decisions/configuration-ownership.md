@@ -76,7 +76,7 @@ A later write of another configuration file can use the same rule.
 
 ### Who gets the choice of a layout
 
-A command in the client that chooses a layout writes the choice into the settings of its surface. So it never changes the screen of another client. `mu layout` in a shell writes the choice into the settings of the device, and `--surface` names a surface of that device. A surface with its own choice keeps it, because its settings come later in the order. So the verb names each surface that keeps its own layout.
+A command in the client that chooses a layout writes the choice into the settings of its surface. So the choice never changes the screen of another client. But a layout file can serve more than one surface. If a command such as `/layout-save` changes the file, the change shows on each surface that uses it. `mu layout` in a shell writes the choice into the settings of the device, and `--surface` names a surface of that device. A surface with its own choice keeps it, because its settings come later in the order. So the verb names each surface that keeps its own layout.
 
 ### A write of the settings of a device or a surface
 
