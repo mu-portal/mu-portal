@@ -23,7 +23,7 @@
 - [x] 4.3 Ask the owner to set the gates as design.md D5 says. Make sure that the table of the gates on the new page agrees with what the owner set. Verify with `entire api --to cell /api/v1/trails/gh/mu-portal/mu-portal/gates`. Covers: none
 - [x] 4.4 Start both custom agents on the trail of this change with `entire trail rerun-review --agent <id>`, and handle their findings as design.md D3 says. Make sure that each agent read its file of the checkout: its findings name rules of the pages. If an agent cannot read the file, stop and ask the owner. Verify with `entire trail finding list --freshness any --status any`. Covers: none
 - [x] 4.5 After the owner set the push trigger, push the branch of this change. Make sure that the push starts both custom agents, and handle their findings as design.md D3 says. Verify with `entire api --to cell /api/v1/gh/mu-portal/runs`. Covers: none
-- [ ] 4.6 After the owner agrees, set the paths of the two presets as design.md D10 says. Make sure that the paths of both presets agree with the table of the new page, and that a push to the branch of this change, which changes no code, starts no preset. Verify with `entire api --to cell /api/v1/gh/mu-portal/agents`. Covers: none
+- [x] 4.6 After the owner agrees, set the paths of the two presets as design.md D10 says. Make sure that the paths of both presets agree with the table of the new page, and that a push to the branch of this change, which changes no code, starts no preset. Verify with `entire api --to cell /api/v1/gh/mu-portal/agents`. Covers: none
 
 ## 5. The issues and the whole
 
