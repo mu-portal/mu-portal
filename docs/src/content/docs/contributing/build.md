@@ -119,7 +119,7 @@ This task runs `mise run build` first, so it builds `mu` only if the source chan
 
 If your machine joined one server with `mu join`, a client with no `--server` goes to that server, and the new build of the server does not run. To use the server of this machine, give the task the URL of its socket.
 
-If no server runs, the client starts one from `target/local/mu`, so the server runs the new build too. If a server runs, the client attaches to it, whatever its build is. A server of an older build keeps running its older code. A call that the older server does not know fails with an error of the API. So, before it starts the client, the task asks `mu server status` for the build of the server. The status compares the size and the time of the two files, so it cannot tell which build is newer. If the build is different, the task says so and prints the command that runs this build:
+If no server runs, the client starts one from `target/local/mu`, so the server runs the new build too. If a server runs, the client attaches to it, whatever its build is. A server of an older build keeps running its older code. A call that the older server does not know fails with an error of the API. If a server is older than the surfaces, the client cannot start on it, because its first call opens a surface. So, before it starts the client, the task asks `mu server status` for the build of the server. The status compares the size and the time of the two files, so it cannot tell which build is newer. If the build is different, the task says so and prints the command that runs this build:
 
 ```sh
 target/local/mu server restart

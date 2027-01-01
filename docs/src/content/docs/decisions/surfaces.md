@@ -52,9 +52,9 @@ A surface does not keep what the person saw. A line that the person saw on one s
 
 - A surface gets an id from the server. The id never changes.
 - Stored data and the API hold the id of the device and the id of the surface together, because a device can use only its own surfaces.
-- Each surface has a name. A person gives the name and can change it, and the id stays. Two surfaces of one device cannot have the same name.
+- Each surface that is built today has a name. A person gives the name and can change it, and the id stays. Two surfaces of one device cannot have the same name.
 - A terminal client with no name in its command runs the surface `default`. That surface is like each other one, so the lists show it, and a person can rename it or remove it.
-- A surface lasts until the person removes it, or until the owner revokes its device.
+- A surface with a name lasts until the person removes it, or until the owner revokes its device.
 - One client runs a surface at a time. A second client that asks for the same surface gets an error that says so. The surface is free when the connection of its client ends. The server keeps in no file that a surface is in use, so a killed client or a killed server leaves no surface that nobody can use.
 - A device with the scope `read` can change nothing on the server, so it has no surfaces. Its clients run with the settings of the device.
 - A device gets an id from the server. It never changes, and the name of the device can change. The part [The id of a device](/decisions/ids-and-names/#the-id-of-a-device) gives the rules.
@@ -98,6 +98,7 @@ These parts are not built yet:
 - The choice of the world tabs and their orders. Each surface has a world tab for each world that the server lists.
 - The focus of a surface. The server does not store it.
 - The target of an editor that is not the current world.
+- A surface with no name, such as a second window of an app. It goes when the person closes it. It comes with the app for the Mac.
 - The apps for the Mac, the iPad and the iPhone.
 
 ## Reason
@@ -118,7 +119,6 @@ These parts are not built yet:
 - No current world. Each output then always names its worlds, the main output groups its lines by world, and each editor links to one output. This form is more general, and it lets one screen show two worlds side by side with an editor each. It replaces the central rule of the client core, and most layouts never show two worlds at one time. The rare layout that does can still use an output with `worlds`.
 - A world tab for each defined world, with no choice. It is where each surface starts, and it is right for a person with a few worlds. With many worlds, the row holds worlds that the person does not use on that surface, so the person can drop them.
 - The name of a surface as its identity. A rename then changes the key of each stored layout and of the presence record.
-- A surface with no name that goes when the person closes it. Its layout and its current world then never come back, and a person who wants them back must know to give a name before.
 - More than one client on one surface. Each change of the layout or of the current world then needs a rule for the other client.
 
 ## Consequences

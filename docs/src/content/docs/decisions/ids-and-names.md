@@ -86,7 +86,7 @@ The ids of a world, a device and a surface are built. The id of a block is not b
 - mu writes an id as 26 characters in upper case, such as `01JG3ZK0A1B2C3D4E5F6G7H8J9`. An id starts with a digit, and the name of a world and the name of a block each start with a letter. So for these two, a text is never both a name and an id. The name of a device can hold only digits, so a text of 26 digits can have the form of both. No command takes an id, so mu reads such a text as a name.
 - The short form of an id is its last 8 characters, such as `F6G7H8J9`. They are a part of the random part.
 - A person sees an id only on request. mu shows a name in each other place. Machine output and a backup file hold an id, and no command takes an id.
-- A thing with no name shows the short form of its id.
+- A thing with no name, such as a surface that the person gave none, shows the short form of its id.
 
 ### The code and the keys that a program reads
 
