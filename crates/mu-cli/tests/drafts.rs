@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use mu_proto::WorldState;
 use rusqlite::{Connection, OpenFlags};
+use support::presence::wait_free;
 use support::process::{
     Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, private_tempdir,
     server_url, wait_until,
@@ -36,8 +37,10 @@ impl Data {
         self.client_of(server, world, "default").await
     }
 
-    /// Starts a client of the surface `surface`, whose first current world is `world`.
+    /// Starts a client of the surface `surface`, whose first current world is `world`. No other client
+    /// runs the surface then.
     async fn client_of(&self, server: &ServerProcess, world: &str, surface: &str) -> PtyClient {
+        wait_free(&server.client(), surface).await;
         let args = ["--surface", surface].map(OsStr::new);
         let client = PtyClient::start_args(
             server.socket(),

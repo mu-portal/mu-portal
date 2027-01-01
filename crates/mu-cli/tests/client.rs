@@ -11,6 +11,7 @@ use mu_proto::{EventKind, Source, WorldState};
 use mu_core::telnet::{DO, GA, IAC, WONT};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use support::old_journal::write_old_lines;
+use support::presence::wait_free;
 use support::process::{
     Answers, BOUND, Look, PtyClient, PtyOn, Reaper, Relay, SERVING, ServerBuilder, ServerProcess,
     Session, TWO_WORLDS, asks_to_leave, greeting, lists_no_world, mu_on_pty, named,
@@ -5923,6 +5924,7 @@ async fn the_history_survives_a_restart_of_the_client() {
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert!(status.success(), "{status:?}");
 
+    wait_free(&session.server.client(), "default").await;
     let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
     client.wait_greeting().await;
     wait_in_the_history_search(&mut client, "//me waves").await;
