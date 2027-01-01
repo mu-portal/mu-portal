@@ -1,10 +1,10 @@
 ---
-verdict: changes-requested
+verdict: approve-with-notes
 phase: implementation
-reviewed_at: 2027-01-01T21:52:36+00:00
-head: 96ed50fb154c53058932891f85cf47f9c1a746a9
-round: 4
-next_id: 23
+reviewed_at: 2027-01-01T22:31:34+00:00
+head: 397cfed58b35b0c6af2d3f0192fbd40140554d9e
+round: 5
+next_id: 25
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,12 +19,14 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-21 | verify | blocker | in-change | The MODIFIED requirement says that the context calls the client core planned. At head the context calls only the Mac app planned, and it says that the crate mu-model holds the screen rules of the client core. The client core is partly built, so the delta writes a false sentence into the spec again at the archive. | specs/developer-workflow/spec.md > Requirement: The OpenSpec context and apply guidance point to the pages — "and that the Mac app and the client core are planned" | Change the sentence of the delta spec, not the context: say that one server serves several surfaces, that the crate mu-model holds the screen rules of the client core, and that the Mac app is planned. The three scenarios can stay as they are. |  |  | unmet-requirement |
-| R-22 | verify | blocker | in-change | the requirement 'The OpenSpec context and apply guidance point to the pages' is PARTIAL: The requirement says that the context SHALL say 'that the Mac app and the client core are planned'. The context at head says it of the Mac app only, and it says that the crate mu-model holds the screen rules of the client core. The sentence of the spec is out of date, not the context. The rest of the sentence and the THEN of each scenario hold by a read. Separately, no run asserts the texts of the three scenarios: run 3 only loads and prints the configuration, and task 3.5 leaves the new scenario to review alone. | review > requirement — "The OpenSpec context and apply guidance point to the pages" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-23 | verify | should-fix | in-change | The paths of the Project rules agent hold `openspec/**`, and all of `.agents/**`, but no rule of its two tables governs a file there, and its text names only files of `docs/` and `.coderabbit/`. So each pull request of only OpenSpec files, such as an archive, starts a paid run that has no rule to apply. D4 and the page both say that the paths prevent this. | design.md > D4: A custom agent reads its text from the checkout — "The paths of an agent are the files that its rules govern, its own text and the files that the text names." | Take `openspec/**` out of the paths of the Project rules agent and narrow `.agents/**` to `.agents/review/**`, in the table of entire.md and, by the owner, in the settings of Entire. If the owner wants these paths, record the reason in D4 and correct the sentence of entire.md line 112. |  |  | drift |
+| R-24 | verify | should-fix | in-change | Three pages still say that the review agents of Entire read each push. Under D10 and the path tables, a push starts an agent only for a pull request that changes one of its paths. A reader of these sentences takes a trail with no finding as reviewed by the presets when none of them ran, for example for a pull request of only pages. | design.md > D10: A preset runs only for a change to code — "So a pull request with only pages, OpenSpec files or change notes starts no preset." | Say in each of the four sentences that a push starts a review agent only if the pull request changes one of the paths of that agent. |  |  | drift |
 
 ## Repeats
 
-None.
+| id | lens | severity | claim | evidence |
+|---|---|---|---|---|
+| R-22 | verify | blocker | the requirement 'The OpenSpec context and apply guidance point to the pages' is PARTIAL: The file at head holds each part of the SHALL sentences and each text of the three scenarios. The grade is below MET only because no test and no run asserts these texts: run 3 loads and prints the configuration, and it also passes if a text is gone. The project rules forbid a test of the text of a document, and task 3.5 leaves the new scenario to review alone. No edit of the file can raise the grade. The operator accepted this point in R-22. | review > requirement — "The OpenSpec context and apply guidance point to the pages" |
 
 ## Accepted
 
@@ -40,40 +42,44 @@ None.
 | 2 | plan | check | 40c7cf1e0c571811aaff02007111474d1a29fbf3 | 309d3df922115d1bac1894031142ba123513023da1caf8b1b6bf79999bc67494 | d2f8df694a19 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | plan | check | 867cf9a9d7b3872f87f253fab87ef3b6afd2ddfd | 48db24b2ea3871a82928a43c944acb238e44d9edef56e20a6a41a6ca75d88343 | e5884df90d64 | approve | 0 | 0 | 0 | 0 |  |
 | 4 | implementation | pass | 96ed50fb154c53058932891f85cf47f9c1a746a9 | 06cf906bbe969b85c1f56a3ac4fdaf38b73ffb5df679bbcf41f710c5a000918e | e5884df90d64 | changes-requested | 2 | 0 | 0 | 20 |  |
+| 5 | implementation | pass | 397cfed58b35b0c6af2d3f0192fbd40140554d9e | 1e601fe5e2c770637785e6ac224e73543e2a7a0fc9bb8b54e980ded14e324c0c | 975e23318ea7 | approve-with-notes | 2 | 1 | 0 | 1 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 4 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The OpenSpec context and apply guidance point to the pages | PARTIAL | openspec/config.yaml:11 — "Direction: one server serves several surfaces."; openspec/config.yaml:16 — "screen rules of the client core, which the surfaces share, with no"; openspec/config.yaml:19 — "`docs/src/content/docs/architecture/target.mdx` shows the target"; openspec/config.yaml:22 — "Safety: the page `docs/src/content/docs/contributing/stored-data.md` owns"; openspec/config.yaml:145 — "The issue of the change has the label `kind:change` and is a sub-issue"; openspec/config.yaml:147 — "If a user can see the change, add a change note with `changie new`, as"; openspec/config.yaml:150 — "Entire, as the page contributing/entire states. Entire opens the pull" | The requirement says that the context SHALL say 'that the Mac app and the client core are planned'. The context at head says it of the Mac app only, and it says that the crate mu-model holds the screen rules of the client core. The sentence of the spec is out of date, not the context. The rest of the sentence and the THEN of each scenario hold by a read. Separately, no run asserts the texts of the three scenarios: run 3 only loads and prints the configuration, and task 3.5 leaves the new scenario to review alone. | 4 |
+| The OpenSpec context and apply guidance point to the pages | PARTIAL | openspec/config.yaml:11 — "Direction: one server serves several surfaces. A surface is one window of"; openspec/config.yaml:16 — "screen rules of the client core, which the surfaces share, with no"; openspec/config.yaml:18 — "is planned, not built. The page"; openspec/config.yaml:19 — "`docs/src/content/docs/architecture/target.mdx` shows the target"; openspec/config.yaml:22 — "Safety: the page `docs/src/content/docs/contributing/stored-data.md` owns"; openspec/config.yaml:145 — "- The issue of the change has the label `kind:change` and is a sub-issue"; openspec/config.yaml:147 — "- If a user can see the change, add a change note with `changie new`, as"; openspec/config.yaml:150 — "Entire, as the page contributing/entire states. Entire opens the pull" | The file at head holds each part of the SHALL sentences and each text of the three scenarios. The grade is below MET only because no test and no run asserts these texts: run 3 loads and prints the configuration, and it also passes if a text is gone. The project rules forbid a test of the text of a document, and task 3.5 leaves the new scenario to review alone. No edit of the file can raise the grade. The operator accepted this point in R-22. | 5 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The context names the direction and the safety page | [{"command":"openspec instructions apply --change entire-workflow --json"}] | partial | pass | 4 |
-| The apply guidance names the note and the plan | [{"command":"openspec instructions apply --change entire-workflow --json"}] | partial | pass | 4 |
-| The apply guidance names the page for Entire | [{"command":"openspec instructions apply --change entire-workflow --json"}] | partial | pass | 4 |
+| The context names the direction and the safety page |  | missing | not-run | 5 |
+| The apply guidance names the note and the plan |  | missing | not-run | 5 |
+| The apply guidance names the page for Entire |  | missing | not-run | 5 |
 
 ### Not run
 
-None.
+- The context names the direction and the safety page: The THEN holds by a read of openspec/config.yaml lines 11 to 25. No test or run asserts these texts. Run 3 prints the context and asserts nothing.
+- The apply guidance names the note and the plan: The THEN holds by a read of openspec/config.yaml lines 145 to 148. No test or run asserts these texts. Run 3 prints the guidance and asserts nothing.
+- The apply guidance names the page for Entire: The THEN holds by a read of openspec/config.yaml lines 149 to 151 and 159 to 161. Task 3.5 leaves this scenario to review alone. Run 3 prints the guidance and asserts nothing.
 
 ## Verification runs
 
-- exit 0: `gh pr view change-entire-workflow --json isDraft,title,closingIssuesReferences` (round 4)
-- exit 0: `gh issue view 1252 --json projectItems` (round 4)
-- exit 0: `openspec instructions apply --change entire-workflow --json` (round 4)
-- exit 0: `mise run docs:check` (round 4)
-- exit 0: `entire api --to cell /api/v1/gh/mu-portal/agents` (round 4)
-- exit 0: `entire api --to cell /api/v1/trails/gh/mu-portal/mu-portal/gates` (round 4)
-- exit 0: `entire trail finding list --freshness any --status any` (round 4)
-- exit 0: `gh issue list --search "Entire in:title" --state open --json number,title,labels` (round 4)
-- exit 0: `mise run lint:specs` (round 4)
+- exit 0: `gh pr view change-entire-workflow --json isDraft,title,closingIssuesReferences` (round 5)
+- exit 0: `gh issue view 1252 --json projectItems` (round 5)
+- exit 0: `openspec instructions apply --change entire-workflow --json` (round 5)
+- exit 0: `mise run docs:check` (round 5)
+- exit 0: `entire api --to cell /api/v1/gh/mu-portal/agents` (round 5)
+- exit 0: `entire api --to cell /api/v1/trails/gh/mu-portal/mu-portal/gates` (round 5)
+- exit 0: `entire trail finding list --freshness any --status any` (round 5)
+- exit 0: `entire api --to cell /api/v1/gh/mu-portal/runs` (round 5)
+- exit 0: `gh issue list --search "Entire in:title" --state open --json number,title,labels` (round 5)
+- exit 0: `mise run lint:specs` (round 5)
 
 ## Dropped
 
@@ -81,13 +87,11 @@ None.
 
 ## Lens notes
 
-- verify: Each text that the three scenarios name is in openspec/config.yaml at head. The only broken part of the requirement is the clause about the client core in ver-1.
-- verify: No test asserts the three scenarios, and the rules of the project forbid a test that checks only the text of a file. After the fix of ver-1, the grade rule still gives PARTIAL for the missing assertion. The operator must decide whether review alone is enough here, as task 3.5 says. This is no request for a test of the text.
-- verify: The read checks of tasks 3.1, 3.2, 3.3, 3.4, 3.5 and 4.1 hold at head.
-- verify: The diff adds or changes no test and no wait, so the test categories and the wait check have nothing to read.
-- verify: verification-runs.txt holds exit codes only. So this review did not see the values of the agents, the gates, the trail findings or the issues of tasks 4.2, 4.3, 4.4 and 5.1, and it did not compare the table of the gates with the live settings.
-- verify: design.md D4 contradicts itself: one paragraph says that both agents ran and read their files, and the last paragraph still says that no check shows this yet.
-- verify: contributing/review.md limits the consent in advance for a push to findings of CodeRabbit. contributing/entire.md links to that part and tells the lane to push the fix of a finding of Entire. Neither page says whether a push for a finding of Entire needs a question while the label review-ready is on.
+- verify: The PARTIAL grade rests on the missing tests alone. Row R-22 of prior.json has the disposition accepted for the same point. Its other part, the sentence about the planned client core, is gone: the delta now agrees with the context, so R-21 is closed.
+- verify: The read checks of tasks 3.1, 3.2, 3.3, 3.4, 3.5, 3.7, 3.8 and 4.1 hold at head. No task is open.
+- verify: The verification runs give only exit codes. So this review compared the paths and the gates with the tables of entire.md and design.md, and not with the live settings of Entire.
+- verify: unlisted-edge: a pull request that changes only a Python script of a project skill, such as .agents/skills/tracking-audit/audit.py, starts no preset, because the preset paths leave out .agents/.
+- verify: Task 3.1 asks for a page with no count that changes, but entire.md line 69 says 'Four review agents'. The sentence becomes wrong when the owner adds or removes an agent.
 
 ## Ledger
 
@@ -113,27 +117,32 @@ None.
 | R-18 | 1 | 4 | should-fix | deviates-design | drift | ["artifact",["design.md","D7: Where each rule lives"],"One line that asks for `entire session intents` at the start of a task, and one pointer to the new page"] | resolved | resolved in round 4 from fixed 40c7cf1e0c571811aaff02007111474d1a29fbf3 | 1 |  | scope? in-change 0.84 | D7 states the session-intents rule both in AGENTS.md and on the new page, against I4 and the Context statement that AGENTS.md only points. |
 | R-19 | 1 | 4 | suggestion | in-change |  | ["artifact",["proposal.md","Impact"],"`.entire/agents/`: the two texts of the custom agents."] | resolved | resolved in round 4 from fixed 40c7cf1e0c571811aaff02007111474d1a29fbf3 | 1 |  | severity? should-fix 0.73 | The proposal puts the two texts of the custom agents in .entire/agents/, but D4 and task 4.1 write them to .agents/review/. |
 | R-20 | 1 | 4 | suggestion | in-change |  | ["artifact",["tasks.md","4. The custom agents and the gates"],"Make sure that neither file states a rule that a page already states."] | resolved | resolved in round 4 from fixed 40c7cf1e0c571811aaff02007111474d1a29fbf3 | 1 |  |  | Task 4.1 cannot pass as D4 states the file. D4 copies the two risk texts of CodeRabbit into risk.md, and the security text repeats rules of three decision pages, but the task asks that neither file states a rule of a page. |
-| R-21 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["specs/developer-workflow/spec.md","Requirement: The OpenSpec context and apply guidance point to the pages"],"and that the Mac app and the client core are planned"] | fixed | 442336d1f2bca500b46d48ef287693956289b7ae | 4 |  |  | The MODIFIED requirement says that the context calls the client core planned. At head the context calls only the Mac app planned, and it says that the crate mu-model holds the screen rules of the client core. The client core is partly built, so the delta writes a false sentence into the spec again at the archive. |
-| R-22 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The OpenSpec context and apply guidance point to the pages"] | accepted | ticket: none; reason: The operator chose review alone for the configuration rules and the pages, because a test of their words checks wording, not behavior, and the project context forbids tests of page prose. |  | operator override |  | the requirement 'The OpenSpec context and apply guidance point to the pages' is PARTIAL: The requirement says that the context SHALL say 'that the Mac app and the client core are planned'. The context at head says it of the Mac app only, and it says that the crate mu-model holds the screen rules of the client core. The sentence of the spec is out of date, not the context. The rest of the sentence and the THEN of each scenario hold by a read. Separately, no run asserts the texts of the three scenarios: run 3 only loads and prints the configuration, and task 3.5 leaves the new scenario to review alone. |
+| R-21 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["specs/developer-workflow/spec.md","Requirement: The OpenSpec context and apply guidance point to the pages"],"and that the Mac app and the client core are planned"] | resolved | resolved in round 5 from fixed 442336d1f2bca500b46d48ef287693956289b7ae | 4 |  |  | The MODIFIED requirement says that the context calls the client core planned. At head the context calls only the Mac app planned, and it says that the crate mu-model holds the screen rules of the client core. The client core is partly built, so the delta writes a false sentence into the spec again at the archive. |
+| R-22 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The OpenSpec context and apply guidance point to the pages"] | accepted | ticket: none; reason: The operator chose review alone for the configuration rules and the pages, because a test of their words checks wording, not behavior, and the project context forbids tests of page prose. |  | operator override |  | the requirement 'The OpenSpec context and apply guidance point to the pages' is PARTIAL: The requirement says that the context SHALL say 'that the Mac app and the client core are planned'. The context at head says it of the Mac app only, and it says that the crate mu-model holds the screen rules of the client core. The sentence of the spec is out of date, not the context. The rest of the sentence and the THEN of each scenario hold by a read. Separately, no run asserts the texts of the three scenarios: run 3 only loads and prints the configuration, and task 3.5 leaves the new scenario to review alone. |
+| R-23 | 5 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D4: A custom agent reads its text from the checkout"],"The paths of an agent are the files that its rules govern, its own text and the files that the text names."] |  |  |  |  |  | The paths of the Project rules agent hold `openspec/**`, and all of `.agents/**`, but no rule of its two tables governs a file there, and its text names only files of `docs/` and `.coderabbit/`. So each pull request of only OpenSpec files, such as an archive, starts a paid run that has no rule to apply. D4 and the page both say that the paths prevent this. |
+| R-24 | 5 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D10: A preset runs only for a change to code"],"So a pull request with only pages, OpenSpec files or change notes starts no preset."] |  |  |  |  |  | Three pages still say that the review agents of Entire read each push. Under D10 and the path tables, a push starts an agent only for a pull request that changes one of its paths. A reader of these sentences takes a trail with no finding as reviewed by the presets when none of them ran, for example for a pull request of only pages. |
 
 ## Reviewed files
 
 | path | content | patch |
 |---|---|---|
-| .agents/review/project-rules.md | f8adaf70a26a50e33765a0af84dd442c7c0e3a0f | sha256:22a94afa1959894896ecd923ee8ee8b35aa665d8c8d5d449562cefb84b51381e |
-| .agents/review/risk.md | ce3b7ab4372b64a2aec6f58362c0d68627f99746 | sha256:de0ccbcba3ed36d3a6341d5bde17e760ceadca0bd874ec1cf016c042d781282a |
+| .agents/review/project-rules.md | 2961af9add9d3778e67d15d19023adfd64d27087 | sha256:120b24cc97ce8e651148140b19191841a6f2578d519e9e5bf0c884c06256ec42 |
+| .agents/review/risk.md | 36ebb4ce2f1a0cd34f1d49361f89f986bef1cc56 | sha256:675ed988c873a67c6ccdb65245f7137a9dde85d5a7de4f5bcfc430b736b8365c |
 | AGENTS.md | 9a63074f6ae59374d9c0e1d0d90033caaaca2574 | sha256:51209779a81e31a7a5f574261c902fae02e34b4c5b97860f32ec152c22201fcc |
-| docs/src/content/docs/contributing/entire.md | 55c45e064c07a3506b0cf3a421f6a49cbd53c580 | sha256:173ee52f63e92cdb83d424dc1db76485005bd4610b667da627957a594ea40b97 |
+| CONTRIBUTING.md | ae051b1614d0a1d46db8ebafba43003f47dab04e | sha256:0fe9e4b9167489749b9afda2020309abc8cc500e907ac8a6bce2419f466564f2 |
+| REVIEW.md | 4a6a34e23f26428cab8c5a73854ca96767ed2a7f | sha256:ad6b9ef138dd6695e6d8baed6fcd2b1f2a8ae051a5035a344c63e3cc7d2aa449 |
+| docs/src/content/docs/contributing/build.md | 0ccf0de55107e674733c3a5bbcfc84201b5ee47b | sha256:ab9ccd65c6f630f36c20fe531ddc9d7d46f2ce005e227ba3e6550b57d055040d |
+| docs/src/content/docs/contributing/entire.md | 8b53de6696a1ea2b2a2d7304314a30fb34dad7b9 | sha256:c8c90b63d78fa6bb2368771b3039664cd74a62de9ac78524ac2426988e07ddd6 |
 | docs/src/content/docs/contributing/openspec.md | c1a2bc75c8aaa68356a0af52f76ecb00b2eba6e1 | sha256:9a85b89456451498436299e4432515363ff51305bcb786022ebb2da331b41d32 |
-| docs/src/content/docs/contributing/review.md | 01df0f38e467674c8b5a051dc572df7f3427265a | sha256:6d2465e023a3201a0006b59a538aa13bb6c4aa5989bab33274254f2f88caeed9 |
-| docs/src/content/docs/decisions/entire.md | 9c139276debd1c3b25fbb5b98b5d872e0fdf4da7 | sha256:4473cbae56ae0fda91b2e6a83c7d02e25eff02f58a439a3a5d8ab8aaafc27430 |
+| docs/src/content/docs/contributing/review.md | aee94e31581e16f4ecfd7888b5b5698cc6762e91 | sha256:f13a34c1dd6162481f585141210be1b9cfb1fdcd186baa564bf66fbe3ddae484 |
+| docs/src/content/docs/decisions/entire.md | b2e4c6e0de7793d05e393b58e753e23ac50ad143 | sha256:ae4796bc6051d44701c7e3825fdf3ffe48c9fd2e5bc3005cda5c212ad2bdd826 |
 | openspec/changes/entire-workflow/.openspec.yaml | 8064381a3f56d6005127e800a27dc07b7459b328 |  |
 | openspec/changes/entire-workflow/clarify.md | c3828e2cc57e7e029acc58512bbbd7dafec03399 |  |
-| openspec/changes/entire-workflow/design.md | 1e9cd5b03efb109a2a49ffafc77420fc24b6db2e |  |
+| openspec/changes/entire-workflow/design.md | 5bcf8445d0e38fe445d519fe8982e7d101702f77 |  |
 | openspec/changes/entire-workflow/explore.md | fb67b8033af2fb114265862f1d6a565583a7b5fc |  |
-| openspec/changes/entire-workflow/proposal.md | 5408540ab4349000c8ac902514e26bc70dfc803e |  |
-| openspec/changes/entire-workflow/specs/developer-workflow/spec.md | 4de9bf8345e7443c1f085d8178e0c7ada6ad5317 |  |
-| openspec/changes/entire-workflow/tasks.md | sha256:24c56ea3a48c403b16ccfc1d3e12decd46507b9300b5073191b502a7b36a017c |  |
+| openspec/changes/entire-workflow/proposal.md | 6b9856196b385df3dd289203a3cb7bc11eaaaca3 |  |
+| openspec/changes/entire-workflow/specs/developer-workflow/spec.md | 7783007d9f0fc72f58e68de25cfd9f38146edf2b |  |
+| openspec/changes/entire-workflow/tasks.md | sha256:0d2dadb598d4bce67b401dd039070b22f9a1b48e1106dacfe829a934e0185de4 |  |
 | openspec/config.yaml | 69a03a98a0dd23ee3597ed120b39c49333b3c372 | sha256:cb4d5696a2ccb028e10632d9ec90dca0cb272de94f89333d4027b30dc66bc3cf |
 | openspec/review.json | absent |  |
 
