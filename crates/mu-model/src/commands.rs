@@ -393,8 +393,9 @@ impl State {
         (shown || target.is_some()).then(|| (editor, target.unwrap_or(Target::Missing)))
     }
 
-    /// Runs `text` as a command, or sends it to the current world of `seen`, whose editor held it.
-    /// A text that the state took goes into the history of that world.
+    /// Runs `text`, which the editor of `seen` held, as a command, or sends it: to the target of a
+    /// bound editor, and else to the current world of `seen`. A text that the state took goes into
+    /// the history of that target or world. A bound editor with no target has no history.
     pub(crate) fn send(&mut self, seen: &Seen, text: &str, mode: SendMode) -> Sent {
         let seen = &self.after_moves(seen);
         let world = seen.focus;
@@ -402,6 +403,10 @@ impl State {
         let sent = match command::parse(text, text.len()) {
             None => match &bound {
                 Some((editor, target)) => self.bound_send(seen, editor, target, text, mode),
+                // The text can be one of a bound editor, which never goes as an ordinary line.
+                None if seen.editor.is_none() && !seen.bound.is_empty() => {
+                    Err("the client did not say which editor holds the text".to_owned())
+                }
                 None => self.send_text(world, text, mode),
             }
             .map(|()| Sent::Taken),
@@ -554,7 +559,7 @@ impl State {
         if needs == Needs::Nothing {
             return true;
         }
-        // The check stamps no new id, because a new id drops the tabs, and a refused command
+        // The check stamps no new id, because a new id can drop tabs, and a refused command
         // changes nothing.
         let focused = self.focused();
         let holds = self.layouts.has_id(self.focused_name(), seen.layout)

@@ -308,6 +308,16 @@ fn a_bound_editor_picks_the_pane() {
 }
 
 #[test]
+fn a_send_that_names_no_editor() {
+    let rig = on("Bob");
+    let seen = rig.seen();
+    assert_eq!(seen.editor, None);
+    let sent = rig.core.send(seen, "secret".to_owned(), SendMode::Whole);
+    assert_eq!(sent, Sent::Refused);
+    assert!(send_of(&rig.take().0).is_none());
+}
+
+#[test]
 fn the_binding_goes_before_a_send() {
     let rig = on("Bob");
     let mut seen = rig.seen();
