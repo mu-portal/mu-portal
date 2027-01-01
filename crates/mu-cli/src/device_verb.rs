@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::bootstrap::{BootstrapArgs, Server};
 use crate::client::answered;
 use crate::editor::edit_settings;
+use crate::field_verb::{self, Change, GetArgs, Owner, PathArg, SetArgs};
 use crate::print::{NONE, columns, json_text, last_used, presence, settings_text};
 use crate::question::is_wanted;
 use crate::remote::{self, call};
@@ -64,6 +65,33 @@ enum DeviceCommand {
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
+    /// Print the value that a client of a device has for one field
+    Get {
+        /// The name of the device
+        name: String,
+        #[command(flatten)]
+        args: GetArgs,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
+    /// Set one field in the settings of a device
+    Set {
+        /// The name of the device
+        name: String,
+        #[command(flatten)]
+        args: SetArgs,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
+    /// Remove one field from the settings of a device
+    Unset {
+        /// The name of the device
+        name: String,
+        #[command(flatten)]
+        path: PathArg,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
     /// Remove a paired device, its surfaces and the settings of each, and end its connections
     Revoke {
         /// The name of the device
@@ -91,6 +119,25 @@ pub fn run(args: &DeviceArgs) -> ExitCode {
             bootstrap,
         } => rename(old, new, bootstrap),
         DeviceCommand::Edit { name, bootstrap } => edit(name, bootstrap),
+        DeviceCommand::Get {
+            name,
+            args,
+            bootstrap,
+        } => get(name, args, bootstrap),
+        DeviceCommand::Set {
+            name,
+            args,
+            bootstrap,
+        } => args
+            .change()
+            .and_then(|change| apply(name, change, bootstrap)),
+        DeviceCommand::Unset {
+            name,
+            path,
+            bootstrap,
+        } => path
+            .removal()
+            .and_then(|change| apply(name, change, bootstrap)),
         DeviceCommand::Revoke {
             name,
             yes,
@@ -153,6 +200,24 @@ fn edit(name: &str, bootstrap: &BootstrapArgs) -> Result<String, String> {
             Box::pin(answered(&server, save)).await
         })
         .await
+    })
+}
+
+fn get(name: &str, args: &GetArgs, bootstrap: &BootstrapArgs) -> Result<String, String> {
+    let server = bootstrap.server()?;
+    remote::run(&server, async |client| {
+        let (id, _) = Box::pin(named(&server, &client, name)).await?;
+        let owner = Owner::Device(id);
+        Box::pin(field_verb::get(&server, &client, VERB, owner, name, args)).await
+    })
+}
+
+fn apply(name: &str, change: Change<'_>, bootstrap: &BootstrapArgs) -> Result<String, String> {
+    let server = bootstrap.server()?;
+    remote::run(&server, async |client| {
+        let (id, _) = Box::pin(named(&server, &client, name)).await?;
+        let owner = Owner::Device(id);
+        Box::pin(field_verb::apply(&server, &client, owner, name, change)).await
     })
 }
 

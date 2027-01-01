@@ -307,6 +307,9 @@ struct EditArgs {
 
 const VERB: &str = "layout";
 
+/// The field of the settings that holds the layout.
+const LAYOUT_FIELD: &str = "layout";
+
 /// The columns and the rows of the picture of a layout.
 const PICTURE: (u16, u16) = (40, 12);
 
@@ -486,10 +489,10 @@ async fn settings_of(
     Ok(SettingsOf::Surface(key.id))
 }
 
-/// One line for each surface of `kept_by`, whose own choice hides the choice of the device.
-fn kept_lines(kept_by: &[String]) -> String {
+/// One line for each surface of `kept_by`, whose own value of `field` hides the value of the device.
+pub(crate) fn kept_lines(kept_by: &[String], field: &str) -> String {
     kept_by.iter().fold(String::new(), |mut text, surface| {
-        let _ = writeln!(text, "{} keeps its own layout", filter(surface, &STORE));
+        let _ = writeln!(text, "{} keeps its own {field}", filter(surface, &STORE));
         text
     })
 }
@@ -501,7 +504,7 @@ fn choose(bootstrap: &BootstrapArgs, name: &str, target: &Target) -> Result<Exit
         let of = Box::pin(settings_of(&server, &client, surface)).await?;
         Box::pin(answered(&server, client.use_layout(name, target.key(), of))).await
     })?;
-    Ok(crate::print(VERB, &kept_lines(&kept_by)))
+    Ok(crate::print(VERB, &kept_lines(&kept_by, LAYOUT_FIELD)))
 }
 
 /// The error of an edit. If the name of the new layout is taken, it names the flag that replaces
@@ -566,7 +569,7 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
     let mut text = String::new();
     let _ = writeln!(text, "{}", filter(&reply.name, &STORE));
     text.push_str(&described(&saved));
-    text.push_str(&kept_lines(&reply.kept_by));
+    text.push_str(&kept_lines(&reply.kept_by, LAYOUT_FIELD));
     Ok(crate::print(VERB, &text))
 }
 

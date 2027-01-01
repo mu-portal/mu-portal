@@ -135,7 +135,7 @@ The rule in `refusal` of `crates/mu-tui/src/config.rs` moves to `crates/mu-confi
 
 - `crates/mu-config/src/field.rs` (new) follows `crates/mu-config/src/world_name.rs`: a type that a text parses to, with one error text.
 - The paths and the kinds come from `crates/mu-config/src/layer.rs`, `crates/mu-config/src/entries.rs`, `crates/mu-config/src/key.rs` and `crates/mu-config/src/theme.rs`.
-- The edit of a text uses `toml_edit` and the helpers in `crates/mu-server/src/write.rs`.
+- The edit of a text uses `toml_edit` and the helpers in `crates/mu-server/src/write.rs`. The value of a field is a value of the crate `toml`, which `mu-core` and `mu-config` use already. So `mu-server` depends on it too, and the list of the allowed crates in `crates/mu-cli/tests/workspace_boundary.rs` names it.
 - `set_field` uses `with_choice` of `crates/mu-server/src/store.rs` in its new form, and the write and `surfaces_that` of `crates/mu-server/src/store/device.rs`.
 - The default keys come from `crates/mu-config/src/default_keys.rs`, and the clash rule from `drop_shadowed` in `crates/mu-config/src/layer.rs`.
 - The output lines come from `crates/mu-cli/src/editor.rs`, `crates/mu-cli/src/layout_verb.rs` and `crates/mu-cli/src/config_verb.rs`.
