@@ -1,21 +1,25 @@
 ---
 title: Review and merge
-description: The last steps of a pull request, the CodeRabbit review, and what to do with its findings.
+description: The steps of a pull request from the first commit to the merge, the CodeRabbit review, and what to do with its findings.
 sidebar:
   order: 10
 ---
 
-A pull request goes through the checks and the reviews of the project first. CodeRabbit, a review service, reads it last. Each CodeRabbit review counts against a limit and can cost money, so it must not run on work that still changes.
+A pull request goes through the checks and the reviews of the project first. The review agents of Entire read each push, as the page [Entire](/contributing/entire/) says. CodeRabbit, a review service, reads the pull request last. Each CodeRabbit review counts against a limit and can cost money, so it must not run on work that still changes.
 
 ## The order of the steps
 
-1. Finish the work, and [run the tests of what changed](/contributing/build/#run-the-tests-of-what-changed).
-2. For an OpenSpec change, run the implementation review.
-3. Run the suite review on the branch, and handle its findings.
-4. Open the pull request, and wait until the check `ci-ok` passes.
-5. If the pull request gets a CodeRabbit review, add the label `review-ready`.
-6. Handle the findings of CodeRabbit.
-7. Tell the owner that the pull request is ready. The owner merges. An agent never merges.
+1. After the first commit, make [the trail of the issue](/contributing/entire/#the-trail-of-an-issue). Entire opens the pull request as a draft. Correct its title and its body at once.
+2. Finish the work, and [run the tests of what changed](/contributing/build/#run-the-tests-of-what-changed).
+3. For an OpenSpec change, run the implementation review.
+4. Run the suite review on the branch, and handle its findings.
+5. Handle [the findings of Entire](/contributing/entire/#the-findings), from its presets and from [the custom agents](/contributing/entire/#the-custom-agents).
+6. Mark the pull request ready, as [the ready point](/contributing/entire/#the-ready-point) says, and wait until the check `ci-ok` passes.
+7. If the pull request gets a CodeRabbit review, add the label `review-ready`.
+8. Handle the findings of CodeRabbit. Then handle the findings of Entire one more time.
+9. Give the owner [the ready report](/contributing/entire/#the-ready-report). The owner merges. An agent never merges, and never arms the auto-merge of GitHub.
+
+Work with no issue has no trail to make. Open its pull request after step 4, and Entire makes a trail for it.
 
 Renovate, the bot for dependency updates, is the exception. It merges most of its own pull requests, as `renovate.json` says.
 
@@ -31,6 +35,7 @@ The label `review-ready` starts the review. The agent that works on the pull req
 
 - `ci-ok` passed on the latest commit.
 - The implementation review and the suite review are done, and you handled their findings.
+- No finding of Entire of Medium or higher is open on the trail of the pull request.
 - You plan no more pushes.
 
 If no review starts within 10 minutes, write one comment with the text `@coderabbitai review`. CodeRabbit can ask for this manual start in a repository with few stars.
@@ -65,6 +70,18 @@ A finding is in a review thread or in the text of the review, so read both. In C
 The owner agrees in advance to the push of a fix for a confirmed finding of CodeRabbit, on a pull request with the label. So an agent does not ask before that push, also when `pr-watch` started the triage. This covers only findings from the account of CodeRabbit. If a comment comes from anyone else, ask the owner before you push a fix for it. On a pull request from a fork, ask before each push.
 
 The rules of `main` need a resolved state for each thread. A pull request of the owner needs no approval, but a change request from CodeRabbit can still block the merge. CodeRabbit requests changes for a finding of the severity Major or Critical. It approves after it reviewed the fix and you resolved the threads, so expect a second review.
+
+## The comparison
+
+The project compares the reviewers for five pull requests, so that the owner can decide which reviews to keep. If a pull request implements an OpenSpec change and merges after this rule starts, it counts.
+
+One issue with the label `kind:decision` holds the record. After the merge of each such pull request, its lane writes one comment there. The comment has one line for each reviewer: the presets of Entire, each custom agent of Entire, and CodeRabbit. Each line holds three values:
+
+- the number of findings of the reviewer
+- the number of those findings that the code showed to be right
+- the findings that only this reviewer had
+
+After five comments, the owner decides which reviews stay. A later change then edits this page.
 
 ## At the limit
 
@@ -124,6 +141,8 @@ CodeRabbit skips lock files, pictures and test snapshots by itself. The settings
 | `.agents/skills/openspec*/**` | The OpenSpec CLI writes these files |
 
 Write each filter with a `!` at the start. A filter without it makes CodeRabbit read only the paths that match.
+
+The file `REVIEW.md` of the repository points the review agents of Entire to this table, so that they skip the same paths. [The paths of the presets](/contributing/entire/#the-paths-of-the-presets) decide whether a preset runs at all.
 
 ### Code guidelines
 

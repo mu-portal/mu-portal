@@ -25,6 +25,7 @@ mise run check
 - [The Homebrew tap](docs/src/content/docs/contributing/release-tap.md)
 - [Stored data and safety](docs/src/content/docs/contributing/stored-data.md)
 - [Review and merge](docs/src/content/docs/contributing/review.md)
+- [Entire](docs/src/content/docs/contributing/entire.md)
 
 ## Conduct and security
 

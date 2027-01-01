@@ -8,6 +8,7 @@ mu-portal is one Rust binary, `mu`, with a server and terminal clients for MUSH 
 - The GitHub Project "mu-portal" holds the status. The page `contributing/openspec.md` states what sets each status, and which labels and milestones an issue gets.
 - `.changes/` holds the change notes, and Changie builds `CHANGELOG.md` from it. The page `contributing/changelog.md` states the versions and the release steps.
 - `mise.toml` holds the check commands. `mise run check` runs every check of the Rust workspace.
+- Entire holds the trail of the running work, the findings of its review agents and the intents of the agent sessions. Read the page `contributing/entire.md` at the start of a task.
 
 ## Skills to load
 
