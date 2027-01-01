@@ -665,6 +665,32 @@ fn a_command_from_a_bound_editor_is_not_paged() {
 }
 
 #[test]
+fn a_command_for_a_conversation_of_another_world() {
+    let mut app = support::clocked(Client::new(["alpha/aria", "beta/bryn"].map(str::to_owned)));
+    let tables = [
+        "[outputs.pages]",
+        r#"show = ["pages"]"#,
+        r#"group = "player""#,
+        r#"worlds = ["*"]"#,
+        "[editors.reply]",
+        r#"to = "pages""#,
+    ];
+    let lines: Vec<&str> = WIDE.iter().chain(&tables).copied().collect();
+    set_up(&mut app, &lines, &[]);
+    let game = support::game_event("beta/bryn", "Bob pages: hi", &["pages"]);
+    let ClientEvent::Event(mut event) = game else {
+        unreachable!("a game event");
+    };
+    event.page_names = vec!["Bob".to_owned()];
+    update(&mut app, Msg::Client(ClientEvent::Event(event)));
+    focus(&mut app, "reply");
+    click(&mut app, 80, "bryn:Bob");
+    support::run_command(&mut app, "/search-open dragon");
+    press(&mut app, KeyCode::Escape, Modifiers::NONE);
+    assert_eq!(up(&mut app), "/search-open dragon");
+}
+
+#[test]
 fn up_in_an_editor_with_no_binding() {
     let mut app = two_persons(&BOTH);
     focus(&mut app, "editor");

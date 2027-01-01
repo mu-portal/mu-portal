@@ -20,7 +20,7 @@ enum BoundLine<'a> {
 
 /// The names of the page command that the first line of `text` is: `p` or `page` in any case,
 /// spaces, names and `=`.
-fn page_command(text: &str) -> Option<&str> {
+pub(crate) fn page_command(text: &str) -> Option<&str> {
     let (word, rest) = text.split('\n').next()?.split_once(' ')?;
     let (names, _) = rest.split_once('=')?;
     let names = names.trim();

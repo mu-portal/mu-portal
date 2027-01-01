@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Each world keeps an input history
-The client SHALL keep an input history in memory for each world, split into one part for the editors with no binding and one for each target. A send SHALL add its whole text to the part of its editor, and SHALL add nothing from a bound editor with no target. A command of the client SHALL go to the current world. An empty text, or one equal to the newest of its part, SHALL NOT go in. A world SHALL keep at most 1000 entries and drop the oldest.
+The client SHALL keep an input history in memory for each world, split into one part for the editors with no binding and one for each target. A send SHALL add its whole text to the part of its editor in the world that it goes to, and SHALL add nothing from a bound editor with no target. A command of the client SHALL go into the history of the current world, or, when the target of a bound editor is of another world, into the history of that world. An empty text, or one equal to the newest of its part, SHALL NOT go in. A world SHALL keep at most 1000 entries and drop the oldest.
 
 #### Scenario: A send enters the history
 - **GIVEN** the current world is the fake world `alpha/aria`
@@ -40,3 +40,8 @@ The client SHALL keep an input history in memory for each world, split into one 
 - **GIVEN** the current world is the fake world `alpha/aria`, and its history holds `one`
 - **WHEN** the user types `draft` and presses Down
 - **THEN** the editor holds `draft`
+
+#### Scenario: A command for a conversation of another world
+- **GIVEN** the current world is `alpha/aria`, and the editor `reply` is bound to an output that shows the pages of `alpha/aria` and `beta/bryn`, with the tab of `Bob` of `beta/bryn` in front
+- **WHEN** the user sends `/search-open dragon` from `reply`, presses Escape, then presses Up in `reply`
+- **THEN** `reply` holds `/search-open dragon`

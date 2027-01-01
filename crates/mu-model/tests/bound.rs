@@ -368,6 +368,17 @@ fn a_returned_slash_stays_text() {
 }
 
 #[test]
+fn a_refused_page_command() {
+    let rig = on("Bob");
+    let sent = first_send(&rig, "/pane-tab-send p al=hi", SendMode::Whole);
+    assert_eq!(sent.text(), "page Bob=p al=hi");
+    rig.refuse(&sent, "the world is disconnected");
+    let back = returned(&rig);
+    assert_eq!(back, ["/pane-tab-send p al=hi"]);
+    assert_eq!(enter(&rig, &back[0]), ["page Bob=p al=hi"]);
+}
+
+#[test]
 fn two_returned_pages_stay_apart() {
     let rig = on("Bob");
     let one = first_send(&rig, "one", SendMode::Whole);

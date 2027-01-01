@@ -119,7 +119,7 @@ IF the first line of the text of a bound editor starts with `p` or `page`, a spa
 - **THEN** the server records the player events `p bob=one` and then `page bob=two`, and no line `two`
 
 ### Requirement: A returned page goes back to its conversation
-WHEN the server refuses or loses pages that a bound editor sent, the lines of the typed text that did not go SHALL go back to the unsent text of its conversation, as typed, with a line break between two lines. The first of them SHALL start with the names that the typed text had. No other editor SHALL take a page line.
+WHEN the server refuses or loses pages that a bound editor sent, the lines of the typed text that did not go SHALL go back to the unsent text of its conversation, as typed, with a line break between two lines. The first of them SHALL start with the names that the typed text had. IF a line that goes back to a conversation is itself a page command, THEN it SHALL go back as `/pane-tab-send` and the line. No other editor SHALL take a page line.
 
 #### Scenario: A refused page
 - **GIVEN** `Bob` paged `alpha/aria`, whose world is then disconnected, and an editor `reply` bound to the output `pages` has the tab `Bob` in front
@@ -130,6 +130,11 @@ WHEN the server refuses or loses pages that a bound editor sent, the lines of th
 - **GIVEN** the current world is a configured world `alpha/aria` of the type `tinymux`, whose editor `reply` is bound to the output `pages` with `group = "player"`, and the tab `all` is in front
 - **WHEN** the user types `Jo=one`, a line break and `two` in `reply`, presses Alt+Enter, and the world disconnects after the game took `page Jo=one`
 - **THEN** `reply` holds `Jo=two`, and no editor holds `page Jo=two`
+
+#### Scenario: A refused page command
+- **GIVEN** `reply` is bound with the tab `Bob` of `alpha/aria` in front, and that world is disconnected
+- **WHEN** the user types `/pane-tab-send p al=hi` in `reply` and presses Enter
+- **THEN** `reply` holds `/pane-tab-send p al=hi` on the tab `Bob`
 
 ### Requirement: A bound send needs the shown tab
 IF the layout on the screen has another id than the client showed, or another tab is in front of the output of a bound editor than the client showed, THEN a send key in that editor SHALL send nothing, give the warning `the tab on the screen changed first, so this command sent nothing`, and keep the text.
