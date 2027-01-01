@@ -13,10 +13,10 @@ use mu_config::layout::{
 };
 use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
-    Choice, ClientLayer, Echo, EditorCounts, FIELD_PATHS, KeyContext, KeyError, KeyTables,
-    KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules,
-    Segment, TimeDividers, WORLD_LAYOUTS_TABLE, WorldKey, WorldName, check_fields, check_keys,
-    drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
+    Choice, ClientLayer, Echo, EditorCounts, EditorTarget, FIELD_PATHS, KeyContext, KeyError,
+    KeyTables, KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget,
+    SeenRules, Segment, TimeDividers, WORLD_LAYOUTS_TABLE, WorldKey, WorldName, check_fields,
+    check_keys, drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
 };
 use mu_core::rules::Rules;
 use mu_core::world::{
@@ -216,6 +216,8 @@ pub struct ClientConfig {
     pub time_dividers: TimeDividers,
     /// The readout that each editor shows about its text.
     pub editor_counts: EditorCounts,
+    /// The words of a bound editor, and the draft mark.
+    pub editor_target: EditorTarget,
     /// The theme, as [`Theme::to_reply`] writes it.
     pub theme: BTreeMap<String, String>,
     /// The path of each field, such as `echo` or `keys.alt+n`, and the layer that set it, or
@@ -937,6 +939,11 @@ impl ClientPart {
                 .editor_counts
                 .unwrap_or_default()
                 .counts()
+                .unwrap_or_default(),
+            editor_target: merged
+                .editor_target
+                .unwrap_or_default()
+                .target()
                 .unwrap_or_default(),
             theme: theme.to_reply(),
             sources,

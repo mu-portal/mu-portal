@@ -200,6 +200,7 @@ A layer holds only these fields:
 | `[seen]` | The table of the [rules for a seen line](#when-a-line-counts-as-seen), with the fields `idle-minutes` and `terminal-focus` |
 | `[time-dividers]` | The table of the [time dividers](#time-dividers), with the fields `date` and `reconnect` |
 | `[editor-counts]` | The table of the [counts of an editor](#the-counts-of-an-editor), with the fields `show` and `labels` |
+| `[editor-target]` | The table of the [words of a bound editor](#the-label-of-a-bound-editor), with the fields `label`, `new-page`, `no-target` and `draft-mark` |
 | `[world-layouts]` | A table from a world name or a game name to the name of a layout |
 | `[theme]` | A table of the style of each part of the chrome |
 | `[keys]` | A table from a key name to the name of an entry, to an entry with an argument, or to `none` |
@@ -460,6 +461,33 @@ labels = "letters"
 A layer that sets one field keeps the other field of an earlier layer. A layer that sets `show` replaces the whole list.
 
 The parts `editor-count` and `editor-count-over` of [the theme](#the-theme) set the style of the counts. With no field, the counts have the style of the line. Above 1 MiB, they have the style of `notice-warning`.
+
+## The label of a bound editor
+
+An editor that a layout [binds to an output of pages](/guides/layouts/#an-editor-for-the-pages) shows where its text goes, at the left end of the line below it:
+
+```text
+yes, one moment
+─ to Bob ─────────────────────── 15 chars · 3 words · 1 line · <1% of 1 MiB ─
+```
+
+The table `[editor-target]` sets the words:
+
+```toml
+# clients/global.toml
+[editor-target]
+label = "> {tab}"
+draft-mark = "✎"
+```
+
+| Field | Meaning |
+|---|---|
+| `label` | The label with the tab of a person in front. It holds `{tab}` one time, for the name of the tab. `{{` gives `{`. The default is `to {tab}` |
+| `new-page` | The label with the tab `all` in front. The default is `no target · name=text starts a page` |
+| `no-target` | The label of an editor with no target. The default is `no target` |
+| `draft-mark` | The mark after the name of a tab whose editor holds text that you did not send. The default is `~`. With `""`, no tab has a mark |
+
+Each field has at most 64 characters and no control character. A layer that sets one field keeps the other fields of an earlier layer.
 
 ## Notices
 

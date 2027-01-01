@@ -467,6 +467,14 @@ pub fn client_config(
             ..Default::default()
         }
         .into(),
+        editor_target: proto::EditorTarget {
+            label: config.editor_target.label.text().to_owned(),
+            new_page: config.editor_target.new_page,
+            no_target: config.editor_target.no_target,
+            draft_mark: config.editor_target.draft_mark,
+            ..Default::default()
+        }
+        .into(),
         world_layouts: config.world_layouts.into_iter().map(named_layout).collect(),
         theme: config.theme.into_iter().collect(),
         ..Default::default()

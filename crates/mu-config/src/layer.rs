@@ -11,7 +11,7 @@ use crate::entries::{
     WORLD_ENTRIES,
 };
 use crate::key::{Key, KeySequence};
-use crate::label::{CountPart, FieldError, LABEL_DEFAULT, Label, Segment};
+use crate::label::{CountPart, FieldError, LABEL_DEFAULT, Label, Segment, TargetLabel, words};
 use crate::layout::DEFAULT_LAYOUT;
 use crate::theme::{Theme, ThemeTable};
 use crate::world_name::WorldKey;
@@ -151,6 +151,13 @@ pub struct ClientLayer {
         skip_serializing_if = "Option::is_none"
     )]
     pub editor_counts: Option<EditorCountsTable>,
+    /// The table `[editor-target]`.
+    #[serde(
+        default,
+        rename = "editor-target",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub editor_target: Option<EditorTargetTable>,
     /// Each key name and the entry that it runs with its argument, or `none`, and the table of
     /// the keys of a modal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -518,6 +525,91 @@ impl Default for EditorCounts {
     }
 }
 
+/// The words of the label of a bound editor with the tab `all` in front, when no layer sets them.
+const NEW_PAGE_DEFAULT: &str = "no target \u{b7} name=text starts a page";
+/// The words of the label of a bound editor with no target, when no layer sets them.
+const NO_TARGET_DEFAULT: &str = "no target";
+/// The mark of a tab with unsent text, when no layer sets one.
+const DRAFT_MARK_DEFAULT: &str = "~";
+
+/// The table `[editor-target]` of a client layer: the words of a bound editor and the draft mark.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct EditorTargetTable {
+    /// The label of a conversation, with `{tab}` for the name of its tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// The label of the tab `all`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_page: Option<String>,
+    /// The label of no target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_target: Option<String>,
+    /// The mark of a tab with unsent text. An empty text shows no mark.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_mark: Option<String>,
+}
+
+impl EditorTargetTable {
+    /// The settings of the table, with the default for each field that no layer sets.
+    ///
+    /// # Errors
+    ///
+    /// The path of the first bad field, and what is wrong with it.
+    pub fn target(&self) -> Result<EditorTarget, (&'static str, FieldError)> {
+        let default = EditorTarget::default();
+        let text = |path, value: &Option<String>, default: String| match value {
+            Some(value) => words(value)
+                .map(|()| value.clone())
+                .map_err(|error| (path, error)),
+            None => Ok(default),
+        };
+        Ok(EditorTarget {
+            label: match &self.label {
+                Some(label) => {
+                    TargetLabel::parse(label).map_err(|error| ("editor-target.label", error))?
+                }
+                None => default.label,
+            },
+            new_page: text("editor-target.new-page", &self.new_page, default.new_page)?,
+            no_target: text(
+                "editor-target.no-target",
+                &self.no_target,
+                default.no_target,
+            )?,
+            draft_mark: text(
+                "editor-target.draft-mark",
+                &self.draft_mark,
+                default.draft_mark,
+            )?,
+        })
+    }
+}
+
+/// The words of a bound editor, and the draft mark.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditorTarget {
+    /// The label of a conversation.
+    pub label: TargetLabel,
+    /// The label of the tab `all`.
+    pub new_page: String,
+    /// The label of no target.
+    pub no_target: String,
+    /// The mark of a tab with unsent text, or nothing for no mark.
+    pub draft_mark: String,
+}
+
+impl Default for EditorTarget {
+    fn default() -> Self {
+        Self {
+            label: TargetLabel::default(),
+            new_page: NEW_PAGE_DEFAULT.to_owned(),
+            no_target: NO_TARGET_DEFAULT.to_owned(),
+            draft_mark: DRAFT_MARK_DEFAULT.to_owned(),
+        }
+    }
+}
+
 impl ClientLayer {
     /// The built-in values: each field of [`FIELD_PATHS`] set, the built-in theme, and no
     /// binding.
@@ -555,6 +647,12 @@ impl ClientLayer {
                 ),
                 labels: Some(counts.labels.name().to_owned()),
             }),
+            editor_target: Some(EditorTargetTable {
+                label: Some(TargetLabel::default().text().to_owned()),
+                new_page: Some(NEW_PAGE_DEFAULT.to_owned()),
+                no_target: Some(NO_TARGET_DEFAULT.to_owned()),
+                draft_mark: Some(DRAFT_MARK_DEFAULT.to_owned()),
+            }),
             keys: None,
             world_layouts: None,
             theme: Some(Theme::builtin().to_table()),
@@ -582,6 +680,10 @@ pub const FIELD_PATHS: &[&str] = &[
     "time-dividers.reconnect",
     "editor-counts.show",
     "editor-counts.labels",
+    "editor-target.label",
+    "editor-target.new-page",
+    "editor-target.no-target",
+    "editor-target.draft-mark",
 ];
 
 /// The name of the table of the bindings.
@@ -596,7 +698,8 @@ pub fn keyed_path(table: &str, key: &str) -> String {
 }
 
 /// Checks the fields of a layer other than `[keys]`: the label, the two lists of segments,
-/// `[editor-counts]`, each key of `[world-layouts]`, and each part and field of `[theme]`.
+/// `[editor-counts]`, `[editor-target]`, each key of `[world-layouts]`, and each part and field of
+/// `[theme]`.
 ///
 /// # Errors
 ///
@@ -618,6 +721,11 @@ pub fn check_fields(layer: &ClientLayer) -> Result<(), (String, FieldError)> {
     if let Some(counts) = &layer.editor_counts {
         counts
             .counts()
+            .map_err(|(path, error)| (path.to_owned(), error))?;
+    }
+    if let Some(target) = &layer.editor_target {
+        target
+            .target()
             .map_err(|(path, error)| (path.to_owned(), error))?;
     }
     for key in layer.world_layouts.iter().flat_map(BTreeMap::keys) {

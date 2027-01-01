@@ -3031,3 +3031,37 @@ async fn a_device_sets_the_count_list() {
         support::ended(&output)
     );
 }
+
+#[tokio::test]
+async fn other_words_and_a_mark() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[editor-target]\nlabel = \"> {tab}\"\ndraft-mark = \"✎\"\n",
+    );
+    let output = show_dir(&dir).await;
+    assert!(
+        has_lines(
+            &output,
+            &[
+                "editor-target.label = \"> {tab}\" # clients/global.toml",
+                "editor-target.new-page = \"no target · name=text starts a page\" # default",
+                "editor-target.no-target = \"no target\" # default",
+                "editor-target.draft-mark = \"✎\" # clients/global.toml",
+            ]
+        ),
+        "{}",
+        support::ended(&output)
+    );
+}
+
+#[tokio::test]
+async fn a_label_with_no_tab_name() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[editor-target]\nlabel = \"reply\"\n",
+    );
+    one_line_with(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "editor-target.label"],
+    );
+}

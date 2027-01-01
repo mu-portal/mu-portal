@@ -2,7 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use mu_config::{ClientLayer, CountLabels, CountPart, EditorCounts, FIELD_PATHS, Label, Segment};
+use mu_config::{
+    ClientLayer, CountLabels, CountPart, EditorCounts, EditorTargetTable, FIELD_PATHS, Label,
+    Segment,
+};
 
 /// The path of each value of `table` that is not a table, with `.` between the parts.
 fn paths(prefix: &str, table: &toml::Table, all: &mut BTreeSet<String>) {
@@ -240,4 +243,45 @@ fn a_wrong_type_or_field_is_bad() {
     ] {
         assert!(toml::from_str::<ClientLayer>(text).is_err(), "{text}");
     }
+}
+
+/// The fault of a layer whose `[editor-target]` holds `fields`.
+fn target_fault(fields: &str) -> Option<(String, String)> {
+    counts_fault(&format!("[editor-target]\n{fields}\n"))
+}
+
+#[test]
+fn a_setting_of_64_and_65_characters() {
+    for field in ["label", "new-page", "no-target", "draft-mark"] {
+        // A label holds its field, which is 5 characters of the text.
+        let tab = if field == "label" { "{tab}" } else { "abcde" };
+        let text = |length: usize| format!("{field} = \"{tab}{}\"", "é".repeat(length - 5));
+        assert_eq!(target_fault(&text(64)), None, "{field}");
+        let path = target_fault(&text(65)).map(|(path, _)| path);
+        assert_eq!(path, Some(format!("editor-target.{field}")));
+    }
+}
+
+#[test]
+fn a_control_character() {
+    for field in ["label", "new-page", "no-target", "draft-mark"] {
+        let path = target_fault(&format!("{field} = \"{{tab}}\\u001b\"")).map(|(path, _)| path);
+        assert_eq!(path, Some(format!("editor-target.{field}")));
+    }
+}
+
+#[test]
+fn a_label_with_two_tab_fields() {
+    for label in ["{tab} {tab}", "reply", "{world}"] {
+        let path = target_fault(&format!("label = \"{label}\"")).map(|(path, _)| path);
+        assert_eq!(path.as_deref(), Some("editor-target.label"), "{label}");
+    }
+}
+
+#[test]
+fn an_empty_draft_mark() {
+    let table: EditorTargetTable = toml::from_str("draft-mark = \"\"").expect("the table");
+    let target = table.target().expect("a good table");
+    assert_eq!(target.draft_mark, "");
+    assert_eq!(target.label.render("Bob"), "to Bob");
 }

@@ -3,8 +3,8 @@
 use mu_client::LayoutVersion;
 use mu_config::layout::Layout;
 use mu_config::{
-    Echo, EditorCounts, EditorCountsTable, IdleMinutes, KeyContext, Label, SeenRules, Segment,
-    TimeDividers,
+    Echo, EditorCounts, EditorCountsTable, EditorTarget, EditorTargetTable, IdleMinutes,
+    KeyContext, Label, SeenRules, Segment, TimeDividers,
 };
 use mu_convert::layout_file;
 use mu_proto::{Binding, GetClientConfigResponse, LayoutStep};
@@ -56,6 +56,7 @@ impl State {
         let rules = self.seen_rules_of(&reply);
         let dividers = self.dividers_of(&reply);
         let counts = self.counts_of(&reply);
+        let target = self.editor_target_of(&reply);
         self.sight.set_rules(rules);
         let notices: Vec<String> = reply.notices.into_iter().map(|each| each.text).collect();
         let last = std::mem::replace(&mut self.config_notices, notices.clone());
@@ -85,6 +86,7 @@ impl State {
             right,
             dividers,
             counts,
+            target,
         };
     }
 
@@ -231,6 +233,27 @@ impl State {
                 &format!("the server sent a bad {path}: {error}"),
             );
             self.configuration.counts.clone()
+        })
+    }
+
+    /// The words of a bound editor of `reply`, or the last ones for a server that sends none or a
+    /// bad table.
+    fn editor_target_of(&mut self, reply: &GetClientConfigResponse) -> EditorTarget {
+        let Some(sent) = reply.editor_target.as_option() else {
+            return self.configuration.target.clone();
+        };
+        let table = EditorTargetTable {
+            label: Some(sent.label.clone()),
+            new_page: Some(sent.new_page.clone()),
+            no_target: Some(sent.no_target.clone()),
+            draft_mark: Some(sent.draft_mark.clone()),
+        };
+        table.target().unwrap_or_else(|(path, error)| {
+            self.notice(
+                Level::Error,
+                &format!("the server sent a bad {path}: {error}"),
+            );
+            self.configuration.target.clone()
         })
     }
 

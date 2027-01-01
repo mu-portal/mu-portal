@@ -8,8 +8,8 @@ use std::process::ExitCode;
 use clap::{Args, Subcommand};
 use mu_config::theme::{FIELDS, Part, THEME_TABLE};
 use mu_config::{
-    DeviceName, EditorCounts, FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE, SeenRules,
-    TimeDividers, WORLD_LAYOUTS_TABLE, filter, keyed_path,
+    DeviceName, EditorCounts, EditorTarget, FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE,
+    SeenRules, TimeDividers, WORLD_LAYOUTS_TABLE, filter, keyed_path,
 };
 use mu_proto as proto;
 
@@ -184,6 +184,12 @@ pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option
     let (seen, rules) = (reply.seen.as_option(), SeenRules::default());
     let (dividers, kinds) = (reply.time_dividers.as_option(), TimeDividers::default());
     let (sent, counts) = (reply.editor_counts.as_option(), EditorCounts::default());
+    // An older server sends no table, and each field then has its default.
+    let target = |sent_text: fn(&proto::EditorTarget) -> &str, default: &str| {
+        let text = reply.editor_target.as_option().map_or(default, sent_text);
+        Some(toml::Value::String(text.to_owned()))
+    };
+    let words = EditorTarget::default();
     match path {
         "echo" => Some(toml::Value::String(reply.echo.clone())),
         "game-blink" => Some(toml::Value::Boolean(reply.game_blink)),
@@ -215,6 +221,10 @@ pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option
             || counts.labels.name().to_owned(),
             |sent| sent.labels.clone(),
         ))),
+        "editor-target.label" => target(|sent| &sent.label, words.label.text()),
+        "editor-target.new-page" => target(|sent| &sent.new_page, &words.new_page),
+        "editor-target.no-target" => target(|sent| &sent.no_target, &words.no_target),
+        "editor-target.draft-mark" => target(|sent| &sent.draft_mark, &words.draft_mark),
         _ => None,
     }
 }
@@ -337,6 +347,8 @@ mod tests {
             "time-dividers.reconnect = true # default\n",
             "editor-counts.show = [\"chars\", \"words\", \"lines\", \"limit\"] # default\n",
             "editor-counts.labels = \"words\" # default\n",
+            "editor-target.label = \"to {tab}\" # default\n",
+            "editor-target.draft-mark = \"~\" # default\n",
         ] {
             assert!(text.contains(line), "{line}: {text}");
         }

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
-use mu_config::{EditorCounts, KeyContext, Label, Segment, TimeDividers};
+use mu_config::{EditorCounts, EditorTarget, KeyContext, Label, Segment, TimeDividers};
 use mu_drafts::{Draft, DraftId, ListedDraft};
 
 use crate::{Target, WorldId};
@@ -697,6 +697,8 @@ pub struct Configuration {
     pub dividers: TimeDividers,
     /// The readout that each editor shows about its text.
     pub counts: EditorCounts,
+    /// The words of a bound editor, and the draft mark.
+    pub target: EditorTarget,
 }
 
 impl Default for Configuration {
@@ -714,6 +716,7 @@ impl Default for Configuration {
             right: Segment::RIGHT_DEFAULT.to_vec(),
             dividers: TimeDividers::default(),
             counts: EditorCounts::default(),
+            target: EditorTarget::default(),
         }
     }
 }
