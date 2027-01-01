@@ -7,6 +7,7 @@
 
 use std::fmt;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -116,6 +117,16 @@ impl PartialEq for DraftTarget {
 
 impl Eq for DraftTarget {}
 
+impl Hash for DraftTarget {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Self::Missing => None,
+            Self::Persons(names) => Some(folded(names)),
+        }
+        .hash(state);
+    }
+}
+
 /// The names of the persons of a conversation, as two lists of them compare: in lower case and in
 /// order.
 #[must_use]
@@ -176,8 +187,8 @@ pub enum TakeError {
     /// The text of the draft is not the one that the list showed. Only a remove gives it.
     #[error("another client changed this draft")]
     Changed,
-    /// The draft is of this target, which is not that of the editor that wants it. Only a pull
-    /// gives it.
+    /// The draft is of this target, and the editor that wants it has another target or another
+    /// world. Only a pull gives it.
     #[error("this draft belongs to another editor target")]
     OtherTarget(DraftTarget),
     /// The file did not work.
@@ -372,9 +383,8 @@ impl DraftStore {
     }
 
     /// Gives the draft `id` to the editor `editor` of `world` with the target `target` of this
-    /// client, and frees the draft
-    /// `leave`, which this editor held. The draft is then the newest one of that world and
-    /// editor, also if the clock at `now_ms` went back.
+    /// client, and frees the draft `leave`, which this editor held. The draft is then the newest
+    /// one of that world and editor, also if the clock at `now_ms` went back.
     ///
     /// # Errors
     ///
@@ -458,8 +468,8 @@ impl DraftStore {
     }
 
     /// Stores `text` as the draft `id` of the editor `editor` of `world` with the target
-    /// `target`. `changed_ms` is in milliseconds since the Unix epoch. A draft keeps a later time that it has. This client
-    /// holds the draft.
+    /// `target`. `changed_ms` is in milliseconds since the Unix epoch. A draft keeps a later time
+    /// that it has. This client holds the draft.
     ///
     /// # Errors
     ///

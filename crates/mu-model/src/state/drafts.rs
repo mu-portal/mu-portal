@@ -45,8 +45,9 @@ pub(crate) struct Drafts {
     /// The warning of a write that failed. It goes when a step changes the file and no failed write
     /// is left.
     warning: Option<AlertId>,
-    /// The editors whose text is over the limit, so the person knows of each one.
-    too_large: HashSet<(WorldId, BlockName)>,
+    /// The editors whose text is over the limit, so the person knows of each one. A bound editor
+    /// has one text for each target.
+    too_large: HashSet<(WorldId, BlockName, Option<DraftTarget>)>,
 }
 
 impl Drafts {
@@ -118,7 +119,9 @@ impl State {
         let ask = self.drafts.ask();
         if self.drafts.has_file {
             let world = self.session.moved(world);
-            self.drafts.too_large.remove(&(world, editor.clone()));
+            let place = (world, editor, target);
+            self.drafts.too_large.remove(&place);
+            let (world, editor, target) = place;
             self.draft_step(DraftStep::Take {
                 ask,
                 world,
@@ -181,7 +184,7 @@ impl State {
         text: String,
     ) -> Option<DraftId> {
         let world = self.session.moved(world);
-        let place = (world, editor);
+        let place = (world, editor, target);
         let closed = self.drafts.closed.clone();
         let fits = !over_draft_max(text.len());
         if !fits && closed.is_none() {
@@ -207,7 +210,7 @@ impl State {
             self.warn_not_saved(&reason);
         }
         if self.drafts.has_file && fits {
-            let (world, editor) = place;
+            let (world, editor, target) = place;
             self.draft_write(DraftStep::Put {
                 id,
                 world,

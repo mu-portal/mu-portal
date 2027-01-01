@@ -14,8 +14,8 @@ use mu_config::Kind;
 use mu_config::layout::BlockName;
 use mu_model::{
     Change, Changed, Core, DRAFT_MAX, Draft, DraftAnswer, DraftAsk, DraftHolder, DraftId,
-    DraftRefusal, DraftReply, DraftStep, Effect, Input, Level, ListedDraft, Listener, NoticeInfo,
-    ReadError, Setup, Snapshot, StatePart, UnsavedDrafts, core, drive,
+    DraftRefusal, DraftReply, DraftStep, DraftTarget, Effect, Input, Level, ListedDraft, Listener,
+    NoticeInfo, ReadError, Setup, Snapshot, StatePart, UnsavedDrafts, core, drive,
 };
 use tempfile::TempDir;
 use tokio::sync::mpsc;
@@ -466,6 +466,26 @@ fn each_text_over_the_limit_after_one_that_fits_gives_a_warning() {
     let _ = rig.core.ask_draft(id(ARIA), editor("editor"), None);
     save(&over);
     assert_ne!(alert(), second);
+}
+
+#[test]
+fn each_conversation_with_a_text_over_the_limit_gives_a_warning() {
+    let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
+    let alert = || rig.core.snapshot().alert.map(|alert| alert.id);
+    let over = "a".repeat(DRAFT_MAX + 1);
+    let save = |person: &str, text: &str| {
+        let target = Some(DraftTarget::Persons(vec![person.to_owned()]));
+        rig.core
+            .save_draft(None, id(ARIA), editor("reply"), target, text.to_owned())
+    };
+    assert_eq!(save("Bob", &over), None);
+    let first = alert();
+    save("Joe", &over);
+    let second = alert();
+    assert_ne!(second, first);
+    save("Joe", "one");
+    save("bob", &over);
+    assert_eq!(alert(), second);
 }
 
 #[tokio::test]
