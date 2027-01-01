@@ -30,22 +30,6 @@ The build, the signature and the run of the macOS binary before the release SHAL
 - **THEN** the workflow has one build for each target of the settings and no other
 - **AND** the runner of each build is the one that the settings name for its target
 
-### Requirement: The release workflow follows its settings
-The workflow that builds and publishes a release SHALL be the output of the tool `dist` for the release settings. IF the workflow and the settings differ, THEN a check of the project SHALL fail.
-
-#### Scenario: A task compares the two
-- **WHEN** a reader reads the task `lint:release` in `mise.toml`
-- **THEN** it runs the generator of `dist` in its check mode, and it writes no file
-- **AND** the release settings hold no `allow-dirty`, which turns that check off
-
-#### Scenario: A hook step runs the task
-- **WHEN** a reader reads `hk.pkl`
-- **THEN** a top-level step calls `mise run lint:release`, with globs for the release settings and the generated workflow
-
-#### Scenario: One release of dist
-- **WHEN** a reader compares the release of `dist` in `mise.toml` with the one in the release settings
-- **THEN** the two are the same
-
 ### Requirement: Each action of a release has a fixed commit
 Each third-party action that a workflow of a release uses SHALL be named by a full commit. The file that holds that commit SHALL be one that Renovate reads.
 
@@ -577,3 +561,19 @@ WHEN a pull request or a push to `main` replaces the development version in `Car
 - **WHEN** CI runs for the pull request with this commit, or for the push of this commit to `main`
 - **THEN** the run has the jobs `rust (ubuntu-latest)` and `rust (macos-latest)`, and both run
 - **AND** the log of the job `affected` names `Cargo.lock` or `Cargo.toml` as the reason
+
+### Requirement: The release workflow matches its settings
+The workflow that builds and publishes a release SHALL be the output of the tool `dist` for the release settings. IF the workflow and the settings differ, THEN a check of the project SHALL fail.
+
+#### Scenario: A task compares the two
+- **WHEN** a reader reads the task `lint:release` in `mise.toml`
+- **THEN** it runs the generator of `dist` in its check mode, and it writes no file
+- **AND** the release settings hold no `allow-dirty`, which turns that check off
+
+#### Scenario: CI runs the task
+- **WHEN** a reader reads the job `hooks` in `.github/workflows/ci.yml`
+- **THEN** one step runs `mise run lint:release`, and the step has no condition
+
+#### Scenario: One release of dist
+- **WHEN** a reader compares the release of `dist` in `mise.toml` with the one in the release settings
+- **THEN** the two are the same

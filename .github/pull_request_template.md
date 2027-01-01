@@ -12,7 +12,7 @@
 
 ## Checks
 
-- [ ] `mise run check` passes.
+- [ ] The tests of what changed pass. The page `docs/src/content/docs/contributing/build.md` names the task for each file.
 - [ ] A change note is in `.changes/unreleased/`, for a change that a user can see.
 - [ ] `mise run docs:check` passes, for a change to `docs/` or `architecture/`.
 - [ ] The architecture model is up to date, for a change to the architecture.

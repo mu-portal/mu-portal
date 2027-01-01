@@ -1,61 +1,12 @@
 amends "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
 import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Builtins.pkl"
 
-// A push that changes only files in the skipped paths cannot break the Rust check, and no Rust test
-// opens one of these files. The list has no exceptions. The workflow ci.yml holds the same paths.
-local skippedPaths = List(
-    "openspec/**",
-    "architecture/**",
-    "docs/**",
-    ".changes/**",
-    "scripts/**",
-    "packaging/**",
-    ".github/rulesets/**",
-    ".github/workflows/games*.yml",
-    ".github/workflows/release*.yml",
-    ".github/workflows/site.yml",
-    ".github/zizmor.yml",
-    "hk.pkl",
-    "renovate.json",
-    "dist-workspace.toml",
-    ".changie.yaml",
-    "pytest.toml",
-    "**/*.md")
-local function pathspecs(magic: String, paths: List<String>): String =
-    paths.map((path) -> "\":(\(magic))\(path)\"").join(" ")
-// The ref line of git ends with the commit that the remote branch has now. If from_ref is that
-// commit, the two commits are compared, so a commit that a forced push drops counts. Else the
-// branch is new, and from_ref can be an old tracking branch with any name. So the comparison
-// starts where the new commit left main, and no branch name goes into the command.
-local pushDiff =
-    "git diff --quiet --no-renames ' + (hook_stdin contains (' ' + from_ref + '\\n') ? from_ref + '..' : 'refs/remotes/origin/main...') + to_ref + ' --"
-
-// The output names a step that its condition skipped.
-display_skip_reasons = List("profile-not-enabled", "condition-false")
-
 // hk builds the pre-commit hook and the check hook from these steps.
 // A step that has a mise task calls the task: mise.toml holds the command.
 steps {
     ["fmt"] {
         glob = "**/*.rs"
         check = "mise run fmt"
-    }
-    ["actions"] {
-        glob = List(".github/workflows/*.{yml,yaml}", ".github/zizmor.yml")
-        check = "mise run lint:actions"
-    }
-    // dist generates the workflow, so a change of its settings needs a new one.
-    ["release"] {
-        glob = List(
-            "dist-workspace.toml",
-            "crates/mu-cli/dist.toml",
-            ".github/workflows/release.yml"
-        )
-        check = "mise run lint:release"
-    }
-    ["changes"] {
-        glob = List(".changie.yaml", "CHANGELOG.md", ".changes/**", "Cargo.toml")
-        check = "mise run lint:changes"
     }
     ["toml"] = Builtins.taplo
     // Syntax only. The yq builtin is a formatter, and it rewrites comments.
@@ -64,33 +15,6 @@ steps {
         check = "yq eval '.' {{files}} > /dev/null"
     }
     ["merge-conflict"] = Builtins.check_merge_conflict
-    ["specs"] {
-        glob = "openspec/**"
-        check = "mise run lint:specs"
-    }
-    ["audit"] {
-        glob = ".agents/skills/tracking-audit/**"
-        check = "mise run test:audit"
-    }
-    ["scripts"] {
-        // The tests read these files, or run tasks of mise.toml that read them.
-        glob = List(
-            "scripts/**",
-            "packaging/**",
-            "mise.toml",
-            "dist-workspace.toml",
-            ".changie.yaml",
-            "pytest.toml",
-            ".github/rulesets/main.json",
-            ".github/workflows/ci.yml"
-        )
-        check = "mise run test:scripts"
-    }
-    // Only the tests that start no program, so a commit of a release workflow does not wait for the others.
-    ["config"] {
-        glob = List(".github/workflows/*.{yml,yaml}", "hk.pkl", "Cargo.lock")
-        check = "mise run test:config"
-    }
 }
 
 hooks {
@@ -105,25 +29,6 @@ hooks {
     ["commit-msg"] {
         steps {
             ["conventional"] = Builtins.check_conventional_commit
-        }
-    }
-    ["pre-push"] {
-        steps {
-            // The step runs for two refs or more, for a change outside the skipped paths, and for
-            // an error of git. A glob or an exclude here misses a deleted file, a file that moves
-            // to a skipped path, and a binary file.
-            ["check"] {
-                step_condition =
-                    "hook_stdin matches '\\n.' or not exec_ok('\(pushDiff) . \(pathspecs("exclude,glob", skippedPaths))')"
-                check = "mise run check"
-            }
-            // hk matches the glob against the files of the pushed commits, so this step runs
-            // only for a push that changes the docs, the model or the default keys, whose tables
-            // the client guide holds.
-            ["docs"] {
-                glob = List("docs/**", "architecture/**", "crates/mu-config/src/default-keys.toml")
-                check = "mise run docs:check"
-            }
         }
     }
 }

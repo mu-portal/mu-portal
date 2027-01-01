@@ -1,3 +1,4 @@
 # Ignored paths that `agent-workspace close` can delete with a worktree.
-# Entire writes its own log and its temporary files into each worktree.
-rebuildable = [".entire/logs/", ".entire/tmp/"]
+# Entire writes its own log, its temporary files and its copy of each session into each worktree.
+# The agent keeps the transcript of a session in its own directory, outside the worktree.
+rebuildable = [".entire/logs/", ".entire/tmp/", ".entire/metadata/"]

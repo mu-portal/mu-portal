@@ -92,28 +92,33 @@ def plans() -> list[dict]:
 def plan_gaps(
     issues: list[dict], status: dict[int, str], plans: list[dict]
 ) -> list[str]:
-    """Gaps between the changes of a phase and the sub-issues of its plan.
+    """Gaps between the changes of a phase and the sub-issues of its plans.
 
-    Each change with the milestone of a plan is a sub-issue of that plan. A change with
-    the status Next is the first open sub-issue that no open issue blocks.
+    A milestone can have more than one plan. The order of its changes is the
+    sub-issues of each plan, the plan with the lower issue number first. Each change with
+    the milestone is a sub-issue of one of the plans. A change with the status Next is
+    the first open sub-issue in that order that no open issue blocks.
     """
     gaps: list[str] = []
-    by_milestone = {plan["milestone"]: plan for plan in plans if plan["milestone"]}
+    by_milestone: dict[str, list[dict]] = defaultdict(list)
+    for plan in sorted(plans, key=lambda p: p["number"]):
+        if plan["milestone"]:
+            by_milestone[plan["milestone"]].append(plan)
     for issue in issues:
         labels = {label["name"] for label in issue["labels"]}
         milestone = (issue["milestone"] or {}).get("title")
-        plan = by_milestone.get(milestone)
-        if "kind:change" not in labels or plan is None:
+        phase = by_milestone.get(milestone)
+        if "kind:change" not in labels or phase is None:
             continue
         n = issue["number"]
-        subs = [sub["number"] for sub in plan["subs"]]
-        if n not in subs:
-            gaps.append(f"change-not-in-plan #{n} is no sub-issue of #{plan['number']}")
+        subs = [sub for plan in phase for sub in plan["subs"]]
+        if n not in (sub["number"] for sub in subs):
+            names = " or ".join(f"#{plan['number']}" for plan in phase)
+            gaps.append(f"change-not-in-plan #{n} is no sub-issue of {names}")
             continue
         if status.get(n) == "Next":
             first = next(
-                (s["number"] for s in plan["subs"] if s["open"] and not s["blocked"]),
-                None,
+                (s["number"] for s in subs if s["open"] and not s["blocked"]), None
             )
             if n != first:
                 where = f"#{first}" if first else "none"
