@@ -240,8 +240,8 @@ jobs:
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           version: v2026.12.21
-      # The checks that the jobs `rust` and `docs` do not hold. CI runs tasks and not the git hooks,
-      # so an edit of a hook cannot take a check out of CI.
+      # The checks that the jobs `rust` and `docs` do not hold. CI runs tasks and not the git hooks.
+      # The task `lint:files` reads its three steps from hk.pkl.
       - run: mise run lint:files
       - run: mise run lint:actions
       - run: mise run lint:changes

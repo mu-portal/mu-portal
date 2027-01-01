@@ -9,7 +9,7 @@ sidebar:
 
 `mise` installs the tools of the project and runs its tasks. The file `mise.toml` is the only list of both. `hk` runs the git hooks. A hook step that has a `mise` task calls that task. The hooks run only checks that take a few seconds: before a commit, and on a commit message. No hook runs before a push.
 
-CI runs every check, for each pull request and for each push to `main`. Each command step of the CI workflow is one `mise` task. A contributor runs the tests of what changed.
+CI runs the checks for each pull request and for each push to `main`, but it does not scan for secrets. Only the hook before a commit runs that scan. Each command step of the CI workflow is one `mise` task. A contributor runs the tests of what changed.
 
 Each commit message and each pull request title follows the Conventional Commits format. A hook checks the message, and CI checks the title.
 

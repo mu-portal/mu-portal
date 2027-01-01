@@ -30,7 +30,7 @@ hk install --mise
 | Before a commit | The Rust formatting, if a Rust file changed. The syntax of the TOML and YAML files, if such a file changed. Merge marks. A scan of the staged content for secrets, with `gitleaks` |
 | The commit message | The Conventional Commits format |
 
-No hook runs before a push. A hook holds only a check that takes a few seconds, because CI runs every check for each pull request and for each push to `main`.
+No hook runs before a push. A hook holds only a check that takes a few seconds. CI runs each check for each pull request and for each push to `main`, except the secret scan.
 
 If the secret scan finds a secret in the staged content, the commit stops. Remove the secret from the file and stage the file again. The file `.gitleaks.toml` lists the paths that the scan does not report: the test fixtures, whose keys are made for the tests, and the lockfiles. A key for a test goes under `tests/fixtures/` of its crate.
 
@@ -40,7 +40,7 @@ A commit message follows the [Conventional Commits](https://www.conventionalcomm
 
 ## Run the tests of what changed
 
-Before you open a pull request, run the tasks for the files that you changed. CI runs every check, so you do not have to.
+Before you open a pull request, run the tasks for the files that you changed. CI runs the other tasks, so you do not have to.
 
 | You changed | Run |
 |---|---|

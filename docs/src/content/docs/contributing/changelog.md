@@ -117,7 +117,7 @@ A test version comes from a branch that never merges. So `main` keeps its versio
 3. Collect the notes and keep them as unreleased notes: `changie batch v<version>-rc.1 --keep`
 4. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
 5. Write the version in `Cargo.lock`: `cargo update --workspace`
-6. Run `mise run check`. CI does not run on this branch, and the gate of a release asks no check of a test version.
+6. Run `mise run check`, `mise run lint:changes` and `mise run test:config`. CI does not run on this branch, and the gate of a release asks no check of a test version.
 7. Commit the files, and push the branch.
 8. Tag the commit and push the tag: `git tag -a v<version>-rc.1 -m "v<version>-rc.1"`, then `git push origin v<version>-rc.1`
 
