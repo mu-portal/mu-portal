@@ -15,6 +15,7 @@ pub use mu_config::pattern::{ErrorKind, RuleError};
 pub(crate) use mu_config::pattern::{Guard, MatchGuard, SLOW_CALL, Watch, compile, compile_folded};
 use mu_config::stream::{NOTICES, SENT, STREAMS_MAX, StreamName, Streams};
 use mu_config::theme::ThemeValue;
+use mu_config::{Way, Ways};
 use sha2::{Digest as _, Sha256};
 
 use crate::event::{Event, EventKind, Seq, Source};
@@ -38,10 +39,12 @@ pub const LINES_MAX: u16 = 1000;
 const JUDGEMENT: u64 = 1;
 
 /// The fields of a rule with an action.
-const FIELDS: &[&str] = &["pattern", "until", "lines", "stream", "stop", "style", "ic"];
+const FIELDS: &[&str] = &[
+    "pattern", "until", "lines", "stream", "stop", "style", "ic", "notify",
+];
 
 /// The fields that are actions.
-const ACTIONS: &[&str] = &["stream", "stop", "style", "ic"];
+const ACTIONS: &[&str] = &["stream", "stop", "style", "ic", "notify"];
 
 /// One entry of `stream`: a fixed name, or a text with `$` that the captures expand.
 #[derive(Clone, Debug)]
@@ -60,6 +63,17 @@ struct Match {
     lines: u16,
 }
 
+impl Match {
+    /// Whether `other` has the same fields.
+    fn is_same(&self, other: &Self) -> bool {
+        fn parts(matcher: &Match) -> (&str, Option<&str>, u16) {
+            let until = matcher.until.as_ref().map(Regex::as_str);
+            (matcher.pattern.as_str(), until, matcher.lines)
+        }
+        parts(self) == parts(other)
+    }
+}
+
 /// One rule with an action.
 #[derive(Clone, Debug)]
 pub struct Rule {
@@ -73,6 +87,8 @@ pub struct Rule {
     style: Option<LineStyle>,
     /// The action `ic`: whether a search for the IC lines keeps the line.
     ic: Option<bool>,
+    /// The ways of the action `notify`.
+    ways: Ways,
 }
 
 fn regex(name: &str, field: &str, value: &toml::Value) -> Result<Regex, FieldError> {
@@ -148,24 +164,46 @@ fn template(name: &str, text: &str) -> Result<Template, FieldError> {
     })
 }
 
-fn templates(name: &str, value: &toml::Value) -> Result<Vec<Template>, FieldError> {
-    let texts: Vec<&str> = match value {
-        toml::Value::String(text) => vec![text.as_str()],
+/// The text or the list of texts `value` of the field `field` of the rule `name`.
+fn texts<'a>(name: &str, field: &str, value: &'a toml::Value) -> Result<Vec<&'a str>, FieldError> {
+    match value {
+        toml::Value::String(text) => Ok(vec![text.as_str()]),
         toml::Value::Array(items) => items
             .iter()
             .map(|item| {
                 item.as_str()
-                    .ok_or_else(|| field_error(name, "stream", "each entry must be a string"))
+                    .ok_or_else(|| field_error(name, field, "each entry must be a string"))
             })
-            .collect::<Result<_, _>>()?,
-        _ => {
-            return Err(field_error(
-                name,
-                "stream",
-                "must be a string or a list of strings",
-            ));
-        }
-    };
+            .collect(),
+        _ => Err(field_error(
+            name,
+            field,
+            "must be a string or a list of strings",
+        )),
+    }
+}
+
+/// The action `notify` of the rule `name` in `value`.
+fn ways(name: &str, value: &toml::Value) -> Result<Ways, FieldError> {
+    let words = || Way::ALL.map(Way::as_str).join(", ");
+    let texts = texts(name, "notify", value)?;
+    if texts.is_empty() {
+        let reason = format!("must hold at least one of {}", words());
+        return Err(field_error(name, "notify", reason));
+    }
+    texts
+        .into_iter()
+        .map(|text| {
+            Way::from_word(text).ok_or_else(|| {
+                let reason = format!("`{text}` is none of {}", words());
+                field_error(name, "notify", reason)
+            })
+        })
+        .collect()
+}
+
+fn templates(name: &str, value: &toml::Value) -> Result<Vec<Template>, FieldError> {
+    let texts = texts(name, "stream", value)?;
     if texts.is_empty() || texts.len() > STREAMS_MAX {
         return Err(field_error(
             name,
@@ -259,17 +297,21 @@ impl Rule {
         if ic.is_some() && matcher.until.is_some() {
             return Err(field_error(name, "ic", "does not go with until"));
         }
+        let ways = table
+            .get("notify")
+            .map_or(Ok(Ways::NONE), |value| ways(name, value))?;
         // A rule with only `stop = false` has no action.
-        Ok(
-            (stop || !streams.is_empty() || style.is_some() || ic.is_some()).then(|| Self {
-                name: name.to_owned(),
-                matcher,
-                streams,
-                stop,
-                style,
-                ic,
-            }),
-        )
+        let acts =
+            stop || !streams.is_empty() || style.is_some() || ic.is_some() || !ways.is_empty();
+        Ok(acts.then(|| Self {
+            name: name.to_owned(),
+            matcher,
+            streams,
+            stop,
+            style,
+            ic,
+            ways,
+        }))
     }
 
     /// The name.
@@ -278,9 +320,9 @@ impl Rule {
         &self.name
     }
 
-    /// Whether the rule has no effect on the streams of a line.
-    fn keeps_streams(&self) -> bool {
-        self.streams.is_empty() && !self.stop
+    /// Whether the rule has no effect on the route of a line.
+    fn keeps_route(&self) -> bool {
+        self.streams.is_empty() && !self.stop && self.ways.is_empty()
     }
 
     /// The good names of the action `stream` for a match with `captures`, and the first bad
@@ -501,11 +543,14 @@ struct IcRule {
     ic: Option<bool>,
 }
 
-/// The streams of one line, and the errors of the rules on it.
+/// The streams and the ways of one line, and the errors of the rules on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Route {
     /// The streams.
     pub streams: Streams,
+    /// The ways of the action `notify` of each rule that applies. A later line of a capture has
+    /// none from the rule of the capture.
+    pub ways: Ways,
     /// The errors, in order.
     pub errors: Vec<RuleError>,
 }
@@ -517,6 +562,14 @@ struct Capture {
     count: u16,
     /// The names that its rule adds to each of its lines.
     names: Vec<StreamName>,
+}
+
+/// What a rule that applies to a line gives.
+struct Applied {
+    /// The names that it adds to the line.
+    names: Vec<StreamName>,
+    /// The ways that it adds to the line.
+    ways: Ways,
 }
 
 /// How long a line rule or a name pattern stays off, in the text of an error.
@@ -608,7 +661,7 @@ impl RuleState {
         None
     }
 
-    /// The streams of the line `text` from the game, by `rules`. The rules see the first
+    /// The streams and the ways of the line `text` from the game, by `rules`. The rules see the first
     /// `match_kib` KiB of the text of the line without its colors.
     ///
     /// Give the same `rules` at each call.
@@ -627,14 +680,16 @@ impl RuleState {
         let plain = cut(&plain, match_kib);
         let mut errors = Vec::new();
         let mut streams = Vec::new();
+        let mut ways = Ways::NONE;
         for rule in rules.compiled() {
-            if rule.keeps_streams() || self.matches.is_off(&rule.name) {
+            if rule.keeps_route() || self.matches.is_off(&rule.name) {
                 continue;
             }
-            let Some(names) = self.apply(guard, &mut errors, rule, plain) else {
+            let Some(applied) = self.apply(guard, &mut errors, rule, plain) else {
                 continue;
             };
-            self.add(&mut errors, &mut streams, rule, names);
+            self.add(&mut errors, &mut streams, rule, applied.names);
+            ways = ways.or(applied.ways);
             if rule.stop {
                 break;
             }
@@ -642,19 +697,20 @@ impl RuleState {
         Route {
             // The walk adds at most 8 names, so only an empty list is refused.
             streams: Streams::new(streams).unwrap_or_else(|_| Streams::main()),
+            ways,
             errors,
         }
     }
 
-    /// The names that `rule`, which is on, adds to the line `plain`, or none when the rule does
-    /// not apply to the line. Opens and ends the capture of the rule.
+    /// What `rule`, which is on, gives the line `plain`, or none when the rule does not apply to
+    /// the line. Opens and ends the capture of the rule.
     fn apply(
         &mut self,
         guard: &mut impl Guard,
         errors: &mut Vec<RuleError>,
         rule: &Rule,
         plain: &str,
-    ) -> Option<Vec<StreamName>> {
+    ) -> Option<Applied> {
         let Match {
             pattern,
             until,
@@ -672,7 +728,10 @@ impl RuleState {
             if ended || full || self.matches.is_off(&rule.name) {
                 self.captures.remove(&rule.name);
             }
-            return Some(names);
+            return Some(Applied {
+                names,
+                ways: Ways::NONE,
+            });
         }
         let timed = guard.run(&rule.name, || pattern.captures(plain));
         let captures = self.matches.judge(errors, &rule.name, timed)??;
@@ -697,7 +756,10 @@ impl RuleState {
             };
             self.captures.insert(rule.name.clone(), capture);
         }
-        Some(names)
+        Some(Applied {
+            names,
+            ways: rule.ways,
+        })
     }
 
     /// Adds each new name of `names` to `streams`, which holds at most [`STREAMS_MAX`] names.
@@ -733,8 +795,9 @@ impl RuleState {
     }
 
     /// Goes from the rules `old` to the rules `new`, which have the same fingerprint, and turns
-    /// each rule on again. Each capture goes on with the rule at the same place, which can have
-    /// another name.
+    /// each rule on again. The capture of a rule that decides the streams goes on with the rule at
+    /// the same place, which can have another name. Each other capture goes on with the rule of
+    /// the same name, if its match part is the same.
     pub(crate) fn follow(&mut self, old: &Rules, new: &Rules) {
         let mut captures = std::mem::take(&mut self.captures);
         self.captures = old
@@ -743,6 +806,15 @@ impl RuleState {
             .zip(new.routing())
             .filter_map(|(old, new)| Some((new.name.clone(), captures.remove(&old.name)?)))
             .collect();
+        for rule in new.compiled() {
+            let is_same = |old: &Rule| old.name == rule.name && old.matcher.is_same(&rule.matcher);
+            if !self.captures.contains_key(&rule.name)
+                && old.compiled().iter().any(is_same)
+                && let Some(capture) = captures.remove(&rule.name)
+            {
+                self.captures.insert(rule.name.clone(), capture);
+            }
+        }
         self.turn_on();
     }
 }
@@ -1601,6 +1673,40 @@ pub(crate) mod tests {
         );
     }
 
+    #[test]
+    fn notify_is_no_part_of_the_fingerprint() {
+        let who = "pattern = '^W'\nstream = 'who'";
+        let before = rules(&[("who", who)]);
+        let after = rules(&[
+            ("me", "pattern = 'x'\nnotify = 'bell'"),
+            ("who", &format!("{who}\nnotify = ['notice', 'desktop']")),
+        ]);
+        assert_eq!(
+            before.fingerprint(MatchKib::DEFAULT),
+            after.fingerprint(MatchKib::DEFAULT)
+        );
+    }
+
+    #[test]
+    fn a_capture_of_notify_goes_on_over_a_reload() {
+        let with = |way: &str| {
+            rules(&[
+                ("me", &format!("pattern = 'Aria'\nnotify = '{way}'")),
+                (
+                    "who",
+                    "pattern = '^WHO'\nuntil = '^End'\nnotify = 'desktop'",
+                ),
+            ])
+        };
+        let (old, new) = (with("bell"), with("notice"));
+        let mut state = RuleState::default();
+        let first = state.route(&old, "WHO", MatchKib::DEFAULT);
+        state.follow(&old, &new);
+        let later = state.route(&new, "WHO", MatchKib::DEFAULT);
+        assert_eq!(first.ways.to_string(), "desktop");
+        assert_eq!(later.ways, Ways::NONE);
+    }
+
     // The guard of each match.
 
     fn overflow() -> fancy_regex::Error {
@@ -1739,6 +1845,7 @@ pub(crate) mod tests {
                 depth: 0,
                 metadata: crate::metadata::Metadata::default(),
                 streams: Streams::main(),
+                ways: mu_config::Ways::NONE,
             };
             journal.append(&event).expect("an append");
         }

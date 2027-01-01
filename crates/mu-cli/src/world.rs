@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Args, Subcommand};
-use mu_core::rules::RuleState;
+use mu_core::rules::{Route, RuleState};
 use mu_core::world::{Entry, FIELD_PATHS, LayerOrigin, Script};
 use mu_core::{
     Found, Framer as _, Hook, IDLE_LINE_BREAK_ERROR, IdleSend, Inbound, KeepaliveMode,
@@ -75,6 +75,9 @@ enum WorldCommand {
         /// rule, the start and the end of the text, and the style.
         #[arg(long, conflicts_with_all = ["names", "pages"])]
         styles: bool,
+        /// Print the ways of `notify` for each line, not its streams
+        #[arg(long, conflicts_with_all = ["names", "pages", "styles"])]
+        notify: bool,
         #[command(flatten)]
         config: ConfigArgs,
     },
@@ -243,6 +246,7 @@ pub fn run(args: &WorldArgs) -> ExitCode {
             names,
             pages,
             styles,
+            notify,
             config,
         } => match world_of(config, world_name) {
             Ok(world) if *names => run_match_names(&world, |found| {
@@ -266,7 +270,8 @@ pub fn run(args: &WorldArgs) -> ExitCode {
                 })
             }
             Ok(world) if *styles => run_match_styles(&world),
-            Ok(world) => run_match(&world),
+            Ok(world) if *notify => run_match(&world, |route| route.ways.to_string()),
+            Ok(world) => run_match(&world, |route| route.streams.to_string()),
             Err(code) => code,
         },
         WorldCommand::Input {
@@ -603,8 +608,9 @@ fn run_idle_input(world: &ResolvedWorld) -> ExitCode {
     }
 }
 
-/// Runs `mu world match`: one state of the rules for the whole of stdin.
-fn run_match(world: &ResolvedWorld) -> ExitCode {
+/// Runs `mu world match`, also with `--notify`: one state of the rules for the whole of stdin.
+/// `field` gives the first field of each line from its route.
+fn run_match(world: &ResolvedWorld, field: impl Fn(&Route) -> String) -> ExitCode {
     let lines = match stdin_lines() {
         Ok(lines) => lines,
         Err(code) => return code,
@@ -616,7 +622,7 @@ fn run_match(world: &ResolvedWorld) -> ExitCode {
         for error in &route.errors {
             crate::warn("world", error);
         }
-        let _ = writeln!(text, "{}\t{line}", route.streams);
+        let _ = writeln!(text, "{}\t{line}", field(&route));
     }
     crate::print("world", &text)
 }

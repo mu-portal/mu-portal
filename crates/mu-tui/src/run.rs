@@ -380,6 +380,10 @@ impl Pending {
                         write!(out, "{}", Osc::SetSelection(Selection::CLIPBOARD, &text))?;
                         io::Write::flush(out)?;
                     }
+                    Effect::Notify(bytes) => {
+                        out.write_all(&bytes)?;
+                        io::Write::flush(out)?;
+                    }
                 }
             }
         }

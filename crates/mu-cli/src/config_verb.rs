@@ -10,7 +10,7 @@ use mu_client::ConfigScope;
 use mu_config::theme::{FIELDS, Part, THEME_TABLE};
 use mu_config::{
     DeviceName, EditorCounts, FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE, SeenRules,
-    TimeDividers, WORLD_LAYOUTS_TABLE, filter, keyed_path,
+    TimeDividers, WORLD_LAYOUTS_TABLE, Ways, filter, keyed_path,
 };
 use mu_proto as proto;
 
@@ -204,6 +204,7 @@ pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option
         toml::Value::Array(names.iter().cloned().map(toml::Value::String).collect())
     };
     let (seen, rules) = (reply.seen.as_option(), SeenRules::default());
+    let (notify, ways) = (reply.notify.as_option(), Ways::ALL);
     let (dividers, kinds) = (reply.time_dividers.as_option(), TimeDividers::default());
     let (sent, counts) = (reply.editor_counts.as_option(), EditorCounts::default());
     match path {
@@ -219,6 +220,15 @@ pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option
         ))),
         "seen.terminal-focus" => Some(toml::Value::Boolean(
             seen.map_or(rules.terminal_focus, |seen| seen.terminal_focus),
+        )),
+        "notify.notice" => Some(toml::Value::Boolean(
+            notify.map_or(ways.notice, |sent| sent.notice),
+        )),
+        "notify.bell" => Some(toml::Value::Boolean(
+            notify.map_or(ways.bell, |sent| sent.bell),
+        )),
+        "notify.desktop" => Some(toml::Value::Boolean(
+            notify.map_or(ways.desktop, |sent| sent.desktop),
         )),
         "time-dividers.date" => Some(toml::Value::Boolean(
             dividers.map_or(kinds.date, |sent| sent.date),
@@ -355,6 +365,9 @@ mod tests {
         for line in [
             "seen.idle-minutes = 10 # default\n",
             "seen.terminal-focus = true # default\n",
+            "notify.notice = true # default\n",
+            "notify.bell = true # default\n",
+            "notify.desktop = true # default\n",
             "time-dividers.date = true # default\n",
             "time-dividers.reconnect = true # default\n",
             "editor-counts.show = [\"chars\", \"words\", \"lines\", \"limit\"] # default\n",

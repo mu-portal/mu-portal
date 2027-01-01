@@ -385,6 +385,7 @@ async fn a_stream_that_opens_during_a_held_change() {
             depth: 0,
             metadata: mu_core::Metadata::default(),
             streams: Streams::main(),
+            ways: mu_config::Ways::NONE,
         };
         journal.append(&line).unwrap().seq
     };

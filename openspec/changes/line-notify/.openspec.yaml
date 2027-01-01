@@ -1,0 +1,7 @@
+schema: spec-driven-reviewed
+created: 2026-12-31
+goal: "Issue #931: a rule gets an action that tells the player about the line
+  that it matched. The player chooses how: a notice in the client, the bell of
+  the terminal, or a desktop notification through the escape sequences that
+  terminals have for this. Which actions exist and what each does by default
+  are decisions of the owner."

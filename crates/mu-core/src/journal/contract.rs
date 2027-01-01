@@ -11,6 +11,7 @@
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
+use mu_config::Ways;
 use mu_config::ansi::plain;
 use mu_config::matching::Query;
 use mu_config::stream::{StreamName, Streams};
@@ -103,6 +104,7 @@ macro_rules! journal_contract {
             a_match_outside_the_lock,
             a_search_for_every_event,
             a_window_has_a_limit,
+            the_journal_keeps_no_way,
             each_read_gives_the_same_streams,
             a_change_of_the_streams_reaches_each_read,
             a_change_of_the_streams_gives_a_version,
@@ -138,6 +140,7 @@ pub fn new_event(world: &str, text: &str) -> NewEvent {
         depth: 0,
         metadata: Metadata::default(),
         streams: Streams::main(),
+        ways: Ways::NONE,
     }
 }
 
@@ -1738,4 +1741,26 @@ pub fn a_world_with_no_rules_has_only_main(make: Make<'_>) {
     assert_eq!(journal.stream_rules(&other).unwrap(), None);
     let events = journal.read(Seq(1), 10).unwrap().events;
     assert_eq!(events[0].streams, Streams::main());
+}
+
+/// The live event has the ways of the append, and each read of the same event has none.
+pub fn the_journal_keeps_no_way(make: Make<'_>) {
+    let journal = make();
+    let mut live = Subscription::open(&journal, Seq(1)).unwrap();
+    let event = NewEvent {
+        ways: Ways::ALL,
+        ..new_event("alpha/aria", "Hi Aria")
+    };
+    journal.append(&event).unwrap();
+    let sent = live.try_next().expect("the live event").unwrap();
+    let mut later = Subscription::open(&journal, Seq(1)).unwrap();
+    let reads = [
+        later.try_next().expect("the event of the backlog").unwrap(),
+        journal.read(Seq(1), 1).unwrap().events.remove(0),
+        journal.read_world(&alpha(), Seq(1), 1).unwrap().remove(0),
+    ];
+    assert_eq!(sent.ways, Ways::ALL);
+    for read in reads {
+        assert_eq!(read.ways, Ways::NONE);
+    }
 }

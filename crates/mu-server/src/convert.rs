@@ -3,8 +3,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use connectrpc::ConnectError;
-use mu_config::PlayerName;
 use mu_config::line_style::StyleRules;
+use mu_config::{PlayerName, Way};
 use mu_core::{
     Event, EventKind, Found, LineBreak, PortalError, Quote, Source, Ulid, WorldName, WorldState,
     WorldStatus,
@@ -52,6 +52,14 @@ fn source(source: Source) -> proto::Source {
         Source::Script => proto::Source::SOURCE_SCRIPT,
         Source::System => proto::Source::SOURCE_SYSTEM,
         Source::Credential => proto::Source::SOURCE_CREDENTIAL,
+    }
+}
+
+fn way(way: Way) -> proto::Way {
+    match way {
+        Way::Notice => proto::Way::WAY_NOTICE,
+        Way::Bell => proto::Way::WAY_BELL,
+        Way::Desktop => proto::Way::WAY_DESKTOP,
     }
 }
 
@@ -171,6 +179,7 @@ pub fn event(event: &Event, found: &Found, image_urls: Vec<String>) -> proto::Ev
         time_ms,
         id: event.id.to_string(),
         streams: event.streams.to_wire(),
+        ways: event.ways.iter().map(|each| way(each).into()).collect(),
         player_names: texts(&found.names),
         listed_names: texts(&found.listed),
         page_names: texts(&found.pages),

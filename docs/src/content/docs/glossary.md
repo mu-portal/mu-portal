@@ -18,8 +18,9 @@ Some entries end with two more lines. "Not" names the terms that are easy to mix
 | [line](#line) | One line of text | One or more streams, and a world, except a notice about no world |
 | [prompt](#prompt) | An unfinished last line of a game | A world |
 | [stream](#stream) | A named set of lines | A world |
-| [line rule](#line-rule) | A pattern that sends a line to streams, or that gives it a style | `global.toml`, a world type, a game or a character |
+| [line rule](#line-rule) | A pattern that sends a line to streams, gives it a style, or notifies you about it | `global.toml`, a world type, a game or a character |
 | [notice](#notice) | A line from the client about the client | The stream `notices` |
+| [notification](#notification) | A message about a new line that you did not see | A client |
 | [system line](#system-line) | A line about a world | A world |
 | [echo line](#echo-line) | The row that shows a text that you sent | The stream `sent` |
 | [event](#event) | One thing that happened in a world | The journal |
@@ -320,7 +321,7 @@ A stream is a named set of lines. The lines of a world are in the stream `main`,
 
 ## line rule
 
-A line rule is a pattern that sends a line of a game to one or more [streams](#stream). It can also give a style to the line or to the text that it matches, and it can say whether the line is an [IC line](#ic-line). A line that no rule sends elsewhere is in the stream `main`. A changed rule also moves the lines that the [journal](#journal) already holds. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
+A line rule is a pattern that sends a line of a game to one or more [streams](#stream). It can also give a style to the line or to the text that it matches, and it can say whether the line is an [IC line](#ic-line). With the action `notify`, it gives you a [notification](#notification) about a new line. A line that no rule sends elsewhere is in the stream `main`. A changed rule also moves the lines that the [journal](#journal) already holds. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
 
 - Do not say: "trigger", "stream rule".
 
@@ -339,8 +340,14 @@ A quiet stream is a [stream](#stream) that gives no notice when no output shows 
 
 A notice is a line from the client about the client itself, such as a refused send or a bad command. It has a level: info, warning or error. A notice is in the stream `notices`. The guide [The client configuration](/guides/client/#notices) tells where each level shows.
 
-- Not: a [system line](#system-line), which is about a world.
+- Not: a [system line](#system-line), which is about a world. Not a [notification](#notification), which can use a notice to show its text.
 - Do not say: "message", "alert" for a notice. The [alert bar](#alert-bar) is the row that shows a warning or an error.
+
+## notification
+
+A notification tells you about a new line of a game that you did not see. A [line rule](#line-rule) with the action `notify` chooses the lines and the ways: a [notice](#notice) in the client, the bell of the terminal or a notification of the desktop. The guide [The client configuration](/guides/client/#notifications) tells when a notification shows.
+
+- Not: the [unseen mark](#unseen-mark), which shows on a world tab and needs no rule.
 
 ## system line
 

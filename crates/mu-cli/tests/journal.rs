@@ -15,8 +15,8 @@ use tempfile::TempDir;
 use ulid::Ulid;
 
 use support::process::{
-    BOUND, PW, ServerBuilder, ServerProcess, Session, TWO_WORLDS, named, private_tempdir,
-    read_until, restart, wait_until,
+    BOUND, PW, ServerBuilder, ServerProcess, Session, TWO_WORLDS, named, private_tempdir, read_to,
+    restart, wait_until,
 };
 use support::{rule, stderr};
 
@@ -537,29 +537,6 @@ async fn a_fake_world_with_no_rules() {
         .unwrap();
     let line = session.line("alpha/aria", "You say, \"[Public] hi\"").await;
     assert_eq!(streams_of(&line), ["main"]);
-}
-
-/// Reads `stream` from its start to the game line `text`, and gives every event it read.
-async fn read_to(stream: &mut mu_client::EventStream, text: &str) -> Vec<mu_proto::Event> {
-    let messages = futures::stream::unfold(stream, |stream| async move {
-        let message = stream.next().await.unwrap()?;
-        Some((message, stream))
-    });
-    let events = futures::StreamExt::filter_map(messages, |message| {
-        std::future::ready(match message.message {
-            Some(Message::Event(event)) => Some(*event),
-            _ => None,
-        })
-    });
-    let mut read = Vec::new();
-    read_until(
-        std::pin::pin!(events),
-        text,
-        |event| event.kind == EventKind::EVENT_KIND_LINE && event.text == text,
-        &mut read,
-    )
-    .await;
-    read
 }
 
 #[tokio::test]

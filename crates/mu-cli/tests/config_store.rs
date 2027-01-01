@@ -1269,6 +1269,50 @@ async fn an_unknown_field_of_time_dividers() {
 }
 
 #[tokio::test]
+async fn the_defaults_of_notify() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    for line in [
+        "notify.notice = true # default",
+        "notify.bell = true # default",
+        "notify.desktop = true # default",
+    ] {
+        assert!(has_line(&output, line), "{line}: {}", stdout(&output));
+    }
+}
+
+#[tokio::test]
+async fn one_way_off_for_one_device() {
+    let dir = ConfigDir::empty()
+        .file("clients/global.toml", "[notify]\nbell = false\n")
+        .file(HOST_FILE, "[notify]\nbell = true\ndesktop = false\n");
+    let output = show_dir(&dir).await;
+    for line in [
+        "notify.notice = true # default",
+        &of_host("notify.bell = true"),
+        &of_host("notify.desktop = false"),
+    ] {
+        assert!(has_line(&output, line), "{line}: {}", stdout(&output));
+    }
+}
+
+/// Asserts that `[notify]` with `line` gives one notice that holds `name`.
+async fn bad_notify(line: &str, name: &str) {
+    let text = format!("[notify]\n{line}\n");
+    let dir = ConfigDir::empty().file("clients/global.toml", &text);
+    one_line_with(&show_dir(&dir).await, &["clients/global.toml", name]);
+}
+
+#[tokio::test]
+async fn a_bad_value_of_notify() {
+    bad_notify("bell = \"loud\"", "bell").await;
+}
+
+#[tokio::test]
+async fn an_unknown_field_of_notify() {
+    bad_notify("phone = true", "phone").await;
+}
+
+#[tokio::test]
 async fn not_toml() {
     let dir = ConfigDir::empty().file("clients/global.toml", "echo = ");
     one_line_with(&show_dir(&dir).await, &["clients/global.toml:1:"]);

@@ -34,6 +34,10 @@ thread_local! {
 
 /// A message of the client, or an input of its core.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "nearly every message of a test is an event, so a box adds an allocation to each one"
+)]
 pub enum Msg {
     Terminal(TermEvent),
     Run {
@@ -91,6 +95,7 @@ pub enum Effect {
         after: Duration,
     },
     ClipboardWrite(String),
+    Notify(Vec<u8>),
     TransmitImage {
         image: Image,
         png: Vec<u8>,
@@ -173,6 +178,7 @@ impl From<mu_tui::Effect> for Effect {
                 },
             },
             mu_tui::Effect::ClipboardWrite(text) => Self::ClipboardWrite(text),
+            mu_tui::Effect::Notify(bytes) => Self::Notify(bytes),
             mu_tui::Effect::TransmitImage { image, png } => Self::TransmitImage { image, png },
             mu_tui::Effect::DeleteImage { id } => Self::DeleteImage { id },
         }
@@ -254,8 +260,9 @@ impl From<mu_model::Effect> for Effect {
     }
 }
 
-/// The wait of the next tick of the clock. The driver of the core waits for the end of a notice by
-/// itself, and the client waits for the other ticks. This helper gives one wait for both.
+/// The wait of the next tick of the clock. The driver of the core waits for the end of a notice
+/// and for a notification by itself, and the client waits for the other ticks. This helper gives
+/// one wait for both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tick {
     /// No wait runs.

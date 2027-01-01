@@ -166,6 +166,16 @@ impl OutputTable {
         }
     }
 
+    /// Whether the `show` of the output `block` holds `name` itself. A pattern such as `*` does not
+    /// count. An output with no `show` holds only its own name.
+    #[must_use]
+    pub fn names(&self, block: &BlockName, name: &StreamName) -> bool {
+        match &self.show {
+            Some(show) => show.to_texts().iter().any(|text| text == name.as_str()),
+            None => block.as_str() == name.as_str(),
+        }
+    }
+
     pub(super) fn changed(&self, change: TableChange) -> Self {
         Self {
             show: match change.show {

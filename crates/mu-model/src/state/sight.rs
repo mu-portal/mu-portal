@@ -251,6 +251,11 @@ impl Sight {
         self.of(world).record(event, read);
     }
 
+    /// Whether the person read the event `seq` of `world` in one of `streams`, on any client.
+    pub(crate) fn has_read(&self, world: WorldId, streams: &[StreamName], seq: u64) -> bool {
+        self.person.journal == self.journal && self.person.read(world, streams) >= seq
+    }
+
     /// Counts each entry that `shows` takes as seen, of `only` or of each world.
     pub(crate) fn look(
         &mut self,
@@ -331,8 +336,9 @@ impl Sight {
 
     /// Takes the journal `id` of the events, whose last event is `last`. Another journal starts
     /// with no event and no position, and an old copy of the same journal drops what is past its
-    /// end. A mark that stays until the next visit stays here too.
-    pub(crate) fn follow_journal(&mut self, id: JournalId, last: u64) {
+    /// end. A mark that stays until the next visit stays here too. Says whether the journal is the
+    /// same one.
+    pub(crate) fn follow_journal(&mut self, id: JournalId, last: u64) -> bool {
         let same = self.journal == id;
         self.journal = id;
         let kept = if same { last } else { 0 };
@@ -348,6 +354,7 @@ impl Sight {
             self.person.positions.retain(|_, read| *read <= last);
         }
         self.cover();
+        same
     }
 
     /// Forgets the events of each world, because their streams changed, and a replay gives them
