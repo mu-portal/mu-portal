@@ -229,11 +229,14 @@ fn a_command_after_another_tab_came_to_the_front() {
         .core
         .send(seen, "/layout-list".to_owned(), SendMode::Whole);
     assert_eq!(sent, Sent::Taken);
-    let of_joe = persons_key(&["Joe".to_owned()]);
-    assert_eq!(
-        rig.core.history(id(ARIA), Some(of_joe)),
-        Vec::<String>::new()
-    );
+    for person in ["Bob", "Joe"] {
+        let part = persons_key(&[person.to_owned()]);
+        assert_eq!(
+            rig.core.history(id(ARIA), Some(part)),
+            Vec::<String>::new(),
+            "{person}"
+        );
+    }
 }
 
 #[test]

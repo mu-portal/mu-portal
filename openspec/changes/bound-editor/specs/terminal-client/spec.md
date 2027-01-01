@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Each world keeps an input history
-The client SHALL keep an input history in memory for each world, with one part for the editors with no binding and one for each target. A send SHALL add its whole text to the part of its editor in the world that it goes to. A command of the client SHALL go to the current world, or to the world of a bound editor's target if that is another one. An empty text, or the newest of its part again, SHALL NOT go in. A world SHALL keep at most 1000 entries and drop the oldest.
+The client SHALL keep an input history in memory for each world, with one part for the editors with no binding and one for each target. A send SHALL add its whole text to the part of its editor in the world that it goes to. A command of the client SHALL go to the current world, or to the world of a bound editor's target, but to none if its layout or tab changed first. An empty text, or the newest of its part again, SHALL NOT go in. A world SHALL keep at most 1000 entries and drop the oldest.
 
 #### Scenario: A send enters the history
 - **GIVEN** the current world is the fake world `alpha/aria`

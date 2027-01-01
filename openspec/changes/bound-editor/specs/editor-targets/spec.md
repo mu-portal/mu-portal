@@ -239,7 +239,7 @@ WHILE a bound editor holds unsent text for a tab that is not in front of its out
 - **THEN** the title row holds `Bob` with no `~`
 
 ### Requirement: Each conversation has its own history
-The text that a bound editor sends or runs SHALL go into the history of its target, as the editor held it. Up, Down and the history search of a bound editor SHALL take only that history. An editor with no binding SHALL NOT offer them. The page line SHALL go into no history, and neither SHALL a text run with no target.
+The text that a bound editor sends or runs SHALL go into the history of its target, as the editor held it. Up, Down and the history search of a bound editor SHALL take only that history. An editor with no binding SHALL NOT offer them. The page line SHALL go into no history, and neither SHALL a text run with no target, and neither SHALL a command from an editor whose layout or tab changed after the client showed it.
 
 #### Scenario: Up in the conversation
 - **GIVEN** the user sent `yes` from the editor `reply` while the tab `Bob` was in front, and then `sure` while the tab `Joe` was in front
@@ -260,6 +260,11 @@ The text that a bound editor sends or runs SHALL go into the history of its targ
 - **GIVEN** an editor `reply` is bound to `pages`, which no line of the plan places, and the user ran `/search-open dragon` from `reply`
 - **WHEN** the user presses Up in the main editor, which has no binding
 - **THEN** the main editor does not hold `/search-open dragon`
+
+#### Scenario: A command after another tab came to the front
+- **GIVEN** the client showed `reply` with the tab `Bob` in front, and then the core put the tab `Joe` in front with no new snapshot of the client
+- **WHEN** the client runs `/layout-list` from `reply` with what it showed
+- **THEN** the command runs, and neither the history of `Bob` nor that of `Joe` holds `/layout-list`
 
 #### Scenario: Up in an editor with no binding
 - **GIVEN** the user sent `look` from the main editor, and then `yes` from the editor `reply`, bound to an output of pages with the tab `Bob` in front
