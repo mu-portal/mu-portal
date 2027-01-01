@@ -135,7 +135,7 @@ The table lists the gates that the rules of this page need. The owner can turn o
 
 ## The ready report
 
-After you handled the findings of CodeRabbit, handle the findings of Entire one more time, because each push started the presets again. Then give the owner a report with four lines:
+After you handled the findings of CodeRabbit, handle the findings of Entire one more time, because each push started the presets again. The pull request has the label now, and the consent in advance of the owner covers only a fix for a finding of CodeRabbit. So ask the owner before you push a fix for a finding of Entire. Then give the owner a report with four lines:
 
 1. The pull request.
 2. The state of `ci-ok` on the latest commit.

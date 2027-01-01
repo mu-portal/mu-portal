@@ -79,7 +79,7 @@ On 2027-01-01 both agents ran on the trail of this change, and each one read its
 
 Alternative: write the rules into the instructions of each agent in Entire, or into the two files. Then a rule has one more place, and a new page of rules misses the agent.
 
-No check shows yet that an agent in the sandbox of Entire reads a file of the checkout. A task runs both agents on the trail of this change and reads their findings before the page states the setup as working.
+Before this change, no check showed that an agent in the sandbox of Entire reads a file of the checkout. So a task ran both agents on the trail of this change, and the last paragraph of this decision holds the result.
 
 ### D5: The gates report, and the page lists their values
 

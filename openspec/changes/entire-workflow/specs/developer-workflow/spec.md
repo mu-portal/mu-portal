@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The OpenSpec context and apply guidance point to the pages
-The `context` of `openspec/config.yaml` SHALL say that one server serves several surfaces and that the Mac app and the client core are planned, and name the target architecture page. It SHALL name the page on stored data for safety. The `apply` guidance SHALL name `changie new`, the label `kind:change`, the sub-issue of the phase plan, the OpenSpec page and the page for Entire.
+The `context` of `openspec/config.yaml` SHALL say that one server serves several surfaces, that the crate `mu-model` holds the screen rules of the client core and that the Mac app is planned, and it SHALL name the target architecture page. It SHALL name the page on stored data for safety. The `apply` guidance SHALL name `changie new`, the label `kind:change`, the sub-issue of the phase plan, the OpenSpec page and the page for Entire.
 
 #### Scenario: The context names the direction and the safety page
 - **WHEN** a reviewer reads the `context` of `openspec/config.yaml`
