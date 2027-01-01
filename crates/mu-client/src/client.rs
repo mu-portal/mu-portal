@@ -1077,6 +1077,35 @@ impl PortalClient {
         Ok(())
     }
 
+    /// Sets the field `path` in the settings of the device `id` to `value`, or removes it for no
+    /// value. Each other field and each comment stays.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if no device has the id, if the server refuses the path, the value or the
+    /// settings, or if the call fails.
+    pub async fn set_device_field(
+        &self,
+        id: DeviceId,
+        path: &str,
+        value: Option<&str>,
+    ) -> Result<proto::SetDeviceFieldResponse, ClientError> {
+        let request = proto::SetDeviceFieldRequest {
+            id: id.to_string(),
+            path: path.to_owned(),
+            value: value.map(ToOwned::to_owned),
+            ..Default::default()
+        };
+        Ok(self
+            .call(
+                proto::DEVICE_SERVICE_SET_DEVICE_FIELD_SPEC,
+                None,
+                self.services.device.set_device_field(request),
+            )
+            .await?
+            .into_owned())
+    }
+
     /// Removes the paired device `id` with its surfaces and the settings of each, and ends its
     /// connections.
     ///

@@ -22,7 +22,7 @@ use crate::test_api::{Logs, Parts, TestApi, line};
 const BOUND: Duration = Duration::from_secs(15);
 
 /// Each call of the API with the scope that it needs, by the tables of the spec `api-access`.
-const CALLS: [(&str, Scope); 47] = [
+const CALLS: [(&str, Scope); 49] = [
     ("/mu.v1.ViewService/GetServerStatus", Scope::Read),
     ("/mu.v1.ViewService/Subscribe", Scope::Read),
     ("/mu.v1.ViewService/ListWorlds", Scope::Read),
@@ -65,10 +65,12 @@ const CALLS: [(&str, Scope); 47] = [
     ("/mu.v1.DeviceService/RenameDevice", Scope::Owner),
     ("/mu.v1.DeviceService/GetDeviceSettings", Scope::Owner),
     ("/mu.v1.DeviceService/SaveDeviceSettings", Scope::Owner),
+    ("/mu.v1.DeviceService/SetDeviceField", Scope::Owner),
     ("/mu.v1.SurfaceService/ListSurfaces", Scope::Owner),
     ("/mu.v1.SurfaceService/RenameSurface", Scope::Owner),
     ("/mu.v1.SurfaceService/GetSurfaceSettings", Scope::Owner),
     ("/mu.v1.SurfaceService/SaveSurfaceSettings", Scope::Owner),
+    ("/mu.v1.SurfaceService/SetSurfaceField", Scope::Owner),
     ("/mu.v1.SurfaceService/RemoveSurface", Scope::Owner),
 ];
 

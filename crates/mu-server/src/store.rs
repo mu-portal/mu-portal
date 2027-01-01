@@ -17,7 +17,7 @@ use mu_config::{
     KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules,
     Segment, SurfaceName, TimeDividers, WORLD_LAYOUTS_TABLE, Ways, WorldKey, WorldName,
     check_fields, check_keys, drop_shadowed, filter, key_tables, keyed_path, layout_for,
-    save_target,
+    no_way_out, save_target,
 };
 use mu_core::rules::Rules;
 use mu_core::world::{
@@ -44,7 +44,7 @@ mod edit;
 mod rename;
 mod worlds;
 
-pub use device::{NamesOf, SettingsId, SettingsOf, settings_path};
+pub use device::{FieldSaved, NamesOf, SettingsId, SettingsOf, settings_path};
 pub use rename::WorldRenamed;
 pub use worlds::{AddChange, AddWorld, RemoveChange, WorldAdded, WorldRemoved};
 
@@ -618,6 +618,28 @@ fn drop_clashes(
     dropped
 }
 
+/// Puts the default keys in the place of each table of `keys` that [`no_way_out`] refuses, with a
+/// notice. The notice names no file, because only the merge of the layers leaves no way out.
+fn keep_ways_out(
+    keys: &mut KeyTables,
+    sources: &mut BTreeMap<String, String>,
+    notices: &mut Vec<Notice>,
+) {
+    for context in KeyContext::ALL {
+        let Some(reason) = no_way_out(context, keys.of(context)) else {
+            continue;
+        };
+        notices.push(Notice::whole(CLIENTS_DIR, &reason));
+        for key in keys.of(context).keys() {
+            sources.remove(&context.path(key));
+        }
+        let defaults = std::mem::take(KeyTables::defaults().of_mut(context));
+        let paths = defaults.keys().map(|key| context.path(key));
+        sources.extend(paths.map(|path| (path, "default".to_owned())));
+        *keys.of_mut(context) = defaults;
+    }
+}
+
 /// The table `[keys]` of a layer with each key by its canonical name, or the text of the notice
 /// of its first bad binding.
 fn canonical_keys(keys: &BTreeMap<String, KeyValue>) -> Result<BTreeMap<String, KeyValue>, String> {
@@ -918,6 +940,7 @@ impl ClientPart {
         // Each good layer passed `key_tables`, so the merge of their `[keys]` passes it too.
         let mut keys = key_tables(&merged.keys.take().unwrap_or_default()).unwrap_or_default();
         let shadowed_keys = drop_clashes(&mut keys, &places, &mut sources);
+        keep_ways_out(&mut keys, &mut sources, &mut notices);
         let tabs = merged.tabs.unwrap_or_default();
         let statusline = merged.statusline.unwrap_or_default();
         let segments = |list: Option<Vec<String>>, default: &[Segment]| {
@@ -2101,8 +2124,9 @@ fn with_field(
     let new = write::edit_field(&old, field, new).map_err(|error| {
         WriteError::Refused(format!("{}: {error}", shown_settings(path.as_deref())))
     })?;
-    if let (Some(path), Some(new)) = (&path, &new)
-        && let State::Bad(notice) = state(path, &SnapEntry::File(new.clone().into_bytes()))
+    let text = new.as_ref().unwrap_or(&old);
+    if let Some(path) = &path
+        && let State::Bad(notice) = state(path, &SnapEntry::File(text.clone().into_bytes()))
     {
         return Err(WriteError::Refused(notice.text));
     }

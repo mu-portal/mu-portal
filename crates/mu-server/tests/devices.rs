@@ -1653,6 +1653,82 @@ async fn a_pairing_after_a_revoke_gives_a_new_id() {
 }
 
 #[tokio::test]
+async fn one_field_over_the_api() {
+    let setup = Setup::new();
+    setup.paired("laptop", Scope::Play);
+    let server = setup.start();
+    let devices = server.host(proto::DeviceServiceClient::new);
+    let surfaces = server.host(proto::SurfaceServiceClient::new);
+    let chat = OpenSurface::open(&surfaces, "chat").await;
+    let list = surfaces.list_surfaces(proto::ListSurfacesRequest::default());
+    let list = bounded("the list", list).await.unwrap().into_owned();
+    let (desk, chat) = (list.surfaces[0].device_id.clone(), chat.opened.id.clone());
+    let of_device = |id: &str, path: &str, value: Option<&str>| {
+        let call = devices.set_device_field(proto::SetDeviceFieldRequest {
+            id: id.to_owned(),
+            path: path.to_owned(),
+            value: value.map(ToOwned::to_owned),
+            ..Default::default()
+        });
+        async {
+            bounded("the field", call)
+                .await
+                .map(UnaryResponse::into_owned)
+        }
+    };
+    let of_surface = |id: &str, path: &str, value: Option<&str>| {
+        let call = surfaces.set_surface_field(proto::SetSurfaceFieldRequest {
+            device_id: desk.clone(),
+            id: id.to_owned(),
+            path: path.to_owned(),
+            value: value.map(ToOwned::to_owned),
+            ..Default::default()
+        });
+        async {
+            bounded("the field", call)
+                .await
+                .map(UnaryResponse::into_owned)
+        }
+    };
+    assert!(
+        of_surface(&chat, "echo", Some("show"))
+            .await
+            .unwrap()
+            .changed
+    );
+    let saved = of_device(&desk, "echo", Some("hide")).await.unwrap();
+    assert!(saved.changed && saved.kept_by == ["chat"], "{saved:?}");
+    assert!(
+        !of_device(&desk, "echo", Some("hide"))
+            .await
+            .unwrap()
+            .changed
+    );
+    assert!(of_surface(&chat, "echo", None).await.unwrap().changed);
+
+    for (path, value) in [("color", "red"), ("echo", "loud")] {
+        let refusals = [
+            of_device(&desk, path, Some(value)).await.map(drop),
+            of_surface(&chat, path, Some(value)).await.map(drop),
+        ];
+        for refusal in refusals {
+            let error = refusal.unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidArgument);
+            let message = error.message.unwrap_or_default();
+            assert!(message.contains(path), "{message}");
+        }
+    }
+    let unknown = "01JG3ZK0A1B2C3D4E5F6G7H8JZ";
+    let refusals = [
+        of_device(unknown, "echo", None).await.map(drop),
+        of_surface(unknown, "echo", None).await.map(drop),
+    ];
+    for refusal in refusals {
+        assert_eq!(refusal.unwrap_err().code, ErrorCode::NotFound);
+    }
+}
+
+#[tokio::test]
 async fn a_call_with_no_id_of_a_device() {
     let server = Setup::new().start();
     let host = server.host(proto::DeviceServiceClient::new);
@@ -1664,6 +1740,9 @@ async fn a_call_with_no_id_of_a_device() {
             .await
             .map(drop),
         host.save_device_settings(proto::SaveDeviceSettingsRequest::default())
+            .await
+            .map(drop),
+        host.set_device_field(proto::SetDeviceFieldRequest::default())
             .await
             .map(drop),
         host.revoke_device(proto::RevokeDeviceRequest::default())

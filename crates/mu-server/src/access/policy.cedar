@@ -34,6 +34,7 @@ permit (
     Action::"mu.v1.SurfaceService/RenameSurface",
     Action::"mu.v1.SurfaceService/GetSurfaceSettings",
     Action::"mu.v1.SurfaceService/SaveSurfaceSettings",
+    Action::"mu.v1.SurfaceService/SetSurfaceField",
     Action::"mu.v1.SurfaceService/RemoveSurface"
   ],
   resource

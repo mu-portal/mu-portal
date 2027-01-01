@@ -206,6 +206,12 @@ service DeviceService {
   // that changed since `base_version` are `failed_precondition`. Both write nothing.
   rpc SaveDeviceSettings(SaveDeviceSettingsRequest) returns (SaveDeviceSettingsResponse);
 
+  // Sets or removes one field of the settings of a device and applies them. Each other field and
+  // each comment stays. A bad path, a bad value, a layout that does not exist and settings that are
+  // bad are `invalid_argument`. Settings that the server cannot read are `failed_precondition`. Each
+  // refusal writes nothing.
+  rpc SetDeviceField(SetDeviceFieldRequest) returns (SetDeviceFieldResponse);
+
   // Removes a paired device with its surfaces and the settings of each, and ends its connections.
   // The host and the device of the caller are `failed_precondition`, and they stay. If a copy of the
   // device file from an older format or the settings stay, the device is revoked, and the answer is
@@ -239,6 +245,9 @@ service SurfaceService {
   // Writes the settings of a surface and applies them. Bad settings are `invalid_argument`. Settings
   // that changed since `base_version` are `failed_precondition`. Both write nothing.
   rpc SaveSurfaceSettings(SaveSurfaceSettingsRequest) returns (SaveSurfaceSettingsResponse);
+
+  // Sets or removes one field of the settings of a surface, as `SetDeviceField` does for a device.
+  rpc SetSurfaceField(SetSurfaceFieldRequest) returns (SetSurfaceFieldResponse);
 
   // Removes a surface with its settings and its presence record. A surface that a client runs is
   // `failed_precondition`, and it stays. If the settings stay, the surface is removed, and the
@@ -1167,6 +1176,25 @@ message SaveDeviceSettingsResponse {
   string version = 1;
 }
 
+message SetDeviceFieldRequest {
+  // The id of the device, as `Device.id`: a ULID as text.
+  string id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  // The path of the field: a key of `GetClientConfigResponse.sources`, such as `echo` or
+  // `keys.ctrl+t`, or `theme.<part>.<field>`.
+  string path = 2;
+  // The value as a person types it: a text with no quotes, `true` or `false`, a whole number, or a
+  // list with a comma between its entries. None removes the field.
+  optional string value = 3;
+}
+
+message SetDeviceFieldResponse {
+  // Whether the settings changed. False if they held the value before, or held nothing to remove.
+  bool changed = 1;
+  // The name of each surface of the device whose own settings hold the field, so that the call does
+  // not change what it shows.
+  repeated string kept_by = 2;
+}
+
 message RevokeDeviceRequest {
   reserved 1;
   reserved "name";
@@ -1291,6 +1319,22 @@ message SaveSurfaceSettingsRequest {
 message SaveSurfaceSettingsResponse {
   // The version of the settings that the save wrote. Never empty.
   string version = 1;
+}
+
+message SetSurfaceFieldRequest {
+  // The id of the device: a ULID as text.
+  string device_id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  // The id of the surface: a ULID as text.
+  string id = 2 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
+  // As in `SetDeviceFieldRequest`.
+  string path = 3;
+  // As in `SetDeviceFieldRequest`.
+  optional string value = 4;
+}
+
+message SetSurfaceFieldResponse {
+  // As in `SetDeviceFieldResponse`.
+  bool changed = 1;
 }
 
 message RemoveSurfaceRequest {

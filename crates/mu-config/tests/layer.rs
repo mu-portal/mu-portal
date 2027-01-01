@@ -26,8 +26,8 @@ fn the_defaults_set_each_field_path() {
     let value = toml::Value::try_from(ClientLayer::defaults()).unwrap();
     let mut fields = BTreeSet::new();
     paths("", value.as_table().unwrap(), &mut fields);
-    // The fields of the built-in theme have paths of their own.
-    fields.retain(|path| !path.starts_with("theme."));
+    // The fields of the built-in theme and the default keys have paths of their own.
+    fields.retain(|path| !path.starts_with("theme.") && !path.starts_with("keys."));
     let wanted: BTreeSet<String> = FIELD_PATHS.iter().map(ToString::to_string).collect();
     assert_eq!(fields, wanted);
 }

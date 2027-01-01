@@ -8,13 +8,13 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
-use mu_config::{SurfaceName, base_name};
+use mu_config::{Field, SurfaceName, WORLD_LAYOUTS_TABLE, base_name};
 use mu_core::world::SnapEntry;
 use mu_identity::private_file::PrivateFileError;
 
 use super::{
     ClientPart, DEVICES_DIR, FileVersion, Notice, SURFACES_DIR, State, Store, WriteError,
-    ensure_dirs, layer_state, name_in, path_in,
+    ensure_dirs, layer_state, name_in, no_layout, path_in, with_field,
 };
 use crate::devices::Devices;
 use crate::devices::id::DeviceId;
@@ -24,6 +24,16 @@ use crate::write;
 /// Gives the names of the devices and of the surfaces, or none if the server cannot read its device
 /// file.
 pub type NamesOf = Box<dyn Fn() -> Option<Existing> + Send + Sync>;
+
+/// What the change of one field did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldSaved {
+    /// Whether the settings changed. They do not if they held the value before, or if they held
+    /// nothing to remove.
+    pub changed: bool,
+    /// For the settings of a device, the surfaces whose own settings hold the field.
+    pub kept_by: Vec<SurfaceName>,
+}
 
 /// What has settings of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -395,6 +405,62 @@ impl Store {
             ensure_dirs(root, Some(&of))?;
             write_settings(root, id, &text)?;
             Ok(FileVersion::of(text.as_bytes()))
+        })
+        .await
+    }
+
+    /// Sets `field` in the settings of `id` of `devices` to the value of the text `value`, or
+    /// removes it for no value. The change reads the settings in the queue of the writes, so two
+    /// changes at the same time both stay. A change of nothing writes no file and makes no
+    /// directory.
+    ///
+    /// # Errors
+    ///
+    /// [`WriteError::Refused`] for a bad value, a layout that does not exist, and settings that are
+    /// no good layer before or after the change, [`WriteError::State`] for settings that the server
+    /// cannot read, [`WriteError::UnknownDevice`] or [`WriteError::UnknownSurface`] for one that is
+    /// gone, and a failed write.
+    pub async fn set_field(
+        self: &Arc<Self>,
+        devices: &Arc<Devices>,
+        id: SettingsId,
+        field: Field,
+        value: Option<&str>,
+    ) -> Result<FieldSaved, WriteError> {
+        let value = value.map(|text| field.value(text)).transpose();
+        let value =
+            value.map_err(|error| WriteError::Refused(format!("{field}: {}", error.reason)))?;
+        let of = SettingsOf {
+            devices: Arc::clone(devices),
+            id: Some(id),
+        };
+        self.write(move |root, part| {
+            // Each check runs before the first write.
+            of.known()?;
+            let path = settings_path(id);
+            let bytes = write::read_whole(&root.join(&path), &path).map_err(WriteError::State)?;
+            if bytes.is_some_and(|bytes| std::str::from_utf8(&bytes).is_err()) {
+                return Err(WriteError::State(format!("{path}: no UTF-8 text")));
+            }
+            let names_layout =
+                field.place().0 == [WORLD_LAYOUTS_TABLE] || field == Field::Plain("layout");
+            if names_layout
+                && let Some(name) = value.as_ref().and_then(toml::Value::as_str)
+                && part.layout_named(name).is_none()
+            {
+                return Err(no_layout(part, name));
+            }
+            let edited = with_field(root, part, &of, &field, value.as_ref())?;
+            let kept_by =
+                of.surfaces_that(root, |text| write::has_field(text, &field).unwrap_or(false))?;
+            if let Some(text) = &edited.new {
+                ensure_dirs(root, Some(&of))?;
+                write_settings(root, id, text)?;
+            }
+            Ok(FieldSaved {
+                changed: edited.new.is_some(),
+                kept_by,
+            })
         })
         .await
     }
