@@ -97,9 +97,14 @@ impl proto::DeviceService for PortalApi {
         traced(&ctx, async {
             let (host, paired) = self.devices().list().map_err(|error| file_status(&error))?;
             let records = self.presence().records(self.portal().journal().as_ref());
+            let surfaces = self.devices().surfaces();
+            let surfaces = surfaces.map_err(|error| file_status(&error))?;
             let mut devices = device_messages(host, &paired, records.devices);
             for (id, device) in &mut devices {
-                device.has_settings = self.store().has_settings(SettingsId::Device(*id));
+                let keys = surfaces.iter().map(|(surface, _)| surface.key());
+                let mut all = std::iter::once(SettingsId::Device(*id))
+                    .chain(keys.filter(|(of, _)| of == id).map(SettingsId::Surface));
+                device.has_settings = all.any(|id| self.store().has_settings(id));
             }
             Response::ok(proto::ListDevicesResponse {
                 devices: devices.into_iter().map(|(_, device)| device).collect(),

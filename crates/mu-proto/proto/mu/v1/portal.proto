@@ -1102,7 +1102,7 @@ message Device {
   string current_world_id = 10;
   // The id of the device: a ULID as text. It never changes.
   string id = 11;
-  // Whether the device has settings of its own.
+  // Whether the device or one of its surfaces has settings. A revoke of the device deletes them.
   bool has_settings = 12;
 }
 

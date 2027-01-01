@@ -80,6 +80,36 @@ async fn surface(server: &ServerProcess, args: &[&str]) -> String {
     stdout(&output)
 }
 
+/// One line of `mu surface list`.
+#[derive(Debug)]
+struct Row {
+    name: String,
+    presence: String,
+    world: String,
+}
+
+impl Row {
+    /// The columns of `line`, which must be exactly the columns of a row.
+    fn of(line: &str) -> Self {
+        let cells = line.split("  ").map(|cell| cell.trim().to_owned());
+        let cells: Vec<String> = cells.filter(|cell| !cell.is_empty()).collect();
+        let Ok([name, presence, world]) = <[String; 3]>::try_from(cells) else {
+            panic!("not the columns of a surface: {line}");
+        };
+        Self {
+            name,
+            presence,
+            world,
+        }
+    }
+}
+
+/// Each line of `mu surface list` on `server`.
+async fn rows(server: &ServerProcess) -> Vec<Row> {
+    let list = surface(server, &["list"]).await;
+    list.lines().map(Row::of).collect()
+}
+
 /// The entries of `mu surface list --json` on `server`.
 async fn listed(server: &ServerProcess) -> Vec<Value> {
     serde_json::from_str(&surface(server, &["list", "--json"]).await).unwrap()
@@ -184,18 +214,13 @@ async fn three_terminals_run_three_surfaces() {
     for client in &clients {
         wait_tabs(client, ARIA_TAB).await;
     }
-    let list = surface(&server, &["list"]).await;
-    let lines: Vec<&str> = list.lines().collect();
-    assert_eq!(lines.len(), 3, "{list}");
-    for (line, name) in lines
+    let rows = rows(&server).await;
+    let shown: Vec<_> = rows
         .iter()
-        .zip(["desk#chat", "desk#default", "desk#main-only"])
-    {
-        assert!(
-            line.starts_with(name) && line.contains("attached"),
-            "{line}"
-        );
-    }
+        .map(|row| (row.name.as_str(), row.presence.as_str()))
+        .collect();
+    let expected = ["desk#chat", "desk#default", "desk#main-only"];
+    assert_eq!(shown, expected.map(|name| (name, "attached")));
 }
 
 #[tokio::test]
@@ -778,17 +803,16 @@ async fn surface_list_shows_each_surface() {
     let server = desk().fake_worlds(TWO_WORLDS).start().await;
     ended_in(&server, "chat", "beta/bryn").await;
     let _client = attach_surface(&server.client(), "default").await;
-    let list = surface(&server, &["list"]).await;
-    let [chat, default] = list.lines().collect::<Vec<_>>()[..] else {
-        panic!("two lines: {list}");
+    let rows = rows(&server).await;
+    let [chat, default] = &rows[..] else {
+        panic!("two lines: {rows:?}");
     };
-    assert!(
-        chat.starts_with("desk#chat ") && chat.ends_with(" beta/bryn"),
-        "{chat}"
+    assert_eq!((&*chat.name, &*chat.world), ("desk#chat", "beta/bryn"));
+    assert_ne!(chat.presence, "attached");
+    assert_eq!(
+        (&*default.name, &*default.presence, &*default.world),
+        ("desk#default", "attached", "alpha/aria")
     );
-    assert!(!chat.contains("attached"), "{chat}");
-    let is_default = default.starts_with("desk#default ") && default.ends_with(" alpha/aria");
-    assert!(is_default && default.contains(" attached "), "{default}");
 }
 
 #[tokio::test]
@@ -839,7 +863,7 @@ async fn surface_show_prints_the_settings() {
     give(&server, "chat", text).await;
     let shown = surface(&server, &["show", "chat"]).await;
     let line = shown.lines().next().unwrap();
-    assert!(line.starts_with("desk#chat "), "{shown}");
+    assert_eq!(Row::of(line).name, "desk#chat");
     assert!(shown.ends_with(&format!("settings:\n{text}")), "{shown}");
 }
 
@@ -874,11 +898,11 @@ async fn a_rename_of_a_surface_that_runs() {
     let before = bytes();
     let said = surface(&server, &["rename", "chat", "pages"]).await;
     assert_eq!(said, "chat: renamed to pages\n");
-    let list = surface(&server, &["list"]).await;
-    assert!(
-        list.starts_with("desk#pages ") && list.contains(" attached "),
-        "{list}"
-    );
+    let rows = rows(&server).await;
+    let [pages] = &rows[..] else {
+        panic!("one line: {rows:?}");
+    };
+    assert_eq!((&*pages.name, &*pages.presence), ("desk#pages", "attached"));
     assert_eq!(bytes(), before);
 }
 
@@ -1135,6 +1159,20 @@ async fn a_layout_command_with_no_surface() {
     let devices = config.path().join("clients/devices");
     let files = fs::read_dir(devices).map_or(0, Iterator::count);
     assert_eq!(files, 0);
+}
+
+#[tokio::test]
+async fn the_question_of_a_revoke_names_the_settings_of_a_surface() {
+    let (server, laptop) = joined_host(&[]).await;
+    drop(laptop.client().open_surface("chat").await.unwrap());
+    let file = give(&server, "chat", HIDE).await;
+    let url = server_url(server.socket());
+    let mut verb = Verb::start(&["device", "revoke", "laptop", "--server", &url], &[]);
+    verb.answer("n").await;
+    let text = verb.fails().await;
+    let question = "Revoke laptop and delete its settings? [y/N]";
+    assert!(text.contains(question), "{text}");
+    assert!(file.exists());
 }
 
 #[tokio::test]
