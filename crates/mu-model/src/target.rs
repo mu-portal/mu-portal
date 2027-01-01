@@ -90,6 +90,11 @@ fn bound_lines<'a>(
             }
         });
     }
+    // A text of several lines is no client command, so the start of a returned page command is
+    // still there.
+    let returned = text
+        .strip_prefix(AS_TEXT)
+        .filter(|rest| page_command(rest).is_some());
     // A text that starts with `//` is page text that starts with `/`.
     let text = text
         .strip_prefix('/')
@@ -98,12 +103,7 @@ fn bound_lines<'a>(
     let (names, text) = match target {
         Target::Conversation(conversation) => {
             let persons = conversation.persons.iter().map(String::as_str);
-            // A text of several lines is no client command, so the start of a returned page
-            // command is still there.
-            let page = text
-                .strip_prefix(AS_TEXT)
-                .filter(|rest| page_command(rest).is_some());
-            (persons.collect::<Vec<_>>(), page.unwrap_or(text))
+            (persons.collect::<Vec<_>>(), returned.unwrap_or(text))
         }
         Target::All | Target::Missing => new_page(text).ok_or_else(|| NO_NAME.to_owned())?,
     };

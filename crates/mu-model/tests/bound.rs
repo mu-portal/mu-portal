@@ -460,6 +460,15 @@ fn a_returned_page_command_with_a_line_after_it() {
 }
 
 #[test]
+fn two_slashes_keep_the_name_of_the_command() {
+    let rig = on("Bob");
+    assert_eq!(
+        enter(&rig, "//pane-tab-send p Al=two"),
+        ["page Bob=/pane-tab-send p Al=two"]
+    );
+}
+
+#[test]
 fn two_returned_pages_stay_apart() {
     let rig = on("Bob");
     let one = first_send(&rig, "one", SendMode::Whole);
