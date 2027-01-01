@@ -154,3 +154,4 @@ Only an owner of the GitHub organization can change these settings of the projec
 - The push trigger of the presets, which leaves out the branches of Renovate.
 - The gates.
 - A paid agent or a higher limit.
+- The mirror of the checkpoint repository that `.entire/settings.json` names. Entire reads the sessions of a commit through that mirror, so a trail shows no session without it.
