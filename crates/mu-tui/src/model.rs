@@ -255,13 +255,17 @@ impl Model {
             self.seen.panes.iter().map(|info| info.id).collect();
         self.panes.retain(|id| shown.contains(&id));
         // The completion of one target is wrong for the text of another one.
-        if last.targets != self.seen.targets {
+        let targets = last.targets != self.seen.targets;
+        if targets {
             self.editors.completion_mut().edited();
-            // Another target has another history.
-            self.follow_history();
         }
         let before = self.follow_moves(last.focus);
         self.follow_swaps(before);
+        // Another target has another history. The swaps give the input focus to a renamed editor,
+        // so they come first.
+        if targets {
+            self.follow_history();
+        }
         let loads = last.loads != self.seen.loads;
         if loads {
             self.leave_edits();
