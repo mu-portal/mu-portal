@@ -83,7 +83,7 @@ Entire marks a finding as stale after a push changes the code that it names. The
 
 ### Which pull requests
 
-The rule holds for each pull request that an agent works on. It does not hold for a pull request of Renovate.
+The rule holds for each pull request that an agent works on. It does not hold for a pull request of Renovate. The presets still run for such a pull request, because the push trigger of an agent can only include branches.
 
 ### At a limit
 
@@ -128,8 +128,10 @@ A gate of Entire tells whether a trail is ready to merge. Entire posts the resul
 |---|---|---|
 | Findings | From Medium | The same limit as the rule for a lane |
 | Checks | The check `ci-ok` | The one check that the rules of `main` need |
-| Up to date | Report only | GitHub decides whether a branch must be up to date |
+| Up to date | Off | The trail shows how far a branch is behind its base with no gate, and GitHub decides whether a branch must be up to date |
 | Human review | Off | With this gate, the review agents wait until a trail is ready, and a lane gets no finding while it builds |
+
+The table lists the gates that the rules of this page need. The owner can turn on another gate for a test.
 
 ## The ready report
 
@@ -151,7 +153,7 @@ Write nothing private into an intent, a title, or a reason for a finding: no nam
 Only an owner of the GitHub organization can change these settings of the project in Entire. If you change one, change this page too.
 
 - The custom agents: their instructions, the coding agent that runs each one, the model and the budget.
-- The push trigger of the presets, which leaves out the branches of Renovate.
+- The push trigger of the presets.
 - The gates.
 - A paid agent or a higher limit.
 - The mirror of the checkpoint repository that `.entire/settings.json` names. Entire reads the sessions of a commit through that mirror, so a trail shows no session without it.

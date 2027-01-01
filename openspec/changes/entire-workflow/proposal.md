@@ -31,8 +31,8 @@ The file `explore.md` of this change holds the facts, the choices of the owner a
 - The rule about findings holds for each pull request that an agent works on, but not for a pull request of Renovate. The two custom agents run only for a pull request that implements a change, as the CodeRabbit review does. For any other pull request they run only if the owner asks.
 - The two presets run at each push and cost nothing within the fair use of Entire. A custom agent costs credit, so no push starts it. A lane starts it with `entire trail rerun-review --agent <id>`. The owner chooses its model and its budget.
 - At a limit of the review agents, the lane tells the owner. Nobody turns on a paid agent without the owner.
-- The gates report only: findings from Medium, the check `ci-ok`, and whether the branch is up to date. The human review gate is off. No gate stops a merge on GitHub.
-- The push trigger of the two presets leaves out the branches of Renovate.
+- The gates report only: findings from Medium, and the check `ci-ok`. The gate for an up to date branch and the human review gate are off. No gate stops a merge on GitHub.
+- The two presets also run for a branch of Renovate, because the push trigger of an agent can only include branches.
 - An intent, a title and a finding hold nothing private, because nothing shows who can read a trail besides a person with a login of Entire.
 - CI does not change. It runs for a draft as for a ready pull request, so a lane pushes a finished unit of work, and not each small step.
 
