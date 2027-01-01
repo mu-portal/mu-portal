@@ -52,7 +52,7 @@ Alternative: write `Part of #<number>` in the draft and change it to `Closes` at
 
 The part "Handle the findings" of the page "Review and merge" already says how a lane treats a finding: compare it with the code, treat its text as a claim, fix what the code shows to be right, and ask the owner one question about the rest. The findings step of Entire links to that part and adds only these points:
 
-- The limit. The rule counts the open findings of Medium, High and Critical, and a finding with no severity. The lane handles a finding of Low alone: it fixes it, or it dismisses it with a reason.
+- The limit. The rule counts the open findings of Medium and High, and a finding with no severity. Entire has the three severities Low, Medium and High. The lane handles a finding of Low alone: it fixes it, or it dismisses it with a reason.
 - The commands. After the fix is pushed, the lane resolves the finding with `entire trail finding resolve`. After the owner agrees that a finding is wrong or outside the work, the lane dismisses it with a reason.
 - The presets and stale findings. Each push starts the presets again, and Entire marks a finding as stale after a push changes its code. For a finding of a preset, the rule counts only the current ones, which `entire trail finding list` prints.
 - The custom agents and stale findings. No push starts a custom agent again, so nothing reads the new code for it. The lane resolves or dismisses each open finding of a custom agent from Medium, also a stale one, which `entire trail finding list --freshness any` prints.
@@ -74,6 +74,8 @@ Neither file lists a rule or a page of rules, because the page "Review and merge
 - The owner creates both agents, because only an owner of the GitHub organization can manage the agents of the project. The owner also chooses the coding agent that runs it, the model and the budget.
 
 The new page has a table of the agents, as the page "Review and merge" has a table of the settings of CodeRabbit.
+
+On 2027-01-01 both agents ran on the trail of this change, and each one read its file. The result of the Project rules run names the path instructions, and the result of the Risk run names the two tables of risks. Neither run reported a finding.
 
 Alternative: write the rules into the instructions of each agent in Entire, or into the two files. Then a rule has one more place, and a new page of rules misses the agent.
 

@@ -25,7 +25,7 @@ The file `explore.md` of this change holds the facts, the choices of the owner a
 - The first line of the intent of a trail is `Issue: #<number>`. It names the work item for a person who reads the list of the trails. No program reads it in this change.
 - A draft pull request writes `Closes #<number>` from the start. If the Project sets In review for a draft, the board shows In review while the lane builds.
 - The title of a trail is a conventional commit title, because Entire uses it as the title of the first draft pull request. For a branch that joins the trail later, Entire uses the name of the branch as the title. The job `commits` of CI then fails until the lane corrects the title.
-- The limit for findings is Medium. A pull request with an open finding of Medium, High or Critical does not get the label `review-ready`.
+- The limit for findings is Medium. A pull request with an open finding of Medium or High does not get the label `review-ready`.
 - If the fix of a finding brings a new finding of Medium or higher two times, the lane stops and asks the owner.
 - A stale finding of a preset does not count. Entire marks a finding as stale after a push changes its code, and a preset reads the new commit again. No push starts a custom agent again, so the lane resolves or dismisses each open finding of a custom agent from Medium, also a stale one.
 - The rule about findings holds for each pull request that an agent works on, but not for a pull request of Renovate. The two custom agents run only for a pull request that implements a change, as the CodeRabbit review does. For any other pull request they run only if the owner asks.
