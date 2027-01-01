@@ -1057,7 +1057,12 @@ async fn the_host_and_a_paired_device_have_two_records() {
     let _paired = device.report(&server).await;
     let _host = server.report().await;
     let mut reader = server.watch().await;
-    reader.until(|message| message.records.len() == 2).await;
+    let both = |message: &_| {
+        ["desk", "laptop"]
+            .iter()
+            .all(|name| holds(message, name, true))
+    };
+    reader.until(both).await;
     let records = server.watch().await.next().await.records;
     let shown: Vec<_> = records
         .iter()

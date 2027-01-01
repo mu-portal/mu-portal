@@ -375,8 +375,10 @@ async fn a_client_that_lost_its_surface_ends() {
     };
     let mut first = start(relay.socket());
     first.wait_greeting().await;
-    first.send(b"one");
-    wait_text(&first, "one").await;
+    // No hint and no help text on the screen holds this word.
+    let draft = "zebra";
+    first.send(draft.as_bytes());
+    wait_text(&first, draft).await;
     relay.hold();
     assert!(relay.cut() >= 1, "no connection to cut");
     wait_runs(&server, "chat", false).await;
@@ -391,7 +393,7 @@ async fn a_client_that_lost_its_surface_ends() {
         "{text}"
     );
     second.send(b"/draft-list\r");
-    wait_text(&second, "one").await;
+    wait_text(&second, draft).await;
 }
 
 /// Restarts `server`, and gives the entry of `chat` in the new run after its client came back.
@@ -808,7 +810,7 @@ async fn surface_list_shows_each_surface() {
         panic!("two lines: {rows:?}");
     };
     assert_eq!((&*chat.name, &*chat.world), ("desk#chat", "beta/bryn"));
-    assert_ne!(chat.presence, "attached");
+    assert!(chat.presence.starts_with("last used "), "{chat:?}");
     assert_eq!(
         (&*default.name, &*default.presence, &*default.world),
         ("desk#default", "attached", "alpha/aria")
