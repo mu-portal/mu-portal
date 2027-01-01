@@ -5,11 +5,9 @@ use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 use std::process::{Command, Output};
 
-use mu_client::SaveFrom;
+use mu_client::{ConfigScope, SaveFrom, SettingsOf};
 use support::pairing::{NO_RELAYS, config_in, desk_and_laptop, settings_of};
-use support::process::{
-    BOUND, PtyClient, ServerBuilder, ServerProcess, private_tempdir, server_url, wait_until,
-};
+use support::process::{PtyClient, ServerBuilder, ServerProcess, private_tempdir, server_url};
 use support::{
     BARE, BASE_GAME, ConfigDir, HOST_FILE, layout_file, mu_async, of_host, paired_device, reload,
     stderr, stdout,
@@ -2488,7 +2486,14 @@ async fn server_with_mine() -> (ConfigDir, ServerProcess, Option<mu_client::Layo
     let server = start(dir.path()).await;
     let version = server
         .client()
-        .save_layout("mine", plan(NAMED), None, true, None, SaveFrom::default())
+        .save_layout(
+            "mine",
+            plan(NAMED),
+            None,
+            Some(SettingsOf::Device),
+            None,
+            SaveFrom::default(),
+        )
         .await
         .expect("a new layout");
     (dir, server, Some(version))
@@ -2497,7 +2502,7 @@ async fn server_with_mine() -> (ConfigDir, ServerProcess, Option<mu_client::Layo
 async fn steps_of_mine(server: &ServerProcess) -> Vec<mu_proto::LayoutStep> {
     let config = server
         .client()
-        .client_config("tui", "linux", None)
+        .client_config("tui", "linux", ConfigScope::Own)
         .await
         .expect("a configuration");
     assert_eq!(config.layout_name, "mine");
@@ -2518,7 +2523,7 @@ async fn the_renames_come_back() {
             "mine",
             plan(&renamed),
             base.as_ref(),
-            false,
+            None,
             None,
             SaveFrom {
                 renames: vec![rename("main-2", "channels")],
@@ -2565,7 +2570,7 @@ async fn saved(
     };
     server
         .client()
-        .save_layout("mine", plan, base, true, None, from)
+        .save_layout("mine", plan, base, Some(SettingsOf::Device), None, from)
         .await
         .expect("a save")
 }
@@ -2596,7 +2601,7 @@ async fn a_rename_of_a_world_keeps_the_chain_of_the_steps() {
     rename_aria(&server).await;
     let config = server
         .client()
-        .client_config("tui", "linux", None)
+        .client_config("tui", "linux", ConfigScope::Own)
         .await
         .expect("a configuration");
     let base = mu_client::LayoutVersion::named(config.layout_version);
@@ -2631,7 +2636,7 @@ async fn a_linked_layout_gets_its_step() {
     rename_aria(&server).await;
     let config = server
         .client()
-        .client_config("tui", "linux", None)
+        .client_config("tui", "linux", ConfigScope::Own)
         .await
         .expect("a configuration");
     assert_eq!(config.layout_name, "other");
@@ -2652,7 +2657,7 @@ async fn a_bad_id() {
             "mine",
             plan(&["output", "editor below main"]),
             base.as_ref(),
-            false,
+            None,
             None,
             SaveFrom {
                 renames: vec![rename("main-2", "with")],
@@ -2678,7 +2683,7 @@ async fn a_save_of_the_same_plan_keeps_its_step() {
                 "mine",
                 plan(&["output", "editor below main"]),
                 base.as_ref(),
-                false,
+                None,
                 None,
                 SaveFrom::default(),
             )
@@ -2707,7 +2712,7 @@ async fn the_limit_of_one_save() {
             "mine",
             plan(&["output", "editor below main"]),
             base.as_ref(),
-            false,
+            None,
             None,
             SaveFrom {
                 renames: renames(64),
@@ -2723,7 +2728,7 @@ async fn the_limit_of_one_save() {
             "mine",
             plan(NAMED),
             Some(&next),
-            false,
+            None,
             None,
             SaveFrom {
                 renames: renames(65),
@@ -2753,7 +2758,7 @@ async fn the_oldest_step_goes() {
                 "mine",
                 plan(&["output", "editor below main", &line]),
                 base.as_ref(),
-                false,
+                None,
                 None,
                 SaveFrom::default(),
             )
@@ -2852,21 +2857,7 @@ async fn device_edit_reaches_an_open_client() {
         .await;
     let output = edited(&server, HIDES).await;
     assert_eq!(stdout(&output), "laptop: saved\n", "{}", stderr(&output));
-    // The echo of a line comes before the answer of the game. The client can still show the echo of
-    // a line that it sent before it took the new settings.
-    let hides = async {
-        for count in 2.. {
-            client.send(format!("line-{count}\r").as_bytes());
-            let answer = format!("You say, \"line-{count}\"");
-            client
-                .wait_rows("the answer", |rows| holds(rows, &answer))
-                .await;
-            if !holds(&client.rows(), &format!("> line-{count}")) {
-                break;
-            }
-        }
-    };
-    wait_until(BOUND, "a line with no echo", hides).await;
+    client.wait_no_echo().await;
 }
 
 fn holds(rows: &[String], text: &str) -> bool {

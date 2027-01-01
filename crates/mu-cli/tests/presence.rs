@@ -7,7 +7,9 @@ use mu_client::PortalClient;
 use rustix::process::Signal;
 
 use support::pairing::{Device, client_on, config_in, desk, paired_with};
-use support::presence::{game_says, left, position, wait_position, wait_tabs, wait_text};
+use support::presence::{
+    game_says, left, position, wait_free, wait_position, wait_tabs, wait_text,
+};
 use support::process::{
     BOUND, PtyClient, ServerBuilder, Session, TWO_WORLDS, greeting, private_tempdir, wait_until,
 };
@@ -120,6 +122,7 @@ async fn a_client_that_starts_again() {
     // The position of beta/bryn is on the server with this report at the latest.
     wait_current(&server, "desk", "alpha/aria").await;
     client.quit().await;
+    wait_free(&server, "default").await;
     // The journal gives this line after each line of beta/bryn.
     game_says(&mut session, "alpha/aria", "the end").await;
     let client = host_screen(&session).await;

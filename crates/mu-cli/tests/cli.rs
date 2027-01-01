@@ -62,7 +62,7 @@ fn help_lists_verbs() {
         names,
         [
             "client", "config", "device", "doctor", "join", "journal", "layout", "leave",
-            "migrate", "pair", "secret", "server", "version", "world"
+            "migrate", "pair", "secret", "server", "surface", "version", "world"
         ]
     );
     for (verb, description) in &listed {
@@ -110,7 +110,7 @@ fn the_help_of_the_world_and_layout_verbs() {
 fn help_for_one_verb() {
     for verb in [
         "config", "device", "doctor", "join", "journal", "layout", "leave", "migrate", "pair",
-        "secret", "server", "world",
+        "secret", "server", "surface", "world",
     ] {
         let description = listed_verbs(&stdout(&mu(&["--help"])))
             .remove(verb)

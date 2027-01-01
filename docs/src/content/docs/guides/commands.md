@@ -17,7 +17,7 @@ layout-use-world
 noun   verb detail
 ```
 
-The noun names what the entry acts on, and the verb names what it does. A noun can be more than one word, such as `search-quote`. Each noun belongs to one group, and the help lists each entry under the group of its noun. A detail tells apart entries that have the same noun and verb. An example is `world` in `layout-use-world`: that entry sets the layout of one world and not of the device.
+The noun names what the entry acts on, and the verb names what it does. A noun can be more than one word, such as `search-quote`. Each noun belongs to one group, and the help lists each entry under the group of its noun. A detail tells apart entries that have the same noun and verb. An example is `world` in `layout-use-world`: that entry sets the layout for one world, and `layout-use` sets it for all worlds that have no entry of their own.
 
 The subcommands of `mu layout` and `mu world` follow the same rule, such as `mu layout block-place` and `mu world password-set`. The top-level verbs of `mu`, such as `mu client` and `mu doctor`, are not entries, and the rule does not apply to them.
 
@@ -170,11 +170,11 @@ The blocks of the screen, the panes that hold them, the outputs and the tabs of 
 
 ### Layouts
 
-The layouts, the plan of a layout and its quiet streams.
+The layouts, the plan of a layout and its quiet streams. An entry that chooses a layout chooses it for the [surface](/guides/client/#the-surfaces-of-a-device) of your client. The flag `--surface` of `mu layout` does the same from a shell, and `mu surface` lists and changes the surfaces.
 
 | Command | Argument | Contexts | Default keys | Command line | What it does |
 |---|---|---|---|---|---|
-| `layout-use` | `<layout name>` | panes |  | yes | Set the layout of this device |
+| `layout-use` | `<layout name>` | panes |  | yes | Set the layout of this surface |
 | `layout-save` | `<text>` | panes |  | yes | Save the layout on the screen under a name |
 | `layout-list` |  | panes | `leader l l` | yes | Show the name of each layout |
 | `layout-next` |  | panes | `leader l n` | yes | Use the next layout in the order of the names |
@@ -183,7 +183,7 @@ The layouts, the plan of a layout and its quiet streams.
 | `plan-edit` | `<text>` | panes |  | yes | Replace a line of the plan: its number or the name of its block, then a sentence |
 | `plan-delete` | `<text>` | panes |  | yes | Remove a line of the plan, by its number or the name of its block |
 | `layout-use-world` | `<layout name>` | panes |  | yes | Set the layout of the current world |
-| `layout-forget` |  | panes |  | yes | Remove the layout of the current world, so the layout of its game or device shows |
+| `layout-forget` |  | panes |  | yes | Remove the layout of the current world, so another layout of the settings shows |
 | `quiet-set` | `[text]` | panes |  | yes | Show or set the quiet streams of the layout, - for none |
 
 ### Arrange

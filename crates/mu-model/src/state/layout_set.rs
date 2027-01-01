@@ -593,10 +593,17 @@ impl LayoutSet {
         self.swaps.iter().cloned().collect()
     }
 
+    /// Whether the edit that runs changed the layout of `world`.
+    pub(crate) fn is_edit_changed(&self, world: Option<&str>) -> bool {
+        let edit = self.edit.as_ref();
+        edit.is_some_and(|edit| edit.before != *self.of(world))
+    }
+
     /// Ends the edit that runs and leaves its layout. The result is whether the layout changed.
     pub(crate) fn close_edit(&mut self, world: Option<&str>) -> bool {
-        let edit = self.edit.take();
-        edit.is_some_and(|edit| edit.before != *self.of(world))
+        let is_changed = self.is_edit_changed(world);
+        self.edit = None;
+        is_changed
     }
 
     /// Takes a save of `layout` while an edit runs. [`Self::drop_edit`] then puts back this layout,

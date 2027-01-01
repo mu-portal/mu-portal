@@ -100,13 +100,13 @@ model {
         description 'The ordered record of events for each world.'
       }
       store = part 'Configuration store' {
-        description 'Reads and checks the configuration directory: the worlds, server.toml, the client layers and the layout files in clients/. It resolves the configuration of one client and reloads the client layers. It holds the worlds that the engine has from the directory, and applies their changes at a reload. It writes a layout file and the layout choice of a device layer. It adds a world, writing its new files, and removes a world, deleting its character file, and each one applies that world alone.'
+        description 'Reads and checks the configuration directory: the worlds, server.toml, the client layers and the layout files in clients/. It resolves the configuration of one client and reloads the client layers. It holds the worlds that the engine has from the directory, and applies their changes at a reload. It writes a layout file, and the layout choice in the settings of a device or of a surface. It adds a world, writing its new files, and removes a world, deleting its character file, and each one applies that world alone.'
       }
       images = part 'Image cache' {
         description 'Fetches a picture from the host of its URL when a client asks for it, and writes it again as a small PNG file. It refuses each address that is not public. It keeps the pictures in memory and in one file, so the next client gets the same picture with no new fetch.'
       }
       presence = part 'Presence' {
-        description 'For each device, it holds whether a client is attached, the time of the last use, the current world and the read positions of each world and stream. It also holds the read positions of the person, which the unseen marks of each client come from. It keeps them in one file beside the journal.'
+        description 'For each device, it holds whether a client is attached, the time of the last use, the current world and the read positions of each world and stream. For each surface of a device, it holds the first three of them. It also holds the read positions of the person, which the unseen marks of each client come from. It keeps them in one file beside the journal.'
       }
 
       api -> sessions 'sends input'
@@ -116,7 +116,7 @@ model {
       api -> store 'resolves one client, asks for a reload, writes a layout or a layout choice, and adds, removes or renames a world'
       store -> api 'each new store hash'
       api -> images 'asks for the picture of a line, for a client'
-      api -> presence 'each report of a client, a rename of a world, and a revoke of a device'
+      api -> presence 'each report of a client, a rename of a world, a revoke of a device, and a remove of a surface'
       presence -> api 'the records and the read positions of the person'
     }
 

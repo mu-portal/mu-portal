@@ -7,7 +7,7 @@ sidebar:
 
 ## Decision
 
-The server keeps a presence record for each device. A record tells whether a client of the device is attached, when the person last used it, and its current world. It also holds a read position for each world and stream. A read position is the number of the last event that the person saw there.
+The server keeps a presence record for each device. A record tells whether a client of the device is attached, when the person last used it, and its current world. It also holds the same three values for each [surface](/decisions/surfaces/) of the device, and a read position of the device for each world and stream. A read position is the number of the last event that the person saw there.
 
 The server also keeps the read positions of the person. Each one is the highest position that any device reported, and it never goes back. Each client takes its unseen marks from them. So a world that you read on one client loses its `*` on the others, and a client that starts again does not mark what you read before.
 
@@ -31,25 +31,29 @@ A change of the line rules can move an older line to another stream, as [The pat
 
 A line was read if one of its old streams had a position that was not lower than the number of the line. A line that was not read raises nothing.
 
-### The connection names the device
+### The connection names the device, and the report names the surface
 
 A client opens the call `ReportPresence` and keeps it open. The device is attached while such a call is open, so the server needs no time limit and no regular sign of life. If the network of a paired device fails, the device shows as attached for about 15 seconds more, until its connection ends.
 
-No report says which device it comes from, because the server knows it from the connection. A paired device is the one that proved its key. A client on the Unix socket is a client of the host, which is one device. The record belongs to the [id](/decisions/ids-and-names/#the-id-of-a-device) of the device, so a rename keeps it. A paired device cannot write the record of another device.
+No report says which device it comes from, because the server knows it from the connection. A paired device is the one that proved its key. A client on the Unix socket is a client of the host, which is one device. If two clients run on one device, its record holds the current world that one of them reported last.
+
+A report names its surface by the id. The server takes a report only for a surface of the device of the connection. So the record of a surface holds the values of the one client that runs it, and the next start of the client takes its current world from there.
+
+The record belongs to the [id](/decisions/ids-and-names/#the-id-of-a-device) of the device, so a rename keeps it. A paired device cannot write the record of another device.
 
 ### Who can read the records
 
 A client with the scope `read` can read each record and each position of the person. So it sees which devices are attached, when they were used, and their current worlds. It can already read each line of each world, so this shows it little more. A record that it reads holds no key hash.
 
-A client with the scope `read` cannot report. So an agent that only watches marks nothing as seen.
+A client with the scope `read` cannot report and runs no surface. So an agent that only watches marks nothing as seen.
 
 ### The file
 
-The records are in the file `<journal>.presence`, beside the journal. The page [Stored data](/contributing/stored-data/#the-presence-file) gives its format. A person removes a record with `mu device revoke`. A start of the server also removes the record of a device that is not in the device file, and the move of an older file to the format 3 drops each record. No record goes by its age. The host is one device, so it has one record, and nothing has to remove old records of the host.
+The records are in the file `<journal>.presence`, beside the journal. The page [Stored data](/contributing/stored-data/#the-presence-file) gives its format. A person removes the record of a device with `mu device revoke`, and the one of a surface with `mu surface remove`. After a remove of a surface, the read positions stay, because they belong to the device and to the person. A start of the server also removes the record of a device or of a surface that is not in the device file. No record goes by its age. The host is one device, so it has one record, and nothing has to remove old records of the host.
 
 ### A world in the presence
 
-The server keeps the current world of a record and the world of a position by the [id](/decisions/ids-and-names/#the-id-of-a-world) of the world, in memory and in the file. A report of a client names a world by its id: its current world, and the world of each position. A report with no current world says so with a value of its own, so the server can tell it from a report that says nothing. The server ignores an id that it does not list. An answer gives the name that the journal holds for the id, and the id beside it.
+The server keeps the current world of a device and of a surface, and the world of a position, by the [id](/decisions/ids-and-names/#the-id-of-a-world) of the world, in memory and in the file. A report of a client names a world by its id: its current world, and the world of each position. A report with no current world says so with a value of its own, so the server can tell it from a report that says nothing. The server ignores an id that it does not list. An answer gives the name that the journal holds for the id, and the id beside it.
 
 - A rename of a world does not change the presence file. The positions and the current worlds stay with the world, and each reader gets the new name at once.
 - A removed world keeps its positions, while the journal holds its id. If you add a world with the same name again, it has the same id, so its positions are back.
@@ -106,4 +110,4 @@ The trial also found the gap of Rex on macOS that [Cost](#cost) names. Nobody tr
 
 ## Source
 
-The OpenSpec change `presence` built it. The OpenSpec change `change-device-id` gave each record the id of its device.
+The OpenSpec change `presence` built it. The OpenSpec change `change-device-id` gave each record the id of its device. The OpenSpec change `surfaces` added the surfaces.

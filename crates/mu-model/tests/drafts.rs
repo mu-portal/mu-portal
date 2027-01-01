@@ -53,7 +53,7 @@ impl Listener for Hears {
 struct Client {
     core: Core,
     changes: mpsc::UnboundedReceiver<Change>,
-    driver: JoinHandle<mu_model::Panic>,
+    driver: JoinHandle<Result<(), mu_model::Panic>>,
 }
 
 impl Drop for Client {
@@ -77,7 +77,7 @@ impl Client {
         let (core, port) = core(setup(Some(dir)));
         let (sender, changes) = mpsc::unbounded_channel();
         let client = PortalClient::over(Silent);
-        let driver = tokio::spawn(drive(port, client, Arc::new(Hears(sender))));
+        let driver = tokio::spawn(drive(port, client, None, Arc::new(Hears(sender))));
         Self {
             core,
             changes,

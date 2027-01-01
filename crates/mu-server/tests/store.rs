@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::{Arc, Mutex as StdMutex};
 
-use mu_config::{DeviceName, Echo, Kind, Os};
+use mu_config::{DeviceName, Echo, Kind, Os, SurfaceName};
 use mu_core::world::{DirSnapshot, SnapEntry};
 use mu_identity::endpoint::Sockets;
 use mu_identity::key::{PrivateKey, PublicKey};
@@ -17,10 +17,11 @@ use mu_server::Scope;
 use mu_server::devices::Devices;
 use mu_server::devices::id::DeviceId;
 use mu_server::devices::store::{DeviceFile, NewDevice};
+use mu_server::devices::surface::{Existing, Surface, SurfaceId, SurfaceKey};
 use mu_server::service::add_request;
 use mu_server::store::{
-    AddChange, AddWorld, ClientConfig, ClientPart, ConflictKind, Content, FileVersion, SaveFrom,
-    SettingsOf, Store, WorldChange, WriteError, framed, settings_path,
+    AddChange, AddWorld, ClientConfig, ClientPart, ConflictKind, Content, FileVersion, Notice,
+    SaveFrom, SettingsId, SettingsOf, Store, WorldChange, WriteError, framed, settings_path,
 };
 use proptest::prelude::*;
 
@@ -68,11 +69,50 @@ impl Laptop {
         SettingsOf::device(&self.devices, DeviceId::parse(LAPTOP).unwrap())
     }
 
+    /// Gives the device the surface `name`.
+    fn surface(&self, name: &str) -> SurfaceKey {
+        let surface = Surface {
+            id: SurfaceId::generate(),
+            device: DeviceId::parse(LAPTOP).unwrap(),
+            name: SurfaceName::new(name).unwrap(),
+        };
+        self.file().add_surface(&surface).unwrap();
+        surface.key()
+    }
+
+    fn file(&self) -> DeviceFile {
+        let path = self.dir.path().join("j.devices");
+        DeviceFile::open(&path).unwrap().unwrap()
+    }
+
+    /// The store of `root` that knows the device and its surfaces now, with its notices.
+    fn store(&self, root: &Path) -> (Arc<Store>, Vec<Notice>) {
+        let surfaces = self.file().surfaces().unwrap().into_iter();
+        let names = Existing {
+            devices: [(
+                DeviceId::parse(LAPTOP).unwrap(),
+                DeviceName::new("laptop").unwrap(),
+            )]
+            .into(),
+            surfaces: surfaces
+                .map(|surface| (surface.key(), surface.name))
+                .collect(),
+        };
+        let opened = Store::open_with_steps(
+            Some(root),
+            DirSnapshot::take(root).unwrap(),
+            Box::new(|_| Ok(())),
+            Box::new(move || Some(names.clone())),
+            Box::new(|_| {}),
+            &[],
+        )
+        .unwrap();
+        (Arc::new(opened.store), opened.notices)
+    }
+
     /// Removes the device from the device file, as a revoke does first.
     fn revoke(&self) {
-        let path = self.dir.path().join("j.devices");
-        let file = DeviceFile::open(&path).unwrap().unwrap();
-        file.remove(&self.key.hash()).unwrap();
+        self.file().remove(&self.key.hash()).unwrap();
     }
 }
 
@@ -86,8 +126,13 @@ fn part(root: &Path) -> ClientPart {
     ClientPart::new(&DirSnapshot::take(root).unwrap())
 }
 
+/// The settings of the device with the id `device`, if that is an id.
+fn device_settings(device: &str) -> Option<SettingsId> {
+    DeviceId::parse(device).map(SettingsId::Device)
+}
+
 fn client(root: &Path, device: &str) -> ClientConfig {
-    part(root).resolve(Kind::Tui, Os::Linux, DeviceId::parse(device))
+    part(root).resolve(Kind::Tui, Os::Linux, device_settings(device))
 }
 
 fn revision(root: &Path, device: &str) -> String {
@@ -486,7 +531,7 @@ fn open(root: &Path) -> Arc<Store> {
 fn laptop(store: &Store) -> ClientConfig {
     store
         .client()
-        .resolve(Kind::Tui, Os::Linux, DeviceId::parse(LAPTOP))
+        .resolve(Kind::Tui, Os::Linux, device_settings(LAPTOP))
 }
 
 #[test]
@@ -2236,8 +2281,17 @@ async fn a_hand_edit_before_the_undo_stays() {
 
 #[tokio::test]
 async fn a_locked_client_directory_refuses_the_rename() {
-    for locked in ["clients", "clients/devices", "clients/layouts"] {
+    let surfaces = format!("clients/surfaces/{LAPTOP}");
+    let places = [
+        "clients",
+        "clients/devices",
+        "clients/layouts",
+        "clients/surfaces",
+        &surfaces,
+    ];
+    for locked in places {
         let dir = world_dir();
+        write(dir.path(), &format!("{surfaces}/{DESK}.toml"), "");
         write(dir.path(), "clients/layouts/two.toml", OF_ARIA);
         write(
             dir.path(),
@@ -3053,7 +3107,8 @@ async fn a_refused_layout_call_makes_no_device() {
         .await
         .expect("the edit of a built-in layout");
     let id = host.host().unwrap().unwrap().id;
-    let text = fs::read_to_string(dir.path().join(settings_path(id))).unwrap();
+    let settings = settings_path(SettingsId::Device(id));
+    let text = fs::read_to_string(dir.path().join(settings)).unwrap();
     assert_eq!(text, "layout = \"desk\"\n");
     assert!(dir.path().join("clients/layouts/desk.toml").exists());
 }
@@ -3093,7 +3148,10 @@ async fn each_layout_call_acts_on_the_device_of_the_caller() {
     let id = laptop.devices.host().unwrap().unwrap().id;
     let read = |path: &str| fs::read_to_string(dir.path().join(path)).unwrap();
     assert_eq!(read(LAPTOP_FILE), "layout = \"default\"\n");
-    assert_eq!(read(&settings_path(id)), "layout = \"mine\"\n");
+    assert_eq!(
+        read(&settings_path(SettingsId::Device(id))),
+        "layout = \"mine\"\n"
+    );
 }
 
 #[tokio::test]
@@ -3101,7 +3159,7 @@ async fn a_save_of_settings_applies_at_once() {
     let dir = world_dir();
     let store = open(dir.path());
     let device = Laptop::new();
-    let id = DeviceId::parse(LAPTOP).unwrap();
+    let id = device_settings(LAPTOP).unwrap();
     assert_eq!(store.read_settings(id).await.unwrap(), None);
     let text = "# my laptop\necho = \"hide\"\n".to_owned();
     let version = store
@@ -3119,7 +3177,7 @@ async fn a_refused_save_of_settings_writes_nothing() {
     write(dir.path(), LAPTOP_FILE, "echo = \"hide\"\n");
     let store = open(dir.path());
     let device = Laptop::new();
-    let id = DeviceId::parse(LAPTOP).unwrap();
+    let id = device_settings(LAPTOP).unwrap();
     let (_, version) = store.read_settings(id).await.unwrap().unwrap();
     let save = |text: &str, base| store.save_settings(&device.devices, id, text.to_owned(), base);
 
@@ -3150,7 +3208,7 @@ async fn a_save_after_a_revoke_writes_nothing() {
     let device = Laptop::new();
     device.revoke();
     let text = "echo = \"hide\"\n".to_owned();
-    let id = DeviceId::parse(LAPTOP).unwrap();
+    let id = device_settings(LAPTOP).unwrap();
     let saved = store.save_settings(&device.devices, id, text, None).await;
     assert!(matches!(saved, Err(WriteError::UnknownDevice)), "{saved:?}");
     assert!(!dir.path().join("clients").exists());
@@ -3163,9 +3221,224 @@ async fn settings_that_are_no_text_cannot_be_read() {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, [0xff, 0xfe]).unwrap();
     let store = open(dir.path());
-    let read = store.read_settings(DeviceId::parse(LAPTOP).unwrap()).await;
+    let read = store.read_settings(device_settings(LAPTOP).unwrap()).await;
     assert!(
         matches!(&read, Err(WriteError::State(text)) if text.contains(LAPTOP_FILE)),
         "{read:?}"
     );
+}
+
+// The settings of a surface.
+
+#[test]
+fn the_surface_wins_over_its_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let laptop = Laptop::new();
+    let chat = SettingsId::Surface(laptop.surface("chat"));
+    let file = settings_path(chat);
+    write(dir.path(), "clients/global.toml", "game_blink = false\n");
+    write(
+        dir.path(),
+        LAPTOP_FILE,
+        "echo = \"hide\"\n[tabs]\nlabel = \"device\"\n",
+    );
+    write(dir.path(), &file, "echo = \"show\"\n");
+    let part = part(dir.path());
+    let of_surface = part.resolve(Kind::Tui, Os::Linux, Some(chat));
+    assert_eq!(
+        (
+            of_surface.echo,
+            of_surface.tab_label.as_str(),
+            of_surface.game_blink
+        ),
+        (Echo::Show, "device", false)
+    );
+    assert_eq!(source(&of_surface, "echo"), file);
+    assert_eq!(source(&of_surface, "tabs.label"), LAPTOP_FILE);
+    let main = SettingsId::Surface(laptop.surface("main"));
+    for other in [device_settings(LAPTOP).unwrap(), main] {
+        let config = part.resolve(Kind::Tui, Os::Linux, Some(other));
+        assert_eq!(config.echo, Echo::Hide);
+    }
+}
+
+#[test]
+fn settings_with_an_id_that_no_surface_has() {
+    let dir = world_dir();
+    let laptop = Laptop::new();
+    let chat = laptop.surface("chat");
+    let good = settings_path(SettingsId::Surface(chat));
+    let unused = [
+        format!("clients/surfaces/{LAPTOP}/{DESK}.toml"),
+        // A good id under the directory of another device.
+        format!("clients/surfaces/{DESK}/{}.toml", chat.1),
+        format!("clients/surfaces/{LAPTOP}/chat.toml"),
+        format!("clients/surfaces/laptop/{}.toml", chat.1),
+    ];
+    for path in unused.iter().chain([&good]) {
+        write(dir.path(), path, "echo = \"hide\"\n");
+    }
+    let (_, notices) = laptop.store(dir.path());
+    let mut named: Vec<_> = notices.iter().map(|notice| notice.path.clone()).collect();
+    named.sort();
+    let mut expected = unused.to_vec();
+    expected.sort();
+    assert_eq!(named, expected);
+}
+
+#[tokio::test]
+async fn a_world_rename_skips_the_settings_of_no_surface() {
+    let dir = world_dir();
+    let laptop = Laptop::new();
+    let chat = laptop.surface("chat");
+    let good = settings_path(SettingsId::Surface(chat));
+    let of_nobody = format!("clients/surfaces/{DESK}/{}.toml", chat.1);
+    let text = "[world-layouts]\n\"alpha/aria\" = \"bare\"\n";
+    write(dir.path(), &good, text);
+    write(dir.path(), &of_nobody, text);
+    let (store, _) = laptop.store(dir.path());
+    let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
+    renamed(&store, journal, no_secrets(), ("alpha/aria", "alpha/bryn"))
+        .await
+        .expect("the rename");
+    let read = |path: &str| fs::read_to_string(dir.path().join(path)).unwrap();
+    assert_eq!(read(&good), "[world-layouts]\n\"alpha/bryn\" = \"bare\"\n");
+    assert_eq!(read(&of_nobody), text);
+}
+
+#[tokio::test]
+async fn use_layout_makes_the_settings_of_a_surface() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let laptop = Laptop::new();
+    let chat = laptop.surface("chat");
+    store
+        .use_layout(
+            SettingsOf::surface(&laptop.devices, chat),
+            "default",
+            Some("alpha/aria"),
+        )
+        .await
+        .expect("the use");
+    let file = dir.path().join(settings_path(SettingsId::Surface(chat)));
+    let text = fs::read_to_string(&file).unwrap();
+    assert_eq!(text, "[world-layouts]\n\"alpha/aria\" = \"default\"\n");
+    assert!(!dir.path().join(LAPTOP_FILE).exists());
+}
+
+#[tokio::test]
+async fn an_edit_of_a_built_in_layout_for_a_surface() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let laptop = Laptop::new();
+    let chat = laptop.surface("chat");
+    let edited = store
+        .edit_layout(
+            "default",
+            hide_tabs(),
+            SettingsOf::surface(&laptop.devices, chat),
+            None,
+            false,
+        )
+        .await
+        .expect("the edit");
+    assert_eq!(edited.name, "laptop-chat");
+    let read = |path: &str| fs::read_to_string(dir.path().join(path)).unwrap();
+    assert_eq!(
+        read(&settings_path(SettingsId::Surface(chat))),
+        "layout = \"laptop-chat\"\n"
+    );
+    let (layouts, _) = store.client().layouts();
+    let served = layouts.iter().find(|layout| layout.name == "laptop-chat");
+    assert_eq!(
+        served.expect("the new layout").plan.place,
+        ["output", "editor below main", "statusline below editor"]
+    );
+    assert!(!dir.path().join(LAPTOP_FILE).exists());
+}
+
+#[tokio::test]
+async fn a_layout_call_after_a_remove_writes_nothing() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let laptop = Laptop::new();
+    let chat = laptop.surface("chat");
+    laptop.file().remove_surface(chat.1).unwrap();
+    let of_chat = SettingsOf::surface(&laptop.devices, chat);
+    let used = store.use_layout(of_chat.clone(), "default", None).await;
+    assert!(matches!(used, Err(WriteError::UnknownSurface)), "{used:?}");
+    let edited = store
+        .edit_layout("default", hide_tabs(), of_chat, None, false)
+        .await
+        .map(drop);
+    assert!(
+        matches!(edited, Err(WriteError::UnknownSurface)),
+        "{edited:?}"
+    );
+    let text = "echo = \"hide\"\n".to_owned();
+    let id = SettingsId::Surface(chat);
+    let saved = store.save_settings(&laptop.devices, id, text, None).await;
+    assert!(
+        matches!(saved, Err(WriteError::UnknownSurface)),
+        "{saved:?}"
+    );
+    assert!(!dir.path().join("clients").exists());
+}
+
+#[tokio::test]
+async fn a_use_names_the_surfaces_that_keep_their_choice() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let laptop = Laptop::new();
+    let [chat, main] = ["chat", "main"].map(|name| laptop.surface(name));
+    laptop.surface("plain");
+    write(
+        dir.path(),
+        &settings_path(SettingsId::Surface(chat)),
+        "layout = \"default\"\n[world-layouts]\n\"alpha/aria\" = \"default\"\n",
+    );
+    write(
+        dir.path(),
+        &settings_path(SettingsId::Surface(main)),
+        "[world-layouts]\n\"alpha/aria\" = \"default\"\nbeta = \"default\"\n",
+    );
+    let kept_by = |of: SettingsOf, key: Option<&'static str>| {
+        let store = &store;
+        async move {
+            let kept = store.use_layout(of, "default", key).await.expect("the use");
+            kept.iter().map(ToString::to_string).collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(kept_by(laptop.settings(), None).await, ["chat"]);
+    let aria = Some("alpha/aria");
+    assert_eq!(kept_by(laptop.settings(), aria).await, ["chat", "main"]);
+    // An entry of the game is another entry than the one of the world.
+    assert_eq!(kept_by(laptop.settings(), Some("alpha")).await, [""; 0]);
+    let of_main = SettingsOf::surface(&laptop.devices, main);
+    assert_eq!(kept_by(of_main, aria).await, [""; 0]);
+}
+
+#[tokio::test]
+async fn a_removal_from_a_surface_leaves_the_entry_of_the_device() {
+    let dir = world_dir();
+    let of_device = "[world-layouts]\n\"alpha/aria\" = \"default\"\n";
+    write(dir.path(), LAPTOP_FILE, of_device);
+    let store = open(dir.path());
+    let laptop = Laptop::new();
+    let chat = laptop.surface("chat");
+    let forget = |key: &'static str| {
+        let of = SettingsOf::surface(&laptop.devices, chat);
+        let store = &store;
+        async move {
+            let refused = store.use_layout(of, "", Some(key)).await;
+            refused.expect_err("no entry").to_string()
+        }
+    };
+    let verb = "mu layout forget --world alpha/aria";
+    let text = forget("alpha/aria").await;
+    assert!(text.contains(verb), "{text}");
+    let text = forget("alpha").await;
+    assert!(!text.contains("mu layout forget"), "{text}");
+    let left = fs::read_to_string(dir.path().join(LAPTOP_FILE)).unwrap();
+    assert_eq!(left, of_device);
 }

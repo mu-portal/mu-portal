@@ -81,7 +81,7 @@ pub fn driven(client: PortalClient) -> (Core, mpsc::UnboundedReceiver<Change>) {
         ..Setup::new(Kind::Tui)
     });
     let (sender, receiver) = mpsc::unbounded_channel();
-    tokio::spawn(mu_model::drive(port, client, Arc::new(Heard(sender))));
+    tokio::spawn(mu_model::drive(port, client, None, Arc::new(Heard(sender))));
     (core, receiver)
 }
 

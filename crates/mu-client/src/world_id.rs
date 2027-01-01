@@ -4,8 +4,8 @@ use std::fmt;
 
 use ulid::Ulid;
 
-/// Why a server gives no id for a world or a device, and what the person does then. Each text about
-/// one with no id ends with it.
+/// Why a server gives no id for a world, a device or a surface, and what the person does then. Each
+/// text about one with no id ends with it.
 pub const NO_ID: &str = "because it runs an older version of mu; start the server again";
 
 /// The id of a world: a ULID. A rename keeps it. Only a restore of another journal gives the

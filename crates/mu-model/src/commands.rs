@@ -6,7 +6,7 @@ use crate::edge::{
     ALL_WORLDS, Arg, ArgKind, Command, EntryCall, EntryInfo, Front, Level, Seen, SendMode, Sent,
     TabFront,
 };
-use crate::input::{Effect, NextLayout};
+use crate::input::Effect;
 use crate::state::State;
 use crate::texts::TAB_CHANGED;
 use crate::texts::{NAME_WITH_SPACE, no_world, unknown_world};
@@ -178,7 +178,7 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
     ),
     with_arg(
         "layout-use",
-        "set the layout of this device",
+        "set the layout of this surface",
         ArgKind::Layout,
         true,
         |name| Command::LayoutUse(name.unwrap_or_default()),
@@ -233,7 +233,7 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
     ),
     plain(
         "layout-forget",
-        "remove the layout of the current world, so the layout of its game or device shows",
+        "remove the layout of the current world, so another layout of the settings shows",
         |_| Command::LayoutForget,
     ),
     plain(
@@ -598,13 +598,7 @@ impl State {
             Command::LayoutUse(name) => self.layout_use(&name),
             Command::LayoutSave(name) => self.layout_save(&name),
             Command::LayoutList => self.outbox.effect(Effect::ListLayouts { next: None }),
-            Command::LayoutNext => {
-                let next = NextLayout {
-                    after: self.layouts.name_of(self.focused_name()).to_owned(),
-                    choice: self.choice(),
-                };
-                self.outbox.effect(Effect::ListLayouts { next: Some(next) });
-            }
+            Command::LayoutNext => self.layout_next(),
             Command::LayoutPlan => self.layout_plan(),
             Command::LayoutInsert(text) => self.layout_insert(&text),
             Command::LayoutDelete(line) => self.layout_delete(&line),

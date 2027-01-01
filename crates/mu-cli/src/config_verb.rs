@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::{Args, Subcommand};
+use mu_client::ConfigScope;
 use mu_config::theme::{FIELDS, Part, THEME_TABLE};
 use mu_config::{
     DeviceName, EditorCounts, FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE, SeenRules,
@@ -14,7 +15,9 @@ use mu_config::{
 use mu_proto as proto;
 
 use crate::bootstrap::BootstrapArgs;
-use crate::remote::call;
+use crate::client::answered;
+use crate::remote::{self, call};
+use crate::surface_name::{find_on, unknown};
 
 /// Arguments of `mu config`.
 #[derive(Clone, Debug, Args)]
@@ -33,6 +36,9 @@ enum ConfigCommand {
         /// The name of the device of the client. The default is this device
         #[arg(long, value_name = "NAME")]
         device: Option<String>,
+        /// The name of the surface of the client, or <device>#<surface>. The default is no surface
+        #[arg(long, value_name = "NAME", conflicts_with = "device")]
+        surface: Option<String>,
         /// The kind of the client
         #[arg(long, default_value = "tui")]
         kind: String,
@@ -59,9 +65,16 @@ pub fn run(args: &ConfigVerbArgs) -> ExitCode {
         ConfigCommand::Show {
             bootstrap,
             device,
+            surface,
             kind,
             os,
-        } => show(bootstrap, device.as_deref(), kind, os.as_deref()),
+        } => show(
+            bootstrap,
+            device.as_deref(),
+            surface.as_deref(),
+            kind,
+            os.as_deref(),
+        ),
         ConfigCommand::Reload { bootstrap } => reload(bootstrap),
     };
     result.unwrap_or_else(|error| fail(&error))
@@ -70,6 +83,7 @@ pub fn run(args: &ConfigVerbArgs) -> ExitCode {
 fn show(
     bootstrap: &BootstrapArgs,
     device: Option<&str>,
+    surface: Option<&str>,
     kind: &str,
     os: Option<&str>,
 ) -> Result<ExitCode, String> {
@@ -82,14 +96,22 @@ fn show(
     let os = os
         .map_or(Ok(Os::current()), Os::parse)
         .map_err(|error| error.to_string())?;
-    let reply = call(&server, |client| async move {
-        client
-            .client_config(
-                kind.name(),
-                os.name(),
-                device.as_ref().map(DeviceName::as_str),
-            )
-            .await
+    let reply = remote::run(&server, async |client| {
+        let scope = match (&device, surface) {
+            (Some(device), _) => ConfigScope::Device(device.as_str()),
+            (None, None) => ConfigScope::Own,
+            (None, Some(typed)) => {
+                let (key, _) = Box::pin(find_on(&server, &client, typed)).await?;
+                ConfigScope::Surface(key.id)
+            }
+        };
+        let reply = client.client_config(kind.name(), os.name(), scope);
+        let reply = Box::pin(answered(&server, reply)).await?;
+        // The server answers for the device after a remove of the surface.
+        match surface {
+            Some(typed) if reply.surface_name.is_empty() => Err(unknown(typed)),
+            _ => Ok(reply),
+        }
     })?;
     for notice in &reply.notices {
         crate::warn(VERB, &notice.text);

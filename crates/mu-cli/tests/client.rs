@@ -1,5 +1,7 @@
 //! The scenarios of `mu client` on the built binary, in a pseudo-terminal of 80 by 24.
 
+use std::ffi::OsStr;
+use std::path::Path;
 use std::time::Duration;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -9,13 +11,14 @@ use mu_proto::{EventKind, Source, WorldState};
 use mu_core::telnet::{DO, GA, IAC, WONT};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use support::old_journal::write_old_lines;
+use support::presence::wait_free;
 use support::process::{
     Answers, BOUND, Look, PtyClient, PtyOn, Reaper, Relay, SERVING, ServerBuilder, ServerProcess,
     Session, TWO_WORLDS, asks_to_leave, greeting, lists_no_world, mu_on_pty, named,
     private_tempdir, screen_after_reads, server_url,
 };
 use support::{
-    BARE, BASE_GAME, ConfigDir, HOST_FILE, game_file, layout_file, mode, mu_async, of_host,
+    BARE, BASE_GAME, ConfigDir, HOST_FILE, HOST_ID, game_file, layout_file, mode, mu_async,
     place_of, reload, rule, stderr,
 };
 
@@ -42,6 +45,12 @@ async fn a_client_with_no_server_starts_one() {
     assert!(log.lines().any(|line| line.starts_with(SERVING)), "{log}");
 }
 
+/// Starts a second client of the host, on the surface `other`.
+fn start_other(socket: &Path, cwd: &Path) -> PtyClient {
+    let args = ["--surface", "other"].map(OsStr::new);
+    PtyClient::start_args(socket, cwd, Answers::Default, &args, &[])
+}
+
 #[tokio::test]
 async fn two_clients_start_at_the_same_time() {
     let dir = private_tempdir();
@@ -50,7 +59,7 @@ async fn two_clients_start_at_the_same_time() {
     let _reaper = Reaper(log.clone());
     let socket = run.join("mu.sock");
     let first = PtyClient::start(&socket, dir.path());
-    let second = PtyClient::start(&socket, dir.path());
+    let second = start_other(&socket, dir.path());
     for client in [&first, &second] {
         client
             .wait_top("no worlds", |top| top.trim() == "no worlds")
@@ -2638,6 +2647,8 @@ async fn config_of(session: &Session) -> String {
         &[
             "config",
             "show",
+            "--surface",
+            "default",
             "--server",
             &server_url(session.server.socket()),
         ],
@@ -2647,7 +2658,7 @@ async fn config_of(session: &Session) -> String {
     support::stdout(&output)
 }
 
-/// Types `keys` into the client, then waits until the configuration of the host passes
+/// Types `keys` into the client, then waits until the configuration of its surface passes
 /// `check`. It reads the configuration again after each new store hash of the server.
 async fn after_save(
     session: &Session,
@@ -2680,6 +2691,12 @@ fn has_config_line(shown: &str, line: &str) -> bool {
     shown.lines().any(|each| each == line)
 }
 
+/// Whether `shown` holds the line of `field` from the settings of a surface of the host.
+fn is_of_the_surface(shown: &str, field: &str) -> bool {
+    let start = format!("{field} # clients/surfaces/{HOST_ID}/");
+    shown.lines().any(|line| line.starts_with(&start))
+}
+
 /// The lines of the layout file `name` under `dir`.
 #[tokio::test]
 async fn a_save_from_a_built_in_layout() {
@@ -2688,8 +2705,8 @@ async fn a_save_from_a_built_in_layout() {
         &session,
         &mut client,
         b"/block-hide tabs\r",
-        "the layout of the device",
-        |shown| has_config_line(shown, &of_host("layout = \"laptop\"")),
+        "the layout of the surface",
+        |shown| is_of_the_surface(shown, "layout = \"laptop\""),
     )
     .await;
     assert!(shown.contains("#   1. output"), "{shown}");
@@ -2715,20 +2732,14 @@ async fn a_save_to_a_player_layout() {
         place_of(config.path(), "mine"),
         ["output", "editor below main", "tabs at top"]
     );
-    assert!(!config.path().join(HOST_FILE).exists());
+    assert!(!config.path().join("clients/surfaces").exists());
 }
 
 #[tokio::test]
 async fn a_second_client_gets_the_change() {
     let config = layout_dir(&["output", "tabs above main", "editor below main"], "");
     let (session, mut first) = attached_showing(TWO_WORLDS, &config).await;
-    let second = PtyClient::start_args(
-        session.server.socket(),
-        session.server.dir().path(),
-        Answers::Default,
-        &[],
-        &[],
-    );
+    let second = start_other(session.server.socket(), session.server.dir().path());
     second
         .wait_top("the tabs of the second client", |top| {
             top.starts_with("[alpha/aria]")
@@ -2746,18 +2757,20 @@ async fn a_second_client_gets_the_change() {
 
 #[tokio::test]
 async fn the_server_refuses() {
-    let config = ConfigDir::empty().file(HOST_FILE, "echo = ");
-    let (_session, mut client) = attached_showing(&["alpha/aria"], &config).await;
+    let config = ConfigDir::empty();
+    let (session, mut client) = attached_showing(&["alpha/aria"], &config).await;
+    let surfaces = session.client.list_surfaces().await.unwrap().surfaces;
+    let file = format!("clients/surfaces/{HOST_ID}/{}.toml", surfaces[0].id);
+    write_layer(&config, &file, "echo = ");
     client.send(b"/block-hide tabs\r");
     client
         .wait_rows("the notice of the refused save", |rows| {
-            // The bad layer gives its own notice at attach, so the wait names the refusal. The
-            // refusal names the bad layer, and the tabs are back on the screen.
+            // The refusal names the bad file, and the tabs are back on the screen.
             let shown = joined(rows);
             rows.iter().any(|row| {
                 starts_a_warning(row) && row.contains("the server did not take the change")
             }) && shown.contains("the server did not take the change of the layout")
-                && shown.contains(HOST_FILE)
+                && shown.contains(&surfaces[0].id)
                 && rows[0].starts_with("[alpha/aria]")
         })
         .await;
@@ -2780,9 +2793,9 @@ async fn a_save_from_the_built_in_layout_of_one_world() {
         b"/block-hide tabs\r",
         "the entry of the world",
         |shown| {
-            has_config_line(
+            is_of_the_surface(
                 shown,
-                &of_host("world-layouts.\"alpha/aria\" = \"laptop.alpha.aria\""),
+                "world-layouts.\"alpha/aria\" = \"laptop.alpha.aria\"",
             )
         },
     )
@@ -2915,14 +2928,14 @@ async fn warned() -> (Session, PtyClient, ConfigDir) {
     (session, client, config)
 }
 
-/// Runs `/block-hide tabs`, and waits until the layout of the device is `laptop`.
+/// Runs `/block-hide tabs`, and waits until the layout of the surface is `laptop`.
 async fn replace_laptop(session: &Session, client: &mut PtyClient) {
     after_save(
         session,
         client,
         b"/block-hide tabs\r",
-        "the layout of the device",
-        |shown| has_config_line(shown, &of_host("layout = \"laptop\"")),
+        "the layout of the surface",
+        |shown| is_of_the_surface(shown, "layout = \"laptop\""),
     )
     .await;
 }
@@ -2931,7 +2944,7 @@ async fn replace_laptop(session: &Session, client: &mut PtyClient) {
 async fn a_taken_name_is_replaced_by_the_same_change() {
     let (session, mut client, config) = warned().await;
     assert_eq!(place_of(config.path(), "laptop"), BARE);
-    assert!(!config.path().join(HOST_FILE).exists());
+    assert!(!config.path().join("clients/surfaces").exists());
     replace_laptop(&session, &mut client).await;
     assert_eq!(place_of(config.path(), "laptop"), NO_TABS);
 }
@@ -3043,14 +3056,11 @@ async fn use_a_built_in_layout() {
         &session,
         &mut client,
         b"/layout-use default\r",
-        "the layout of the device",
-        |shown| shown.contains("layout = \"default\" # clients/devices"),
+        "the layout of the surface",
+        |shown| is_of_the_surface(shown, "layout = \"default\""),
     )
     .await;
-    assert!(
-        has_config_line(&shown, &of_host("layout = \"default\"")),
-        "{shown}"
-    );
+    assert!(is_of_the_surface(&shown, "layout = \"default\""), "{shown}");
     wait_row(&client, 24, "the statusline", |row| {
         row.starts_with("alpha/aria | ")
     })
@@ -3064,7 +3074,7 @@ async fn save_under_a_name() {
         &session,
         &mut client,
         b"/layout-save evening\r",
-        "the layout of the device",
+        "the layout of the surface",
         |shown| shown.contains("layout = \"evening\""),
     )
     .await;
@@ -3104,7 +3114,7 @@ async fn a_layout_for_this_world() {
     )
     .await;
     assert!(
-        has_config_line(&shown, &of_host("world-layouts.\"alpha/aria\" = \"bare\"")),
+        is_of_the_surface(&shown, "world-layouts.\"alpha/aria\" = \"bare\""),
         "{shown}"
     );
     client
@@ -3150,7 +3160,7 @@ async fn no_current_world_for_layout_use_world() {
                 .any(|row| support::is_warning(row) && row.contains("there is no current world"))
         })
         .await;
-    assert!(!config.path().join(HOST_FILE).exists());
+    assert!(!config.path().join("clients/surfaces").exists());
 }
 
 #[tokio::test]
@@ -3164,7 +3174,7 @@ async fn an_unknown_layout_for_this_world() {
                 && joined(rows).contains("gone")
         })
         .await;
-    assert!(!config.path().join(HOST_FILE).exists());
+    assert!(!config.path().join("clients/surfaces").exists());
 }
 
 #[tokio::test]
@@ -3177,7 +3187,7 @@ async fn the_old_command_is_unknown() {
                 .any(|row| support::is_warning(row) && row.contains("layout-here"))
         })
         .await;
-    assert!(!config.path().join(HOST_FILE).exists());
+    assert!(!config.path().join("clients/surfaces").exists());
 }
 
 #[tokio::test]
@@ -3187,14 +3197,11 @@ async fn a_use_behind_an_entry() {
         &session,
         &mut client,
         b"/layout-use default\r",
-        "the layout of the device",
-        |shown| shown.contains("layout = \"default\" # clients/devices"),
+        "the layout of the surface",
+        |shown| is_of_the_surface(shown, "layout = \"default\""),
     )
     .await;
-    assert!(
-        has_config_line(&shown, &of_host("layout = \"default\"")),
-        "{shown}"
-    );
+    assert!(is_of_the_surface(&shown, "layout = \"default\""), "{shown}");
     client
         .wait_rows("the notice that names /layout-forget", |rows| {
             rows.iter().any(|row| {
@@ -3247,8 +3254,8 @@ async fn arrange_mode_saves_through_the_server() {
         &session,
         &mut client,
         b"\x13",
-        "the layout of the device",
-        |shown| has_config_line(shown, &of_host("layout = \"laptop\"")),
+        "the layout of the surface",
+        |shown| is_of_the_surface(shown, "layout = \"laptop\""),
     )
     .await;
     assert_eq!(
@@ -5012,8 +5019,8 @@ async fn a_rebound_save_key() {
         &session,
         &mut client,
         b"s",
-        "the layout of the device",
-        |shown| has_config_line(shown, &of_host("layout = \"laptop\"")),
+        "the layout of the surface",
+        |shown| is_of_the_surface(shown, "layout = \"laptop\""),
     )
     .await;
     assert_eq!(
@@ -5528,7 +5535,7 @@ async fn the_players_of_two_worlds() {
 async fn a_new_client_has_the_players() {
     let (session, mut first) = attached().await;
     game_says(&mut first, "Bob pages: hi").await;
-    let mut second = PtyClient::start(session.server.socket(), session.server.dir().path());
+    let mut second = start_other(session.server.socket(), session.server.dir().path());
     second
         .wait_rows("the page", |rows| {
             rows.iter().any(|row| row.trim() == "Bob pages: hi")
@@ -5917,6 +5924,7 @@ async fn the_history_survives_a_restart_of_the_client() {
     let status = client.exit_within(BOUND).await.expect("the client exits");
     assert!(status.success(), "{status:?}");
 
+    wait_free(&session.server.client(), "default").await;
     let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
     client.wait_greeting().await;
     wait_in_the_history_search(&mut client, "//me waves").await;
@@ -6075,19 +6083,9 @@ async fn a_world_entry_of_the_global_layer_beats_the_layout_of_a_device() {
         .await;
     page_from_elsewhere(&session, &client, "two").await;
     assert!(!shows_greeting(&client.rows()), "{}", client.contents());
-    let output = mu_async(
-        &[
-            "config",
-            "show",
-            "--server",
-            &server_url(session.server.socket()),
-        ],
-        &[],
-    )
-    .await;
-    let shown = support::stdout(&output);
+    let shown = config_of(&session).await;
     assert!(
-        has_config_line(&shown, &of_host("world-layouts.\"alpha/aria\" = \"side\"")),
+        is_of_the_surface(&shown, "world-layouts.\"alpha/aria\" = \"side\""),
         "{shown}"
     );
 }
@@ -6405,7 +6403,7 @@ async fn a_new_client_makes_the_tabs_from_the_journal() {
     );
     let (session, client, _held) = on_tabs(&[aria(&["[Public] Bob: hi"])], Some(&layout)).await;
     title_is(&client, "comms", "[comms] | [all] chan-public").await;
-    let second = PtyClient::start(session.server.socket(), session.server.dir().path());
+    let second = start_other(session.server.socket(), session.server.dir().path());
     title_is(&second, "comms", "[comms] | [all] chan-public").await;
 }
 
@@ -6916,8 +6914,8 @@ async fn save_as_from_arrange_mode() {
         &session,
         &mut client,
         b"wevening\r",
-        "the layout of the device",
-        |shown| has_config_line(shown, &of_host("layout = \"evening\"")),
+        "the layout of the surface",
+        |shown| is_of_the_surface(shown, "layout = \"evening\""),
     )
     .await;
     assert_eq!(

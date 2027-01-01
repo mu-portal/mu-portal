@@ -2,15 +2,16 @@
 //! effect saves it on the server. The choice of a layout goes to the server, and it shows with the
 //! next configuration.
 
+use mu_client::SurfaceId;
 use mu_config::layout::{
-    Block, BlockKind, BlockName, Change, Layout, LineRef, REWRITTEN, Step, TableChange,
+    Block, BlockKind, BlockName, BuiltIn, Change, Layout, LineRef, REWRITTEN, Step, TableChange,
     group_value, leftover_notice, list_text, lost_notice,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_value};
 
 use crate::edge::{EditId, EditKind, Level};
-use crate::input::{Effect, NextLayout};
+use crate::input::{Effect, NextLayout, SurfaceChoice};
 use crate::state::State;
 use crate::state::layout_writes::SaveFrom;
 use crate::state::layout_writes::{Start, Write};
@@ -66,7 +67,13 @@ impl State {
     /// Puts `layout` on the screen under the new name `name`, and saves it. The choice in use then
     /// names it.
     fn save_as(&mut self, name: &LayoutName, layout: Layout) {
-        let then = Some(self.choice());
+        let Some(surface) = self.choosing_surface() else {
+            return;
+        };
+        let then = Some(SurfaceChoice {
+            surface,
+            choice: self.choice(),
+        });
         let shown = self.layouts.name_of(self.focused_name()) == name.as_str();
         let from = self.renames_to_save();
         let renames = from.renames().to_vec();
@@ -118,8 +125,30 @@ impl State {
         self.outbox.effect(effect);
     }
 
+    /// The surface whose settings take a choice of a layout. A client with no surface has none, and
+    /// a warning says why.
+    fn choosing_surface(&mut self) -> Option<SurfaceId> {
+        match &self.surface {
+            Ok(surface) => Some(surface.id),
+            Err(refusal) => {
+                let text =
+                    format!("this client runs no surface, so it chooses no layout: {refusal}");
+                self.notice(Level::Warning, &text);
+                None
+            }
+        }
+    }
+
+    /// Whether this client can save a change of the layout on the screen. The change of a built-in
+    /// layout makes a new layout and chooses it, so it needs a surface. With none, a warning says
+    /// so.
+    fn can_save_shown(&mut self) -> bool {
+        let name = self.layouts.name_of(self.focused_name());
+        BuiltIn::named(name).is_none() || self.choosing_surface().is_some()
+    }
+
     /// Adds a choice of the layout `name`, or of none to remove the entry, to the writes.
-    fn choose_layout(&mut self, name: Option<String>, choice: Choice) {
+    fn choose_layout(&mut self, name: Option<String>, choice: SurfaceChoice) {
         self.writes.choose(name, choice);
         self.send_write();
     }
@@ -149,14 +178,15 @@ impl State {
     }
 
     /// Ends the edit `id`. With `save`, it saves the layout, unless the edit changed nothing.
-    /// Otherwise it puts back the layout from before the edit, or the one of the last save while
-    /// the edit ran. With another edit, or with none,
-    /// nothing changes.
+    /// Otherwise, and if this client cannot save it, it puts back the layout from before the edit,
+    /// or the one of the last save while the edit ran. With another edit, or with none, nothing
+    /// changes.
     pub(crate) fn end_edit(&mut self, id: EditId, save: bool) {
         if self.layouts.edit().is_none_or(|edit| edit.id != id) {
             return;
         }
-        if !save {
+        let is_changed = self.layouts.is_edit_changed(self.focused_name());
+        if !save || (is_changed && !self.can_save_shown()) {
             self.drop_edit();
             return;
         }
@@ -166,13 +196,21 @@ impl State {
         }
     }
 
+    /// The first part of the name of a layout that this client makes from a built-in one.
+    fn base_name(&self) -> String {
+        match &self.surface {
+            Ok(surface) => mu_config::base_name(&self.device, &surface.name),
+            Err(_) => self.device.clone(),
+        }
+    }
+
     /// Saves the layout on the screen. A player layout keeps its name, and each
     /// world that uses it gets the change. A built-in layout gives a new layout, and the choice
     /// in use then names it.
     fn save_shown(&mut self) {
         let name = self.layouts.name_of(self.focused_name()).to_owned();
         let layout = self.layout().clone();
-        match save_target(&self.choice(), &name, &self.device) {
+        match save_target(&self.choice(), &name, &self.base_name()) {
             Ok(SaveTarget::Same(name)) => {
                 let from = self.renames_to_save();
                 self.save_to_worlds(name.as_str(), &layout, from.renames());
@@ -201,6 +239,7 @@ impl State {
         match self.layout().apply(change) {
             // A change that gives the same plan changes nothing, so it saves nothing.
             Ok(changed) if &changed.layout == self.layout() => {}
+            Ok(_) if !self.can_save_shown() => {}
             Ok(changed) => {
                 // The notice goes to an output of the new layout, so it shows after the change.
                 let name = self.layouts.name_of(self.focused_name()).to_owned();
@@ -419,19 +458,26 @@ impl State {
         }
     }
 
-    /// `/layout-use <name>`: the field `layout` of the device layer takes `name`.
+    /// `/layout-use <name>`: the field `layout` in the settings of the surface takes `name`.
     pub(crate) fn layout_use(&mut self, name: &str) {
+        let Some(surface) = self.choosing_surface() else {
+            return;
+        };
         if self.choice() != Choice::Default {
             self.notice(
                 Level::Warning,
                 "this world has a layout of its own, so the screen does not change. Use /layout-forget to remove it",
             );
         }
-        self.choose_layout(Some(name.to_owned()), Choice::Default);
+        let choice = Choice::Default;
+        self.choose_layout(Some(name.to_owned()), SurfaceChoice { surface, choice });
     }
 
     /// `/layout-use-world <name>`, or `/layout-forget` with no name.
     pub(crate) fn world_layout(&mut self, name: Option<&str>) {
+        let Some(surface) = self.choosing_surface() else {
+            return;
+        };
         let Some(world) = self.focused_name().map(str::to_owned) else {
             self.notice(
                 Level::Warning,
@@ -446,7 +492,8 @@ impl State {
             );
             return;
         };
-        self.choose_layout(name.map(str::to_owned), Choice::Entry(key));
+        let choice = Choice::Entry(key);
+        self.choose_layout(name.map(str::to_owned), SurfaceChoice { surface, choice });
     }
 
     /// `/layout-save <name>`: the layout on the screen under `name`, which the
@@ -463,13 +510,30 @@ impl State {
         }
     }
 
+    /// `/layout-next`: a list of the layouts from the server, and then the layout after the one on
+    /// the screen.
+    pub(crate) fn layout_next(&mut self) {
+        if self.choosing_surface().is_none() {
+            return;
+        }
+        let next = NextLayout {
+            after: self.layouts.name_of(self.focused_name()).to_owned(),
+            choice: self.choice(),
+        };
+        self.outbox.effect(Effect::ListLayouts { next: Some(next) });
+    }
+
     /// Uses the layout after the one of `next`, in the order of the server.
     pub(crate) fn layout_after(&mut self, next: NextLayout) {
         let name = self.layouts.name_after(&next.after).map(str::to_owned);
         let Some(name) = name else {
             return;
         };
-        self.choose_layout(Some(name), next.choice);
+        let Some(surface) = self.choosing_surface() else {
+            return;
+        };
+        let choice = next.choice;
+        self.choose_layout(Some(name), SurfaceChoice { surface, choice });
     }
 }
 
