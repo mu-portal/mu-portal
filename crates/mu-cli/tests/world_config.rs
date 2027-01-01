@@ -5024,10 +5024,11 @@ fn match_notify_a_slow_pattern() {
     let output = match_notify(&config, &[&line]);
     let error = stderr(&output);
     assert_eq!(succeeds(&output), format!("\t{line}\n"));
-    assert_eq!(error.lines().count(), 1, "{error}");
-    for part in ["slow", "backtrack limit"] {
-        assert!(error.contains(part), "stderr names {part}: {error}");
-    }
+    // On a busy machine, the match also takes too long, which gives a second warning.
+    let limits = error
+        .lines()
+        .filter(|each| each.contains("slow") && each.contains("backtrack limit"));
+    assert_eq!(limits.count(), 1, "{error}");
 }
 
 #[test]
