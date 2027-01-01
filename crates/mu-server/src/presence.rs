@@ -89,6 +89,9 @@ struct Client {
     surface: SurfaceId,
     last_used_ms: i64,
     current_world: Option<Ulid>,
+    /// Whether a newer call reports for the surface. A late report of this call then does not
+    /// change the last world of the surface.
+    is_replaced: bool,
 }
 
 /// One report of a client, without the values that no server can use.
@@ -396,6 +399,9 @@ impl Presence {
             inner.last_client += 1;
             let client = inner.last_client;
             attached = Some(client);
+            for older in inner.clients.values_mut() {
+                older.is_replaced |= older.surface == surface;
+            }
             inner.clients.insert(
                 client,
                 Client {
@@ -403,6 +409,7 @@ impl Presence {
                     surface,
                     last_used_ms: 0,
                     current_world: None,
+                    is_replaced: false,
                 },
             );
             inner.gauge();
@@ -727,7 +734,8 @@ impl Inner {
         client.last_used_ms = client.last_used_ms.max(last_used_ms);
         client.current_world = report.current_world.and_then(|world| (known.id_of)(&world));
         let (device, surface) = (client.device, client.surface);
-        let (used_ms, world) = (client.last_used_ms, client.current_world);
+        let used_ms = client.last_used_ms;
+        let world = client.current_world.filter(|_| !client.is_replaced);
         let mut is_changed = self.settle(device);
         is_changed |= self.use_surface((device, surface), used_ms, world);
         if known.journal.journal_id() != self.journal {
