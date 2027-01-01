@@ -108,6 +108,7 @@ pub fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
                 depth: 0,
                 metadata: mu_core::Metadata::default(),
                 streams: mu_config::stream::Streams::main(),
+                ways: mu_config::Ways::NONE,
             })
             .unwrap();
     }

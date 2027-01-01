@@ -273,6 +273,21 @@ message Event {
   // The id of the world, as `World.id` gives it. An event of a world that the server does not list
   // any more holds the id that the journal keeps for the name.
   string world_id = 13;
+  // The ways in which the line rules notify about a line of the game. Only an event that the
+  // server sends at the moment it records the line has them. The journal stores none, so an event
+  // that a client reads later has an empty list. A client skips a value that it does not know.
+  repeated Way ways = 14;
+}
+
+// One way in which a client notifies the player about a line.
+enum Way {
+  WAY_UNSPECIFIED = 0;
+  // A notice in the client.
+  WAY_NOTICE = 1;
+  // The bell of the terminal, or the sound of an app.
+  WAY_BELL = 2;
+  // A notification of the desktop.
+  WAY_DESKTOP = 3;
 }
 
 enum EventKind {

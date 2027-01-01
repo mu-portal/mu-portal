@@ -47,6 +47,7 @@ fn record(journal: &dyn Journal, count: usize) {
             depth: 0,
             metadata: mu_core::Metadata::default(),
             streams: Streams::main(),
+            ways: mu_config::Ways::NONE,
         };
         journal.append(&line).unwrap();
     }
@@ -791,6 +792,7 @@ async fn a_removed_world_that_the_journal_holds() {
             depth: 0,
             metadata: mu_core::Metadata::default(),
             streams: Streams::main(),
+            ways: mu_config::Ways::NONE,
         };
         journal.append(&line).unwrap();
     }

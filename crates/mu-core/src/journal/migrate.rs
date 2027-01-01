@@ -888,6 +888,7 @@ mod tests {
                 depth: 0,
                 metadata: new.metadata,
                 streams: new.streams,
+                ways: mu_config::Ways::NONE,
             };
             let origin = Origin { journal: id, seq };
             hash = link_in(Chain::V1, &hash, &event, Ulid::nil(), origin);
@@ -1150,6 +1151,7 @@ mod tests {
                 depth: new.depth,
                 metadata: Metadata::of_old_streams(&new.streams),
                 streams: new.streams.clone(),
+                ways: mu_config::Ways::NONE,
             };
             let origin = Origin { journal: id, seq };
             hash = link_in(Chain::V2, &hash, &event, key, origin);

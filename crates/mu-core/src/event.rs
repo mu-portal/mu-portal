@@ -1,5 +1,6 @@
 //! Events of the journal, and the rule that gives each event its source.
 
+use mu_config::Ways;
 use mu_config::stream::Streams;
 use std::fmt;
 use std::time::SystemTime;
@@ -181,6 +182,8 @@ pub struct NewEvent {
     /// rule judges. The journal keeps them beside the event, and [`Metadata::streams`] can
     /// overrule them.
     pub streams: Streams,
+    /// The ways in which the rules in use notify about the event. The journal stores none of them.
+    pub ways: Ways,
 }
 
 /// An event in the journal.
@@ -212,6 +215,9 @@ pub struct Event {
     /// The streams of the event. The journal finds them at each read, and they are no part of the
     /// stored event.
     pub streams: Streams,
+    /// The ways in which a client notifies about the event. Only the live event has them, and an
+    /// event that a journal reads has none.
+    pub ways: Ways,
 }
 
 #[cfg(test)]

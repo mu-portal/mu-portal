@@ -152,6 +152,31 @@ pub async fn wait_until<T>(
         .unwrap_or_else(|elapsed| panic!("no {what} within {bound:?}: {elapsed}"))
 }
 
+/// Reads `stream` from its start to the game line `text`, and gives every event it read.
+pub async fn read_to(stream: &mut mu_client::EventStream, text: &str) -> Vec<mu_proto::Event> {
+    let messages = futures::stream::unfold(stream, |stream| async move {
+        let message = stream.next().await.unwrap()?;
+        Some((message, stream))
+    });
+    let events = futures::StreamExt::filter_map(messages, |message| {
+        std::future::ready(match message.message {
+            Some(mu_proto::__buffa::oneof::subscribe_response::Message::Event(event)) => {
+                Some(*event)
+            }
+            _ => None,
+        })
+    });
+    let mut read = Vec::new();
+    read_until(
+        std::pin::pin!(events),
+        text,
+        |event| event.kind == mu_proto::EventKind::EVENT_KIND_LINE && event.text == text,
+        &mut read,
+    )
+    .await;
+    read
+}
+
 /// A temporary directory with mode 0700, which a socket can go in.
 pub fn private_tempdir() -> TempDir {
     use std::os::unix::fs::PermissionsExt as _;

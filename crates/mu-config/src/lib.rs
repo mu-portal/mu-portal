@@ -27,6 +27,7 @@ pub mod sqlite;
 pub mod stream;
 pub mod theme;
 pub mod urls;
+mod ways;
 mod world_name;
 
 pub use default_keys::{DefaultKeys, default_keys, parse_default_keys};
@@ -49,6 +50,7 @@ pub use player_name::{NameList, PLAYER_NAME_MAX, PlayerName, is_name_space};
 pub use quote_text::{QUOTE_END_MAX, QUOTE_PREFIX_MAX, QuoteTextError, check_quote_text};
 pub use reply_form::{REPLY_MAX, ReplyForm};
 pub use report::report;
+pub use ways::{Way, Ways};
 pub use world_name::{
     BadWorldKey, BadWorldName, Choice, GameName, PART_MAX, PART_RULE, SaveTarget, WORLD_KEY_MAX,
     WORLDS_ALL, WORLDS_CURRENT, WorldKey, WorldName, WorldPattern, WorldPatterns, is_part,

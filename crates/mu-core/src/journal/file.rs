@@ -622,6 +622,7 @@ fn build(
         depth: u8::try_from(depth).map_err(|_| format!("the depth {depth}"))?,
         streams: metadata.streams(kept),
         metadata,
+        ways: mu_config::Ways::NONE,
     })
 }
 
@@ -1511,6 +1512,7 @@ impl Journal for FileJournal {
             depth: event.depth,
             metadata: event.metadata.clone(),
             streams: event.metadata.streams(event.streams.clone()),
+            ways: event.ways,
         };
         let origin = Origin {
             journal: inner.id,
@@ -2983,6 +2985,7 @@ mod tests {
                         depth,
                         metadata: Metadata::new(keys).ok()?,
                         streams: Streams::new(names).ok()?,
+                        ways: mu_config::Ways::NONE,
                     })
                 },
             );

@@ -277,6 +277,7 @@ mod tests {
             depth: 0,
             metadata,
             streams,
+            ways: mu_config::Ways::NONE,
         };
         journal.append(&event).expect("an append")
     }

@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use mu_config::Ways;
 use mu_config::ansi::plain;
 use mu_config::matching::Query;
 use mu_config::stream::MAIN;
@@ -792,11 +793,15 @@ impl MemoryJournal {
             depth: event.depth,
             metadata: event.metadata.clone(),
             streams: event.metadata.streams(event.streams.clone()),
+            ways: event.ways,
         };
         if inner.events.len() == self.limit {
             inner.events.pop_front();
         }
-        inner.events.push_back(event.clone());
+        inner.events.push_back(Event {
+            ways: Ways::NONE,
+            ..event.clone()
+        });
         // No receiver is not an error: the event stays in the journal.
         let _ = inner.live.send(event.clone());
         event

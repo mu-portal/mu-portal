@@ -897,6 +897,7 @@ async fn the_metadata_of_an_event_line() {
             depth: 0,
             metadata,
             streams: mu_config::stream::Streams::main(),
+            ways: mu_config::Ways::NONE,
         };
         mu_core::Journal::append(&journal, &event).unwrap();
     }

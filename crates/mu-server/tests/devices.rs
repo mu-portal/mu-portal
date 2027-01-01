@@ -295,6 +295,7 @@ impl Server {
             depth: 0,
             metadata: mu_core::Metadata::default(),
             streams: mu_config::stream::Streams::main(),
+            ways: mu_config::Ways::NONE,
         };
         self.setup.journal.append(&line).unwrap();
     }

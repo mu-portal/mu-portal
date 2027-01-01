@@ -159,6 +159,7 @@ fn event_of(event: &proto::StoredEvent, chain: Chain) -> Result<StoredEvent, Str
                 .map_err(|_| format!("depth: {} is above 255", event.depth))?,
             metadata,
             streams,
+            ways: mu_config::Ways::NONE,
         },
         origin_journal: ulid("origin_journal", &event.origin_journal)?,
         origin_seq: Seq(event.origin_seq),
@@ -345,6 +346,7 @@ mod tests {
                 depth: 0,
                 metadata: Metadata::default(),
                 streams: Streams::main(),
+                ways: mu_config::Ways::NONE,
             })
             .unwrap();
     }
@@ -395,6 +397,7 @@ mod tests {
                 depth: 0,
                 metadata: Metadata::player_names(),
                 streams: Streams::player_names(),
+                ways: mu_config::Ways::NONE,
             })
             .unwrap();
         let rows = journal.stored(Seq(1), 2).unwrap();
