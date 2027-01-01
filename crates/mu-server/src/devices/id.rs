@@ -4,8 +4,8 @@ use std::fmt;
 
 use mu_core::Ulid;
 
-/// The id of the host or of a paired device: a ULID. It is a type of its own, so no code can take the
-/// id of a world for it.
+/// The id of the host or of a paired device: a ULID. It is a type of its own, so no code can take
+/// the id of a world for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DeviceId(Ulid);
 

@@ -406,10 +406,11 @@ pub fn event_stream(
     Box::pin(head.chain(events))
 }
 
-/// The configuration of the client of `kind` and `os` in `part`, with the settings of `surface`. With
-/// no surface, or with one that `names` does not hold, it has the settings of `device`. A notice about
-/// settings holds the name that `names` has for them. A bad kind or OS is `invalid_argument`, and its
-/// message names it. `device_name` is the name of the device of the caller.
+/// The configuration of the client of `kind` and `os` in `part`, with the settings of `surface`.
+/// With no surface, or with one that `names` does not hold, it has the settings of `device`. A
+/// notice about settings holds the name that `names` has for them. A bad kind or OS is
+/// `invalid_argument`, and its message names it. `device_name` is the name of the device of the
+/// caller.
 ///
 /// # Errors
 ///
@@ -1528,9 +1529,10 @@ impl proto::ViewService for PortalApi {
                 ));
             }
             let caller = Caller::of(ctx.extensions());
-            // The named device, the named surface, or the device of the caller. The connection of a
-            // paired caller holds its id. With a device file that fails, the host gets no settings,
-            // no surface has the id, and a named device is an error.
+            // The named device, or the named surface with the device of the caller, whose settings
+            // apply if no surface has the id. The connection of a paired caller holds its id. With a
+            // device file that fails, the host gets no settings, no surface has the id, and a named
+            // device is an error.
             let (surface, device, is_unknown) = if request.device.is_empty() {
                 let host = || Some(self.devices.host().ok()??.id);
                 let own = caller.and_then(Caller::id).or_else(host);
@@ -1548,8 +1550,9 @@ impl proto::ViewService for PortalApi {
                     .map_err(|error| ConnectError::failed_precondition(error.to_string()))?;
                 (None, id, id.is_none())
             };
-            // A remove takes a surface from the device file first and deletes its settings later. So
-            // the settings that are read here are there for each surface of the names below.
+            // Read the settings before the names. A remove takes a surface from the device file
+            // first and deletes its settings later, so `part` still has the settings of each named
+            // surface.
             let part = self.store.client();
             let mut reply = client_config(
                 &part,
