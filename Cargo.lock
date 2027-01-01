@@ -4501,6 +4501,7 @@ dependencies = [
  "proptest",
  "rusqlite",
  "rusqlite_migration",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.27",
  "ulid",

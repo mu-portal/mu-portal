@@ -187,6 +187,7 @@ impl Rows {
         rows.into_iter()
             .cloned()
             .map(|row| ListedDraft {
+                target: None,
                 id: row.id,
                 world: row.world,
                 editor: row.editor,

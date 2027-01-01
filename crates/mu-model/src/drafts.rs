@@ -88,7 +88,7 @@ impl Writer {
             DraftStep::Take { ask, world, editor } => DraftAnswer::Found {
                 ask,
                 result: store
-                    .take(world, &editor)
+                    .take(world, &editor, None)
                     .map_err(|error| ReadError::Failed(error.to_string())),
             },
             DraftStep::List { ask } => DraftAnswer::Listed {
@@ -121,7 +121,7 @@ impl Writer {
                 let result = match unsaved.or_else(|| failed.reason_of(leave?)) {
                     Some(reason) => Err(DraftRefusal::Failed(reason.to_owned())),
                     None => store
-                        .pull(id, world, &editor, leave, now_ms)
+                        .pull(id, world, &editor, None, leave, now_ms)
                         .map_err(refusal),
                 };
                 let writes = failed.state(changed || result.is_ok());
@@ -228,7 +228,7 @@ fn write(store: &DraftStore, step: &DraftStep) -> Result<bool, DraftsError> {
             text,
             changed_ms,
         } => store
-            .put(*id, *world, editor, text, *changed_ms)
+            .put(*id, *world, editor, None, text, *changed_ms)
             .map(|()| true),
         DraftStep::End { id } => store.end(*id),
         DraftStep::Take { .. }

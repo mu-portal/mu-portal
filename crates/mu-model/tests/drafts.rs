@@ -222,7 +222,7 @@ fn row(id: Option<DraftId>, text: &str) -> (String, String, String) {
 fn free_draft(dir: &Path, world: WorldId, name: &str, text: &str) -> DraftId {
     let store = mu_drafts::DraftStore::open(dir).unwrap();
     let id = DraftId::generate();
-    store.put(id, world, &editor(name), text, 1).unwrap();
+    store.put(id, world, &editor(name), None, text, 1).unwrap();
     id
 }
 
@@ -598,7 +598,7 @@ async fn each_step_of_the_file_counts() {
     let another = mu_drafts::DraftStore::open(dir.path()).unwrap();
     let held = DraftId::generate();
     another
-        .put(held, id(ARIA), &editor("editor"), "a secret", 1)
+        .put(held, id(ARIA), &editor("editor"), None, "a secret", 1)
         .unwrap();
     client.list().await.unwrap();
     assert_eq!(client.pull(held, draft).await, Err(DraftRefusal::InUse));
@@ -625,7 +625,14 @@ async fn a_list_holds_the_save_just_before_it() {
     let free = free_draft(dir.path(), id(BRYN), "notes", "one");
     let another = mu_drafts::DraftStore::open(dir.path()).unwrap();
     another
-        .put(DraftId::generate(), id(ARIA), &editor("say"), "two", 2)
+        .put(
+            DraftId::generate(),
+            id(ARIA),
+            &editor("say"),
+            None,
+            "two",
+            2,
+        )
         .unwrap();
     let mut client = Client::new(dir.path());
     let text = "three".to_owned();
@@ -662,6 +669,7 @@ fn a_list_names_a_moved_world_by_its_new_id() {
     rig.port.feed(Input::Listed(Ok(vec![moved])));
     let ask = rig.core.list_drafts();
     let draft = |world| ListedDraft {
+        target: None,
         id: DraftId::generate(),
         world,
         editor: editor("editor"),
@@ -756,7 +764,7 @@ async fn a_pull_of_a_draft_that_is_in_use_or_gone() {
     let another = mu_drafts::DraftStore::open(dir.path()).unwrap();
     let held = DraftId::generate();
     another
-        .put(held, id(ARIA), &editor("editor"), "one", 1)
+        .put(held, id(ARIA), &editor("editor"), None, "one", 1)
         .unwrap();
     let mut client = Client::new(dir.path());
     let own = client.save(None, "two").await;
@@ -780,9 +788,9 @@ async fn a_delete_of_a_draft_that_another_client_changed() {
     let free_one = ("one".to_owned(), DraftHolder::Nobody);
     assert_eq!(client.listed().await, [free_one]);
     let mut another = mu_drafts::DraftStore::open(dir.path()).unwrap();
-    another.take(id(ARIA), &editor("notes")).unwrap();
+    another.take(id(ARIA), &editor("notes"), None).unwrap();
     another
-        .put(free, id(ARIA), &editor("notes"), "two", 2)
+        .put(free, id(ARIA), &editor("notes"), None, "two", 2)
         .unwrap();
     drop(another);
     let refused = client.delete(free, "one").await;

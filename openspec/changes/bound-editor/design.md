@@ -92,7 +92,9 @@ in its history. A new kind of event was the alternative. It needs a format of it
 
 The migration to the format 2 adds `target TEXT` to the table `drafts`. NULL is an editor with no
 binding, and each row of the format 1 keeps NULL, so no value is lost. A bound target is a JSON value:
-`"none"`, `[]` for the tab `all`, or the names as the tab spells them, compared as D2 says. The list of
+`"none"`, `[]` for the tab `all`, or the names as the tab spells them, compared as D2 says.
+`mu-drafts` takes `serde_json` of the workspace for it, and the allowed list of
+`crates/mu-cli/tests/workspace_boundary.rs` gets that entry. The list of
 drafts shows those names. `rusqlite_migration` runs the step. The opener of
 `crates/mu-identity/src/private_file.rs` keeps the old file as `drafts.db.format-1`. The test opens
 `crates/mu-drafts/tests/data/drafts-format-1.db` with the new build. The client loads the saved drafts

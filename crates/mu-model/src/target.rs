@@ -145,13 +145,7 @@ impl Conversation {
 
     /// The names in lower case and in sorted order.
     fn folded(&self) -> Vec<String> {
-        let mut names: Vec<String> = self
-            .persons
-            .iter()
-            .map(|name| name.to_lowercase())
-            .collect();
-        names.sort_unstable();
-        names
+        mu_drafts::folded(&self.persons)
     }
 }
 
