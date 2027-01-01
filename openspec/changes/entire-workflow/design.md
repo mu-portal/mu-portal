@@ -102,6 +102,7 @@ The ready report of a lane to the owner holds four lines: the pull request, the 
 | `docs/src/content/docs/decisions/entire.md` (new) | The decision, the options that lost and the reasons, with no issue number |
 | `AGENTS.md` | One pointer, outside the block of `entire stream init-agents`, that tells an agent to read the page `contributing/entire` at the start of a task. It states no rule of that page |
 | `openspec/config.yaml` | The apply guidance names the trail and the page `contributing/entire` |
+| `REVIEW.md` (new) | One pointer for a review agent to the table "Path filters" of the page "Review and merge" |
 
 The apply guidance keeps the step that sets In progress by hand.
 
@@ -125,6 +126,16 @@ The request for the handoff fields goes to the repository of the skills, and the
 ### D9: This change follows its own rules
 
 The lane of this change makes the trail for its issue and opens its pull request as a draft. The read of D2 and the run of D4 use that pull request. So the pages describe a flow that ran one time.
+
+### D10: A preset runs only for a change to code
+
+Each preset has a push trigger with the same list of paths: the code of the workspace, the scripts, the spikes, the packaging, the workflows, the configuration of the tools, the code of the site and the build files of the root. The table of the new page lists them. So a pull request with only pages, OpenSpec files or change notes starts no preset.
+
+The presets were most of the cost of a push, and they have no rule for a page. The Code review preset reports no documentation, as its own instructions say. The Project rules agent reads the pages at a lower cost, and the suite review reads the prose.
+
+A path decides only whether an agent runs. In a pull request that an agent runs for, it can read each file. So a new file `REVIEW.md` of the root tells a review agent to skip the paths of the table "Path filters" of the page "Review and merge". The file holds no path, so the list keeps one place. The Code review preset reads `REVIEW.md` as it is at the base of the change, so the file has an effect after the merge.
+
+Alternative: no paths for the presets. Then each push to a pull request of pages spends the credit of two presets on a change that they have no rule for.
 
 ## Risks / Trade-offs
 

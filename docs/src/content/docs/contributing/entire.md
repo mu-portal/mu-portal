@@ -84,9 +84,24 @@ A stale finding does not count. Each push starts the agent again. If the problem
 
 One case differs. If the paths of a custom agent leave the pull request out and you started the agent by hand, no push starts it again. Then print its findings with the freshness `any`, and resolve or dismiss each open one of Medium or higher.
 
+### The paths of the presets
+
+A push starts a preset only for a pull request that changes code. Both presets have the same paths:
+
+| Paths | What they hold |
+|---|---|
+| `crates/**`, `scripts/**`, `spikes/**`, `packaging/**` | The code of the workspace, the scripts, the spikes and the packaging |
+| `.github/**`, `.cargo/**`, `.config/**` | The workflows and the configuration of the tools |
+| `docs/**/*.mjs`, `docs/**/*.astro`, `docs/**/*.py`, `docs/**/*.css` | The code of the site |
+| `Cargo.toml`, `mise.toml`, `hk.pkl`, `deny.toml`, `dist-workspace.toml`, `rust-toolchain.toml` | The build files of the root |
+
+So a pull request with only pages, OpenSpec files or change notes starts no preset. If you add a folder or a kind of file with code, ask the owner to add it to the paths.
+
+A path decides only whether an agent runs. In a pull request that an agent runs for, it can read each file. So the file `REVIEW.md` of the repository tells a review agent which files to skip. It points to the [path filters](/contributing/review/#path-filters) of CodeRabbit. The Code review preset reads that file as it is on the base of the pull request.
+
 ### Which pull requests
 
-The rule holds for each pull request that an agent works on. It does not hold for a pull request of Renovate. The presets still run for such a pull request, because the push trigger of an agent can only include branches. A custom agent runs for it only if it changes one of the paths of that agent.
+The rule holds for each pull request that an agent works on. It does not hold for a pull request of Renovate. An agent still runs for such a pull request if it changes one of the paths of that agent, because the push trigger of an agent can only include branches.
 
 ### At a limit
 
@@ -162,7 +177,7 @@ Write nothing private into an intent, a title or a reason for a finding. That me
 Only an owner of the GitHub organization can change these settings of the project in Entire. If you change one, change this page too.
 
 - The custom agents: their instructions, their paths, the coding agent that runs each one, the model and the budget.
-- The push trigger of the presets.
+- The push trigger of the presets and its paths.
 - The gates.
 - A paid agent or a higher limit.
 - The mirror of the checkpoint repository that `.entire/settings.json` names. Entire reads the sessions of a commit through that mirror, so a trail shows no session without it.

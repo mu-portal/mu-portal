@@ -29,10 +29,11 @@ The file `explore.md` of this change holds the facts, the choices of the owner a
 - If the fix of a finding brings a new finding of Medium or higher two times, the lane stops and asks the owner.
 - A stale finding does not count. Entire marks a finding as stale after a push changes its code, and each push starts the agents again. One case differs. If the lane started a custom agent by hand for a pull request outside the paths of the agent, the lane resolves or dismisses each open finding of that agent from Medium, also a stale one.
 - The rule about findings holds for each pull request that an agent works on, but not for a pull request of Renovate. Each of the two custom agents runs for a pull request that changes one of its paths. For any other pull request it runs only if the owner asks.
-- With the billing of the organization on, each run of a review agent spends credit, a run of a preset too. On 2027-01-01 one run of a preset cost about 0.20 USD, and one run of a custom agent cost less than 0.10 USD. The two presets run at each push. A push starts a custom agent only for a change to one of its paths, and the owner chooses its model and its budget. If the owner asks for a run outside the paths, a lane starts it with `entire trail rerun-review --agent <id>`.
+- With the billing of the organization on, each run of a review agent spends credit, a run of a preset too. On 2027-01-01 one run of a preset cost about 0.20 USD, and one run of a custom agent cost less than 0.10 USD. A push starts an agent only for a change to one of its paths. The presets have the paths of the code, so a pull request with only pages, OpenSpec files or change notes starts no preset. The owner chooses the model and the budget of a custom agent. If the owner asks for a run outside the paths, a lane starts it with `entire trail rerun-review --agent <id>`.
 - At a limit of the review agents, the lane tells the owner. Nobody turns on a paid agent without the owner.
 - The gates report only: findings from Medium, and the check `ci-ok`. The gate for an up to date branch and the human review gate are off. No gate stops a merge on GitHub.
-- The two presets also run for a branch of Renovate, because the push trigger of an agent can only include branches.
+- An agent also runs for a branch of Renovate that changes one of its paths, because the push trigger of an agent can only include branches.
+- A new file `REVIEW.md` of the root tells a review agent to skip the paths that CodeRabbit skips. It points to the table of the review page, so the list keeps one place.
 - An intent, a title and a finding hold nothing private, because nothing shows who can read a trail besides a person with a login of Entire.
 - CI does not change. It runs for a draft as for a ready pull request, so a lane pushes a finished unit of work, and not each small step.
 
@@ -78,5 +79,6 @@ None.
 - `CONTRIBUTING.md`: the list of the pages names the new page.
 - `docs/src/content/docs/decisions/`: a new page for the decision.
 - `.agents/review/`: the two texts of the custom agents.
-- The settings of Entire for the project, which only the owner can change: the two custom agents and the gates.
+- `REVIEW.md`: a new file with one pointer for a review agent.
+- The settings of Entire for the project, which only the owner can change: the two custom agents, the paths of the presets and the gates.
 - No Rust code, no stored data and no dependency changes. No user of `mu` can see the change, so it needs no change note.

@@ -142,6 +142,8 @@ CodeRabbit skips lock files, pictures and test snapshots by itself. The settings
 
 Write each filter with a `!` at the start. A filter without it makes CodeRabbit read only the paths that match.
 
+The file `REVIEW.md` of the repository points the review agents of Entire to this table, so that they skip the same paths. [The paths of the presets](/contributing/entire/#the-paths-of-the-presets) decide whether a preset runs at all.
+
 ### Code guidelines
 
 CodeRabbit finds `AGENTS.md`, `CLAUDE.md` and the project skills by itself. The settings name the pages that hold the other rules, and the files that each page governs:
