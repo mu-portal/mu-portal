@@ -18,7 +18,7 @@ Each term builds on the terms before it.
 3. A stream is a named set of lines. The line rules of the server put each line of a game in one or more streams.
 4. A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`.
 5. A pane is a rectangle of the screen. It holds one block, or a stack of blocks that shows one of them at a time.
-6. A layout is a plan that places the blocks, with its quiet streams and the tables of its outputs.
+6. A layout is a plan that places the blocks, with its quiet streams, the tables of its outputs and the tables of its bound editors.
 7. An output shows lines, and it is a filter with two parts. `show` and `omit` choose the streams, and `worlds` chooses the worlds. An output with no `worlds` shows the current world.
 8. A surface is one window of an app, or one running terminal client. It uses one layout at a time.
 9. The world tabs of a surface are the worlds that the surface lists. The block `tabs` shows them, and a layout with no block `tabs` has them too.

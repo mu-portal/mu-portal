@@ -99,7 +99,7 @@ If you change the file while the server runs, run `mu config reload`. Each attac
 
 ## Write your own layout
 
-A layout of your own is a file `clients/layouts/<name>.toml` in the configuration directory of the server. It holds the field `place`, with the lines of the plan. It can also hold the field `quiet` and the tables of its outputs.
+A layout of your own is a file `clients/layouts/<name>.toml` in the configuration directory of the server. It holds the field `place`, with the lines of the plan. It can also hold the field `quiet`, the tables of its outputs and the tables `[editors.<name>]` of its [bound editors](#an-editor-for-the-pages).
 
 ```toml
 # clients/layouts/evening.toml
@@ -353,7 +353,7 @@ $ mu layout plan-show wide
 └───────────────────┴──────────────────┘
 ```
 
-Each editor keeps one text for each world. Enter sends the text of the editor with the input focus to the current world. The editors of a world share its input history. Editors side by side take the rows of the tallest one.
+Each editor keeps one text for each world. Enter sends the text of the editor with the input focus to the current world. The editors of a world share its input history. An editor that is bound to an output works in another way, as [An editor for the pages](#an-editor-for-the-pages) says. Editors side by side take the rows of the tallest one.
 
 Editors with no width share the row in equal parts. To change that, drag the rule between them, or write a width, such as `editor as scratch right of editor, 37%`. In arrange mode, pick `scratch` and press `>` or `<`. The editor `editor` stands below `main`, so its line takes no width. It gets the columns that `scratch` leaves.
 
