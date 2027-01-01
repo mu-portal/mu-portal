@@ -4971,6 +4971,13 @@ fn match_notify_two_rules() {
 }
 
 #[test]
+fn match_notify_two_rules_with_different_ways() {
+    let rules = rule("me", "pattern = 'Aria'\nnotify = \"bell\"")
+        + &rule("hi", "pattern = '^Hi'\nnotify = [\"desktop\", \"notice\"]");
+    assert_eq!(ways(&rules, &["Hi Aria"]), ["notice,bell,desktop"]);
+}
+
+#[test]
 fn match_notify_after_a_stop() {
     let rules = rule("bob", "pattern = '^Bob'\nnotify = \"notice\"\nstop = true")
         + &rule("me", "pattern = 'Aria'\nnotify = \"bell\"");
