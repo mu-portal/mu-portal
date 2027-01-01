@@ -34,7 +34,7 @@ The settings verbs are `get`, `set` and `unset` of `mu device` and of `mu surfac
 - **THEN** the exit status is 1, and stderr contains `attic`
 
 ### Requirement: get prints the value in effect
-`get` SHALL print the value that a client of the device or of the surface has, and a line end. It SHALL be the value of the last layer that sets the field, or else the default. `get` SHALL print it in the form that `set` takes. It SHALL write each notice about a layer that the server does not use to stderr.
+`get` SHALL print the value that a client of the device or of the surface has, and a line end. It SHALL be the value of the last layer that sets the field, or else the default. IF the server does not use that value, such as the name of a layout that does not exist, THEN `get` SHALL print the value that the client gets in its place. `get` SHALL print it in the form that `set` takes. It SHALL write each notice about a layer that the server does not use to stderr.
 
 #### Scenario: A value of another layer
 - **GIVEN** `clients/global.toml` holds `echo = "show"`, and the device `laptop` has no settings
@@ -51,18 +51,33 @@ The settings verbs are `get`, `set` and `unset` of `mu device` and of `mu surfac
 - **WHEN** the user runs `mu device get laptop seen.idle-minutes` and `mu device get laptop statusline.left`
 - **THEN** the two outputs are `10` and `world,state`, each with a line end
 
+#### Scenario: A default key
+- **GIVEN** no layer binds the key `alt+right`, whose default is `world-next`
+- **WHEN** the user runs `mu device get laptop keys.alt+right` and `mu device get laptop keys.alt+right --json` for the device `laptop`
+- **THEN** the first output is `world-next` and a line end, and the object of the second one holds `source` `default`
+
+#### Scenario: A layout that does not exist
+- **GIVEN** no layout has the name `gone`, and the settings file of the device `laptop` holds `layout = "gone"`
+- **WHEN** the user runs `mu device get laptop layout`
+- **THEN** stdout is `default` and a line end, the exit status is 0, and stderr contains `gone`
+
 #### Scenario: Bad settings
 - **GIVEN** `clients/global.toml` holds `echo = "show"`, and the settings file of the device `laptop` holds `echo = "loud"`
 - **WHEN** the user runs `mu device get laptop echo`
 - **THEN** stdout is `show` and a line end, the exit status is 0, and stderr contains the path of the settings file of `laptop`
 
 ### Requirement: get says that a field has no value
-IF no layer and no default gives the field a value, THEN `get` SHALL print nothing to stdout, name the field on stderr and exit with status 1.
+IF no layer and no default gives the field a value that the server uses, THEN `get` SHALL print nothing to stdout, name the field on stderr and exit with status 1.
 
 #### Scenario: A key with no binding
 - **GIVEN** no layer and no default binds the key `ctrl+alt+y`
 - **WHEN** the user runs `mu device get laptop keys.ctrl+alt+y` for the device `laptop`
 - **THEN** stdout is empty, stderr contains `keys.ctrl+alt+y`, and the exit status is 1
+
+#### Scenario: A world entry with a layout that does not exist
+- **GIVEN** no layout has the name `gone`, and the settings file of the device `laptop` holds `"alpha/aria" = "gone"` in `[world-layouts]`
+- **WHEN** the user runs `mu device get laptop world-layouts.alpha/aria`
+- **THEN** stdout is empty, stderr contains `gone`, and the exit status is 1
 
 ### Requirement: get prints the source with --json
 With `--json`, `get` SHALL print one object with the keys `field`, `value` and `source`. `value` SHALL be a JSON string, number, boolean or array. `source` SHALL be the path of the file of the layer from `clients/` on, or `default`.
@@ -156,6 +171,11 @@ IF the settings already hold the value of `set`, or do not hold the field of `un
 - **GIVEN** the settings of the device `laptop` hold `echo = 'hide'` with single quotes
 - **WHEN** the user runs `mu device set laptop echo hide`, and then `mu device unset laptop echo` two times
 - **THEN** the three outputs are `laptop: not changed`, `laptop: saved` and `laptop: not changed`, each with a line end, and each exit status is 0
+
+#### Scenario: No settings
+- **GIVEN** the device `laptop` has no settings
+- **WHEN** the user runs `mu device unset laptop echo`
+- **THEN** stdout is `laptop: not changed` and a line end, the exit status is 0, and `laptop` still has no settings
 
 ### Requirement: Two changes at the same time both stay
 The server SHALL apply each `set` and each `unset` to the settings as they are at the time of the write, so that no change removes another one.
