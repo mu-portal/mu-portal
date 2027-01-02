@@ -9,8 +9,8 @@ use clap::{Args, Subcommand};
 use mu_client::ConfigScope;
 use mu_config::theme::{FIELDS, Part, THEME_TABLE};
 use mu_config::{
-    DeviceName, EditorCounts, EditorTarget, FIELD_PATHS, KeyContext, Kind, Os, REPORT, STORE,
-    SeenRules, TimeDividers, WORLD_LAYOUTS_TABLE, Ways, filter, keyed_path,
+    DeviceName, EditorCounts, EditorTarget, FIELD_PATHS, Field, KeyContext, Kind, Os, REPORT,
+    STORE, SeenRules, TimeDividers, WORLD_LAYOUTS_TABLE, Ways, filter, keyed_path,
 };
 use mu_proto as proto;
 
@@ -39,18 +39,38 @@ enum ConfigCommand {
         /// The name of the surface of the client, or <device>#<surface>. The default is no surface
         #[arg(long, value_name = "NAME", conflicts_with = "device")]
         surface: Option<String>,
-        /// The kind of the client
-        #[arg(long, default_value = "tui")]
-        kind: String,
-        /// The OS of the client: macos or linux. The default is the OS of this machine
-        #[arg(long)]
-        os: Option<String>,
+        #[command(flatten)]
+        client: ClientArgs,
     },
     /// Ask the server to read its configuration directory again
     Reload {
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
+}
+
+/// The client whose configuration a verb shows.
+#[derive(Clone, Debug, Args)]
+pub(crate) struct ClientArgs {
+    /// The kind of the client
+    #[arg(long, default_value = "tui")]
+    kind: String,
+    /// The OS of the client: macos or linux. The default is the OS of this machine
+    #[arg(long)]
+    os: Option<String>,
+}
+
+impl ClientArgs {
+    /// The kind and the OS of the client.
+    ///
+    /// # Errors
+    ///
+    /// The text of an unknown kind or OS.
+    pub(crate) fn parsed(&self) -> Result<(Kind, Os), String> {
+        let kind = Kind::parse(&self.kind).map_err(|error| error.to_string())?;
+        let os = self.os.as_deref().map_or(Ok(Os::current()), Os::parse);
+        Ok((kind, os.map_err(|error| error.to_string())?))
+    }
 }
 
 const VERB: &str = "config";
@@ -66,15 +86,8 @@ pub fn run(args: &ConfigVerbArgs) -> ExitCode {
             bootstrap,
             device,
             surface,
-            kind,
-            os,
-        } => show(
-            bootstrap,
-            device.as_deref(),
-            surface.as_deref(),
-            kind,
-            os.as_deref(),
-        ),
+            client,
+        } => show(bootstrap, device.as_deref(), surface.as_deref(), client),
         ConfigCommand::Reload { bootstrap } => reload(bootstrap),
     };
     result.unwrap_or_else(|error| fail(&error))
@@ -84,18 +97,14 @@ fn show(
     bootstrap: &BootstrapArgs,
     device: Option<&str>,
     surface: Option<&str>,
-    kind: &str,
-    os: Option<&str>,
+    client: &ClientArgs,
 ) -> Result<ExitCode, String> {
     let server = bootstrap.server()?;
     let device = device
         .map(DeviceName::new)
         .transpose()
         .map_err(|error| error.to_string())?;
-    let kind = Kind::parse(kind).map_err(|error| error.to_string())?;
-    let os = os
-        .map_or(Ok(Os::current()), Os::parse)
-        .map_err(|error| error.to_string())?;
+    let (kind, os) = client.parsed()?;
     let reply = remote::run(&server, async |client| {
         let scope = match (&device, surface) {
             (Some(device), _) => ConfigScope::Device(device.as_str()),
@@ -195,11 +204,60 @@ pub fn restart_lines(restart: &[String]) -> String {
     })
 }
 
+/// The name of the source of the field at `path` in `reply`.
+fn source<'a>(reply: &'a proto::GetClientConfigResponse, path: &str) -> &'a str {
+    reply.sources.get(path).map_or("default", String::as_str)
+}
+
+/// The bindings of each key context in `reply`.
+fn bindings(reply: &proto::GetClientConfigResponse) -> [(KeyContext, &[proto::Binding]); 5] {
+    [
+        (KeyContext::Panes, &reply.bindings),
+        (KeyContext::Modal, &reply.modal_bindings),
+        (KeyContext::Completion, &reply.completion_bindings),
+        (KeyContext::Arrange, &reply.arrange_bindings),
+        (KeyContext::Confirm, &reply.confirm_bindings),
+    ]
+}
+
+/// The value of `field` in `reply` and the name of its source, or none for a field that has no
+/// value there.
+#[must_use]
+pub fn field_in<'a>(
+    reply: &'a proto::GetClientConfigResponse,
+    field: &Field,
+) -> Option<(toml::Value, &'a str)> {
+    let string = |text: &str| toml::Value::String(text.to_owned());
+    let (value, path) = match field {
+        Field::Plain(path) => (plain_value(reply, path)?, (*path).to_owned()),
+        Field::Theme(part, name) => {
+            let key = format!("{}.{name}", part.name());
+            let value = reply.theme.get(&key)?.parse().ok()?;
+            (value, format!("{THEME_TABLE}.{key}"))
+        }
+        Field::WorldLayout(key) => {
+            let mut entries = reply.world_layouts.iter();
+            let entry = entries.find(|entry| entry.key == key.as_str())?;
+            let path = keyed_path(WORLD_LAYOUTS_TABLE, &entry.key);
+            (string(&entry.name), path)
+        }
+        Field::Key(context, _) => {
+            let (_, bindings) = bindings(reply)
+                .into_iter()
+                .find(|each| each.0 == *context)?;
+            let binding = bindings
+                .iter()
+                .find(|binding| field.has_key(&binding.key))?;
+            (string(&binding.entry), context.path(&binding.key))
+        }
+    };
+    Some((value, source(reply, &path)))
+}
+
 /// The value of the field at `path` of [`FIELD_PATHS`] in `reply`, as TOML, or none for a path
 /// that the reply does not carry. A table that a server of an older build does not send has its
 /// default values.
-#[must_use]
-pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option<toml::Value> {
+fn plain_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option<toml::Value> {
     let list = |names: &[String]| {
         toml::Value::Array(names.iter().cloned().map(toml::Value::String).collect())
     };
@@ -271,17 +329,10 @@ fn key_part(key: &str) -> String {
 /// the tab is written as U+FFFD.
 #[must_use]
 pub fn render(reply: &proto::GetClientConfigResponse) -> String {
-    let source = |path: &str| {
-        reply
-            .sources
-            .get(path)
-            .map_or("default", String::as_str)
-            .to_owned()
-    };
     let mut text = format!("# revision {}\n", reply.revision);
     for path in FIELD_PATHS {
-        if let Some(value) = field_value(reply, path) {
-            let _ = writeln!(text, "{path} = {value} # {}", source(path));
+        if let Some((value, source)) = field_in(reply, &Field::Plain(path)) {
+            let _ = writeln!(text, "{path} = {value} # {source}");
         }
     }
     // A dotted key is TOML only before the first table header, so these lines come before
@@ -292,15 +343,14 @@ pub fn render(reply: &proto::GetClientConfigResponse) -> String {
             text,
             "{WORLD_LAYOUTS_TABLE}.{} = {name} # {}",
             key_part(&entry.key),
-            source(&keyed_path(WORLD_LAYOUTS_TABLE, &entry.key))
+            source(reply, &keyed_path(WORLD_LAYOUTS_TABLE, &entry.key))
         );
     }
     for part in Part::ALL {
         for field in FIELDS {
-            let key = format!("{}.{field}", part.name());
-            if let Some(value) = reply.theme.get(&key) {
-                let path = format!("{THEME_TABLE}.{key}");
-                let _ = writeln!(text, "{path} = {value} # {}", source(&path));
+            let field = Field::Theme(part, field);
+            if let Some((value, source)) = field_in(reply, &field) {
+                let _ = writeln!(text, "{field} = {value} # {source}");
             }
         }
     }
@@ -315,13 +365,7 @@ pub fn render(reply: &proto::GetClientConfigResponse) -> String {
             let _ = writeln!(text, "#   {line}");
         }
     }
-    for (context, bindings) in [
-        (KeyContext::Panes, &reply.bindings),
-        (KeyContext::Modal, &reply.modal_bindings),
-        (KeyContext::Completion, &reply.completion_bindings),
-        (KeyContext::Arrange, &reply.arrange_bindings),
-        (KeyContext::Confirm, &reply.confirm_bindings),
-    ] {
+    for (context, bindings) in bindings(reply) {
         if !bindings.is_empty() {
             let _ = writeln!(text, "\n[{}]", context.table());
         }
@@ -331,7 +375,7 @@ pub fn render(reply: &proto::GetClientConfigResponse) -> String {
             let _ = writeln!(
                 text,
                 "{key} = {entry} # {}",
-                source(&context.path(&binding.key))
+                source(reply, &context.path(&binding.key))
             );
         }
     }

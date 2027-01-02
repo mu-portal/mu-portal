@@ -249,7 +249,7 @@ mod tests {
     }
 
     /// The broken rules of each request about a surface, whose ids are all `id`.
-    fn broken_surface_ids(id: &str) -> [Vec<String>; 6] {
+    fn broken_surface_ids(id: &str) -> [Vec<String>; 7] {
         let id = || id.to_owned();
         [
             broken(&ReportPresenceRequest {
@@ -276,6 +276,11 @@ mod tests {
                 id: id(),
                 ..Default::default()
             }),
+            broken(&SetSurfaceFieldRequest {
+                device_id: id(),
+                id: id(),
+                ..Default::default()
+            }),
             broken(&RemoveSurfaceRequest {
                 device_id: id(),
                 id: id(),
@@ -296,10 +301,11 @@ mod tests {
                 both(),
                 both(),
                 both(),
+                both(),
             ];
             assert_eq!(broken_surface_ids(id), expected);
         }
-        assert_eq!(broken_surface_ids(ID), [const { Vec::<String>::new() }; 6]);
+        assert_eq!(broken_surface_ids(ID), [const { Vec::<String>::new() }; 7]);
     }
 
     #[test]
@@ -409,6 +415,10 @@ mod tests {
                 id: name(),
                 ..Default::default()
             }),
+            broken(&SetDeviceFieldRequest {
+                id: name(),
+                ..Default::default()
+            }),
             broken(&RevokeDeviceRequest {
                 id: name(),
                 ..Default::default()
@@ -417,7 +427,7 @@ mod tests {
         let mut rules = vec![vec!["world_id: string.ulid".to_owned()]; 10];
         rules.push(vec!["current_world_id: string.ulid".to_owned()]);
         rules.push(vec!["positions[0].world_id: string.ulid".to_owned()]);
-        rules.extend(vec![vec!["id: string.ulid".to_owned()]; 4]);
+        rules.extend(vec![vec!["id: string.ulid".to_owned()]; 5]);
         assert_eq!(broken_ids.to_vec(), rules);
     }
 

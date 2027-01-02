@@ -64,21 +64,6 @@ def test_mise_names_no_identity(repo: Path, mise: dict[str, Any]) -> None:
     assert re.findall(r"^.*\bMU_SIGN_IDENTITY\b[\"']?\s*=.*", text, re.MULTILINE) == []
 
 
-def test_one_path_list_decides_the_skip(ci: Workflow) -> None:
-    filters = step_using(ci["jobs"]["affected"], "dorny/paths-filter")["with"]["filters"]
-    rust = yaml.safe_load(filters)
-    assert list(rust) == ["rust"]
-    every, *excluded = rust["rust"]
-    assert every == "**"
-    assert excluded
-    assert all(pattern.startswith("!") for pattern in excluded)
-
-    checkout = step_using(ci["jobs"]["rust"], "actions/checkout")["with"]
-    assert checkout["sparse-checkout"].splitlines() == ["/*", *excluded]
-    # In the other mode, git reads the patterns as directories.
-    assert checkout["sparse-checkout-cone-mode"] == "false"
-
-
 def test_ci_skips_rust_by_the_decision_only(ci: Workflow) -> None:
     """A missing answer is empty, so each `!=` keeps the job and macOS for it. The condition after
     `||` can only add macOS."""

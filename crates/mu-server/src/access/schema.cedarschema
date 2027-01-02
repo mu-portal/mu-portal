@@ -7,5 +7,6 @@ action "mu.v1.ViewService", "mu.v1.PlayService", "mu.v1.LayoutService",
        "mu.v1.DeviceService", "mu.v1.PairingService",
        "mu.v1.SurfaceService/OpenSurface", "mu.v1.SurfaceService/ListSurfaces",
        "mu.v1.SurfaceService/RenameSurface", "mu.v1.SurfaceService/GetSurfaceSettings",
-       "mu.v1.SurfaceService/SaveSurfaceSettings", "mu.v1.SurfaceService/RemoveSurface"
+       "mu.v1.SurfaceService/SaveSurfaceSettings", "mu.v1.SurfaceService/SetSurfaceField",
+       "mu.v1.SurfaceService/RemoveSurface"
   appliesTo { principal: Caller, resource: Server };

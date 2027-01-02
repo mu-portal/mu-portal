@@ -6,6 +6,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::default_keys::default_keys;
 use crate::entries::{
     ARRANGE_TABLE, ArgUse, COMPLETION_TABLE, CONFIRM_TABLE, EntryName, KeyContext, MODAL_TABLE,
     WORLD_ENTRIES,
@@ -240,6 +241,23 @@ pub struct KeyTables {
 }
 
 impl KeyTables {
+    /// The default keys of each context, each with its canonical name.
+    #[must_use]
+    pub fn defaults() -> Self {
+        let mut tables = Self::default();
+        for context in KeyContext::ALL {
+            *tables.of_mut(context) = default_keys()
+                .of(context)
+                .map(|(sequence, entry, arg)| {
+                    let value =
+                        arg.map_or_else(|| entry.to_owned(), |arg| format!("{entry} {arg}"));
+                    (sequence.to_string(), value)
+                })
+                .collect();
+        }
+        tables
+    }
+
     /// The bindings of `context`.
     #[must_use]
     pub const fn of(&self, context: KeyContext) -> &BTreeMap<String, String> {
@@ -642,8 +660,8 @@ impl Default for EditorTarget {
 }
 
 impl ClientLayer {
-    /// The built-in values: each field of [`FIELD_PATHS`] set, the built-in theme, and no
-    /// binding.
+    /// The built-in values: each field of [`FIELD_PATHS`] set, the built-in theme, and the
+    /// default keys.
     #[must_use]
     pub fn defaults() -> Self {
         let seen = SeenRules::default();
@@ -689,7 +707,7 @@ impl ClientLayer {
                 no_target: Some(NO_TARGET_DEFAULT.to_owned()),
                 draft_mark: Some(DRAFT_MARK_DEFAULT.to_owned()),
             }),
-            keys: None,
+            keys: Some(KeyTables::defaults().to_keys()),
             world_layouts: None,
             theme: Some(Theme::builtin().to_table()),
         }
@@ -960,6 +978,32 @@ fn split_value(value: &str) -> (&str, Option<&str>) {
 pub fn world_of_binding(value: &str) -> Option<&str> {
     let (name, arg) = split_value(value);
     arg.filter(|_| WORLD_ENTRIES.contains(&name))
+}
+
+/// The entries that leave arrange mode.
+const LEAVES: [&str; 3] = ["arrange-save", "arrange-cancel", "client-quit"];
+
+/// The entries that answer a question: yes, and no.
+pub const ANSWERS: [&str; 2] = ["modal-run", "modal-close"];
+
+/// Why a client cannot use `table`, the bindings of `context` after the merge with the default
+/// keys, or none. An arrange table needs a key or a wheel step that leaves the mode, and a confirm
+/// table needs a key for each of the two answers. The default keys then apply.
+#[must_use]
+pub fn no_way_out(context: KeyContext, table: &BTreeMap<String, String>) -> Option<String> {
+    let is_bound = |name: &&str| table.values().any(|value| split_value(value).0 == *name);
+    match context {
+        KeyContext::Arrange if !LEAVES.iter().any(is_bound) => Some(format!(
+            "keys.arrange binds no key to {}, {} or {}, so arrange mode uses its default keys",
+            LEAVES[0], LEAVES[1], LEAVES[2]
+        )),
+        KeyContext::Confirm if !ANSWERS.iter().all(is_bound) => Some(format!(
+            "keys.confirm binds no key to {} or no key to {}, so the box of a quit uses its \
+             default keys",
+            ANSWERS[0], ANSWERS[1]
+        )),
+        _ => None,
+    }
 }
 
 /// The name of the entry that starts a leader sequence.

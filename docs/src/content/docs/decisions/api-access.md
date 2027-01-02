@@ -35,9 +35,9 @@ Each service of the API needs one scope, except `SurfaceService`. So the scope o
 | `WorldService` | `owner` | `AddWorld`, `RemoveWorld`, `RenameWorld` |
 | `SecretService` | `owner` | `GetSecretStore`, `SetWorldPassword`, `SetServerSecret`, `ListServerSecrets`, `RemoveServerSecret`, `CheckSecret` |
 | `ServerService` | `owner` | `StopServer`, `RestartServer`, `MigrateConfig`, `BackupJournal`, `RestoreJournal` |
-| `DeviceService` | `owner` | `ListDevices`, `RenameDevice`, `GetDeviceSettings`, `SaveDeviceSettings`, `RevokeDevice` |
+| `DeviceService` | `owner` | `ListDevices`, `RenameDevice`, `GetDeviceSettings`, `SaveDeviceSettings`, `SetDeviceField`, `RevokeDevice` |
 | `SurfaceService` | `play` | `OpenSurface` |
-| `SurfaceService` | `owner` | `ListSurfaces`, `RenameSurface`, `GetSurfaceSettings`, `SaveSurfaceSettings`, `RemoveSurface` |
+| `SurfaceService` | `owner` | `ListSurfaces`, `RenameSurface`, `GetSurfaceSettings`, `SaveSurfaceSettings`, `SetSurfaceField`, `RemoveSurface` |
 | `PairingService` | `owner`, and only on the host | `OpenPairing`, `AnswerPairing` |
 
 ### Some calls work only on the host

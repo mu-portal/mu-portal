@@ -17,6 +17,12 @@ struct Changed {
     file: TempPath,
 }
 
+/// The line that says whether the settings of `name` changed.
+pub(crate) fn saved_line(name: &str, changed: bool) -> String {
+    let what = if changed { "saved" } else { "not changed" };
+    format!("{name}: {what}\n")
+}
+
 /// Opens `settings`, the settings of `name`, in the editor of the person, and gives a changed text to
 /// `save`. Gives the line that says what happened.
 ///
@@ -32,10 +38,10 @@ pub(crate) async fn edit_settings(
     // meanwhile.
     let edited = tokio::task::block_in_place(|| edit(settings.unwrap_or_default()))?;
     let Some(changed) = edited else {
-        return Ok(format!("{name}: not changed\n"));
+        return Ok(saved_line(name, false));
     };
     match save(&changed.text).await {
-        Ok(()) => Ok(format!("{name}: saved\n")),
+        Ok(()) => Ok(saved_line(name, true)),
         Err(error) => Err(kept(changed.file, &error)),
     }
 }

@@ -235,6 +235,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "thiserror",
             "tokio",
             "tokio-util",
+            "toml",
             "toml_edit",
             "tower-service",
             "tracing",

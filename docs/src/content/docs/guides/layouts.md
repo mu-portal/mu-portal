@@ -534,7 +534,7 @@ A command that chooses a layout changes only the [surface](/guides/client/#the-s
 
 Commas or spaces separate the patterns of `/output-set` and `/quiet-set`.
 
-No command in the client removes the layout that `/layout-use` chose. To show the layout of the device again, run `mu surface edit <name>` in a shell and delete the line `layout`. An entry of `[world-layouts]` in the same settings still gives its world or its game another layout, so delete that entry too. `/layout-forget` removes the entry of the current world.
+No command in the client removes the layout that `/layout-use` chose. To show the layout of the device again, run `mu surface unset <name> layout` in a shell. An entry of `[world-layouts]` in the same settings still gives its world or its game another layout, so remove that entry too, for example with `mu surface unset <name> world-layouts.alpha/aria`. `/layout-forget` removes the entry of the current world.
 
 The layout on the screen can change just before you press Enter, for example because another client saved it. A command that changes or saves the layout then changes nothing, because its line numbers and its blocks belong to the old layout. A notice says `the layout on the screen changed first, so this command changed nothing`. Your command stays in the editor. Look at the new layout, correct the command if it needs it, and press Enter again. `/layout-use` names its layout, so it always runs.
 

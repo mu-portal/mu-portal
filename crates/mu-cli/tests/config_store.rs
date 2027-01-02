@@ -439,6 +439,52 @@ async fn an_unknown_key_context() {
     stderr_has(&show_dir(&dir).await, &["clients/global.toml", "editor"]);
 }
 
+/// The lines of the table `[name]` of `text`, the output of `mu config show`.
+fn table_of<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
+    let header = format!("[{name}]");
+    text.lines()
+        .skip_while(|line| *line != header)
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .filter(|line| !line.is_empty())
+        .collect()
+}
+
+#[tokio::test]
+async fn the_default_keys_show() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    let text = stdout(&output);
+    let panes = "\"alt+right\" = \"world-next\" # default";
+    let arrange = "\"esc\" = \"arrange-cancel\" # default";
+    assert!(
+        table_of(&text, "keys").contains(&panes)
+            && table_of(&text, "keys.arrange").contains(&arrange)
+            && text.parse::<toml::Table>().is_ok(),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn a_layer_binds_a_default_key() {
+    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"alt+right\" = \"none\"\n");
+    let text = stdout(&show_dir(&dir).await);
+    let mut lines = table_of(&text, "keys");
+    lines.retain(|line| line.contains("alt+right"));
+    assert_eq!(lines, ["\"alt+right\" = \"none\" # clients/global.toml"]);
+}
+
+#[tokio::test]
+async fn a_default_key_that_clashes_is_left_out() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"ctrl+g x\" = \"world-next\"\n",
+    );
+    let text = stdout(&show_dir(&dir).await);
+    let keys = table_of(&text, "keys");
+    let starts = |start: &str| keys.iter().any(|line| line.starts_with(start));
+    assert!(starts("\"ctrl+g x\"") && !starts("\"ctrl+g\" ="), "{text}");
+}
+
 #[tokio::test]
 async fn the_source_of_an_arrange_key() {
     let dir = ConfigDir::empty().file(HOST_FILE, "[keys.arrange]\n\"q\" = \"arrange-cancel\"\n");
@@ -462,15 +508,17 @@ async fn the_layer_stays_good() {
     );
     let output = show_dir(&dir).await;
     let text = stdout(&output);
-    let table = text.find("\n[keys.arrange]\n").unwrap_or(usize::MAX);
-    let line = "\n\"ctrl+s\" = \"none\" # clients/global.toml\n";
+    let line = "\"ctrl+s\" = \"arrange-save\" # default";
     assert!(
-        output.status.success() && text.find(line).is_some_and(|at| at > table),
+        output.status.success() && table_of(&text, "keys.arrange").contains(&line),
         "{text}\n{}",
         support::ended(&output)
     );
     let stderr = stderr(&output);
-    assert!(!stderr.contains("clients/global.toml"), "{stderr}");
+    assert!(
+        stderr.contains("keys.arrange") && !stderr.contains("clients/global.toml"),
+        "{stderr}"
+    );
 }
 
 #[tokio::test]
@@ -532,15 +580,17 @@ async fn a_layer_with_no_key_that_cancels_stays_good() {
     );
     let output = show_dir(&dir).await;
     let text = stdout(&output);
-    let table = text.find("\n[keys.confirm]\n").unwrap_or(usize::MAX);
-    let line = "\n\"esc\" = \"none\" # clients/global.toml\n";
+    let line = "\"esc\" = \"modal-close\" # default";
     assert!(
-        output.status.success() && text.find(line).is_some_and(|at| at > table),
+        output.status.success() && table_of(&text, "keys.confirm").contains(&line),
         "{text}\n{}",
         support::ended(&output)
     );
     let stderr = stderr(&output);
-    assert!(!stderr.contains("clients/global.toml"), "{stderr}");
+    assert!(
+        stderr.contains("keys.confirm") && !stderr.contains("clients/global.toml"),
+        "{stderr}"
+    );
 }
 
 #[tokio::test]
@@ -602,9 +652,15 @@ async fn two_names_of_one_key_in_two_layers() {
         .file(HOST_FILE, "[keys]\n\"shift+ctrl+z\" = \"none\"\n");
     let output = show_dir(&dir).await;
     let text = stdout(&output);
-    let bindings: Vec<&str> = text.lines().filter(|line| line.starts_with('"')).collect();
+    let mut bindings = table_of(&text, "keys");
+    bindings.retain(|line| line.contains("ctrl+z") || line.contains("ctrl+shift+z"));
     assert!(
-        bindings == [&of_host("\"ctrl+shift+z\" = \"none\"")] && stderr(&output).is_empty(),
+        bindings
+            == [
+                &of_host("\"ctrl+shift+z\" = \"none\""),
+                "\"ctrl+z\" = \"editor-undo\" # default"
+            ]
+            && stderr(&output).is_empty(),
         "{bindings:?}"
     );
 }
@@ -1707,7 +1763,9 @@ fn mu_config_show_has_a_value_for_each_field_path() {
     let missing: Vec<&str> = mu_config::FIELD_PATHS
         .iter()
         .copied()
-        .filter(|path| mu_cli::config_verb::field_value(&reply, path).is_none())
+        .filter(|path| {
+            mu_cli::config_verb::field_in(&reply, &mu_config::Field::Plain(path)).is_none()
+        })
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
 }

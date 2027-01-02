@@ -7,7 +7,7 @@ sidebar:
 
 ## Decision
 
-Entire does four jobs in this project. It records the agent sessions, and it shows which sessions run. It reviews each push, and it holds the work item of the running work.
+Entire does four jobs in this project. It records the agent sessions, and it shows which sessions run. Its review agents read each pull request that changes one of their paths, and it holds the work item of the running work.
 
 - One trail of Entire tracks the work on one issue while the work runs. The lane makes the trail at the start of the work, and each later branch of the issue joins it. The issues and the GitHub Project keep the backlog and the order.
 - The findings of the review agents of Entire are a required step. No finding of Medium or higher is open before the label `review-ready`.

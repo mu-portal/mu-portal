@@ -5,7 +5,7 @@ sidebar:
   order: 12
 ---
 
-This guide tells which file of a release is for your system, how to install `mu` from it, and how to check that the file comes from the project. The files are on the [release page](https://github.com/mu-portal/mu-portal/releases) of the project. Before the first final version, that page can be empty. Homebrew and mise take the right file by themselves, and the page [Install](/start/install/) tells how to use them.
+This guide tells which file of a release is for your system, how to install `mu` from it, and how to check that the file comes from the project. The files are on the [release page](https://github.com/mu-portal/mu-portal/releases) of the project. Homebrew and mise take the right file by themselves, and the page [Install](/start/install/) tells how to use them.
 
 ## Choose a file
 
@@ -70,7 +70,7 @@ The proof names the repository, the workflow and the tag. It does not say these 
 
 - that the code has no error
 - that the project published the file, because the workflow makes the proof before its last checks
-- that the file is the newest one for its tag, because the owner can replace a test version under the same tag
+- that the release still exists, because the owner can remove a test version after its test
 
 So take the file from the release page only.
 

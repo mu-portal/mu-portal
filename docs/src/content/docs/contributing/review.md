@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-A pull request goes through the checks and the reviews of the project first. The review agents of Entire read each push, as the page [Entire](/contributing/entire/) says. CodeRabbit, a review service, reads the pull request last. Each CodeRabbit review counts against a limit and can cost money, so it must not run on work that still changes.
+A pull request goes through the checks and the reviews of the project first. A push starts each review agent of Entire whose paths the pull request changes, as the page [Entire](/contributing/entire/) says. CodeRabbit, a review service, reads the pull request last. Each CodeRabbit review counts against a limit and can cost money, so it must not run on work that still changes.
 
 ## The order of the steps
 
@@ -16,7 +16,7 @@ A pull request goes through the checks and the reviews of the project first. The
 5. Handle [the findings of Entire](/contributing/entire/#the-findings), from its presets and from [the custom agents](/contributing/entire/#the-custom-agents).
 6. Mark the pull request ready, as [the ready point](/contributing/entire/#the-ready-point) says, and wait until the check `ci-ok` passes.
 7. If the pull request gets a CodeRabbit review, add the label `review-ready`.
-8. Handle the findings of CodeRabbit. Then handle the findings of Entire one more time.
+8. Handle the findings of CodeRabbit. Wait until the review agents of Entire are done with the last push, and handle their findings one more time.
 9. Give the owner [the ready report](/contributing/entire/#the-ready-report). The owner merges. An agent never merges, and never arms the auto-merge of GitHub.
 
 Work with no issue has no trail to make. Open its pull request after step 4, and Entire makes a trail for it.
@@ -34,7 +34,7 @@ Any other pull request gets one only if the owner asks for it. This includes the
 The label `review-ready` starts the review. The agent that works on the pull request adds it when all of these are true:
 
 - `ci-ok` passed on the latest commit.
-- The implementation review and the suite review are done, and you handled their findings.
+- The suite review is done, and for an OpenSpec change also the implementation review, and you handled their findings.
 - No finding of Entire of Medium or higher is open on the trail of the pull request.
 - You plan no more pushes.
 
@@ -75,7 +75,7 @@ The rules of `main` need a resolved state for each thread. A pull request of the
 
 The project compares the reviewers for five pull requests, so that the owner can decide which reviews to keep. If a pull request implements an OpenSpec change and merges after this rule starts, it counts.
 
-One issue with the label `kind:decision` holds the record. After the merge of each such pull request, its lane writes one comment there. The comment has one line for each reviewer: the presets of Entire, each custom agent of Entire, and CodeRabbit. Each line holds three values:
+One issue with the label `kind:decision` holds the record. Find it with `gh issue list --label kind:decision --search "Entire in:title"`. After the merge of each such pull request, its lane writes one comment there. The comment has one line for each reviewer: the presets of Entire, each custom agent of Entire, and CodeRabbit. Each line holds three values:
 
 - the number of findings of the reviewer
 - the number of those findings that the code showed to be right

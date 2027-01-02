@@ -1,0 +1,6 @@
+schema: spec-driven-reviewed
+created: 2027-01-01
+goal: "A person or a program reads, sets and removes one setting of a device or
+  of a surface with one command and one call of the server: mu device get, set
+  and unset, and the same three verbs of mu surface. Each comment and each other
+  setting stays."

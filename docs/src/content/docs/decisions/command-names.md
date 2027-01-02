@@ -113,6 +113,9 @@ A rule that a test checks holds for each later command. The dictionary is in cod
 | `mu device list`, `mu device show` | The host, or a device with the scope `owner` | Shows each device, or one device with its settings | The noun comes first, as in the client commands |
 | `mu device rename` | The host, or a device with the scope `owner` | Gives a device another name | It is the verb of `mu world rename` |
 | `mu device edit` | The host, or a device with the scope `owner` | Opens the settings of a device in the editor of the person | "Edit" says that an editor opens |
+| `mu device get` | The host, or a device with the scope `owner` | Prints the value that a client of a device has for one field | "Get", "set" and "unset" are the common words for one setting, as in `git config` |
+| `mu device set` | The host, or a device with the scope `owner` | Sets one field in the settings of a device | It is the pair of `get` |
+| `mu device unset` | The host, or a device with the scope `owner` | Takes one field out of the settings of a device | "Unset" takes back a `set`, so the value of an earlier layer applies again. `remove` is the verb that deletes a whole world or surface |
 | `mu device revoke` | The host, or a device with the scope `owner` | Removes a paired device and its settings | "Revoke" says that the access ends, also for an open connection |
 
 `leave` and `revoke` are different things. `leave` changes only the device, and the server still accepts the key of the device. `revoke` changes only the server, and the device still has the server in its list.
@@ -126,6 +129,7 @@ The verbs of `mu surface` take their names from the verbs of `mu device`, so one
 | `mu surface list`, `mu surface show` | Shows each [surface](/glossary/#surface), or one surface with its settings | They are the verbs of `mu device` |
 | `mu surface rename` | Gives a surface another name | It is the verb of `mu device rename` |
 | `mu surface edit` | Opens the settings of a surface in the editor of the person | It is the verb of `mu device edit` |
+| `mu surface get`, `mu surface set`, `mu surface unset` | Prints, sets or removes one field of the settings of a surface | They are the verbs of `mu device` |
 | `mu surface remove` | Deletes a surface that no client runs, and its settings | It is the verb of `mu world remove`. "Revoke" ends an access, and a surface gives none |
 
 No verb makes a surface, because the first start of a client with a new name makes it. The flag that names a surface is `--surface` for each verb that has such a flag. A verb of `mu surface` takes the name as its argument.

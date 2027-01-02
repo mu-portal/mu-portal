@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use mu_config::{
     Binding, ENTRY_NAMES, Key, KeyContext, KeyName, KeySequence, KeyTables, KeyValue, Modifiers,
-    Step, check_keys, default_keys, drop_shadowed, key_tables, parse_default_keys,
+    Step, check_keys, default_keys, drop_shadowed, key_tables, no_way_out, parse_default_keys,
 };
 use proptest::prelude::*;
 
@@ -437,6 +437,57 @@ fn the_default_keys_of_the_confirm_box() {
             bound("esc", "modal-close"),
         ]
     );
+}
+
+/// Why `table`, the default keys of `context` with `pairs` over them, is refused, or none.
+fn why_no_way_out(context: KeyContext, pairs: &[(&str, &str)]) -> Option<String> {
+    let mut table = KeyTables::defaults().of(context).clone();
+    table.extend(
+        pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned())),
+    );
+    no_way_out(context, &table)
+}
+
+#[test]
+fn a_confirm_table_needs_a_key_for_each_answer() {
+    let confirm = KeyContext::Confirm;
+    for pairs in [
+        &[("esc", "none"), ("y", "modal-run")][..],
+        &[("enter", "none"), ("space", "none")],
+    ] {
+        let why = why_no_way_out(confirm, pairs).unwrap_or_default();
+        for part in ["keys.confirm", "modal-run", "modal-close"] {
+            assert!(why.contains(part), "{part}: {why}");
+        }
+    }
+    assert_eq!(why_no_way_out(confirm, &[("space", "none")]), None);
+}
+
+#[test]
+fn an_arrange_table_needs_a_key_or_a_wheel_step_that_leaves() {
+    let arrange = KeyContext::Arrange;
+    let none = ["ctrl+s", "esc", "ctrl+c", "ctrl+d"].map(|key| (key, "none"));
+    let why = why_no_way_out(arrange, &none).unwrap_or_default();
+    for part in [
+        "keys.arrange",
+        "arrange-save",
+        "arrange-cancel",
+        "client-quit",
+    ] {
+        assert!(why.contains(part), "{part}: {why}");
+    }
+    assert_eq!(why_no_way_out(arrange, &none[..2]), None);
+    let wheel = [&none[..], &[("wheel-down", "arrange-cancel")]].concat();
+    assert_eq!(why_no_way_out(arrange, &wheel), None);
+}
+
+#[test]
+fn the_other_tables_need_no_way_out() {
+    for context in [KeyContext::Panes, KeyContext::Modal, KeyContext::Completion] {
+        assert_eq!(no_way_out(context, &BTreeMap::new()), None);
+    }
 }
 
 #[test]

@@ -221,6 +221,9 @@ Such a client starts with the first world and the layout of the device. It canno
 | `mu surface show <name>` | The line of one surface, and its settings |
 | `mu surface rename <old> <new>` | Gives a surface another name, also while a client runs it. The surface keeps its layout and its current world |
 | `mu surface edit <name>` | Opens the settings of a surface in your editor |
+| `mu surface get <name> <field>` | The value that a client of the surface has for one field |
+| `mu surface set <name> <field> <value>` | Sets one field in the settings of a surface |
+| `mu surface unset <name> <field>` | Removes one field from the settings of a surface |
 | `mu surface remove <name>` | Removes a surface and its settings. The verb asks one question, and `--yes` skips it. A surface in use stays |
 
 ```text
@@ -250,7 +253,7 @@ The client configuration is in the directory `clients/` in the configuration dir
 | `clients/devices/<id>.toml` | Each client on the device with that id |
 | `clients/surfaces/<device id>/<surface id>.toml` | The client that runs the surface with that id |
 
-The last two layers are the settings of one device and the settings of one [surface](#the-surfaces-of-a-device). `mu device edit <name>` and `mu surface edit <name>` open them in your editor, so you do not need an id. The guide [Devices on other machines](/guides/devices/#change-the-settings-of-a-device) describes how the verbs save a text.
+The last two layers are the settings of one device and the settings of one [surface](#the-surfaces-of-a-device). `mu device edit <name>` and `mu surface edit <name>` open them in your editor, so you do not need an id. `mu device set` and `mu surface set` change one field with no editor. The guide [Devices on other machines](/guides/devices/#change-the-settings-of-a-device) describes how these verbs save, and how you name a field.
 
 The layers merge in this order, from first to last: the defaults, the global layer, the kind, the OS, the device and the surface. A field takes its value from the last layer that sets it. The tables `[keys]`, `[keys.modal]`, `[keys.completion]`, `[keys.arrange]` and `[keys.confirm]` merge key by key. So a later layer replaces the binding of each key that it names, and keeps the other bindings.
 
@@ -1260,7 +1263,7 @@ The slots of the pick entries follow the blocks in the order of the screen. Each
 
 A key with modifiers and no binding runs the binding of the same key with no modifiers, so Ctrl+A picks as `a` does. Bind the key to `none` to stop that. The arrange entries do not run as commands, and `[keys]` cannot bind them. If you bind a letter to another entry, that letter no longer picks its block. Its block then shows the next key of its pick entry, or no mark.
 
-Three entries leave the mode: `arrange-save`, `arrange-cancel` and `client-quit`. `arrange-save-as` also ends the mode when you accept its name, but this check does not count it. After the layers merge, one key or one step of the mouse wheel must run one of them. If none does, no key ends the mode. So the client refuses each binding of `[keys.arrange]`, and arrange mode uses its default keys. A warning notice names `keys.arrange` and the three entries. The layer stays good, so `mu config show` lists its bindings with no notice, and the other tables of the layer apply. The client makes this test again for each new configuration that it gets. So when you correct the table, the warning does not come again, and your bindings apply.
+Three entries leave the mode: `arrange-save`, `arrange-cancel` and `client-quit`. `arrange-save-as` also ends the mode when you accept its name, but this check does not count it. After the layers merge, one key or one step of the mouse wheel must run one of them. If none does, no key ends the mode. So the server does not use the table `[keys.arrange]` of any layer, and arrange mode has its default keys. A warning notice in the client names `keys.arrange` and the three entries, and `mu config show` prints the same notice and the default keys. The layer stays good, so its other tables apply. The server makes this test again for each new configuration. So when you correct the table, the warning does not come again, and your bindings apply.
 
 ### The keys of the confirm box
 
@@ -1280,7 +1283,7 @@ If you bind a key of `client-quit` to `modal-run`, that key also confirms. With 
 
 A key with modifiers does not run the binding of the same key with no modifiers, so Shift+Enter does nothing. The table takes no key sequence and no step of the mouse wheel.
 
-After the layers merge, one key must run `modal-run`, and one key must run `modal-close`. If not, the client refuses each binding of `[keys.confirm]`, and the box uses its default keys. A warning notice names `keys.confirm` and the two entries. The layer stays good, as with `[keys.arrange]`.
+After the layers merge, one key must run `modal-run`, and one key must run `modal-close`. If not, the server does not use the table `[keys.confirm]` of any layer, and the box has its default keys. A warning notice names `keys.confirm` and the two entries. The layer stays good, as with `[keys.arrange]`.
 
 ### Default keys
 
@@ -1589,9 +1592,11 @@ mu config show
 
 This is the configuration of the device, with no settings of a [surface](#the-surfaces-of-a-device). To see the one of a surface, add its name, such as `--surface chat`. To see the one of another device, add `--device laptop`, or `--surface laptop#chat` for a surface of that device. You cannot give both flags.
 
-The first line is `# revision <text>`. A change to a layer of that client gives a new revision. The output is TOML. A comment after each field and each binding names the layer that set it, or `default`. The notices of the bad layers of that client go to stderr.
+The first line is `# revision <text>`. A change to a layer of that client gives a new revision. The output is TOML. A comment after each field and each binding names the layer that set it, or `default`. The output also lists each default key that no layer replaces. The notices of the bad layers of that client go to stderr.
 
 `mu config show` takes the flag `--server` with the same rules as `mu client`. If no device has the name of `--device`, it shows the configuration with no settings of a device, and stderr says so. If no surface has the name of `--surface`, it shows nothing and exits with status 1. The verb also takes `--kind`, with the default `tui`, and `--os`, with the default of the machine. It never starts a server. If no server answers, it exits with status 1, and the error names the URL.
+
+To see one field and not all of them, use `mu device get` or `mu surface get`. The guide [Devices on other machines](/guides/devices/#change-one-setting) describes them.
 
 ## Reload the configuration
 

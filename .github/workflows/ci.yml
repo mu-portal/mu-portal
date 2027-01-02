@@ -70,8 +70,7 @@ jobs:
           predicate-quantifier: some-with-excludes
           # The output `rust_files` holds the changed files outside the skipped paths.
           list-files: json
-          # `rust` is each file outside the skipped paths. The checkout of the job rust holds the
-          # same paths.
+          # `rust` is each file outside the skipped paths.
           filters: |
             rust:
               - '**'
@@ -165,32 +164,9 @@ jobs:
               const processors = require('node:os').availableParallelism()
               core.exportVariable('NEXTEST_TEST_THREADS', String(2 * processors))
             }
-      # The skipped files are not here, so a Rust test that opens one of them fails. Write such a
-      # test in Python in scripts/, because the list has no exceptions. A test that lists a directory
-      # with skipped files can pass without the missing files.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !openspec/**
-            !architecture/**
-            !docs/**
-            !.changes/**
-            !scripts/**
-            !packaging/**
-            !.github/rulesets/**
-            !.github/workflows/games*.yml
-            !.github/workflows/release*.yml
-            !.github/workflows/site.yml
-            !.github/zizmor.yml
-            !hk.pkl
-            !renovate.json
-            !dist-workspace.toml
-            !.changie.yaml
-            !pytest.toml
-            !**/*.md
       # The volume holds the Rust files, with `target`, and the tools of mise. It comes after the
       # checkout, which would remove `target`, and before the tool install.
       - uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
