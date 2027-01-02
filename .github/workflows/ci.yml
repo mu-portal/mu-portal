@@ -186,8 +186,8 @@ jobs:
           version: v2026.12.21
           cache: ${{ steps.cache.outputs.kind != 'namespace' }}
       # The cache below does not key on the release of the system, and build scripts of a newer
-      # system can fail on an older one. It also does not key on the build profiles in the root
-      # Cargo.toml, and it never replaces the files of a key that exists.
+      # system can fail on an older one. It reads the Cargo.toml of each crate, but not the root one
+      # with the build profiles. It never replaces the files of a key that exists.
       - run: mise run ci:cache-key
         id: key
         if: steps.cache.outputs.kind != 'namespace'
