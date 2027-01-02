@@ -2866,7 +2866,8 @@ mod tests {
         let (old, new) = (bryn.clone(), gil.clone());
         let parts = Parts::over(ImagesMode::Off, 16, |journal| {
             Arc::new(RenamedAfterSearch { journal, old, new })
-        });
+        })
+        .await;
         let api = TestApi::serve(parts, Images::new(None), Some(Scope::Owner));
         api.record(&NewEvent {
             world: bryn.clone(),
@@ -2912,7 +2913,7 @@ mod tests {
     async fn each_refused_write_marks_its_span_with_the_world() {
         let logs = Logs::default();
         let _here = tracing::dispatcher::set_default(&logs.dispatch());
-        let parts = Parts::new(ImagesMode::Off, 16);
+        let parts = Parts::new(ImagesMode::Off, 16).await;
         let api = TestApi::serve(parts, Images::new(None), Some(Scope::Owner));
         let world = || "alpha/aria".to_owned();
         let layouts = api.client(proto::LayoutServiceClient::new);
@@ -2966,7 +2967,7 @@ mod tests {
     async fn a_layout_of_a_game_has_no_world_in_its_span() {
         let logs = Logs::default();
         let _here = tracing::dispatcher::set_default(&logs.dispatch());
-        let parts = Parts::new(ImagesMode::Off, 16);
+        let parts = Parts::new(ImagesMode::Off, 16).await;
         let choice = proto::UseLayoutRequest {
             key: "alpha".to_owned(),
             ..Default::default()

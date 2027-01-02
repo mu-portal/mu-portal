@@ -1,10 +1,10 @@
-# Spec Delta
+# settings-fields Specification
 
 ## Purpose
 
-A person or a program reads, sets and removes one field of the settings of a device or of a surface with one command, and each comment and each other field stays.
+A person or a program reads, sets and removes one field of the settings of a device or of a surface with one command, and each other field stays.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: The settings verbs take a name and the path of a field
 The settings verbs are `get`, `set` and `unset` of `mu device` and of `mu surface`. Each SHALL take a name and a path. A path SHALL be a field that `mu config show` prints, such as `echo`, or `theme.<part>.<field>`, `world-layouts.<key>`, `keys.<key>` or `keys.<context>.<key>`, with no quotes. IF no field has the path, or nothing has the name, THEN the verb SHALL name it on stderr, write nothing and exit with status 1.
@@ -97,7 +97,7 @@ With `--json`, `get` SHALL print one object with the keys `field`, `value` and `
 - **THEN** the two outputs are `hide` and `show`, each with a line end
 
 ### Requirement: set writes one field and keeps the rest
-`set` SHALL write the value of the field to the settings of the device or of the surface, and print `<name>: saved`. Each comment and each other field SHALL stay, also a comment on the line of the field. With no settings, the server SHALL make them. It SHALL then apply the settings as a reload does.
+`set` SHALL write the value of the field to the settings of the device or of the surface, and print `<name>: saved`. Each other field and each comment outside the value SHALL stay, also a comment on the line of the field. With no settings, the server SHALL make them. It SHALL then apply the settings as a reload does.
 
 #### Scenario: Comments
 - **GIVEN** the settings of the device `laptop` hold the lines `# my laptop`, `echo = "show" # loud enough` and `game-blink = true`
@@ -152,7 +152,7 @@ WHEN `mu device set` writes a field, it SHALL print the line `<surface> keeps it
 - **THEN** stdout is the two lines `laptop: saved` and `chat keeps its own echo`
 
 ### Requirement: unset removes one field and keeps the rest
-`unset` SHALL remove the field from the settings of the device or of the surface, and print `<name>: saved`. Each comment line, each table header and each other field SHALL stay. The value of an earlier layer, or else the default, SHALL then apply.
+`unset` SHALL remove the field from the settings of the device or of the surface, and print `<name>: saved`. Each comment line outside the removed value, each table header and each other field SHALL stay. The value of an earlier layer, or else the default, SHALL then apply.
 
 #### Scenario: The shared value applies again
 - **GIVEN** `clients/global.toml` holds `echo = "show"`, and the settings of the device `laptop` hold the lines `# quiet`, `echo = "hide"` and `game-blink = true`

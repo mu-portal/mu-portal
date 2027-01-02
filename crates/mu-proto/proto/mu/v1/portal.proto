@@ -207,9 +207,9 @@ service DeviceService {
   rpc SaveDeviceSettings(SaveDeviceSettingsRequest) returns (SaveDeviceSettingsResponse);
 
   // Sets or removes one field of the settings of a device and applies them. Each other field and
-  // each comment stays. A bad path, a bad value, a layout that does not exist and settings that are
-  // bad are `invalid_argument`. Settings that the server cannot read are `failed_precondition`. Each
-  // refusal writes nothing.
+  // each comment outside the value stays. A comment on a removed line goes with it. A bad path, a bad
+  // value, a layout that does not exist and settings that are bad are `invalid_argument`. Settings
+  // that the server cannot read are `failed_precondition`. Each refusal writes nothing.
   rpc SetDeviceField(SetDeviceFieldRequest) returns (SetDeviceFieldResponse);
 
   // Removes a paired device with its surfaces and the settings of each, and ends its connections.

@@ -4,6 +4,9 @@
 [settings]
 # The Rust release comes from rust-toolchain.toml, which rustup also reads.
 idiomatic_version_file_enable_tools = ["rust"]
+# Cargo builds a `cargo:` tool from the sources of crates.io, whose sums it checks. With binstall,
+# mise would take a built program.
+cargo.binstall = false
 
 [tools]
 actionlint = "1.7.12"
@@ -22,7 +25,7 @@ entire = "latest"
 "github:mitsuhiko/insta" = "1.49.0"
 # cargo-nextest. The tags of its releases start with the name of the program. An install fails if
 # GitHub has no attestation for the file.
-"github:nextest-rs/nextest" = { version = "0.9.154", version_prefix = "cargo-nextest-", attestations_since = "0.9.154" }
+"github:nextest-rs/nextest" = { version = "0.9.155", version_prefix = "cargo-nextest-", attestations_since = "0.9.154" }
 gitleaks = "8.30.1"
 hk = "2.19.0"
 node = "26.15.1"
@@ -41,6 +44,9 @@ zizmor = "1.34.0"
 
 [tasks.build]
 description = "Build mu, sign it on macOS and put it at target/local/mu, unless that file is up to date"
+# MU_VERSION is the number of the next release, which mu shows. Without a note, `changie next auto`
+# fails, so the next release is then a patch. A note that Changie cannot read stops the task.
+env = { MU_VERSION = '''{{ exec(command='cd "' ~ config_root ~ '" && if ls -A .changes/unreleased | grep -q "[.]yaml$"; then v=$(changie next auto --prerelease dev); else v=$(changie next patch --prerelease dev); fi && echo "${v#v}"') }}''' }
 # The rename to target/local/mu comes after each command that can end the task. So a failure
 # keeps the older file. The stamp of a placement is the sum of the built file, the identity and
 # the sum of the placed file. Each sum before the rename is a command of its own, so a failed sum
@@ -152,7 +158,7 @@ hk util check-conventional-commit "$title_file"
 '''
 
 [tasks."lint:changes"]
-description = "Check the change notes, that CHANGELOG.md matches the version files, and the version in Cargo.toml"
+description = "Check the change notes, and that CHANGELOG.md matches the version files"
 run = '''
 set -eu
 # Changie reads *.yaml only, so a note with another name is lost with no error. It reads a
@@ -178,21 +184,6 @@ for note in .changes/unreleased/* .changes/unreleased/.[!.]* .changes/unreleased
 done
 changie batch patch --dry-run > /dev/null
 changie merge --dry-run | diff - CHANGELOG.md
-# Between two releases, the version is a development version. So a release commit always changes
-# Cargo.toml, and CI runs the Rust check on both systems for it.
-version="$(yq -p toml -oy '.workspace.package.version' Cargo.toml)"
-latest="$(changie latest)"
-allowed="$latest"
-for part in patch minor major; do
-  allowed="$allowed $(changie next "$part" --prerelease dev)"
-done
-case " $allowed " in
-  *" v$version "*) ;;
-  *)
-    echo "Cargo.toml: the version $version is not the newest release or a development version after it. Allowed: $allowed" >&2
-    exit 1
-    ;;
-esac
 '''
 
 [tasks."lint:change-note"]
@@ -287,6 +278,30 @@ echo "version=$version" >> "$GITHUB_OUTPUT"
 [tasks."test:games"]
 description = "Run the live tests against real games in containers. Needs a Docker engine"
 run = "cargo nextest run -p mu-server --test live_games --locked --run-ignored only --profile games"
+
+[tasks."ci:file-times"]
+description = "Give each source file that did not change the time of its last build, so that Cargo builds only what changed"
+# A checkout gives every file a new time, and Cargo compares times. The times are in `target`,
+# because they are true only for the build output beside them. Clippy also reads the time of
+# Cargo.toml. The task walks links to the files, because timelord takes one directory and the
+# root holds `target`.
+# Cargo does not know the release of protoc, which makes the code of mu-proto. So with another
+# release, the task drops the times, and Cargo builds everything again.
+# mise installs timelord for this task only. renovate.json finds the release by the exact text of
+# the next line.
+tools = { "cargo:timelord-cli" = "3.0.1" }
+run = '''
+set -eu
+protoc="$(protoc --version)"
+if [ "$(cat target/file-times/protoc 2> /dev/null)" != "$protoc" ]; then
+  rm -rf target/file-times
+fi
+links="$(mktemp -d ./file-times.XXXXXX)"
+trap 'rm -rf "$links"' EXIT
+cp -Rl Cargo.toml crates "$links/"
+timelord sync --source-dir "$links" --cache-dir target/file-times
+printf '%s\n' "$protoc" > target/file-times/protoc
+'''
 
 [tasks.doc]
 description = "Build the API documentation with warnings as errors"

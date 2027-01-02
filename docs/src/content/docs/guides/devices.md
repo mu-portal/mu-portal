@@ -145,9 +145,9 @@ The path is the name of a field as `mu config show` prints it. For a field in a 
 | `mu device set laptop keys.ctrl+t world-next` | The key Ctrl+T in `[keys]` |
 | `mu device set laptop keys.modal.ctrl+t none` | The key Ctrl+T in `[keys.modal]` |
 
-A list has a comma between its entries, and `""` is the empty list. If a value has a space, put quotes around it for your shell, such as `"world-switch 2"`.
+A list has a comma between its entries, and `""` is the empty list. If a path or a value has a space, put quotes around the whole argument for your shell, such as `"keys.leader w n"` or `"world-switch 2"`.
 
-`set` keeps each comment and each other field of the settings. The server makes the same checks as for `mu device edit`. If it refuses the value, the settings stay as they were, and the error gives the reason. If a surface of the device has a value of its own for the field, the verb names that surface:
+`set` keeps each other field of the settings, and each comment outside the value. A comment inside a list goes with the old list. The server makes the same checks as for `mu device edit`. If it refuses the value, the settings stay as they were, and the error gives the reason. If a surface of the device has a value of its own for the field, the verb names that surface:
 
 ```text
 $ mu device set laptop echo hide
@@ -155,9 +155,9 @@ laptop: saved
 default keeps its own echo
 ```
 
-`mu device unset laptop echo` removes the field from the settings of the device. The value of an earlier layer, or else the default, then applies. If `set` or `unset` has nothing to change, it prints `laptop: not changed`, and the exit status is 0.
+`mu device unset laptop echo` removes the field from the settings of the device. A comment on the same line or inside the value goes with it, and each other comment stays. The value of an earlier layer, or else the default, then applies. If `set` or `unset` has nothing to change, it prints `laptop: not changed`, and the exit status is 0.
 
-`mu device get` prints the value that a client of the device has for one field, from whatever layer it comes. With `--json`, it also names the source: the file of the layer, or `default`.
+`mu device get` prints the value that a client of the device has for one field, from whatever layer it comes. It does not read the settings of a surface. If a surface has its own value for the field, `mu surface get` prints that value. With `--json`, it also names the source: the file of the layer, or `default`.
 
 ```text
 $ mu device get laptop echo
@@ -166,7 +166,7 @@ $ mu device get laptop keys.alt+right
 world-next
 ```
 
-The layers of a kind and of an OS also give values, so `get` takes `--kind` and `--os` as `mu config show` does. If the field has no value, such as a key with no binding, `get` prints nothing to stdout and exits with status 1.
+The layers of a kind and of an OS also give values, so `get` takes `--kind` and `--os` as `mu config show` does. Without `--os`, it uses the OS of the machine where you run the verb, not the OS of the device. If the field has no value, such as a key with no binding, `get` prints nothing to stdout and exits with status 1.
 
 `mu surface get`, `mu surface set` and `mu surface unset` do the same for the settings of one [surface](/guides/client/#list-and-change-the-surfaces).
 

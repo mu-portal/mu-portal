@@ -115,8 +115,12 @@ fn laptop(scope: Scope) -> Caller {
 }
 
 /// A served API whose callers have `scope`, or whose listener gives no caller.
-fn served(scope: Option<Scope>) -> TestApi {
-    TestApi::serve(Parts::new(ImagesMode::Off, 16), Images::new(None), scope)
+async fn served(scope: Option<Scope>) -> TestApi {
+    TestApi::serve(
+        Parts::new(ImagesMode::Off, 16).await,
+        Images::new(None),
+        scope,
+    )
 }
 
 /// The code and the message of a refusal.
@@ -151,7 +155,7 @@ fn the_policy_only_permits() {
 
 #[tokio::test]
 async fn each_call_is_in_one_table() {
-    let router = Arc::new(Parts::new(ImagesMode::Off, 16).api).calls();
+    let router = Arc::new(Parts::new(ImagesMode::Off, 16).await.api).calls();
     let mut served: Vec<String> = router.methods().map(|path| format!("/{path}")).collect();
     served.sort_unstable();
     let mut named = CALLS.map(|(path, _)| path);
@@ -239,6 +243,7 @@ async fn an_owner_device_opens_no_pairing() {
 #[tokio::test]
 async fn the_unix_socket_can_list_devices() {
     let answer = served(Some(Scope::Owner))
+        .await
         .client(proto::DeviceServiceClient::new)
         .list_devices(proto::ListDevicesRequest::default())
         .await
@@ -291,7 +296,7 @@ async fn a_rule_that_fails_is_an_error() {
 async fn a_request_with_no_caller_is_refused() {
     let logs = Logs::default();
     let _here = tracing::dispatcher::set_default(&logs.dispatch());
-    let api = served(None);
+    let api = served(None).await;
     let error = api
         .client(proto::ViewServiceClient::new)
         .list_worlds(proto::ListWorldsRequest::default())
@@ -318,6 +323,7 @@ async fn a_request_with_no_caller_is_refused() {
 #[tokio::test]
 async fn a_refusal_names_both_scopes() {
     let send = served(Some(Scope::Read))
+        .await
         .client(proto::PlayServiceClient::new)
         .send(a_send("hello"))
         .await
@@ -330,6 +336,7 @@ async fn a_refusal_names_both_scopes() {
         )
     );
     let stop = served(Some(Scope::Play))
+        .await
         .client(proto::ServerServiceClient::new)
         .stop_server(proto::StopServerRequest::default())
         .await
@@ -345,7 +352,7 @@ async fn a_refusal_names_both_scopes() {
 
 #[tokio::test]
 async fn a_header_does_not_raise_the_scope() {
-    let api = served(Some(Scope::Read));
+    let api = served(Some(Scope::Read)).await;
     let options = CallOptions::default()
         .with_header("authorization", "owner")
         .with_header("mu-scope", "owner");
@@ -359,7 +366,7 @@ async fn a_header_does_not_raise_the_scope() {
 
 #[tokio::test]
 async fn a_refused_stop_changes_nothing() {
-    let api = served(Some(Scope::Play));
+    let api = served(Some(Scope::Play)).await;
     let error = api
         .client(proto::ServerServiceClient::new)
         .stop_server(proto::StopServerRequest::default())
@@ -375,7 +382,7 @@ async fn a_refused_stop_changes_nothing() {
 
 #[tokio::test]
 async fn a_refusal_does_not_wait_for_the_body() {
-    let api = served(Some(Scope::Play));
+    let api = served(Some(Scope::Play)).await;
     let mut stream = UnixStream::connect(&api.socket).await.unwrap();
     stream
         .write_all(
@@ -401,7 +408,7 @@ async fn a_refusal_does_not_wait_for_the_body() {
 
 #[tokio::test]
 async fn a_stream_keeps_its_scope() {
-    let api = served(Some(Scope::Read));
+    let api = served(Some(Scope::Read)).await;
     let mut stream = api
         .client(proto::ViewServiceClient::new)
         .subscribe(proto::SubscribeRequest::default())
@@ -426,7 +433,7 @@ async fn a_stream_keeps_its_scope() {
 
 #[tokio::test]
 async fn an_unknown_path_is_unimplemented() {
-    let api = served(Some(Scope::Owner));
+    let api = served(Some(Scope::Owner)).await;
     let mut stream = UnixStream::connect(&api.socket).await.unwrap();
     stream
         .write_all(
@@ -452,6 +459,7 @@ async fn a_refused_call_leaves_a_span() {
     let logs = Logs::default();
     let _here = tracing::dispatcher::set_default(&logs.dispatch());
     served(Some(Scope::Play))
+        .await
         .client(proto::ServerServiceClient::new)
         .stop_server(proto::StopServerRequest::default())
         .await
@@ -474,6 +482,7 @@ async fn the_warning_of_a_refusal_holds_no_text() {
     let logs = Logs::default();
     let _here = tracing::dispatcher::set_default(&logs.dispatch());
     served(Some(Scope::Read))
+        .await
         .client(proto::PlayServiceClient::new)
         .send(a_send("marker-4b7d"))
         .await
@@ -500,6 +509,7 @@ async fn an_allowed_call_writes_no_warning() {
     let logs = Logs::default();
     let _here = tracing::dispatcher::set_default(&logs.dispatch());
     served(Some(Scope::Read))
+        .await
         .client(proto::ViewServiceClient::new)
         .list_worlds(proto::ListWorldsRequest::default())
         .await

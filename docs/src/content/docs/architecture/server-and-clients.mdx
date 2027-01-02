@@ -72,7 +72,7 @@ The API has these calls for the configuration:
 
 | Call | What it does |
 |---|---|
-| `GetClientConfig` | Takes a kind, an OS and the id of a surface. The server knows the device of the caller, and `mu config show` can name another device or a surface of it. It returns the merged keys and echo, the layout in use, the layout of each world entry, the tab label, the statusline and the rules for a seen line, the revision, the layer that set each field, and a notice for each bad layer of that client |
+| `GetClientConfig` | Takes a kind, an OS and the id of a surface. The server knows the device of the caller, and `mu config show`, `mu device get` and `mu surface get` can name another device or a surface of it. It returns the merged keys and echo, the layout in use, the layout of each world entry, the tab label, the statusline and the rules for a seen line, the revision, the layer that set each field, and a notice for each bad layer of that client |
 | `WatchConfig` | A stream. It sends the store hash, the number of changes of the list of the worlds and the name of the device of the caller first. It sends a new message after each change of one of them |
 | `ReloadConfig` | Reads the directory again. It applies the client layers and the worlds. It lists the bad files, the changed worlds and a changed `server.toml`, which applies only at the restart |
 | `ListLayouts` | Returns each layout with its lines: the built-in ones and the good layout files. A layout file also has its version |
@@ -85,7 +85,7 @@ The API has these calls for the configuration:
 | `RenameWorld` | Gives a disconnected world a new name. The world keeps its files, its scripts, its stored password, its layout entries, the key bindings that name it and its history |
 | `GetDeviceSettings` | Returns the settings of one device as text, with their version |
 | `SaveDeviceSettings` | Checks a text as a client layer and writes it as the settings of one device, if the file still holds the version that the call names. It applies them as a reload does |
-| `SetDeviceField` | Sets or removes one field in the settings of one device and keeps each comment and each other field. It applies them as a reload does |
+| `SetDeviceField` | Sets or removes one field in the settings of one device. It keeps each other field and each comment outside the value, and applies them as a reload does |
 | `GetSurfaceSettings` | Returns the settings of one surface as text, with their version |
 | `SaveSurfaceSettings` | Does the same as `SaveDeviceSettings` for one surface |
 | `SetSurfaceField` | Does the same as `SetDeviceField` for one surface |
