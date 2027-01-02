@@ -140,7 +140,7 @@ The [decision about the code signature](/decisions/code-signature/) gives the id
 mise run client
 ```
 
-This task runs `mise run build` first, so it builds `mu` only if the source changed. Then it starts the client from `target/local/mu`. The arguments after the task name go to the client, for example `mise run client --server unix:///tmp/mu/s.sock`.
+This task runs `mise run build` first, so it builds `mu` only if the source or [the version of the build](#the-version-of-a-build) changed. Then it starts the client from `target/local/mu`. The arguments after the task name go to the client, for example `mise run client --server unix:///tmp/mu/s.sock`.
 
 If your machine joined one server with `mu join`, a client with no `--server` goes to that server, and the new build of the server does not run. To use the server of this machine, give the task the URL of its socket.
 
@@ -223,7 +223,7 @@ The project tests what it owns: its code, its configuration and its requirements
 
 A test of a workflow, a task or a setting is Python, and it stands in `scripts/`. The page [Scripts and their tests](/contributing/scripts/) shows how to write one. Only the tests of the task `build` are Rust.
 
-A Rust test opens no file in a skipped path. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) says where they are named. These rules hold for a text that people write, such as a page, a note or a spec:
+A Rust test opens no file in a skipped path. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) says where to find these paths. These rules hold for a text that people write, such as a page, a note or a spec:
 
 - No test proves that the text holds a word, a heading, a link or a table. A review checks it.
 - No Rust test compares the text with the code. If a text must follow the code, a script writes that part of the text, and `mise run docs:check` compares it.
