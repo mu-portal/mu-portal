@@ -12,12 +12,10 @@ import pytest
 WORKFLOW = Path(__file__).parent.parent / ".github/workflows/ci.yml"
 WITH_VOLUME = "steps.cache.outputs.kind == 'namespace'"
 WITHOUT_VOLUME = "steps.cache.outputs.kind != 'namespace'"
-# Node and Python can count the processors in different ways, so Node gives the number.
-THREADS = subprocess.run(
-    ["node", "--print", "2 * os.availableParallelism()"], capture_output=True, text=True, check=True
-).stdout.strip()
-# Runs the script of a step with a `core` that writes down each call, and prints the calls.
+# Runs the script of a step on a machine with 3 processors, with a `core` that writes down each call,
+# and prints the calls.
 STAND_IN = """
+require('node:os').availableParallelism = () => 3
 const calls = []
 const record = (name) => (...words) => calls.push([name, ...words])
 const core = { info: record('info'), setOutput: record('output'), exportVariable: record('env') }
@@ -52,7 +50,7 @@ def place(steps: list[dict[str, Any]], action: str) -> int:
             [
                 ["output", "kind", "namespace"],
                 ["env", "CARGO_INCREMENTAL", "0"],
-                ["env", "NEXTEST_TEST_THREADS", THREADS],
+                ["env", "NEXTEST_TEST_THREADS", "6"],
             ],
         ),
         (None, [["output", "kind", "github"]]),
