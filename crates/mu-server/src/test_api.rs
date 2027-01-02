@@ -82,13 +82,13 @@ pub(crate) struct Parts {
 impl Parts {
     /// An API for a world with the mode `images`, and a journal that keeps the last `limit`
     /// events.
-    pub(crate) fn new(images: ImagesMode, limit: usize) -> Self {
-        Self::over(images, limit, |journal| journal)
+    pub(crate) async fn new(images: ImagesMode, limit: usize) -> Self {
+        Self::over(images, limit, |journal| journal).await
     }
 
     /// As [`Parts::new`], with an API that reads and writes through the journal that `wrap`
     /// makes of the journal of the parts.
-    pub(crate) fn over(
+    pub(crate) async fn over(
         images: ImagesMode,
         limit: usize,
         wrap: impl FnOnce(Arc<MemoryJournal>) -> Arc<dyn Journal>,
@@ -103,6 +103,8 @@ impl Parts {
             vec![WorldSetup::without_transport(world)],
             Vec::new(),
         );
+        // The server does this before a client reads. A later pass can end the stream of a client.
+        assert_eq!(portal.settle_streams().await, []);
         let Opened { store, .. } = Store::open(
             None,
             DirSnapshot::default(),
