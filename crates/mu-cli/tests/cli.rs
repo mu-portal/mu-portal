@@ -169,8 +169,6 @@ fn version_verbose_labels() {
     let output = mu(&["version", "--verbose"]);
     let text = stdout(&output);
     support::succeeded(&output);
-    let first = format!("mu {}", build_info::version());
-    assert_eq!(text.lines().next(), Some(first.as_str()));
     let facts: BTreeMap<&str, &str> = text
         .lines()
         .skip(1)

@@ -71,7 +71,7 @@ The spec states what makes a path safe to skip, and the filter `rust` holds the 
 ## Invariants
 
 - I1: With no `MU_VERSION`, or an empty one, the version is the version of `Cargo.toml`. Enforced: `crates/mu-cli/src/build_info.rs`. Test: `version_without_a_value`.
-- I2: The version line, the flag and the verbose text show the same version. Enforced: `crates/mu-cli/src/build_info.rs`. Test: `version_verb`, `version_flag_matches_verb`, `version_verbose_labels`.
+- I2: The version line, the flag and the verbose text show the same version. Enforced: `crates/mu-cli/src/build_info.rs`. Test: `version_flag_matches_verb` for the flag. None for the verbose text: a test run sets no `MU_VERSION`, so it cannot tell the two versions apart. `release:verify` compares that text with the tag of each release.
 - I3: Only the task `build` sets `MU_VERSION`. Enforced: `mise.toml`. Test: none: a test would read the setting back, and `release:verify` stops a release with another version.
 
 ## Not covered

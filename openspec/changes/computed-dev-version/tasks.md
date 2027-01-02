@@ -2,7 +2,7 @@
 
 ## 1. The version of a build
 
-- [x] 1.1 Write the unit tests `version_with_a_value` and `version_without_a_value` in `crates/mu-cli/src/build_info.rs`. `version_without_a_value` passes `None` and `Some("")`, and `version_with_a_value` passes `Some("0.3.0-dev")`. Make `version_verb` take its expected version from the public function, and make `version_verbose_labels` assert that the first line is `mu ` and that version. Make sure that the tests fail before the function exists. Verify with `cargo nextest run -p mu-cli --locked -E 'test(/^build_info::|version_/)'`. Covers: The version of a build; Version output
+- [x] 1.1 Write the unit tests `version_with_a_value` and `version_without_a_value` in `crates/mu-cli/src/build_info.rs`. `version_without_a_value` passes `None` and `Some("")`, and `version_with_a_value` passes `Some("0.3.0-dev")`. Make `version_verb` take its expected version from the public function. Make sure that the tests fail before the function exists. Verify with `cargo nextest run -p mu-cli --locked -E 'test(/^build_info::|version_/)'`. Covers: The version of a build; Version output
 - [x] 1.2 Add the two functions of D3, and use the public one in the version line and the verbose text. Make sure that the tests of 1.1 pass with `MU_VERSION` unset and set. Verify with `cargo nextest run -p mu-cli --locked`. Covers: The version of a build; Version output; Verbose version output
 
 ## 2. The build task and CI
