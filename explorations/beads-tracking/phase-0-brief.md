@@ -15,6 +15,8 @@ With a database in each checkout, two agents on two Macs can claim the same item
 
 ## What the homelab provides
 
+The cluster of the homelab already runs a Dolt server, from an earlier use of beads there. On 2027-01-02 its configuration had TLS with a certificate from cert-manager, a refusal of each connection with no TLS, and a user for beads with a password. So phase 0 can be a new database and a grant on that server, and not a new server. The homelab session decides that, because the server has a plan for its removal. The list below holds for both ways.
+
 1. One `dolt sql-server` with one database for mu-portal. The test used Dolt 2.6.0 and `bd` 1.5.1.
 2. A port that both Macs reach through Tailscale, and that no machine outside the tailnet reaches. The owner chose Tailscale for the connection on 2027-01-02.
 3. TLS on that port, in addition to Tailscale. The owner requires it, and the cluster has cert-manager for the certificate. Dolt reads the key and the certificate from `listener.tls_key` and `listener.tls_cert`. With `listener.require_secure_transport`, it refuses a connection that has no TLS. On each Mac, set `BEADS_DOLT_SERVER_TLS` to `1`, and beads connects with TLS.
