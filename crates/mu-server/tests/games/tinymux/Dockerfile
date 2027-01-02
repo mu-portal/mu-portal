@@ -5,7 +5,7 @@ FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a63
 # host where char is unsigned, such as an arm64 image. The fix is upstream commit 5d1c811d. When
 # a Build tag holds that commit, go back to the tag and a renovate comment. Until then, the custom
 # manager for TinyMUX in renovate.json reads this SHA and follows master.
-ARG TINYMUX_VERSION=e6db10bb8c920137f1d7287db3d49bd6d7409ae9
+ARG TINYMUX_VERSION=e08042f6f193edad4d02535bc7653a75aeeb0eb2
 
 # Toolchain plus the libraries configure requires: OpenSSL and PCRE2.
 RUN apt-get update \
