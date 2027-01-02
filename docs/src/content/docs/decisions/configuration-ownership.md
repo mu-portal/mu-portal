@@ -80,7 +80,11 @@ A command in the client that chooses a layout writes the choice into the setting
 
 ### A write of the settings of a device or a surface
 
-`mu device edit` gets the settings of a device with the call `GetDeviceSettings` and writes them with `SaveDeviceSettings`. The save follows the rule of a layout: it names the version that it started from, and the server refuses it if the file holds another version. The server also refuses a text that is a bad client layer. `mu surface edit` does the same with `GetSurfaceSettings` and `SaveSurfaceSettings`. A revoke of a device deletes its settings and the settings of its surfaces, and `mu surface remove` deletes the settings of one surface.
+`mu device edit` gets the settings of a device with the call `GetDeviceSettings` and writes them with `SaveDeviceSettings`. The save follows the rule of a layout: it names the version that it started from, and the server refuses it if the file holds another version. The server also refuses a text that is a bad client layer. `mu surface edit` does the same with `GetSurfaceSettings` and `SaveSurfaceSettings`.
+
+`mu device set` and `mu device unset` change one field with the call `SetDeviceField`, and `mu surface set` and `mu surface unset` use `SetSurfaceField`. These calls name no version. The server reads the settings, changes the one field and writes them under one lock, so two changes at the same time both stay. It keeps each comment and each other field, and it refuses a change of settings that are a bad client layer before or after the change.
+
+A revoke of a device deletes its settings and the settings of its surfaces, and `mu surface remove` deletes the settings of one surface.
 
 ### A migration
 

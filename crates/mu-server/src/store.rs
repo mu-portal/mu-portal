@@ -13,11 +13,11 @@ use mu_config::layout::{
 };
 use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
-    Choice, ClientLayer, Echo, EditorCounts, EditorTarget, FIELD_PATHS, KeyContext, KeyError,
-    KeyTables, KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget,
-    SeenRules, Segment, SurfaceName, TimeDividers, WORLD_LAYOUTS_TABLE, Ways, WorldKey, WorldName,
-    check_fields, check_keys, drop_shadowed, filter, key_tables, keyed_path, layout_for,
-    save_target,
+    Choice, ClientLayer, Echo, EditorCounts, EditorTarget, FIELD_PATHS, Field, KeyContext,
+    KeyError, KeyTables, KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE,
+    SaveTarget, SeenRules, Segment, SurfaceName, TimeDividers, WORLD_LAYOUTS_TABLE, Ways, WorldKey,
+    WorldName, check_fields, check_keys, drop_shadowed, filter, key_tables, keyed_path, layout_for,
+    no_way_out, save_target,
 };
 use mu_core::rules::Rules;
 use mu_core::world::{
@@ -44,7 +44,7 @@ mod edit;
 mod rename;
 mod worlds;
 
-pub use device::{NamesOf, SettingsId, SettingsOf, settings_path};
+pub use device::{FieldSaved, NamesOf, SettingsId, SettingsOf, settings_path};
 pub use rename::WorldRenamed;
 pub use worlds::{AddChange, AddWorld, RemoveChange, WorldAdded, WorldRemoved};
 
@@ -620,6 +620,28 @@ fn drop_clashes(
     dropped
 }
 
+/// Puts the default keys in the place of each table of `keys` that [`no_way_out`] refuses, with a
+/// notice. The notice names no file, because only the merge of the layers leaves no way out.
+fn keep_ways_out(
+    keys: &mut KeyTables,
+    sources: &mut BTreeMap<String, String>,
+    notices: &mut Vec<Notice>,
+) {
+    for context in KeyContext::ALL {
+        let Some(reason) = no_way_out(context, keys.of(context)) else {
+            continue;
+        };
+        notices.push(Notice::whole(CLIENTS_DIR, &reason));
+        for key in keys.of(context).keys() {
+            sources.remove(&context.path(key));
+        }
+        let defaults = std::mem::take(KeyTables::defaults().of_mut(context));
+        let paths = defaults.keys().map(|key| context.path(key));
+        sources.extend(paths.map(|path| (path, "default".to_owned())));
+        *keys.of_mut(context) = defaults;
+    }
+}
+
 /// The table `[keys]` of a layer with each key by its canonical name, or the text of the notice
 /// of its first bad binding.
 fn canonical_keys(keys: &BTreeMap<String, KeyValue>) -> Result<BTreeMap<String, KeyValue>, String> {
@@ -793,15 +815,6 @@ impl ClientPart {
         }
     }
 
-    /// Whether the entry at `path` is a bad layer, with its notice.
-    #[must_use]
-    pub fn bad_at(&self, path: &str) -> Option<Notice> {
-        match self.states.get(path) {
-            Some(State::Bad(notice)) => Some(notice.clone()),
-            _ => None,
-        }
-    }
-
     /// The layout of the screen and the layout of each world entry. A name of no good layout
     /// gives a notice, and the next choice applies.
     fn chosen(
@@ -900,6 +913,7 @@ impl ClientPart {
         // Each good layer passed `key_tables`, so the merge of their `[keys]` passes it too.
         let mut keys = key_tables(&merged.keys.take().unwrap_or_default()).unwrap_or_default();
         let shadowed_keys = drop_clashes(&mut keys, &places, &mut sources);
+        keep_ways_out(&mut keys, &mut sources, &mut notices);
         let tabs = merged.tabs.unwrap_or_default();
         let statusline = merged.statusline.unwrap_or_default();
         let segments = |list: Option<Vec<String>>, default: &[Segment]| {
@@ -2058,12 +2072,17 @@ fn put_layout(root: &Path, name: &LayoutName, layout: &Layout) -> Result<FileVer
     Ok(FileVersion::of(text.as_bytes()))
 }
 
+/// The field of a layer that holds the choice `choice`.
+fn field_of(choice: &Choice) -> Field {
+    match choice {
+        Choice::Default => Field::Plain("layout"),
+        Choice::Entry(key) => Field::WorldLayout(key.clone()),
+    }
+}
+
 /// Whether the settings `text` hold the choice `choice`.
 fn holds_choice(text: &str, choice: &Choice) -> Result<bool, String> {
-    match choice {
-        Choice::Default => write::has_field(text, &["layout"]),
-        Choice::Entry(key) => write::has_field(text, &[WORLD_LAYOUTS_TABLE, key.as_str()]),
-    }
+    write::has_field(text, &field_of(choice))
 }
 
 /// Where to remove the entry `key` that a surface does not hold: in the settings of its device `id`
@@ -2083,24 +2102,33 @@ fn device_holds(root: &Path, id: DeviceId, key: &WorldKey) -> String {
     format!(". The settings of the device hold it: mu layout forget --{flag} {key} removes it")
 }
 
-/// The text of the settings of `of` under `root` with the choice `choice` set to the layout
-/// `name`, or with no such choice for no name. It writes no file and makes no directory. The host
-/// before its first use has no settings. The layer must be good before the change and after it, and
-/// a removal must find its entry. A caller makes this check before its first write, so a refused
-/// request writes nothing.
-fn with_choice(
+/// The settings of a device or of a surface, before and after the change of one field.
+struct FieldChange {
+    /// The text before the change. Empty if no settings exist.
+    old: String,
+    /// The text after it, or none if the settings hold what the change asks for.
+    new: Option<String>,
+}
+
+/// The settings of `of` under `root` with the value `new` of `field`, or with no value of it for
+/// none. It writes no file and makes no directory. The host before its first use has no settings.
+/// The layer must be good before the change and after it. A caller makes this check before its
+/// first write, so a refused request writes nothing.
+fn with_field(
     root: &Path,
-    part: &ClientPart,
     of: &SettingsOf,
-    choice: &Choice,
-    name: Option<&str>,
-) -> Result<String, WriteError> {
-    let id = of.known()?;
-    let path = id.map(settings_path);
-    if let Some(notice) = path.as_deref().and_then(|path| part.bad_at(path)) {
-        return Err(WriteError::Refused(of_settings(notice, of.name()?).text));
-    }
-    let text = match &path {
+    field: &Field,
+    new: Option<&toml::Value>,
+) -> Result<FieldChange, WriteError> {
+    let path = of.known()?.map(settings_path);
+    let refuse_bad = |text: &str| match &path {
+        Some(path) => match state(path, &SnapEntry::File(text.as_bytes().to_vec())) {
+            State::Bad(notice) => Err(WriteError::Refused(of_settings(notice, of.name()?).text)),
+            _ => Ok(()),
+        },
+        None => Ok(()),
+    };
+    let old = match &path {
         Some(path) => {
             let bytes = write::read_whole(&root.join(path), path).map_err(WriteError::Failed)?;
             String::from_utf8(bytes.unwrap_or_default())
@@ -2108,34 +2136,46 @@ fn with_choice(
         }
         None => String::new(),
     };
-    let shown = path.as_deref().unwrap_or("the settings of the host");
-    let edit = name.map_or(write::FieldEdit::Remove, |name| {
-        write::FieldEdit::Set(name.to_owned())
-    });
-    let edited = match choice {
-        Choice::Default => write::edit_field(&text, &["layout"], &edit),
-        Choice::Entry(key) => write::edit_field(&text, &[WORLD_LAYOUTS_TABLE, key.as_str()], &edit),
+    // The file can be different from the one of the last reload.
+    refuse_bad(&old)?;
+    let new = write::edit_field(&old, field, new).map_err(|error| {
+        WriteError::Refused(format!("{}: {error}", shown_settings(path.as_deref())))
+    })?;
+    if let Some(new) = &new {
+        refuse_bad(new)?;
     }
-    .map_err(|error| WriteError::Refused(format!("{shown}: {error}")))?;
-    if let (None, Choice::Entry(key)) = (name, choice)
-        && !holds_choice(&text, choice)
-            .map_err(|error| WriteError::Refused(format!("{shown}: {error}")))?
-    {
+    Ok(FieldChange { old, new })
+}
+
+/// The name of the settings at `path` in an error. The host before its first use has no path.
+fn shown_settings(path: Option<&str>) -> &str {
+    path.unwrap_or("the settings of the host")
+}
+
+/// The text of the settings of `of` under `root` with the choice `choice` set to the layout
+/// `name`, or with no such choice for no name, as [`with_field`] gives it. A removal must find its
+/// entry.
+fn with_choice(
+    root: &Path,
+    of: &SettingsOf,
+    choice: &Choice,
+    name: Option<&str>,
+) -> Result<String, WriteError> {
+    let value = name.map(toml::Value::from);
+    let edited = with_field(root, of, &field_of(choice), value.as_ref())?;
+    if let (None, None, Choice::Entry(key)) = (&edited.new, name, choice) {
+        let id = of.known()?;
         let hint = match id {
             Some(SettingsId::Surface((device, _))) => device_holds(root, device, key),
             Some(SettingsId::Device(_)) | None => String::new(),
         };
         return Err(WriteError::Refused(format!(
-            "{shown}: no entry {:?} in [{WORLD_LAYOUTS_TABLE}]{hint}",
+            "{}: no entry {:?} in [{WORLD_LAYOUTS_TABLE}]{hint}",
+            shown_settings(id.map(settings_path).as_deref()),
             key.as_str()
         )));
     }
-    if let Some(path) = &path
-        && let State::Bad(notice) = state(path, &SnapEntry::File(edited.clone().into_bytes()))
-    {
-        return Err(WriteError::Refused(notice.text));
-    }
-    Ok(edited)
+    Ok(edited.new.unwrap_or(edited.old))
 }
 
 /// Writes `text` as the settings of `id` after the write of the layout file `layout`. An
@@ -2180,6 +2220,15 @@ fn layout_now(
     layout_state(&layout_path(name), name, &SnapEntry::File(bytes))
         .map(|layout| (layout, version))
         .map_err(|notice| WriteError::Refused(notice.text))
+}
+
+/// Makes sure that a good layout `name` exists under `root` now. The files can be different from the
+/// ones of the last reload.
+fn need_layout(root: &Path, part: &ClientPart, name: &str) -> Result<(), WriteError> {
+    match BuiltIn::named(name) {
+        Some(_) => Ok(()),
+        None => layout_now(root, part, name).map(|_| ()),
+    }
 }
 
 impl Store {
@@ -2297,11 +2346,11 @@ impl Store {
             ));
         }
         let steps = Arc::clone(&self.layout_steps);
-        self.write(move |root, part| {
+        self.write(move |root, _| {
             // Each check runs before the first write.
             let chosen = of
                 .as_ref()
-                .map(|of| with_choice(root, part, of, &choice, Some(name.as_str())))
+                .map(|of| with_choice(root, of, &choice, Some(name.as_str())))
                 .transpose()?;
             check_base(root, &name, base.as_ref())?;
             ensure_dirs(root, of.as_ref())?;
@@ -2353,12 +2402,10 @@ impl Store {
             ));
         }
         self.write(move |root, part| {
-            if let Some(name) = &name
-                && part.layout_named(name).is_none()
-            {
-                return Err(no_layout(part, name));
+            if let Some(name) = &name {
+                need_layout(root, part, name)?;
             }
-            let text = with_choice(root, part, &of, &choice, name.as_deref())?;
+            let text = with_choice(root, &of, &choice, name.as_deref())?;
             let keeps = |text: &str| holds_choice(text, &choice).unwrap_or(false);
             let kept_by = of.surfaces_that(root, keeps)?;
             ensure_dirs(root, Some(&of))?;
@@ -2436,7 +2483,7 @@ impl Store {
                 let target = save_target(&choice, &name, &of.base_name()?)
                     .map_err(|error| refused(&error))?;
                 let new = target.name().as_str();
-                let text = with_choice(root, part, &of, &choice, Some(new))?;
+                let text = with_choice(root, &of, &choice, Some(new))?;
                 let keeps = |text: &str| holds_choice(text, &choice).unwrap_or(false);
                 let kept_by = of.surfaces_that(root, keeps)?;
                 (target, Some((text, kept_by)))

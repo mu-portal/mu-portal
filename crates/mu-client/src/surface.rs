@@ -214,6 +214,36 @@ impl PortalClient {
         Ok(())
     }
 
+    /// Sets the field `path` in the settings of the surface `key` to `value`, or removes it for no
+    /// value. Each other field and each comment stays. It says whether the settings changed.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if no surface has the ids, if the server refuses the path, the value or
+    /// the settings, or if the call fails.
+    pub async fn set_surface_field(
+        &self,
+        key: SurfaceKey,
+        path: &str,
+        value: Option<&str>,
+    ) -> Result<bool, ClientError> {
+        let request = proto::SetSurfaceFieldRequest {
+            device_id: key.device.to_string(),
+            id: key.id.to_string(),
+            path: path.to_owned(),
+            value: value.map(ToOwned::to_owned),
+            ..Default::default()
+        };
+        let answer = self
+            .call(
+                proto::SURFACE_SERVICE_SET_SURFACE_FIELD_SPEC,
+                None,
+                self.services.surface.set_surface_field(request),
+            )
+            .await?;
+        Ok(answer.into_owned().changed)
+    }
+
     /// Removes the surface `key` and its settings.
     ///
     /// # Errors

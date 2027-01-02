@@ -862,57 +862,6 @@ fn the_box_of_a_catch_up_counts_the_lines_that_wait() {
     assert!(shows(&mut app, &format!("1 unsent; {SHORT}")));
 }
 
-// A keymap that leaves a question with no answer.
-
-/// The warning about the table `keys.confirm`, or none.
-fn confirm_warning(app: &Client) -> Option<&'static str> {
-    let mut warnings = app.notices_of(mu_tui::Level::Warning).into_iter();
-    warnings.find(|text| text.contains("keys.confirm"))
-}
-
-#[test]
-fn a_confirm_keymap_with_no_answer_is_refused() {
-    let mut app = client(&mut Rows::default());
-    let no_cancel: &[(&str, &str)] = &[("esc", "none"), ("y", "modal-run")];
-    bind_keys(&mut app, &[(KeyContext::Confirm, no_cancel)]);
-    let warning = confirm_warning(&app).expect("a warning");
-    assert!(
-        warning.contains("modal-run") && warning.contains("modal-close"),
-        "{warning}"
-    );
-    ask(&mut app);
-    assert_eq!(key(&mut app, KeyCode::Char('y')), []);
-    assert!(asks(&mut app));
-    key(&mut app, KeyCode::Escape);
-    assert!(!asks(&mut app));
-
-    let mut app = client(&mut Rows::default());
-    let no_confirm: &[(&str, &str)] = &[("enter", "none"), ("space", "none")];
-    bind_keys(&mut app, &[(KeyContext::Confirm, no_confirm)]);
-    assert!(confirm_warning(&app).is_some());
-    ask(&mut app);
-    assert!(ends(&key(&mut app, KeyCode::Enter)));
-}
-
-#[test]
-fn a_refused_confirm_keymap_gives_the_default_keys_and_not_the_last_ones() {
-    let mut app = client(&mut Rows::default());
-    bind_keys(&mut app, &[(KeyContext::Confirm, &[("y", "modal-run")])]);
-    let refused: &[(&str, &str)] = &[("esc", "none")];
-    bind_keys(&mut app, &[(KeyContext::Confirm, refused)]);
-    assert!(confirm_warning(&app).is_some());
-    ask(&mut app);
-    assert!(!ends(&key(&mut app, KeyCode::Char('y'))));
-    assert!(ends(&key(&mut app, KeyCode::Enter)));
-}
-
-#[test]
-fn one_key_for_each_answer_is_enough() {
-    let mut app = client(&mut Rows::default());
-    bind_keys(&mut app, &[(KeyContext::Confirm, &[("space", "none")])]);
-    assert_eq!(confirm_warning(&app), None);
-}
-
 // The invariants of the question.
 
 /// Where the client is when the user asks to quit.

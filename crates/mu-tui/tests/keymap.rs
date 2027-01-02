@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use mu_config::{Binding, KeyContext, KeySequence, Step, check_keys, default_keys};
+use mu_config::{
+    Binding, KeyContext, KeySequence, KeyTables, Step, check_keys, default_keys, drop_shadowed,
+};
 use mu_model::{ArgKind, Command};
 use mu_tui::arrange::Slot;
 use mu_tui::{Action, Bound, ENTRIES, EntryId, Group, Hint, Keymap, Next, Wheel, dictionary};
@@ -923,5 +925,72 @@ proptest! {
             // The only refusal is no argument for an entry that needs one.
             Err(error) => prop_assert!(required && typed.is_none(), "{error}"),
         }
+    }
+}
+
+/// The keymap of `context` from the answer of a server that merges `layers`, later layers last. Each
+/// key of a layer has its canonical name.
+fn keymap_of(context: KeyContext, layers: &[BTreeMap<String, String>]) -> Keymap {
+    let mut places = BTreeMap::new();
+    let mut merged = BTreeMap::new();
+    for (place, layer) in layers.iter().enumerate() {
+        for (key, value) in layer {
+            places.insert(key.clone(), place);
+            merged.insert(key.clone(), value.clone());
+        }
+    }
+    let shadowed: Vec<KeySequence> = drop_shadowed(&mut merged, |key| places[key])
+        .iter()
+        .map(|key| KeySequence::parse(key).expect("a key of a layer"))
+        .collect();
+    let bindings = check_keys(context, &merged).expect("a good merge");
+    Keymap::with_bindings(context, &shadowed, &bindings)
+}
+
+/// A good layer of `context`: some of its default keys and some other keys, each with an entry of
+/// the default keys or with `none`.
+fn layer_of(context: KeyContext) -> impl Strategy<Value = BTreeMap<String, String>> {
+    let defaults = KeyTables::defaults().of(context).clone();
+    let keys = proptest::sample::select(defaults.keys().cloned().collect::<Vec<_>>());
+    let values = proptest::sample::select(defaults.into_values().collect::<Vec<_>>());
+    let values = prop_oneof![2 => values, 1 => Just("none".to_owned())];
+    let others = prop_oneof![
+        small_sequence(),
+        small_sequence().prop_map(|keys| format!("leader {keys}")),
+        Just("f9".to_owned()),
+    ];
+    let pairs = proptest::collection::vec((prop_oneof![2 => keys, 1 => others], values), 0..8);
+    pairs.prop_map(move |pairs| {
+        let mut layer = BTreeMap::new();
+        for (key, value) in pairs {
+            let Ok(sequence) = KeySequence::parse(&key) else {
+                continue;
+            };
+            let mut with_key = layer.clone();
+            with_key.insert(sequence.to_string(), value);
+            if check_keys(context, &with_key).is_ok() {
+                layer = with_key;
+            }
+        }
+        layer
+    })
+}
+
+/// A key context with two layers of it.
+fn two_layers() -> impl Strategy<Value = (KeyContext, [BTreeMap<String, String>; 2])> {
+    proptest::sample::select(KeyContext::ALL.to_vec())
+        .prop_flat_map(|context| (Just(context), [layer_of(context), layer_of(context)]))
+}
+
+proptest! {
+    #[test]
+    fn the_default_keys_of_the_answer_change_no_keymap(
+        (context, [first, second]) in two_layers(),
+    ) {
+        let defaults = KeyTables::defaults().of(context).clone();
+        let without = keymap_of(context, &[first.clone(), second.clone()]);
+        let with = keymap_of(context, &[defaults, first, second]);
+        // The text holds each key of each list, in its order.
+        prop_assert_eq!(format!("{with:?}"), format!("{without:?}"));
     }
 }

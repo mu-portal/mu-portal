@@ -7,7 +7,7 @@ use connectrpc::{
     ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream,
 };
 use futures::{StreamExt as _, stream};
-use mu_config::DeviceName;
+use mu_config::{BadField, DeviceName, Field};
 use mu_identity::private_file::PrivateFileError;
 use mu_proto as proto;
 use proto::__buffa::oneof::open_pairing_response::Message;
@@ -204,6 +204,35 @@ impl proto::DeviceService for PortalApi {
         })
         .await
     }
+
+    async fn set_device_field(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::SetDeviceFieldRequest>,
+    ) -> ServiceResult<proto::SetDeviceFieldResponse> {
+        traced(&ctx, async {
+            checked(request.view())?;
+            let id = known(self.devices(), request.id)?;
+            let field = field_of(request.path)?;
+            let saved = self
+                .store()
+                .set_field(self.devices(), SettingsId::Device(id), field, request.value)
+                .await
+                .map_err(|error| write_status(&error))?;
+            Response::ok(proto::SetDeviceFieldResponse {
+                changed: saved.changed,
+                kept_by: saved.kept_by.iter().map(ToString::to_string).collect(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+}
+
+/// The field with the path `path` of a request.
+pub(super) fn field_of(path: &str) -> Result<Field, ConnectError> {
+    path.parse()
+        .map_err(|error: BadField| ConnectError::invalid_argument(error.to_string()))
 }
 
 /// The name `name` of a request.

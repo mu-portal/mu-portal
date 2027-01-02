@@ -14,7 +14,7 @@ use proto::__buffa::oneof::open_surface_response::Message;
 use tracing::Instrument as _;
 
 use super::Devices;
-use super::api::{deleted, file_status, id_of};
+use super::api::{deleted, field_of, file_status, id_of};
 use super::id::DeviceId;
 use super::registry::Renamed;
 use super::surface::{OpenSurface, Opening, Removed, SurfaceId, SurfaceKey, Wish};
@@ -171,6 +171,29 @@ impl proto::SurfaceService for PortalApi {
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::SaveSurfaceSettingsResponse {
                 version: version.as_str().to_owned(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn set_surface_field(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::SetSurfaceFieldRequest>,
+    ) -> ServiceResult<proto::SetSurfaceFieldResponse> {
+        traced(&ctx, async {
+            checked(request.view())?;
+            let key = known(self.devices(), request.device_id, request.id)?;
+            let field = field_of(request.path)?;
+            let id = SettingsId::Surface(key);
+            let saved = self
+                .store()
+                .set_field(self.devices(), id, field, request.value)
+                .await
+                .map_err(|error| write_status(&error))?;
+            Response::ok(proto::SetSurfaceFieldResponse {
+                changed: saved.changed,
                 ..Default::default()
             })
         })

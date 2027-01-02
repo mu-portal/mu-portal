@@ -1,0 +1,3 @@
+kind: Changed
+body: '`mu config show` lists the default keys too, each with the source `default`. If a layer leaves arrange mode or the confirm box with no key to end it, the server now uses the default keys of that table and sends the warning, so `mu config show` prints the warning too.'
+time: 2027-01-01T16:25:17.563503-05:00

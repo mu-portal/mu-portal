@@ -12,6 +12,7 @@ pub mod device_verb;
 pub mod doctor_verb;
 mod editor;
 pub mod env_path;
+mod field_verb;
 pub mod join_verb;
 pub mod joined;
 pub mod journal;
@@ -105,7 +106,7 @@ pub enum Verb {
     Client(ClientArgs),
     /// Show the configuration of one client, or reload the directory, on a running server
     Config(config_verb::ConfigVerbArgs),
-    /// List, show, rename, edit or revoke the devices of a server
+    /// List, show, rename, configure or revoke the devices of a server
     Device(device_verb::DeviceArgs),
     /// Pair this device with a server on another machine, with the link of mu pair
     Join(join_verb::JoinArgs),
@@ -126,7 +127,7 @@ pub enum Verb {
     /// Run the server
     #[command(args_conflicts_with_subcommands = true)]
     Server(ServerArgs),
-    /// List, show, rename, edit or remove the surfaces of the devices
+    /// List, show, rename, configure or remove the surfaces of the devices
     Surface(surface_verb::SurfaceArgs),
     /// Print the name and the version
     Version(VersionArgs),

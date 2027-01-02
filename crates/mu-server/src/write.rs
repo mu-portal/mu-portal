@@ -3,12 +3,15 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read as _, Write as _};
+use std::ops::Range;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
-use mu_config::{KEYS_TABLE, WorldPattern, world_of_binding};
+use mu_config::{Field, KEYS_TABLE, WorldPattern, world_of_binding};
 use rustix::fs::OFlags;
-use toml_edit::{DocumentMut, Item, Key, RawString, Table, Value, value};
+use toml_edit::{
+    Document, DocumentMut, InlineTable, Item, Key, RawString, Table, TableLike, Value,
+};
 
 /// Why a directory of the store is not there for a write.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -256,21 +259,51 @@ fn not_toml(text: &str, error: &toml_edit::TomlError) -> String {
     format!("line {line}, column {column}: {}", error.message())
 }
 
-/// Whether the layer `text` holds a value at `path`, which is as in [`edit_field`].
+/// An entry of a layer: its key as the text writes it, its item, and whether it is in an inline
+/// table.
+struct Held<'a> {
+    key: &'a Key,
+    item: &'a Item,
+    is_inline: bool,
+}
+
+/// The entry of `field` in the layer `root`, by any spelling of its key, or none.
 ///
 /// # Errors
 ///
-/// The text of the error for a text that is no TOML.
-pub fn has_field(text: &str, path: &[&str]) -> Result<bool, String> {
-    let file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
-    Ok(match path {
-        [field] => file.get(field).is_some(),
-        [table, key] => file
-            .get(table)
-            .and_then(Item::as_table_like)
-            .is_some_and(|entries| entries.contains_key(key)),
-        _ => false,
-    })
+/// The text of the error for a layer that holds something else in the place of a table of `field`.
+fn held<'a>(root: &'a Table, field: &Field) -> Result<Option<Held<'a>>, String> {
+    let mut entries: &dyn TableLike = root;
+    let mut is_inline = false;
+    for name in field.place().0 {
+        let Some(item) = entries.get(name) else {
+            return Ok(None);
+        };
+        is_inline |= item.is_inline_table();
+        entries = item.as_table_like().ok_or_else(|| not_a_table(name))?;
+    }
+    let found = entries.iter().find(|(key, _)| field.has_key(key));
+    Ok(found
+        .and_then(|(key, _)| entries.get_key_value(key))
+        .map(|(key, item)| Held {
+            key,
+            item,
+            is_inline,
+        }))
+}
+
+fn not_a_table(name: &str) -> String {
+    format!("{name} is not a table")
+}
+
+/// Whether the layer `text` holds a value of `field`.
+///
+/// # Errors
+///
+/// The errors of [`edit_field`].
+pub fn has_field(text: &str, field: &Field) -> Result<bool, String> {
+    let file = Document::parse(text).map_err(|error| not_toml(text, &error))?;
+    Ok(held(file.as_table(), field)?.is_some())
 }
 
 /// The text of a layer after the entry `old` of the table `table` gets the key `new`. An entry
@@ -454,57 +487,435 @@ pub fn secret_of(text: &str) -> Result<Option<String>, String> {
         .map(str::to_owned))
 }
 
-/// One change of a layer with the settings of a device or of a surface.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FieldEdit {
-    /// Set the value at this path.
-    Set(String),
-    /// Remove the value at this path.
-    Remove,
-}
-
-/// The text of a layer after `edit` at `path`, which is a field such as `layout` or a table and
-/// a key such as `["world-layouts", "alpha/aria"]`. Each other line of `text` stays.
+/// The text of a layer with the value `new` of `field`, or with no value of it for none. Each other
+/// field stays, and so do each comment line, the comment behind a changed value, and the header of
+/// a table that holds no entry after the change. None when the text holds `new` already, or holds
+/// no value to remove.
 ///
 /// # Errors
 ///
-/// The text of the error for a text that is no TOML, and for a path whose table is a value.
-pub fn edit_field(text: &str, path: &[&str], edit: &FieldEdit) -> Result<String, String> {
-    let mut file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
-    match path {
-        [field] => match edit {
-            FieldEdit::Set(new) => file[*field] = value(new.as_str()),
-            FieldEdit::Remove => {
-                file.remove(field);
+/// The text of the error for a text that is no TOML, and for a text that holds something else in
+/// the place of a table of `field`.
+pub fn edit_field(
+    text: &str,
+    field: &Field,
+    new: Option<&toml::Value>,
+) -> Result<Option<String>, String> {
+    let file = Document::parse(text).map_err(|error| not_toml(text, &error))?;
+    let found = held(file.as_table(), field)?;
+    let no_place = || format!("{field}: the text gives the entry no place");
+    Ok(match (found, new) {
+        (None, None) => None,
+        (None, Some(new)) => Some(with_entry(text, field, new)?),
+        (Some(found), Some(new)) => {
+            if found.item.as_value().is_some_and(|old| is_same(old, new)) {
+                return Ok(None);
             }
-        },
-        [table, key] => {
-            let not_a_table = || format!("{table} is not a table");
-            match edit {
-                FieldEdit::Set(new) => {
-                    let entry = file.entry(table).or_insert(Item::Table(Table::new()));
-                    let entries = entry.as_table_like_mut().ok_or_else(not_a_table)?;
-                    entries.insert(key, value(new.as_str()));
-                }
-                FieldEdit::Remove => {
-                    if let Some(entry) = file.get_mut(table) {
-                        let entries = entry.as_table_like_mut().ok_or_else(not_a_table)?;
-                        entries.remove(key);
-                        if entries.is_empty() {
-                            file.remove(table);
-                        }
-                    }
-                }
-            }
+            let place = found.item.span().ok_or_else(no_place)?;
+            Some(replaced(text, place, &new.to_string()))
         }
-        _ => return Err("a field path has one or two parts".to_owned()),
+        (Some(found), None) if found.is_inline => {
+            Some(without_inline(text, file.as_table(), field, &found).ok_or_else(no_place)?)
+        }
+        (Some(found), None) => {
+            let (key, item) = found
+                .key
+                .span()
+                .zip(found.item.span())
+                .ok_or_else(no_place)?;
+            // Outside an inline table, an entry has its lines alone.
+            let start = text[..key.start].rfind('\n').map_or(0, |at| at + 1);
+            let end = text[item.end..]
+                .find('\n')
+                .map_or(text.len(), |at| item.end + at + 1);
+            Some(replaced(text, start..end, ""))
+        }
+    })
+}
+
+/// `text` with `new` in the place of the bytes `place`.
+fn replaced(text: &str, place: Range<usize>, new: &str) -> String {
+    let mut text = text.to_owned();
+    text.replace_range(place, new);
+    text
+}
+
+/// Whether `old` is the value `new`, whatever its quotes are.
+fn is_same(old: &Value, new: &toml::Value) -> bool {
+    match (old, new) {
+        (Value::String(old), toml::Value::String(new)) => old.value() == new,
+        (Value::Integer(old), toml::Value::Integer(new)) => old.value() == new,
+        (Value::Boolean(old), toml::Value::Boolean(new)) => old.value() == new,
+        (Value::Array(old), toml::Value::Array(new)) => {
+            old.len() == new.len() && old.iter().zip(new).all(|(old, new)| is_same(old, new))
+        }
+        _ => false,
+    }
+}
+
+/// `text` with the new entry `field` behind the last entry of its table. A missing table goes behind the
+/// others.
+fn with_entry(text: &str, field: &Field, new: &toml::Value) -> Result<String, String> {
+    let mut file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
+    let new: Value = new
+        .to_string()
+        .parse()
+        .map_err(|error: toml_edit::TomlError| error.message().to_owned())?;
+    let (tables, key) = field.place();
+    // The comment lines at the end of the text stay above what goes to its end.
+    let mut end = file.trailing().as_str().unwrap_or_default().to_owned();
+    if !end.is_empty() && !end.ends_with('\n') {
+        end.push('\n');
+    }
+    let was_empty = file.is_empty();
+    let mut takes_end = false;
+    let mut entries: &mut dyn TableLike = file.as_table_mut();
+    let mut is_inline = false;
+    for (at, name) in tables.iter().enumerate() {
+        let is_dotted = entries.is_dotted();
+        let item = entries.entry(name).or_insert_with(|| {
+            if is_inline {
+                return Item::Value(Value::InlineTable(InlineTable::new()));
+            }
+            let mut table = Table::new();
+            table.set_dotted(is_dotted);
+            // A table with only tables in it needs no header of its own.
+            let is_last = at + 1 == tables.len();
+            table.set_implicit(!is_last);
+            if is_last && !is_dotted && end.contains('#') {
+                table.decor_mut().set_prefix(end.as_str());
+                takes_end = true;
+            }
+            Item::Table(table)
+        });
+        is_inline |= item.is_inline_table();
+        entries = item.as_table_like_mut().ok_or_else(|| not_a_table(name))?;
+    }
+    entries.insert(&key, Item::Value(new));
+    if was_empty
+        && tables.is_empty()
+        && let Some(mut key) = entries.key_mut(&key)
+    {
+        key.leaf_decor_mut().set_prefix(end.as_str());
+        takes_end = true;
+    }
+    if takes_end {
+        file.set_trailing("");
     }
     Ok(file.to_string())
+}
+
+/// `text` with no entry `found` of `field`, which is in an inline table of `root`, and with no comma
+/// of it. An entry that has its lines alone takes them with it, and with them the comment behind it.
+/// Each other character stays.
+fn without_inline(text: &str, root: &Table, field: &Field, found: &Held) -> Option<String> {
+    let (key, value) = (found.key.span()?, found.item.span()?);
+    // The innermost braces around the entry. The table of a dotted key has none.
+    let mut braces = None;
+    let mut tables: &dyn TableLike = root;
+    for name in field.place().0 {
+        let item = tables.get(name)?;
+        tables = item.as_table_like()?;
+        braces = item
+            .as_inline_table()
+            .filter(|table| !table.is_dotted())
+            .or(braces);
+    }
+    let braces = braces?;
+    let mut ends = Vec::new();
+    add_ends(braces, &mut ends)?;
+    // A dotted key starts before its last name, so the start is behind the entry before it.
+    let before = ends.into_iter().filter(|end| *end <= key.start).max();
+    let from = before.unwrap_or(braces.span()?.start + 1);
+    let (comma_before, start) = skip_trivia(text, from);
+    let (comma_behind, _) = skip_trivia(text, value.end);
+
+    let line = text[..start].rfind('\n').map_or(0, |at| at + 1);
+    let is_blank = |part: &str| part.trim().is_empty();
+    let line_end = text[value.end..]
+        .find('\n')
+        .map(|at| value.end + at + 1)
+        .filter(|end| {
+            let behind = text[value.end..*end].trim_start();
+            let behind = behind.strip_prefix(',').unwrap_or(behind).trim_start();
+            is_blank(&text[line..start]) && (behind.is_empty() || behind.starts_with('#'))
+        });
+    let blanks_end = |at: usize| {
+        let rest = &text[at..];
+        at + rest.len() - rest.trim_start_matches([' ', '\t']).len()
+    };
+    let entry = match (line_end, comma_behind) {
+        (Some(end), _) => line..end,
+        (None, Some(comma)) if is_blank(&text[value.end..comma]) => start..blanks_end(comma + 1),
+        (None, Some(_)) => start..value.end,
+        (None, None) => text[..start].trim_end_matches([' ', '\t']).len()..value.end,
+    };
+    // The last entry has no comma behind it, so the one before it goes.
+    let comma = comma_behind.or(comma_before);
+    Some(
+        text.char_indices()
+            .filter(|(at, _)| !entry.contains(at) && Some(*at) != comma)
+            .map(|(_, char)| char)
+            .collect(),
+    )
+}
+
+/// Adds the end of each value between the braces of `table` to `ends`.
+fn add_ends(table: &InlineTable, ends: &mut Vec<usize>) -> Option<()> {
+    for (_, value) in table {
+        match value.as_inline_table().filter(|inner| inner.is_dotted()) {
+            Some(inner) => add_ends(inner, ends)?,
+            None => ends.push(value.span()?.end),
+        }
+    }
+    Some(())
+}
+
+/// The place of the comma in the spaces, the line ends and the comments of `text` from `at`, and
+/// the place of what comes behind them.
+fn skip_trivia(text: &str, mut at: usize) -> (Option<usize>, usize) {
+    let mut comma = None;
+    while let Some(next) = text[at..].chars().next() {
+        match next {
+            '#' => at += text[at..].find('\n').unwrap_or(text.len() - at),
+            ',' if comma.is_none() => {
+                comma = Some(at);
+                at += 1;
+            }
+            space if space.is_whitespace() => at += space.len_utf8(),
+            _ => break,
+        }
+    }
+    (comma, at)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The text after `edit_field` with the text form `new` of the value, or after a removal.
+    fn edited(text: &str, path: &str, new: Option<&str>) -> Option<String> {
+        let field: Field = path.parse().unwrap();
+        let new = new.map(|new| field.value(new).unwrap());
+        edit_field(text, &field, new.as_ref()).unwrap()
+    }
+
+    #[test]
+    fn an_edit_keeps_each_comment() {
+        let text = "# mine\necho = \"show\" # loud\n";
+        let set = edited(text, "echo", Some("hide")).unwrap();
+        let removed = edited(text, "echo", None).unwrap();
+        assert_eq!(
+            (set.as_str(), removed.as_str()),
+            ("# mine\necho = \"hide\" # loud\n", "# mine\n")
+        );
+    }
+
+    #[test]
+    fn a_removal_leaves_the_lines_around_the_entry() {
+        for (text, path, left) in [
+            (
+                "# a\necho = \"show\"\n# b\ngame-blink = true\n",
+                "echo",
+                "# a\n# b\ngame-blink = true\n",
+            ),
+            (
+                "# a\necho = \"show\"\n\n# b\n[keys]\nf1 = \"none\"\n# end\n",
+                "echo",
+                "# a\n\n# b\n[keys]\nf1 = \"none\"\n# end\n",
+            ),
+            ("# a\necho = \"show\"", "echo", "# a\n"),
+            (
+                "[keys]\n# next\n\"ctrl+t\" = \"none\" # t\n[tabs]\n",
+                "keys.ctrl+t",
+                "[keys]\n# next\n[tabs]\n",
+            ),
+            (
+                "# a\nkeys.modal.\"f2\" = \"none\"\nkeys.f3 = \"none\"\n",
+                "keys.modal.f2",
+                "# a\nkeys.f3 = \"none\"\n",
+            ),
+            (
+                "statusline.left = [\n  \"world\", # w\n]\n# b\n",
+                "statusline.left",
+                "# b\n",
+            ),
+            (
+                "# a\r\necho = \"show\"\r\n# b\r\n",
+                "echo",
+                "# a\r\n# b\r\n",
+            ),
+        ] {
+            assert_eq!(edited(text, path, None).as_deref(), Some(left), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_removal_from_an_inline_table_keeps_its_comment_lines() {
+        let text = "keys = {\n  # one\n  f1 = \"none\",\n  # two\n  f2 = \"none\",\n}\n";
+        for (path, kept) in [("keys.f1", "f2"), ("keys.f2", "f1")] {
+            let left = edited(text, path, None).unwrap();
+            let file: toml::Table = left
+                .parse()
+                .unwrap_or_else(|error| panic!("{error}: {left}"));
+            let keys: Vec<&String> = file["keys"].as_table().unwrap().keys().collect();
+            assert_eq!(keys, [kept], "{left}");
+            assert!(
+                left.contains("# one\n") && left.contains("# two\n"),
+                "{left}"
+            );
+        }
+        assert_eq!(
+            edited("keys = { f1 = \"none\" }\n", "keys.f1", None)
+                .unwrap()
+                .parse::<toml::Table>()
+                .unwrap()["keys"],
+            toml::Value::Table(toml::Table::new())
+        );
+    }
+
+    #[test]
+    fn a_removal_of_a_dotted_key_in_an_inline_table_keeps_its_comment_line() {
+        for (text, left) in [
+            (
+                "keys = {\n  f1 = \"none\",\n  # two\n  modal.f2 = \"none\",\n}\n",
+                "keys = {\n  f1 = \"none\",\n  # two\n}\n",
+            ),
+            (
+                "keys = {\n  # two\n  modal.f2 = \"none\",\n  f1 = \"none\",\n}\n",
+                "keys = {\n  # two\n  f1 = \"none\",\n}\n",
+            ),
+            (
+                "keys = {\n  # two\n  modal.f2 = \"none\",\n}\n",
+                "keys = {\n  # two\n}\n",
+            ),
+        ] {
+            let removed = edited(text, "keys.modal.f2", None).unwrap();
+            assert_eq!(removed, left, "{text}");
+            assert!(removed.parse::<toml::Table>().is_ok(), "{removed}");
+        }
+    }
+
+    #[test]
+    fn a_removal_from_an_inline_table_keeps_each_comment_line_at_each_place() {
+        let paths = ["f1", "modal.f2", "f3", "modal.f4"];
+        for (removed, commas, end) in (0..paths.len())
+            .flat_map(|at| (0..3).map(move |commas| (at, commas)))
+            .flat_map(|(at, commas)| ["\n", "\r\n"].map(|end| (at, commas, end)))
+        {
+            let mut text = format!("keys = {{ # open, here{end}");
+            for (at, path) in paths.iter().enumerate() {
+                let comma = match commas {
+                    // No comma behind the last entry, one behind each entry, or one on its own line.
+                    0 if at + 1 == paths.len() => "",
+                    0 | 1 => ",",
+                    _ => &format!("{end}  # comma {at}, here{end}  ,"),
+                };
+                text = format!("{text}  # above {at}, here{end}  {path} = \"none\"{comma}{end}");
+            }
+            text = format!("{text}  # end, here{end}}}{end}");
+            let left = edited(&text, &format!("keys.{}", paths[removed]), None).unwrap();
+
+            let comments = |text: &str| -> Vec<String> {
+                let lines = text.lines().filter(|line| line.contains('#'));
+                lines.map(str::to_owned).collect()
+            };
+            assert_eq!(comments(&left), comments(&text), "{text}{left}");
+            for (at, path) in paths.iter().enumerate() {
+                let field: Field = format!("keys.{path}").parse().unwrap();
+                assert_eq!(has_field(&left, &field), Ok(at != removed), "{text}{left}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_removal_from_an_inline_table_on_one_line_cuts_one_comma() {
+        for (text, path, left) in [
+            (
+                "keys = { f1 = \"none\", f2 = \"none\" } # k\n",
+                "keys.f1",
+                "keys = { f2 = \"none\" } # k\n",
+            ),
+            (
+                "keys = { f1 = \"none\", f2 = \"none\" } # k\n",
+                "keys.f2",
+                "keys = { f1 = \"none\" } # k\n",
+            ),
+            ("keys = { f1 = \"none\" }\n", "keys.f1", "keys = { }\n"),
+            (
+                "keys = { modal = { f2 = \"none\" }, f1 = \"none\" }\n",
+                "keys.modal.f2",
+                "keys = { modal = { }, f1 = \"none\" }\n",
+            ),
+            (
+                "keys = {\n  # two\n  f2 = \"none\", # goes\n  f3 = \"none\" # stays\n}\n",
+                "keys.f2",
+                "keys = {\n  # two\n  f3 = \"none\" # stays\n}\n",
+            ),
+        ] {
+            assert_eq!(edited(text, path, None).as_deref(), Some(left), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_new_entry_goes_into_its_table() {
+        for (text, path, new, wanted) in [
+            ("", "echo", "hide", "echo = \"hide\"\n"),
+            ("", "keys.modal.f2", "none", "[keys.modal]\nf2 = \"none\"\n"),
+            ("", "theme.tab.bold", "true", "[theme.tab]\nbold = true\n"),
+            ("# a", "echo", "hide", "# a\necho = \"hide\"\n"),
+            (
+                "f = 1\n# a\n",
+                "theme.tab.bold",
+                "true",
+                "f = 1\n# a\n[theme.tab]\nbold = true\n",
+            ),
+            (
+                "[keys]\n# next\n\n[tabs]\n",
+                "keys.alt+.",
+                "none",
+                "[keys]\n\"alt+period\" = \"none\"\n# next\n\n[tabs]\n",
+            ),
+            (
+                "keys.f1 = \"none\"\n",
+                "keys.modal.f2",
+                "none",
+                "keys.f1 = \"none\"\nkeys.modal.f2 = \"none\"\n",
+            ),
+            (
+                "keys = { f1 = \"none\" }\n",
+                "keys.modal.f2",
+                "none",
+                "keys = { f1 = \"none\" , modal = { f2 = \"none\" } }\n",
+            ),
+        ] {
+            assert_eq!(
+                edited(text, path, Some(new)).as_deref(),
+                Some(wanted),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_change_finds_another_spelling_and_keeps_it() {
+        let text = "[keys]\n\"alt+.\" = 'none' # dot\r\n";
+        assert_eq!(edited(text, "keys.alt+period", Some("none")), None);
+        assert_eq!(
+            edited(text, "keys.alt+period", Some("help-toggle")).as_deref(),
+            Some("[keys]\n\"alt+.\" = \"help-toggle\" # dot\r\n")
+        );
+        assert_eq!(edited(text, "keys.alt+x", None), None);
+    }
+
+    #[test]
+    fn a_value_in_the_place_of_a_table_is_an_error() {
+        let field: Field = "keys.modal.f2".parse().unwrap();
+        for new in [None, Some(&toml::Value::from("none"))] {
+            let error = edit_field("keys = 1\n", &field, new).unwrap_err();
+            assert!(error.contains("keys"), "{error}");
+        }
+    }
 
     // A umask of 022 hides a wrong mode, so this fails only under a umask such as 002.
     #[test]

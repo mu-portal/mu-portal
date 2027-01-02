@@ -1,13 +1,12 @@
 //! The question of a quit: what the quit loses and the keys that answer it, for the confirm box
 //! and for the short row of a small screen and of a catch-up.
 
+use mu_config::ANSWERS;
+
 use crate::keymap::{Keymap, key_names};
 
 /// The title of the confirm box.
 pub(crate) const TITLE: &str = "leave the client?";
-
-/// The entries of the confirm context that end the client and that keep it.
-pub(crate) const ANSWERS: [&str; 2] = ["modal-run", "modal-close"];
 
 /// What a quit loses now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

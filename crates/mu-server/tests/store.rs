@@ -8,8 +8,9 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::{Arc, Mutex as StdMutex};
+use std::time::{Duration, SystemTime};
 
-use mu_config::{DeviceName, Echo, Kind, Os, SurfaceName};
+use mu_config::{DeviceName, Echo, Field, Kind, Os, SurfaceName};
 use mu_core::world::{DirSnapshot, SnapEntry};
 use mu_identity::endpoint::Sockets;
 use mu_identity::key::{PrivateKey, PublicKey};
@@ -20,8 +21,9 @@ use mu_server::devices::store::{DeviceFile, NewDevice};
 use mu_server::devices::surface::{Existing, Surface, SurfaceId, SurfaceKey};
 use mu_server::service::add_request;
 use mu_server::store::{
-    AddChange, AddWorld, ClientConfig, ClientPart, ConflictKind, Content, FileVersion, Notice,
-    SaveFrom, SettingsId, SettingsOf, Store, WorldChange, WriteError, framed, settings_path,
+    AddChange, AddWorld, ClientConfig, ClientPart, ConflictKind, Content, FieldSaved, FileVersion,
+    Notice, SaveFrom, SettingsId, SettingsOf, Store, WorldChange, WriteError, framed,
+    settings_path,
 };
 use proptest::prelude::*;
 
@@ -234,6 +236,51 @@ fn keys_merge_key_by_key() {
 }
 
 #[test]
+fn each_default_key_is_in_the_reply() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), LAPTOP_FILE, "[keys]\n\"ctrl+g x\" = \"none\"\n");
+    let config = client(dir.path(), LAPTOP);
+    assert_eq!(
+        (
+            binding(&config, "alt+right"),
+            source(&config, "keys.alt+right")
+        ),
+        (Some("world-next"), "default")
+    );
+    // A default key that clashes with a key of a layer is no key of the client.
+    assert_eq!(binding(&config, "ctrl+g"), None);
+    assert_eq!(config.sources.get("keys.ctrl+g"), None);
+    assert_eq!(config.shadowed_keys, ["ctrl+g"]);
+}
+
+#[test]
+fn a_table_with_no_way_out_gives_its_default_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        LAPTOP_FILE,
+        "[keys]\nf9 = \"help-toggle\"\n[keys.confirm]\nesc = \"none\"\ny = \"modal-run\"\n",
+    );
+    let config = client(dir.path(), LAPTOP);
+    let keys: Vec<&str> = config
+        .confirm_bindings
+        .iter()
+        .map(|(key, _)| key.as_str())
+        .collect();
+    assert_eq!(keys, ["enter", "esc", "space"]);
+    assert_eq!(source(&config, "keys.confirm.esc"), "default");
+    assert_eq!(config.sources.get("keys.confirm.y"), None);
+    // The other tables of the layer still apply.
+    assert_eq!(binding(&config, "f9"), Some("help-toggle"));
+    assert_eq!(config.notices.len(), 1);
+    let text = &config.notices[0].text;
+    assert!(
+        text.contains("keys.confirm") && !text.contains(LAPTOP_FILE),
+        "{text}"
+    );
+}
+
+#[test]
 fn the_confirm_keys_merge_key_by_key() {
     let dir = tempfile::tempdir().unwrap();
     write(
@@ -250,7 +297,13 @@ fn the_confirm_keys_merge_key_by_key() {
     let pair = |key: &str, entry: &str| (key.to_owned(), entry.to_owned());
     assert_eq!(
         config.confirm_bindings,
-        [pair("q", "modal-close"), pair("y", "none")]
+        [
+            pair("enter", "modal-run"),
+            pair("esc", "modal-close"),
+            pair("q", "modal-close"),
+            pair("space", "modal-run"),
+            pair("y", "none"),
+        ]
     );
     assert_eq!(
         ["keys.confirm.q", "keys.confirm.y"].map(|field| source(&config, field)),
@@ -274,13 +327,11 @@ fn two_names_across_layers_are_one_key() {
     let config = client(dir.path(), LAPTOP);
     assert_eq!(
         (
-            config.bindings.clone(),
+            binding(&config, "ctrl+shift+z"),
+            binding(&config, "shift+ctrl+z"),
             source(&config, "keys.ctrl+shift+z")
         ),
-        (
-            vec![("ctrl+shift+z".to_owned(), "none".to_owned())],
-            LAPTOP_FILE
-        )
+        (Some("none"), None, LAPTOP_FILE)
     );
 }
 
@@ -299,11 +350,12 @@ fn the_key_period_merges_as_one_key() {
     );
     let config = client(dir.path(), LAPTOP);
     assert_eq!(
-        (config.bindings.clone(), source(&config, "keys.alt+period")),
         (
-            vec![("alt+period".to_owned(), "none".to_owned())],
-            LAPTOP_FILE
-        )
+            binding(&config, "alt+period"),
+            binding(&config, "alt+."),
+            source(&config, "keys.alt+period")
+        ),
+        (Some("none"), None, LAPTOP_FILE)
     );
 }
 
@@ -739,7 +791,7 @@ async fn a_second_reload_lists_a_changed_server_file_again() {
 
 // The writes of the store.
 
-use mu_server::write::{FieldEdit, edit_field};
+use mu_server::write::edit_field;
 
 #[tokio::test]
 async fn a_write_that_makes_a_bad_layer_is_refused() {
@@ -794,7 +846,7 @@ proptest! {
     fn a_device_write_keeps_each_other_line(
         top in prop::collection::vec(kept_line(), 0..6),
         keys in prop::collection::vec("\"alt\\+[a-z]\" = \"world-next\"", 0..3),
-        entries in prop::collection::vec("[b-z][a-z]{0,6} = \"focus\"", 0..3),
+        entries in prop::collection::vec("[b-z][a-z]{0,6} = \"focus\"( # [a-z]{1,5})?", 0..3),
         key in prop_oneof![Just("alpha/aria"), Just("alpha")],
         set_layout in any::<bool>(),
     ) {
@@ -810,18 +862,22 @@ proptest! {
         let mut text = lines.join("\n");
         text.push('\n');
         prop_assume!(text.parse::<toml_edit::DocumentMut>().is_ok());
-        let path: &[&str] = if set_layout { &["layout"] } else { &["world-layouts", key] };
-        let set = edit_field(&text, path, &FieldEdit::Set("default".to_owned()));
-        prop_assert!(set.is_ok(), "{:?}", set);
-        let set = set.expect("checked");
+        let path = if set_layout { "layout".to_owned() } else { format!("world-layouts.{key}") };
+        let field: Field = path.parse().expect("a field");
+        let set = edit_field(&text, &field, Some(&toml::Value::from("default")));
+        prop_assert!(matches!(set, Ok(Some(_))), "{:?}", set);
+        let set = set.expect("checked").expect("checked");
         // Each line of the old text is in the new text, in its order.
         let mut rest = set.lines();
         for line in text.lines() {
             prop_assert!(rest.any(|each| each == line), "{:?} is gone from {:?}", line, set);
         }
-        // The removal gives the old lines back. It also removes a table that it empties.
-        let removed = edit_field(&set, path, &FieldEdit::Remove).expect("the removal");
-        let wanted: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+        // The removal gives the old lines back. The header of a new table stays.
+        let removed = edit_field(&set, &field, None).expect("the removal").expect("a change");
+        let mut wanted: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+        if !set_layout && !wanted.contains(&"[world-layouts]") {
+            wanted.push("[world-layouts]");
+        }
         let found: Vec<&str> = removed.lines().filter(|line| !line.is_empty()).collect();
         prop_assert_eq!(found, wanted);
     }
@@ -1077,8 +1133,8 @@ async fn a_write_keeps_the_permissions_of_the_file() {
 fn an_error_of_a_text_that_is_no_toml_holds_no_part_of_the_text() {
     let error = edit_field(
         "echo = \"show\"\npassword hunter2\n",
-        &["layout"],
-        &FieldEdit::Set("default".to_owned()),
+        &Field::Plain("layout"),
+        Some(&toml::Value::from("default")),
     )
     .expect_err("no TOML");
     assert!(!error.contains("hunter2"), "{error}");
@@ -1514,11 +1570,12 @@ fn the_reply_names_each_shadowed_key() {
     );
     let config = client(dir.path(), LAPTOP);
     assert_eq!(
-        (config.shadowed_keys, config.bindings),
         (
-            vec!["leader f".to_owned()],
-            vec![("leader f n".to_owned(), "none".to_owned())]
-        )
+            config.shadowed_keys.as_slice(),
+            binding(&config, "leader f"),
+            binding(&config, "leader f n")
+        ),
+        (&["leader f".to_owned()][..], None, Some("none"))
     );
 }
 
@@ -3286,6 +3343,239 @@ async fn settings_that_are_no_text_cannot_be_read() {
         matches!(&read, Err(WriteError::State(text)) if text.contains(LAPTOP_FILE)),
         "{read:?}"
     );
+}
+
+// The change of one field.
+
+/// Sets the field `path` in the settings of `id`, or removes it for no value.
+async fn set(
+    store: &Arc<Store>,
+    laptop: &Laptop,
+    id: SettingsId,
+    path: &str,
+    value: Option<&str>,
+) -> Result<FieldSaved, WriteError> {
+    let field = path.parse().unwrap();
+    store.set_field(&laptop.devices, id, field, value).await
+}
+
+#[tokio::test]
+async fn a_field_applies_at_once_and_keeps_the_rest() {
+    let dir = world_dir();
+    write(dir.path(), LAPTOP_FILE, "# quiet\ngame-blink = true\n");
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let id = device_settings(LAPTOP).unwrap();
+    let saved = set(&store, &device, id, "echo", Some("hide"))
+        .await
+        .unwrap();
+    assert!(saved.changed);
+    assert_eq!(laptop(&store).echo, Echo::Hide);
+    let text = fs::read_to_string(dir.path().join(LAPTOP_FILE)).unwrap();
+    assert_eq!(text, "# quiet\ngame-blink = true\necho = \"hide\"\n");
+}
+
+#[tokio::test]
+async fn a_refused_field_writes_nothing() {
+    let dir = world_dir();
+    let good = "echo = \"hide\"\n";
+    write(dir.path(), LAPTOP_FILE, good);
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let id = device_settings(LAPTOP).unwrap();
+    let chat = SettingsId::Surface(device.surface("chat"));
+    for (path, value, named) in [
+        ("echo", "loud", "echo"),
+        ("seen.idle-minutes", "soon", "seen.idle-minutes"),
+        ("keys.ctrl+t", "no-such-action", "ctrl+t"),
+        ("layout", "gone", "gone"),
+        ("world-layouts.alpha/aria", "gone", "gone"),
+    ] {
+        for id in [id, chat] {
+            let refused = set(&store, &device, id, path, Some(value)).await;
+            assert!(
+                matches!(&refused, Err(WriteError::Refused(text)) if text.contains(named)),
+                "{path}: {refused:?}"
+            );
+        }
+    }
+    let text = || fs::read_to_string(dir.path().join(LAPTOP_FILE)).unwrap();
+    assert_eq!(text(), good);
+    assert!(!dir.path().join("clients/surfaces").exists());
+
+    let bad = "echo = \"loud\"\n";
+    write(dir.path(), LAPTOP_FILE, bad);
+    store.reload().await;
+    for value in [Some("true"), None] {
+        let refused = set(&store, &device, id, "game-blink", value).await;
+        assert!(
+            matches!(&refused, Err(WriteError::Refused(text)) if text.contains(LAPTOP_FILE)),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(text(), bad);
+}
+
+#[tokio::test]
+async fn a_field_change_checks_the_settings_as_they_are_now() {
+    let dir = world_dir();
+    write(dir.path(), LAPTOP_FILE, "echo = \"hide\"\n");
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let id = device_settings(LAPTOP).unwrap();
+    // A person changes the file by hand, and no reload runs.
+    let bad = "echo = \"loud\"\n";
+    write(dir.path(), LAPTOP_FILE, bad);
+    for value in [Some("show"), None] {
+        let refused = set(&store, &device, id, "echo", value).await;
+        assert!(
+            matches!(&refused, Err(WriteError::Refused(text)) if text.contains(LAPTOP_FILE)),
+            "{refused:?}"
+        );
+    }
+    let text = || fs::read_to_string(dir.path().join(LAPTOP_FILE)).unwrap();
+    assert_eq!(text(), bad);
+    store.reload().await;
+    write(dir.path(), LAPTOP_FILE, "echo = \"show\"\n");
+    set(&store, &device, id, "echo", Some("dim")).await.unwrap();
+    assert_eq!(text(), "echo = \"dim\"\n");
+}
+
+#[tokio::test]
+async fn a_field_names_a_layout_that_exists_now() {
+    let dir = world_dir();
+    let file = "clients/layouts/mine.toml";
+    write(
+        dir.path(),
+        file,
+        "place = [\"output\", \"editor below main\"]\n",
+    );
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let id = device_settings(LAPTOP).unwrap();
+    // A person deletes the layout by hand, and no reload runs.
+    fs::remove_file(dir.path().join(file)).unwrap();
+    for path in ["layout", "world-layouts.alpha/aria"] {
+        let refused = set(&store, &device, id, path, Some("mine")).await;
+        assert!(
+            matches!(&refused, Err(WriteError::Refused(text)) if text.contains("mine")),
+            "{path}: {refused:?}"
+        );
+    }
+    let refused = store.use_layout(device.settings(), "mine", None).await;
+    assert!(
+        matches!(&refused, Err(WriteError::Refused(text)) if text.contains("mine")),
+        "{refused:?}"
+    );
+    assert!(!dir.path().join(LAPTOP_FILE).exists());
+}
+
+#[tokio::test]
+async fn a_field_of_settings_that_are_no_text_is_refused() {
+    let dir = world_dir();
+    write(dir.path(), LAPTOP_FILE, "");
+    let path = dir.path().join(LAPTOP_FILE);
+    fs::write(&path, [0xff, 0xfe]).unwrap();
+    let store = open(dir.path());
+    let id = device_settings(LAPTOP).unwrap();
+    let refused = set(&store, &Laptop::new(), id, "echo", Some("hide")).await;
+    assert!(
+        matches!(&refused, Err(WriteError::State(text)) if text.contains(LAPTOP_FILE)),
+        "{refused:?}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), [0xff, 0xfe]);
+}
+
+#[tokio::test]
+async fn a_field_of_a_revoked_device_writes_nothing() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let device = Laptop::new();
+    device.revoke();
+    let id = device_settings(LAPTOP).unwrap();
+    let saved = set(&store, &device, id, "echo", Some("hide")).await;
+    assert!(matches!(saved, Err(WriteError::UnknownDevice)), "{saved:?}");
+    assert!(!dir.path().join("clients").exists());
+}
+
+#[tokio::test]
+async fn a_field_of_a_removed_surface_writes_nothing() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let chat = device.surface("chat");
+    device.file().remove_surface(chat.1).unwrap();
+    let saved = set(
+        &store,
+        &device,
+        SettingsId::Surface(chat),
+        "echo",
+        Some("hide"),
+    )
+    .await;
+    assert!(
+        matches!(saved, Err(WriteError::UnknownSurface)),
+        "{saved:?}"
+    );
+    assert!(!dir.path().join("clients").exists());
+}
+
+#[tokio::test]
+async fn two_fields_at_the_same_time_both_stay() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let id = device_settings(LAPTOP).unwrap();
+    let (echo, blink) = tokio::join!(
+        set(&store, &device, id, "echo", Some("hide")),
+        set(&store, &device, id, "game-blink", Some("true")),
+    );
+    assert!(echo.unwrap().changed && blink.unwrap().changed);
+    let text = fs::read_to_string(dir.path().join(LAPTOP_FILE)).unwrap();
+    let mut lines: Vec<&str> = text.lines().collect();
+    lines.sort_unstable();
+    assert_eq!(lines, ["echo = \"hide\"", "game-blink = true"]);
+}
+
+#[tokio::test]
+async fn a_change_of_nothing_writes_nothing() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let id = device_settings(LAPTOP).unwrap();
+    let saved = set(&store, &device, id, "echo", None).await.unwrap();
+    assert!(!saved.changed);
+    assert!(!dir.path().join("clients").exists());
+
+    write(dir.path(), LAPTOP_FILE, "echo = 'hide'\n");
+    let path = dir.path().join(LAPTOP_FILE);
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    fs::File::open(&path).unwrap().set_modified(old).unwrap();
+    let saved = set(&store, &device, id, "echo", Some("hide"))
+        .await
+        .unwrap();
+    assert!(!saved.changed);
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), old);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "echo = 'hide'\n");
+}
+
+#[tokio::test]
+async fn a_field_names_the_surfaces_that_keep_their_own_value() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let device = Laptop::new();
+    let [chat, side] = ["chat", "side"].map(|name| SettingsId::Surface(device.surface(name)));
+    write(dir.path(), &settings_path(chat), "echo = \"show\"\n");
+    write(dir.path(), &settings_path(side), "game-blink = true\n");
+    let id = device_settings(LAPTOP).unwrap();
+    let saved = set(&store, &device, id, "echo", Some("hide"))
+        .await
+        .unwrap();
+    assert_eq!(saved.kept_by, [SurfaceName::new("chat").unwrap()]);
+    let saved = set(&store, &device, chat, "echo", Some("hide"))
+        .await
+        .unwrap();
+    assert_eq!(saved.kept_by, []);
 }
 
 // The settings of a surface.

@@ -8,6 +8,7 @@
 pub mod ansi;
 mod default_keys;
 mod entries;
+mod field;
 mod filter;
 pub mod format_copy;
 mod key;
@@ -36,17 +37,18 @@ pub use entries::{
     KEY_ARGUMENT_VALUES, KeyContext, MODAL_TABLE, PICK_PREFIX, PICK_SLOTS, RENAMED_ENTRIES,
     WORLD_ENTRIES,
 };
+pub use field::{BadField, Field, field_text};
 pub use filter::{ControlMap, REPORT, STORE, filter};
 pub use key::{Key, KeyName, KeyNameError, KeySequence, LEADER, Modifiers, SEQUENCE_MAX, Step};
 pub use label::{
     CountPart, FieldError, LABEL_DEFAULT, LABEL_MAX, Label, LabelField, Segment, TargetLabel,
 };
 pub use layer::{
-    Binding, ClientLayer, CountLabels, Echo, EditorCounts, EditorCountsTable, EditorTarget,
-    EditorTargetTable, FIELD_PATHS, IdleMinutes, KEYS_TABLE, KeyError, KeyTables, KeyValue,
-    LEADER_ENTRY, NONE, NotifyTable, Seen, SeenRules, Statusline, Tabs, TimeDividers,
+    ANSWERS, Binding, ClientLayer, CountLabels, Echo, EditorCounts, EditorCountsTable,
+    EditorTarget, EditorTargetTable, FIELD_PATHS, IdleMinutes, KEYS_TABLE, KeyError, KeyTables,
+    KeyValue, LEADER_ENTRY, NONE, NotifyTable, Seen, SeenRules, Statusline, Tabs, TimeDividers,
     TimeDividersTable, WORLD_LAYOUTS_TABLE, check_fields, check_keys, drop_shadowed, key_tables,
-    keyed_path, world_of_binding,
+    keyed_path, no_way_out, world_of_binding,
 };
 pub use names::{
     DEVICE_MAX, DeviceName, Kind, LayoutName, NameError, Os, SurfaceName, free_name, listed,

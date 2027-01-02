@@ -451,7 +451,7 @@ A surface is one window of an app, or one running `mu client` in a terminal. Eac
 
 ## client layer
 
-A client layer is a file in the directory `clients/` of the configuration of the server. It sets some fields for some clients: for every client, for each client of one kind, for each client on one OS, for each client on one [device](#device), or for one [surface](#surface). A field takes its value from the last layer that sets it. The guide [The client configuration](/guides/client/#the-client-layers) lists the layers.
+A client layer is a file in the directory `clients/` of the configuration of the server. It sets some fields for some clients: for every client, for each client of one kind, for each client on one OS, for each client on one [device](#device), or for one [surface](#surface). A field takes its value from the last layer that sets it. For the layer of a device or of a surface, `mu device set` and `mu surface set` change one field, and `mu device get` and `mu surface get` print the value in effect. The guide [The client configuration](/guides/client/#the-client-layers) lists the layers.
 
 - Not: the layers of a world, which are the files that give a world its settings: `global.toml`, the types, the game and the character.
 
