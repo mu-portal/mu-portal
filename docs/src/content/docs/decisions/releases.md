@@ -101,7 +101,7 @@ The licenses of the bundled code ask for their texts beside the program. Some cr
 - Each person who can push a version tag can read the certificates, because the tag brings its own copy of the workflow. A rule of the repository lets only an administrator make such a tag.
 - The jobs of a release install a fixed release of `mise`, also the two jobs with a secret. A person merges each update, but no check of a pull request runs the push to the tap with the new release.
 - A signature and a proof name the origin of a file. They do not say that the code is good.
-- A proof does not show that a file was published, because the workflow makes it before the last checks. It also stays good for a test version that another one with the same tag replaced.
+- A proof does not show that a file was published, because the workflow makes it before the last checks. It also stays good for a test version that the owner removed.
 - The Linux programs have a proof of origin, but no signature that the system checks by itself.
 - A person who can push a version tag can also read the key of the app for the tap. The same rule for the tags protects it.
 - The workflow installs the cask on macOS and on Linux with x86-64. For Linux on arm64, it compares the checksum only.
@@ -109,7 +109,6 @@ The licenses of the bundled code ask for their texts beside the program. Some cr
 - The signing needs Apple, and the proofs need Sigstore and GitHub. If one of them does not answer, the release stops and publishes nothing.
 - The records of Sigstore are public and stay forever. They name the repository, the workflow and the branch or tag, also for a dry run.
 - The SBOM lists crates only. It does not name the standard library of Rust or the C library of the Linux programs. The file with the license texts names them.
-- The project publishes test versions only, until a test version with a signature passed on a Mac.
 
 ## Consequences
 

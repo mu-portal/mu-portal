@@ -94,8 +94,6 @@ The kinds of the unreleased change notes decide the number of the next release. 
 - A release commit replaces the development version, so it always changes `Cargo.toml`. For that reason, CI runs the job `rust` of a release commit [on Linux and on macOS](/contributing/build/#when-the-rust-job-runs-on-macos).
 - A test version has a part after a hyphen, such as `v<version>-rc.1`. It tests the release itself, and GitHub marks it as a pre-release.
 
-The project publishes test versions only. No final version goes out before a test version with a signature passed on a Mac.
-
 ## Try a release without publishing
 
 A dry run builds the files of each platform, runs each binary on its own platform and publishes nothing. It signs the macOS files with no certificate, so macOS refuses a file of a dry run from a browser. It also signs each archive, package and SBOM with Sigstore, which keeps a public record of the branch name. Start it on a branch: on a tag, a dry run stops, because its signatures would look like those of a release. If a pull request changes a file that shapes a release, a dry run starts by itself. The file `.github/workflows/release-start.yml` lists these files. A pull request from a fork starts none.
@@ -112,18 +110,19 @@ The button can also make a release: give it a version tag, and start it on that 
 
 A test version comes from a branch that never merges. So `main` keeps its version, its unreleased notes and its changelog. Only the owner of the repository makes a test version.
 
-1. Until the first final version is out, make sure that immutable releases are off in the settings of the repository. While they are off, the owner can delete a release and use its tag again.
-2. Make a branch from `main`. Give it another name than the tag, because the start of a workflow takes a branch or a tag by its name: `git switch -c test-<version>-rc.1 origin/main`
-3. Collect the notes and keep them as unreleased notes: `changie batch v<version>-rc.1 --keep`
-4. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
-5. Write the version in `Cargo.lock`: `cargo update --workspace`
-6. Run `mise run check`, `mise run lint:changes` and `mise run test:config`. CI does not run on this branch, and the gate of a release asks no check of a test version.
-7. Commit the files, and push the branch.
-8. Tag the commit and push the tag: `git tag -a v<version>-rc.1 -m "v<version>-rc.1"`, then `git push origin v<version>-rc.1`
+1. Make a branch from `main`. Give it another name than the tag, because the start of a workflow takes a branch or a tag by its name: `git switch -c test-<version>-rc.1 origin/main`
+2. Collect the notes and keep them as unreleased notes: `changie batch v<version>-rc.1 --keep`
+3. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
+4. Write the version in `Cargo.lock`: `cargo update --workspace`
+5. Run `mise run check`, `mise run lint:changes` and `mise run test:config`. CI does not run on this branch, and the gate of a release asks no check of a test version.
+6. Commit the files, and push the branch.
+7. Tag the commit and push the tag: `git tag -a v<version>-rc.1 -m "v<version>-rc.1"`, then `git push origin v<version>-rc.1`
 
 The pushed tag starts the release. After it is out, the version also goes to the branch `test` of the Homebrew tap, which no user gets. CI does not run on your branch of the test version, unless you open a pull request for it. Do not merge that pull request.
 
-If a test version is wrong, correct the cause on `main` first. Then make the next test version, such as `-rc.2`, on a new branch. To use the same tag again, first make sure that no run of the workflow `release.yml` for this tag still runs. Cancel one that does, because it can publish its archives under the new tag. Then delete the release and its tag:
+If a test version is wrong, correct the cause on `main` first. Then make the next test version, such as `-rc.2`, on a new branch. You cannot use the same tag again. Immutable releases are on in the settings of the repository, so nobody can change the files of a release after it is out, and GitHub refuses a tag name that a release had.
+
+To remove a test version after its test, delete the release and its tag:
 
 ```sh
 gh release delete v<version>-rc.1 --cleanup-tag
@@ -132,7 +131,7 @@ git tag -d v<version>-rc.1
 
 ## Make a final version
 
-Before the first final version, make a test version with a signature, and install its package on a Mac. The page [The signature of a release](/contributing/release-signing/) tells how to set up the certificates, and the page [The Homebrew tap](/contributing/release-tap/) how to set up the tap.
+The page [The signature of a release](/contributing/release-signing/) tells how to set up the certificates, and the page [The Homebrew tap](/contributing/release-tap/) how to set up the tap.
 
 1. Collect the notes into one version file: `changie batch auto`. To choose another number than the one of the notes, write `changie batch v<version>`.
 2. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
@@ -141,8 +140,6 @@ Before the first final version, make a test version with a signature, and instal
 5. Wait until the check `ci-ok` of the merge commit passes. Its job `rust` runs on Linux and on macOS.
 6. Tag the merge commit `v<version>`, and push the tag. Do not tag a later commit, because its check can leave macOS out. The pushed tag starts the release.
 7. In a new pull request, set the next development version in `Cargo.toml`, and run the two commands of step 3. `changie next patch --prerelease dev` prints the version. Write it without the `v`. No check finds a forgotten development version, so do this step at once.
-8. After the first final version only: install `mu` with Homebrew and with mise by the page [Install](/start/install/). If both work, remove the note about the test versions from that page.
-9. After the first final version only: the owner turns on immutable releases. From then on, nobody can change the files of a new release after it is out, or use its tag again. The setting does not protect the releases that are already out.
 
 `changie merge` always writes the newest released version to `Cargo.toml`. If you run it between two releases, for example after a fix in a version file, set the development version in `Cargo.toml` back before you commit.
 
