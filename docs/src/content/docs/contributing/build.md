@@ -68,6 +68,18 @@ This task runs the formatting check, the lints, the tests, the documentation bui
 
 The build writes the binary to `target/debug/mu`. The checks do not sign it.
 
+### The shared build output
+
+On your machine, `mise` runs `cargo` through [mbx](https://mr-boxington.jdx.dev), a cache for the output of the compiler. If another worktree already compiled a crate from the same files, mbx takes the output from its store and does not compile the crate again. `mise install` installs mbx. The wrapper works in each task of `mise`, in `mise exec`, and in a shell where `mise` is active. Each worktree keeps its own `target/`.
+
+CI and the release build run `cargo` itself, because `mise.toml` turns the wrapper off when the variable `CI` is set.
+
+All worktrees trust the one store. So before you build code that you do not trust, for example from a fork, set `MBX_DISABLE=1`. The same variable shows whether mbx causes a fault:
+
+```sh
+MBX_DISABLE=1 mise run check
+```
+
 ### The first check in a new worktree
 
 A new Git worktree has no `target/` directory, so its first check compiles every dependency. If you make the worktree with [worktrunk](https://worktrunk.dev), this is not necessary. The file `.config/wt.toml` tells worktrunk to copy `target/debug/` from the main checkout into the new worktree. If the build there is current, the first check then compiles only the crates of this project again.
