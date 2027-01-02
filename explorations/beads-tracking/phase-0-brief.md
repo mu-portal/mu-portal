@@ -17,7 +17,7 @@ With a database in each checkout, two agents on two Macs can claim the same item
 
 1. One `dolt sql-server` with one database for mu-portal. The test used Dolt 2.6.0 and `bd` 1.5.1.
 2. A port that both Macs reach through Tailscale, and that no machine outside the tailnet reaches. The owner chose Tailscale for the connection on 2027-01-02.
-3. No TLS on that port is needed for phase 0, because Tailscale encrypts the traffic between the machines. If the homelab adds TLS, set `BEADS_DOLT_SERVER_TLS` to `1` on each Mac, and beads connects with TLS.
+3. TLS on that port, in addition to Tailscale. The owner requires it, and the cluster has cert-manager for the certificate. Dolt reads the key and the certificate from `listener.tls_key` and `listener.tls_cert`. With `listener.require_secure_transport`, it refuses a connection that has no TLS. On each Mac, set `BEADS_DOLT_SERVER_TLS` to `1`, and beads connects with TLS.
 4. A user of its own for beads with a password, and no use of `root`. The owner chose this login for now. Beads reads the user from `BEADS_DOLT_SERVER_USER`. It reads the password from `BEADS_DOLT_PASSWORD`, or from the section `[host:port]` of the file `~/.config/beads/credentials`.
 5. Storage that a restart keeps.
 6. A copy of the database in a store that is not the git remote of the code. In the test, `bd dolt push` wrote the copy to a Dolt remote with the name `origin`. The store can be a bucket, a directory on another disk or a private git repository.
@@ -35,7 +35,9 @@ A Dolt server has three login methods:
 
 Beads 1.5.1 in its server mode can use only the first method. It has no option for a client certificate or a token. An experimental mode, `bd init --proxied-server`, has options for a client certificate. The exploration did not test that mode.
 
-So phase 0 uses a user with a password, over Tailscale. The password has two plugins in Dolt. Its documentation says that `caching_sha2_password` needs an encrypted connection, and that `mysql_native_password` does not. Dolt does not see the encryption of Tailscale. So if the server has no TLS, make sure that the account of beads can log in, and use `mysql_native_password` if it cannot.
+So phase 0 uses a user with a password, over Tailscale and with TLS.
+
+Beads in its server mode has no option for a CA certificate. So the certificate comes from a CA that the Macs trust already, and it holds the name that beads connects to. The exploration did not test what beads does with a certificate that it does not trust, so the test below has a step for it.
 
 ## What stays out of the public repository
 
@@ -65,8 +67,9 @@ Run the test in a scratch repository of git, and not in a checkout of mu-portal.
 3. On the first Mac, run `bd undefer gh-907` and `bd update gh-907 --claim`. On the second Mac, run the same claim. Expected: the second claim fails with `issue already claimed by`.
 4. Start eight claims of one other item at the same time, four on each Mac. Expected: one claim wins.
 5. Stop the server, and run `bd ready` on one Mac. Expected: an error that names the server. Start the server again. Expected: `bd ready` works.
-6. Try one read with a wrong password. Expected: the server refuses it. Try to connect to the port from a machine outside the tailnet. Expected: no connection.
-7. Restore the copy from the store on a clean machine. Expected: `bd count` gives the same number as on the server, and `bd show gh-907` shows the claim.
+6. Try one read with a wrong password, and one with TLS off. Expected: the server refuses both. Try to connect to the port from a machine outside the tailnet. Expected: no connection.
+7. Connect to the server by a name that its certificate does not hold, such as its address. Write down whether beads refuses the connection. If it does not, beads does not check the certificate, and the owner must know that.
+8. Restore the copy from the store on a clean machine. Expected: `bd count` gives the same number as on the server, and `bd show gh-907` shows the claim.
 
 If each step gives the expected result, phase 0 is done.
 
@@ -77,6 +80,5 @@ Stop the server, and delete the database and the store. Nothing else changed.
 ## Open points for the owner
 
 - The way to keep the host private: the environment variables on each machine, or a name in `metadata.json` that resolves only inside the tailnet.
-- TLS on the port, in addition to Tailscale. Recommended: not in phase 0.
 - The store of the copy, and how often the copy runs.
 - A session in the cloud and a job of CI are not in the tailnet, so they cannot reach the server. Phase 1 decides what they read. Recommended: the export that the copy holds, and no live read.
