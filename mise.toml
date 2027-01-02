@@ -4,6 +4,9 @@
 [settings]
 # The Rust release comes from rust-toolchain.toml, which rustup also reads.
 idiomatic_version_file_enable_tools = ["rust"]
+# Cargo builds a `cargo:` tool from the sources of crates.io, whose sums it checks. With binstall,
+# mise would take a built program.
+cargo.binstall = false
 
 [tools]
 actionlint = "1.7.12"
@@ -282,15 +285,22 @@ description = "Give each source file that did not change the time of its last bu
 # because they are true only for the build output beside them. Clippy also reads the time of
 # Cargo.toml. The task walks links to the files, because timelord takes one directory and the
 # root holds `target`.
+# Cargo does not know the release of protoc, which makes the code of mu-proto. So with another
+# release, the task drops the times, and Cargo builds everything again.
 # mise installs timelord for this task only. renovate.json finds the release by the exact text of
 # the next line.
 tools = { "cargo:timelord-cli" = "3.0.1" }
 run = '''
 set -eu
+protoc="$(protoc --version)"
+if [ "$(cat target/file-times/protoc 2> /dev/null)" != "$protoc" ]; then
+  rm -rf target/file-times
+fi
 links="$(mktemp -d ./file-times.XXXXXX)"
 trap 'rm -rf "$links"' EXIT
 cp -Rl Cargo.toml crates "$links/"
 timelord sync --source-dir "$links" --cache-dir target/file-times
+printf '%s\n' "$protoc" > target/file-times/protoc
 '''
 
 [tasks.doc]

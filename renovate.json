@@ -47,7 +47,8 @@
         "tools = \\{ \"cargo:timelord-cli\" = \"(?<currentValue>[0-9.]+)\" \\}"
       ],
       "depNameTemplate": "timelord-cli",
-      "datasourceTemplate": "crate"
+      "datasourceTemplate": "crate",
+      "versioningTemplate": "semver"
     },
     {
       "customType": "regex",
@@ -323,6 +324,13 @@
       "description": "The action mounts the cache volume of a runner of Namespace, and a check runs it only while the runner of the Rust job has a volume. A person looks at the update before it merges",
       "matchPackageNames": [
         "namespacelabs/nscloud-cache-action"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "The task ci:file-times decides with timelord what Cargo builds again, and a check runs it only while the runner of the Rust job has a volume. A person looks at the update before it merges",
+      "matchPackageNames": [
+        "timelord-cli"
       ],
       "automerge": false
     },
