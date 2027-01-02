@@ -131,7 +131,7 @@ The terminal client is the only client today. These apps are planned, and none o
 | You may need | State |
 |---|---|
 | Gags, aliases, and triggers that send a command | Not yet. A line rule can color a name or a line and put a line into a pane of its own, and a Lua script can change, drop or refuse a line that you send. |
-| Windows | No build. The test versions are for macOS on Apple silicon and for Linux. |
+| Windows | No build. The releases are for macOS on Apple silicon and for Linux. |
 | A form in the client that adds a world | Not yet. You add a world with `mu world add`. |
 | A native app for the Mac, the iPad or the iPhone | Not yet. <Badge text="Planned" variant="caution" /> |
 | A laptop that sleeps and stays in the game | Only if the server runs on another machine. |
@@ -140,17 +140,14 @@ The terminal client is the only client today. These apps are planned, and none o
 
 <h2>Get mu</h2>
 
-The project publishes test versions only. To get `mu` today, build it from the source. You need `git`, a C compiler and [`mise`](https://mise.jdx.dev). `mise trust` lets `mise` read the file `mise.toml` of the project, which names the tools and the tasks.
+A release has a program for macOS on Apple silicon, and for Linux on x86-64 and on arm64. With [Homebrew](https://brew.sh), these commands install `mu` and show that it runs:
 
 ```sh
-git clone https://github.com/mu-portal/mu-portal.git
-cd mu-portal
-mise trust
-mise install
-mise run build
+brew install --cask mu-portal/tap/mu-portal
+mu version
 ```
 
-The build writes the program to `target/local/mu`. The page [Install](/start/install/) tells how to put it on your `PATH`, and gives the other ways to install `mu`.
+The page [Install](/start/install/) gives the other ways to install `mu`: with mise, from a file of a release, and from the source.
 
 </section>
 
@@ -173,7 +170,7 @@ Then follow the start path:
 
 ## The state of the project
 
-mu-portal is young, and it publishes test versions only. `mu version` shows the version that you run. The project is open source under the Apache License 2.0.
+mu-portal is young. Before the first major release, a minor release can change any behavior. `mu version` shows the version that you run. The project is open source under the Apache License 2.0.
 
 <CardGrid>
 	<LinkCard title="Decisions" description="Each project-wide decision and its reason." href="/decisions/server-centered/" />
