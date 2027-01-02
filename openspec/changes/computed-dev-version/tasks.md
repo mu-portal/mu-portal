@@ -7,17 +7,17 @@
 
 ## 2. The build task and CI
 
-- [ ] 2.1 Add the `env` of D2 to the task `build`. Make sure that the three scenarios hold: run the task with no note, with a note of the kind `Added` and with a bad note, and remove the notes after it. Review alone covers them. Make sure that a build with an empty `MU_VERSION` shows the plain version. Verify with `mise run build`. Covers: The build task gives the development version
+- [x] 2.1 Add the `env` of D2 to the task `build`. Make sure that the three scenarios hold: run the task with no note, with a note of the kind `Added` and with a bad note, and remove the notes after it. Review alone covers them. Make sure that a build with an empty `MU_VERSION` shows the plain version. Verify with `mise run build`. Covers: The build task gives the development version
 - [ ] 2.2 Remove the sparse checkout of the job `rust` and the comments about it from `.github/workflows/ci.yml`, and delete `test_one_path_list_decides_the_skip` from `scripts/test_config.py`. Make sure that the job `rust` of the pull request passes. Verify with `mise run test:scripts`. Covers: CI skips the Rust job for a change of only skipped paths
 
 ## 3. The version in Cargo.toml
 
-- [ ] 3.1 Delete the version check of `lint:changes` and its test in `scripts/test_change_notes.py`. Make sure that the other tests of the task pass. Review alone covers the scenario of the released version. Verify with `mise run test:scripts`. Covers: Cargo.toml holds the released version
-- [ ] 3.2 Make sure that `Cargo.toml`, `Cargo.lock` and `spikes/Cargo.lock` hold the version that `changie latest` prints, without the `v`. Make sure that a change of `Cargo.toml` still counts for macOS. Verify with `mise exec -- pytest scripts/test_rust_systems.py`. Covers: Cargo.toml holds the released version; A release commit gets the Rust check on both systems
+- [x] 3.1 Delete the version check of `lint:changes` and its test in `scripts/test_change_notes.py`. Make sure that the other tests of the task pass. Review alone covers the scenario of the released version. Verify with `mise run test:scripts`. Covers: Cargo.toml holds the released version
+- [x] 3.2 Make sure that `Cargo.toml`, `Cargo.lock` and `spikes/Cargo.lock` hold the version that `changie latest` prints, without the `v`. Make sure that a change of `Cargo.toml` still counts for macOS. Verify with `mise exec -- pytest scripts/test_rust_systems.py`. Covers: Cargo.toml holds the released version; A release commit gets the Rust check on both systems
 
 ## 4. Pages and note
 
-- [ ] 4.1 Update `docs/src/content/docs/contributing/changelog.md` and the task table of it. Verify by a read of `docs/src/content/docs/contributing/changelog.md`: a release has no step for a development version, and `Cargo.toml` holds the last release. Covers: none
-- [ ] 4.2 Update `docs/src/content/docs/contributing/build.md`. Verify by a read of `docs/src/content/docs/contributing/build.md`: only `mise run build` shows the `-dev` number, and a release commit built there shows the next patch number, and the page names `ci.yml` for the skipped paths and lists none of them. Covers: none
-- [ ] 4.3 Add a change note with `changie new`, kind `Fixed`. Verify with `mise run lint:changes`. Covers: none
-- [ ] 4.4 Make sure that the whole workspace passes. Verify with `mise run check`. Covers: none
+- [x] 4.1 Update `docs/src/content/docs/contributing/changelog.md` and the task table of it. Verify by a read of `docs/src/content/docs/contributing/changelog.md`: a release has no step for a development version, and `Cargo.toml` holds the last release. Covers: none
+- [x] 4.2 Update `docs/src/content/docs/contributing/build.md`. Verify by a read of `docs/src/content/docs/contributing/build.md`: only `mise run build` shows the `-dev` number, and a release commit built there shows the next patch number, and the page names `ci.yml` for the skipped paths and lists none of them. Covers: none
+- [x] 4.3 Add a change note with `changie new`, kind `Fixed`. Verify with `mise run lint:changes`. Covers: none
+- [x] 4.4 Make sure that the whole workspace passes. Verify with `mise run check`. Covers: none
