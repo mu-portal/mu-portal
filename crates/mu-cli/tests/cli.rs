@@ -193,6 +193,11 @@ fn version_verbose_labels() {
         "local"
     };
     assert_eq!(facts["by"], by);
+    if option_env!("MU_NO_COMMIT_STAMP").is_some() {
+        for label in ["built", "commit", "commit date"] {
+            assert_eq!(facts[label], "unknown", "{label}");
+        }
+    }
 }
 
 #[test]
