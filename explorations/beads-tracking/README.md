@@ -17,7 +17,7 @@ Each script is Python with inline metadata, and `uv run --script <file> --help` 
 | `demo.py` | Runs the daily flow on a copy of the trial database and writes `evidence/daily-flow.md` |
 | `sync_test.py` | Builds a bare remote, two clones and a linked worktree, runs the sync cases and writes `evidence/sync.md` |
 | `features_test.py` | Tests the epics, a formula, molecules, a gate, custom types and custom fields, and writes `evidence/features.md`. It reads one pull request with `gh pr view` |
-| `server_test.py` | Tests a store that is not the git remote, and one Dolt server for two clones, and writes `evidence/server.md`. It starts and stops a `dolt sql-server` on a loopback port |
+| `server_test.py` | Tests a store that is not the git remote, and one Dolt server for two clones, and writes `evidence/server.md`. It starts and stops a `dolt sql-server` on a loopback port. `evidence/server-dolt-2.9.1.md` holds the same run with Dolt 2.9.1 on the `PATH` |
 | `close_merged.py` | Closes each bead that a commit names with the trailer `Closes: <bead id>` |
 | `audit_beads.py` | The prototype of the tracking audit on beads, with the OpenSpec folders, the commits and the trails of Entire |
 
