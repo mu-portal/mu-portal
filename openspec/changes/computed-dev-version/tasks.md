@@ -8,7 +8,7 @@
 ## 2. The build task and CI
 
 - [x] 2.1 Add the `env` of D2 to the task `build`. Make sure that the three scenarios hold: run the task with no note, with a note of the kind `Added` and with a bad note, and remove the notes after it. Review alone covers them. Make sure that a build with an empty `MU_VERSION` shows the plain version. Verify with `mise run build`. Covers: The build task gives the development version
-- [ ] 2.2 Remove the sparse checkout of the job `rust` and the comments about it from `.github/workflows/ci.yml`, and delete `test_one_path_list_decides_the_skip` from `scripts/test_config.py`. Make sure that the job `rust` of the pull request passes. Verify with `mise run test:scripts`. Covers: CI skips the Rust job for a change of only skipped paths
+- [x] 2.2 Remove the sparse checkout of the job `rust` and the comments about it from `.github/workflows/ci.yml`, and delete `test_one_path_list_decides_the_skip` from `scripts/test_config.py`. Make sure that the job `rust` of the pull request passes. Verify with `mise run test:scripts`. Covers: CI skips the Rust job for a change of only skipped paths
 
 ## 3. The version in Cargo.toml
 
