@@ -91,33 +91,16 @@ Beads also has fields of its own that the import does not use yet: `spec_id`, `d
 
 ## 3. The hard parts
 
-### Sync, conflicts and a squash merge
+The owner chose one Dolt server for the data. So this section starts with the hard parts of that setup. Its last part holds the findings for the two setups that were not chosen, because those findings are the reason for the choice.
 
-`sync_test.py` builds a bare git remote, two clones and a linked worktree. `evidence/sync.md` holds the run.
+### One Dolt server for all checkouts
 
-- The data is not in the tree of git. It is a Dolt database under `.beads/`, which `.gitignore` leaves out. `bd dolt push` sends it to the git remote as the ref `refs/dolt/data`, and it also makes the branch `__dolt_remote_info__`. The 596 beads take 1.2 MB on the remote. The first push also commits `.beads/config.yaml` on the current branch.
-- Each worktree of one machine uses the database of the primary checkout. So all agents of one Mac see one state at once.
-- 16 processes wrote 48 beads at the same time, half of them from a linked worktree. Each write passed, and no bead was lost. The writes run one after the other: the median was 3.0 s and the slowest was 18.8 s.
-- 8 agents claimed one item at the same time on one machine. One got it, and 7 were refused.
-- Between two machines, `bd sync` pulls, merges and pushes. Changes to other fields of one item both stay. Changes to the same field end with the later one, and only the machine that syncs second prints a notice.
-- Two machines claimed the same item before a sync. The later claim won. The agent that lost got no message at its next sync. It learned it only from `bd heartbeat`, or from an update with `--if-assignee`, which stops with exit status 13. A plain `bd update --status` by the agent that lost still passed.
-- A sync before and after the claim closes most of that gap. In the test, the second machine synced first and was refused.
-- A squash merge changes nothing in beads, because no bead is in a commit. So a status is not tied to a branch. Each worktree and `main` see it as soon as the agent writes it. The merge guard of this machine refuses `git merge --squash` for an agent, so the test did not run the merge itself. It shows the tracked files and the refs.
+`server_test.py` runs this case, and parts B1 to B8 of `evidence/server.md` hold the output.
 
-### Other places for the data: a store of its own, and one Dolt server
-
-`server_test.py` runs both cases, and `evidence/server.md` holds the output.
-
-A store that is not the git remote of the code. The Dolt remote of beads can have an address of its own: another git repository, DoltHub, a bucket or a directory. The test used a directory.
-
-- After the push, the git remote of the code held only `main`. It had no `refs/dolt/data` and no branch `__dolt_remote_info__`.
-- The store took 1.2 MB. A second clone got the data with `bd bootstrap`, because the address is in `.beads/config.yaml` in git. A claim on one clone reached the other through `bd sync`.
-- The sync is the same as before, so two machines can still claim one item before they sync.
-- With such a store, beads writes nothing to the public repository but four small files, and the question of what the mirror of Entire does with the ref goes away. The tracking data is as private as the store.
-
-One Dolt server for all checkouts. Beads can use a `dolt sql-server` in place of the database in the checkout. The test started one on a loopback port and connected two clones to its one database.
+Beads can use a `dolt sql-server` in place of the database in the checkout. The test started one on a loopback port and connected two clones to its one database.
 
 - The second clone needed no setup of beads, because `.beads/metadata.json` in git names the server.
+- A linked worktree of the first clone used the same database, also with no setup. Its claim of an item that another clone held was refused.
 - One clone claimed an item, and the other clone was refused at once: `issue already claimed by agent-a`. There is no sync step between them.
 - Eight agents in two clones claimed one item at the same time. One got it.
 - 48 creates from 16 processes in two clones took 2.4 s, with a median of 0.8 s. The same case with the database in the checkout took about 20 s, with a slowest write of 18.8 s. The import of 596 rows took 1.5 s, and 8 s before.
@@ -132,6 +115,8 @@ An agent runs no sync with the server. Each command reads and writes the one dat
 - `close_merged.py` writes, so it needs the server. A job of CI on GitHub cannot reach a server in the homelab. So the close runs in the step after the merge on a Mac, or in a job in the homelab. The audit reads, so it can run on a Mac against the server, or in CI against the copy. The prototype of the audit reads only through `bd export`, so the read of a copy is not built.
 
 The cost is a service that both machines reach, with TLS and a password. Beads reads the password from `BEADS_DOLT_PASSWORD` or from a credentials file, and never from a file in git. The host and the port are in `.beads/metadata.json`, which is public in a public repository. Beads can also read them from environment variables or from a file in the home directory. The test did not cover that, and it did not cover TLS, a password or a server on another host.
+
+The data is not in a commit. Git tracks only four small files under `.beads/`, as part B1 shows. So a squash merge changes nothing in beads, and a status is not tied to a branch. Each checkout sees a status as soon as the agent writes it.
 
 The answer to question 4 of the issue follows from this. An agent cannot set a status in the commit of its work. It sets the status with a command, and the status holds at once.
 
@@ -182,6 +167,26 @@ Against the trial database and the live trails it reported one gap that is real 
 ### The first line of the intent of a trail
 
 The line becomes `Issue: <bead id>`. The audit also reads the old form `Issue: #<number>` as `gh-<number>`, so no trail needs an edit. Of the 50 trails of today, 5 have the line, 3 run, and those 3 are pull requests of Renovate with no intent.
+
+### The two setups that were not chosen
+
+The first is the default of beads: a database in each checkout, and a sync through the git remote of the code. `sync_test.py` builds a bare git remote, two clones and a linked worktree. `evidence/sync.md` holds the run.
+
+- The data is not in the tree of git. It is a Dolt database under `.beads/`, which `.gitignore` leaves out. `bd dolt push` sends it to the git remote as the ref `refs/dolt/data`, and it also makes the branch `__dolt_remote_info__`. The 596 beads take 1.2 MB on the remote. The first push also commits `.beads/config.yaml` on the current branch.
+- Each worktree of one machine uses the database of the primary checkout. So all agents of one Mac see one state at once.
+- 16 processes wrote 48 beads at the same time, half of them from a linked worktree. Each write passed, and no bead was lost. The writes run one after the other: the median was 3.0 s and the slowest was 18.8 s.
+- 8 agents claimed one item at the same time on one machine. One got it, and 7 were refused.
+- Between two machines, `bd sync` pulls, merges and pushes. Changes to other fields of one item both stay. Changes to the same field end with the later one, and only the machine that syncs second prints a notice.
+- Two machines claimed the same item before a sync. The later claim won. The agent that lost got no message at its next sync. It learned it only from `bd heartbeat`, or from an update with `--if-assignee`, which stops with exit status 13. A plain `bd update --status` by the agent that lost still passed.
+- A sync before and after the claim closes most of that gap. In the test, the second machine synced first and was refused.
+- A squash merge changes nothing in beads, because no bead is in a commit. So a status is not tied to a branch. Each worktree and `main` see it as soon as the agent writes it. The merge guard of this machine refuses `git merge --squash` for an agent, so the test did not run the merge itself. It shows the tracked files and the refs.
+
+The second is a store that is not the git remote of the code, with the same sync. Parts A1 and A2 of `evidence/server.md` hold the run. The Dolt remote of beads can have an address of its own: another git repository, DoltHub, a bucket or a directory. The test used a directory.
+
+- After the push, the git remote of the code held only `main`. It had no `refs/dolt/data` and no branch `__dolt_remote_info__`.
+- The store took 1.2 MB. A second clone got the data with `bd bootstrap`, because the address is in `.beads/config.yaml` in git. A claim on one clone reached the other through `bd sync`.
+- The sync is the same as before, so two machines can still claim one item before they sync.
+- With such a store, beads writes nothing to the public repository but four small files, and the question of what the mirror of Entire does with the ref goes away. The tracking data is as private as the store.
 
 ## 4. The system of record
 

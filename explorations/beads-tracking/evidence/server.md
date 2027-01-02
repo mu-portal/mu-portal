@@ -21,14 +21,14 @@ Push complete.
 
 ```console
 [a1 owner]$ git ls-remote origin
-8d57ccb41ea496cfaad0b5b965345d4e75b3d491	HEAD
-8d57ccb41ea496cfaad0b5b965345d4e75b3d491	refs/heads/main
+8cfcf8e96fc50ac85966ef03bb8c9430b6353e5d	HEAD
+8cfcf8e96fc50ac85966ef03bb8c9430b6353e5d	refs/heads/main
 [exit 0]
 ```
 
 ```console
 [a1 owner]$ git log --oneline -1
-8d57ccb (HEAD -> main, origin/main) bd: update sync.remote
+8cfcf8e (HEAD -> main, origin/main) bd: update sync.remote
 [exit 0]
 ```
 
@@ -83,18 +83,18 @@ a1 gh-907: assignee='agent-b', status='in_progress'
 
 ```console
 [a1 owner]$ git ls-remote origin
-8d57ccb41ea496cfaad0b5b965345d4e75b3d491	HEAD
-8d57ccb41ea496cfaad0b5b965345d4e75b3d491	refs/heads/main
+8cfcf8e96fc50ac85966ef03bb8c9430b6353e5d	HEAD
+8cfcf8e96fc50ac85966ef03bb8c9430b6353e5d	refs/heads/main
 [exit 0]
 ```
 
 
 ## B1. One Dolt server holds the database
 
-The test starts `dolt sql-server -H 127.0.0.1 -P 62365` with a data directory of its own. It has no password, because it listens only on the loopback address.
+The test starts `dolt sql-server -H 127.0.0.1 -P 49162` with a data directory of its own. It has no password, because it listens only on the loopback address.
 
 ```console
-[b1 owner]$ bd init --prefix mu --non-interactive --no-adopt --skip-agents --skip-hooks --role maintainer --quiet --server --external --server-host 127.0.0.1 --server-port 62365
+[b1 owner]$ bd init --prefix mu --non-interactive --no-adopt --skip-agents --skip-hooks --role maintainer --quiet --server --external --server-host 127.0.0.1 --server-port 49162
 
 [exit 0]
 ```
@@ -142,8 +142,8 @@ Backend:
   type:         dolt
   mode:         server
   database:     mu
-  server:       127.0.0.1:62365
-  project id:   c27b5e61-25e8-47c7-99ba-8373050992cb
+  server:       127.0.0.1:49162
+  project id:   ea73bab1-39e7-42a6-b8c5-ea9dc241dfc2
 [exit 0]
 ```
 
@@ -155,6 +155,16 @@ The file `.beads/metadata.json` is in git and names the server. So a clone needs
 ```console
 [b2 owner]$ bd count --status all
   Remove dolt_server_port from .beads/metadata.json to silence this warning.
+[exit 0]
+```
+
+```text
+A linked worktree of the first clone uses the same database.
+```
+
+```console
+[b1-wt owner]$ bd count --status all
+596
 [exit 0]
 ```
 
@@ -182,6 +192,12 @@ Error updating gh-907: issue already claimed by agent-a
 [exit 1]
 ```
 
+```console
+[b1-wt agent-c]$ bd update gh-907 --claim
+Error updating gh-907: issue already claimed by agent-a
+[exit 1]
+```
+
 ```text
 b2 gh-907: assignee='agent-a', status='in_progress'
 ```
@@ -205,8 +221,8 @@ To never adopt implicitly, pass --no-adopt or set BD_NO_REMOTE_ADOPT=1.
 ## B4. Eight agents in two clones claim one item at the same time
 
 ```text
-exit codes {1: 7, 0: 1}
-b1 gh-449: assignee='agent-2', status='in_progress'
+exit codes {0: 1, 1: 7}
+b1 gh-449: assignee='agent-0', status='in_progress'
 ```
 
 
@@ -279,8 +295,8 @@ No command of beads works, not even a read.
 
 ```console
 [b2 agent-b]$ bd ready
-Error: failed to open database: Dolt server unreachable at 127.0.0.1:62365: dial tcp 127.0.0.1:62365: connect: connection refused
-dolt_server_port in <work>/b2/.beads/metadata.json declares the Dolt server at 127.0.0.1:62365 externally managed, so bd did not start one.
+Error: failed to open database: Dolt server unreachable at 127.0.0.1:49162: dial tcp 127.0.0.1:49162: connect: connection refused
+dolt_server_port in <work>/b2/.beads/metadata.json declares the Dolt server at 127.0.0.1:49162 externally managed, so bd did not start one.
 Start that server, or point bd at the right endpoint.
 [exit 1]
 ```
