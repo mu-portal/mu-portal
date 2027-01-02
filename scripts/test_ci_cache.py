@@ -152,16 +152,15 @@ def test_only_an_entry_of_a_system_saves_the_rust_cache_of_github(
     assert rust["with"]["save-if"] == "${{ !matrix.slow }}"
 
 
-def cache_key(tools: StandIns, task_script: Callable[[str], str], manifest: str) -> str:
-    """What the task writes for the cache key with this Cargo.toml."""
+def cache_key(tools: StandIns, task_script: Callable[[str], str], manifest: str) -> tuple[int, str]:
+    """The exit code of the task with this Cargo.toml, and what it writes for the cache key."""
     tools.write("Cargo.toml", manifest)
     output = tools.write("output", "")
     run = tools.run(
         task_script("ci:cache-key"),
         {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(output)},
     )
-    assert run.returncode == 0, run
-    return output.read_text(encoding="utf-8")
+    return run.returncode, output.read_text(encoding="utf-8")
 
 
 def test_the_cache_key_changes_with_the_build_profiles_only(
@@ -169,10 +168,21 @@ def test_the_cache_key_changes_with_the_build_profiles_only(
 ) -> None:
     tools = stand_ins()
     profile = '[profile.dev.package."*"]\nopt-level = 1\n'
-    key = cache_key(tools, task_script, profile)
+    first = cache_key(tools, task_script, profile)
+    release = cache_key(tools, task_script, f'[workspace.package]\nversion = "2.0.0"\n{profile}')
+    other = cache_key(tools, task_script, profile.replace("1", "2"))
 
-    assert re.fullmatch(r"key=[a-z]+-[0-9.]+-[0-9a-f]{40}\n", key)
-    assert (
-        cache_key(tools, task_script, f'[workspace.package]\nversion = "2.0.0"\n{profile}') == key
-    )
-    assert cache_key(tools, task_script, profile.replace("1", "2")) != key
+    assert first[0] == 0
+    assert re.fullmatch(r"key=[a-z]+-[0-9.]+-[0-9a-f]{40}\n", first[1])
+    assert release == first
+    assert other[0] == 0
+    assert other[1] != first[1]
+
+
+def test_no_cache_key_comes_from_a_manifest_that_cannot_be_read(
+    stand_ins: Callable[[], StandIns], task_script: Callable[[str], str]
+) -> None:
+    code, key = cache_key(stand_ins(), task_script, "[profile.dev")
+
+    assert code != 0
+    assert key == ""
