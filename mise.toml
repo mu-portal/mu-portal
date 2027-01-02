@@ -272,8 +272,8 @@ description = "Run the tests of mu-cli with a slow connect step, to find a test 
 # It builds the whole workspace, as the test task does, so no dependency is built a second time.
 run = "cargo nextest run --workspace --features mu-server/slow-connect --locked -E 'package(=mu-cli)'"
 
-[tasks."ci:system-version"]
-description = "Write the name and the release of the system for the cache key of CI"
+[tasks."ci:cache-key"]
+description = "Write the system, its release and a hash of the build profiles for the cache key of CI"
 run = '''
 set -eu
 if [ -r /etc/os-release ]; then
@@ -283,7 +283,9 @@ else
   release="$(sw_vers -productVersion)"
   version="macos-${release%%.*}"
 fi
-echo "version=$version" >> "$GITHUB_OUTPUT"
+profiles="$(yq --output-format=json .profile Cargo.toml)"
+hash="$(printf '%s\n' "$profiles" | git hash-object --stdin)"
+echo "key=$version-$hash" >> "$GITHUB_OUTPUT"
 '''
 
 [tasks."test:games"]

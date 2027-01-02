@@ -154,7 +154,7 @@ jobs:
       # A runner of Namespace with a cache volume sets NSC_CACHE_PATH, which an `if:` cannot read.
       # This script runs before `mise` is installed, so it cannot be a task. It also turns off
       # incremental builds with a volume, as Swatinem/rust-cache does, so that `target` stays small.
-      # Many tests wait for a server, so the job runs two tests for each processor.
+      # Many tests wait for a server, so each system runs two tests for each processor.
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         id: cache
         with:
@@ -163,11 +163,9 @@ jobs:
             const kind = volume ? 'namespace' : 'github'
             core.info(`Cache kind: ${kind}`)
             core.setOutput('kind', kind)
-            if (volume) {
-              core.exportVariable('CARGO_INCREMENTAL', '0')
-              const processors = require('node:os').availableParallelism()
-              core.exportVariable('NEXTEST_TEST_THREADS', String(2 * processors))
-            }
+            if (volume) core.exportVariable('CARGO_INCREMENTAL', '0')
+            const processors = require('node:os').availableParallelism()
+            core.exportVariable('NEXTEST_TEST_THREADS', String(2 * processors))
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -188,14 +186,15 @@ jobs:
           version: v2026.12.21
           cache: ${{ steps.cache.outputs.kind != 'namespace' }}
       # The cache below does not key on the release of the system, and build scripts of a newer
-      # system can fail on an older one.
-      - run: mise run ci:system-version
-        id: system
+      # system can fail on an older one. It reads the Cargo.toml of each crate, but not the root one
+      # with the build profiles. It never replaces the files of a key that exists.
+      - run: mise run ci:cache-key
+        id: key
         if: steps.cache.outputs.kind != 'namespace'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.cache.outputs.kind != 'namespace'
         with:
-          key: ${{ steps.system.outputs.version }}
+          key: ${{ steps.key.outputs.key }}
           # Both Linux jobs have one key. The job of the slow connect builds less, so it only reads.
           save-if: ${{ !matrix.slow }}
       # Without this step, each run builds every crate of the workspace again.

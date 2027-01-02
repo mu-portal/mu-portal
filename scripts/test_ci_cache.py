@@ -57,7 +57,7 @@ def place(steps: list[dict[str, Any]], action: str) -> int:
                 ["env", "NEXTEST_TEST_THREADS", "6"],
             ],
         ),
-        (None, [["output", "kind", "github"]]),
+        (None, [["output", "kind", "github"], ["env", "NEXTEST_TEST_THREADS", "6"]]),
     ],
 )
 def test_the_first_step_names_the_cache_kind(
@@ -132,14 +132,16 @@ def test_the_task_gives_the_files_of_the_checkout_their_times(
     assert (checkout.path / "target/file-times/list").exists()
 
 
-def test_the_rust_cache_of_github_keys_on_the_system(steps: list[dict[str, Any]]) -> None:
+def test_the_rust_cache_of_github_uses_the_key_of_the_task(
+    steps: list[dict[str, Any]],
+) -> None:
     rust = place(steps, "Swatinem/rust-cache")
-    system = steps[rust - 1]
+    key = steps[rust - 1]
 
-    assert system["run"] == "mise run ci:system-version"
-    assert system["id"] == "system"
-    assert system["if"] == WITHOUT_VOLUME
-    assert steps[rust]["with"]["key"] == "${{ steps.system.outputs.version }}"
+    assert key["run"] == "mise run ci:cache-key"
+    assert key["id"] == "key"
+    assert key["if"] == WITHOUT_VOLUME
+    assert steps[rust]["with"]["key"] == "${{ steps.key.outputs.key }}"
 
 
 def test_only_an_entry_of_a_system_saves_the_rust_cache_of_github(
@@ -150,14 +152,37 @@ def test_only_an_entry_of_a_system_saves_the_rust_cache_of_github(
     assert rust["with"]["save-if"] == "${{ !matrix.slow }}"
 
 
-def test_the_task_names_the_system_and_its_release(tmp_path: Path) -> None:
-    output = tmp_path / "output"
-
-    subprocess.run(
-        ["mise", "run", "ci:system-version"],
-        env={**os.environ, "GITHUB_OUTPUT": str(output)},
-        capture_output=True,
-        check=True,
+def cache_key(tools: StandIns, task_script: Callable[[str], str], manifest: str) -> tuple[int, str]:
+    """The exit code of the task with this Cargo.toml, and what it writes for the cache key."""
+    tools.write("Cargo.toml", manifest)
+    output = tools.write("output", "")
+    run = tools.run(
+        task_script("ci:cache-key"),
+        {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(output)},
     )
+    return run.returncode, output.read_text(encoding="utf-8")
 
-    assert re.fullmatch(r"version=[a-z]+-[0-9.]+\n", output.read_text(encoding="utf-8"))
+
+def test_the_cache_key_changes_with_the_build_profiles_only(
+    stand_ins: Callable[[], StandIns], task_script: Callable[[str], str]
+) -> None:
+    tools = stand_ins()
+    profile = '[profile.dev.package."*"]\nopt-level = 1\n'
+    first = cache_key(tools, task_script, profile)
+    release = cache_key(tools, task_script, f'[workspace.package]\nversion = "2.0.0"\n{profile}')
+    other = cache_key(tools, task_script, profile.replace("1", "2"))
+
+    assert first[0] == 0
+    assert re.fullmatch(r"key=[a-z]+-[0-9.]+-[0-9a-f]{40}\n", first[1])
+    assert release == first
+    assert other[0] == 0
+    assert other[1] != first[1]
+
+
+def test_no_cache_key_comes_from_a_manifest_that_cannot_be_read(
+    stand_ins: Callable[[], StandIns], task_script: Callable[[str], str]
+) -> None:
+    code, key = cache_key(stand_ins(), task_script, "[profile.dev")
+
+    assert code != 0
+    assert key == ""
