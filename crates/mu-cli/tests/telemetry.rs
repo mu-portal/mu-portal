@@ -1912,7 +1912,18 @@ async fn a_report_leaves_no_trace_in_the_export() {
         ),
         (None, None)
     );
-    let export = format!("{:?}{:?}", collector.traces(), collector.metrics());
+    // The export library adds two times in nanoseconds to each span, and one of them can be 4711.
+    let mut traces = collector.traces();
+    for span in traces
+        .iter_mut()
+        .flat_map(|request| &mut request.resource_spans)
+        .flat_map(|spans| &mut spans.scope_spans)
+        .flat_map(|scope| &mut scope.spans)
+    {
+        span.attributes
+            .retain(|attribute| !["busy_ns", "idle_ns"].contains(&attribute.key.as_str()));
+    }
+    let export = format!("{traces:?}{:?}", collector.metrics());
     for call in ["OpenSurface", "ReportPresence"] {
         assert!(has_word(&export, call), "the export holds no {call}");
     }

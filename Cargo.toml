@@ -270,8 +270,11 @@ ratatui-textarea = { git = "https://github.com/seanb4t/ratatui-textarea", rev = 
 [profile.dev]
 debug = "line-tables-only"
 
+# Optimized dependencies cut the time of all tests by almost half. The crates of the project stay at
+# level 0, because they build again at each change. So a first build takes longer, and a later one does not.
 [profile.dev.package."*"]
 debug = false
+opt-level = 1
 
 # The Luau VM and its binding are optimized in debug builds too. A test that runs a script near
 # the step limit must stay far under the time limit of a call.
