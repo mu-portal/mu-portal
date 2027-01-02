@@ -236,7 +236,7 @@ For a pull request, CI also checks the title, and asks for a change note where t
 
 ### Changes that skip the Rust check
 
-The Rust check takes minutes, and a change of a page, a script or a workflow of a release cannot break it. So CI skips the job `rust` for a change of only files in the skipped paths. The filter `rust` of the job `affected` in `.github/workflows/ci.yml` names them. A path is skipped only if a change there cannot change the result of the Rust check.
+The Rust check takes minutes, and a change of a page, a script or a workflow of a release cannot break it. So CI skips the job `rust` for a change of only files in the skipped paths. The filter `rust` of the job `affected` in `.github/workflows/ci.yml` names them.
 
 A change of any other file runs the job, also a change of `ci.yml`. The job also runs if the decision is not certain, for example if Git cannot compare the commits of a push.
 

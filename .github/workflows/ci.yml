@@ -70,8 +70,7 @@ jobs:
           predicate-quantifier: some-with-excludes
           # The output `rust_files` holds the changed files outside the skipped paths.
           list-files: json
-          # `rust` is each file outside the skipped paths. A path is skipped only if a change there
-          # cannot change the result of the Rust check.
+          # `rust` is each file outside the skipped paths.
           filters: |
             rust:
               - '**'

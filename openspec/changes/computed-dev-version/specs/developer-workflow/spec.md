@@ -23,7 +23,7 @@ The task `build` SHALL build `mu` with `MU_VERSION` set to the number of the nex
 ## MODIFIED Requirements
 
 ### Requirement: CI skips the Rust job for a change of only skipped paths
-WHEN each file that a pull request or a push to `main` changes is under a skipped path, the CI workflow SHALL skip the job `rust`. For each other pull request and push, and for each decision that is uncertain, the workflow SHALL run the job, unless an edit reuses a passed Rust result. The filter `rust` of `.github/workflows/ci.yml` SHALL name the skipped paths, each of which cannot change the result of the Rust check.
+WHEN each file that a pull request or a push to `main` changes is under a skipped path, the CI workflow SHALL skip the job `rust`. For each other pull request and push, and for each decision that is uncertain, the workflow SHALL run the job, unless an edit reuses a passed Rust result. The filter `rust` of `.github/workflows/ci.yml` SHALL name the skipped paths.
 
 #### Scenario: The decision is to run unless the answer is no
 - **WHEN** a reader reads the output of the job `affected` in `.github/workflows/ci.yml`

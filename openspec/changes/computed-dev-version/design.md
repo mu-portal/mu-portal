@@ -43,7 +43,7 @@ The build needs `.changie.yaml` and `.changes/`, which the filtered checkout lef
 
 ### D7: Only `ci.yml` names the skipped paths
 
-The spec states what makes a path safe to skip, and the filter `rust` holds the paths. The test `test_one_path_list_decides_the_skip` compares the two lists, so it goes with the second list. The page `contributing/build` points to `ci.yml`.
+The filter `rust` holds the paths, and the spec names the filter. The filter keeps the files of Changie, although the build of the job reads them. Without them there, each pull request with only change notes would run the Rust jobs. A setting that breaks only `changie next` shows at the next build, and no release depends on it. Accepted by the owner. The test `test_one_path_list_decides_the_skip` compares the two lists, so it goes with the second list. The page `contributing/build` points to `ci.yml`.
 
 ## Risks / Trade-offs
 
