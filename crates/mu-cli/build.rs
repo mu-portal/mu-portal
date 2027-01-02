@@ -1,5 +1,6 @@
 //! Records the build for `mu version`: the commit, the times, the compiler, the target, the
-//! profile, and `ci` or `local`.
+//! profile, and `ci` or `local`. With `MU_NO_COMMIT_STAMP` set, it records no commit and no time, so
+//! a new commit alone does not build `mu` again.
 
 use std::process::Command;
 
@@ -17,19 +18,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     println!("cargo:rustc-env=MU_BUILT_BY={by}");
     println!("cargo:rustc-env=MU_PROFILE={}", std::env::var("PROFILE")?);
-    Emitter::default()
-        .add_instructions(&Build::builder().build_timestamp(true).build())?
+    let mut emitter = Emitter::default();
+    emitter
         .add_instructions(&Cargo::builder().target_triple(true).build())?
-        .add_instructions(&Rustc::builder().semver(true).build())?
-        .add_instructions(
-            &Gitcl::builder()
-                .sha(true)
-                .dirty(false)
-                .commit_date(true)
-                .build(),
-        )?
-        .emit()?;
-    watch_commit();
+        .add_instructions(&Rustc::builder().semver(true).build())?;
+
+    println!("cargo:rerun-if-env-changed=MU_NO_COMMIT_STAMP");
+    if std::env::var_os("MU_NO_COMMIT_STAMP").is_none() {
+        emitter
+            .add_instructions(&Build::builder().build_timestamp(true).build())?
+            .add_instructions(
+                &Gitcl::builder()
+                    .sha(true)
+                    .dirty(false)
+                    .commit_date(true)
+                    .build(),
+            )?;
+        watch_commit();
+    }
+    emitter.emit()?;
     Ok(())
 }
 

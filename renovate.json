@@ -39,6 +39,18 @@
     },
     {
       "customType": "regex",
+      "description": "The timelord release of the task ci:file-times. It is in the tools of the task and not in the [tools] table of mise.toml",
+      "managerFilePatterns": [
+        "/^mise\\.toml$/"
+      ],
+      "matchStrings": [
+        "tools = \\{ \"cargo:timelord-cli\" = \"(?<currentValue>[0-9.]+)\" \\}"
+      ],
+      "depNameTemplate": "timelord-cli",
+      "datasourceTemplate": "crate"
+    },
+    {
+      "customType": "regex",
       "description": "The PyYAML release that uv installs beside pytest. It is an option of the tool pypi:pytest, and the mise manager reads only the version of a tool",
       "managerFilePatterns": [
         "/^mise\\.toml$/"

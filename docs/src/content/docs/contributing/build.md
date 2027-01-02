@@ -293,6 +293,12 @@ A runner of [Namespace](https://namespace.so) can keep a cache volume, a disk th
 
 With a cache volume, the job mounts it with `namespacelabs/nscloud-cache-action`, and it reads and writes no cache of GitHub. It also turns off the incremental builds of `cargo`, as `Swatinem/rust-cache` does, so that `target/` stays small. No step removes old build output from the volume.
 
+Cargo builds a crate again if the time of one of its files is newer than the last build. A checkout gives every file a new time, so without more steps each run builds every crate of the workspace again. The task `ci:file-times` prevents this. It compares the content of each file with a list in `target/file-times/`, and it gives a file that did not change its earlier time. The list stays in the volume with the build output. The program that does this work is [timelord](https://github.com/fasterthanlime/timelord).
+
+The job also sets `MU_NO_COMMIT_STAMP`, on each runner. The build script of `mu-cli` then records no commit and no time, so a new commit alone does not build `mu` again. `mu version` of such a build shows `unknown` for the commit. The release workflows do not set this variable.
+
+Many tests wait for a server and use little of the processor. So with a cache volume, the job runs two tests at the same time for each processor. It sets `NEXTEST_TEST_THREADS` for this.
+
 With no cache volume, the key of the Rust cache holds the name and the release of the system. So a runner does not get the files that a runner with another system saved. The task `ci:system-version` gives this value. A runner of Namespace with no cache volume is such a runner too. The Linux job and the job with a slow connect have the same key. So only the job of a system saves the Rust cache, and the job with a slow connect reads it.
 
 The volume is one disk for all branches that run on that runner. So a pull request of this repository can change the tools, the sources of the dependencies and the build output that a later run of `main` uses. To stop this, let only `main` update the volume, with the setting [Protect caches from updates](https://namespace.so/docs/solutions/github-actions/caching) of Namespace. A run of another branch then reads the volume, and Namespace does not keep its changes. On a push to `main`, the Linux job and the job with a slow connect each get a copy of the volume. Namespace keeps the changes of the job that ends last. The release workflows do not use these runners.

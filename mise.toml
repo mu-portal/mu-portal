@@ -288,6 +288,23 @@ echo "version=$version" >> "$GITHUB_OUTPUT"
 description = "Run the live tests against real games in containers. Needs a Docker engine"
 run = "cargo nextest run -p mu-server --test live_games --locked --run-ignored only --profile games"
 
+[tasks."ci:file-times"]
+description = "Give each source file that did not change the time of its last build, so that Cargo builds only what changed"
+# A checkout gives every file a new time, and Cargo compares times. The times are in `target`,
+# because they are true only for the build output beside them. Clippy also reads the time of
+# Cargo.toml. The task walks links to the files, because timelord takes one directory and the
+# root holds `target`.
+# mise installs timelord for this task only. renovate.json finds the release by the exact text of
+# the next line.
+tools = { "cargo:timelord-cli" = "3.0.1" }
+run = '''
+set -eu
+links="$(mktemp -d ./file-times.XXXXXX)"
+trap 'rm -rf "$links"' EXIT
+cp -Rl Cargo.toml crates "$links/"
+timelord sync --source-dir "$links" --cache-dir target/file-times
+'''
+
 [tasks.doc]
 description = "Build the API documentation with warnings as errors"
 env = { RUSTDOCFLAGS = "-D warnings" }

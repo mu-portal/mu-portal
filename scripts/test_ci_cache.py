@@ -12,6 +12,10 @@ import pytest
 WORKFLOW = Path(__file__).parent.parent / ".github/workflows/ci.yml"
 WITH_VOLUME = "steps.cache.outputs.kind == 'namespace'"
 WITHOUT_VOLUME = "steps.cache.outputs.kind != 'namespace'"
+# Node and Python can count the processors in different ways, so Node gives the number.
+THREADS = subprocess.run(
+    ["node", "--print", "2 * os.availableParallelism()"], capture_output=True, text=True, check=True
+).stdout.strip()
 # Runs the script of a step with a `core` that writes down each call, and prints the calls.
 STAND_IN = """
 const calls = []
@@ -43,7 +47,14 @@ def place(steps: list[dict[str, Any]], action: str) -> int:
 @pytest.mark.parametrize(
     ("volume", "calls"),
     [
-        ("/cache", [["output", "kind", "namespace"], ["env", "CARGO_INCREMENTAL", "0"]]),
+        (
+            "/cache",
+            [
+                ["output", "kind", "namespace"],
+                ["env", "CARGO_INCREMENTAL", "0"],
+                ["env", "NEXTEST_TEST_THREADS", THREADS],
+            ],
+        ),
         (None, [["output", "kind", "github"]]),
     ],
 )
@@ -80,6 +91,16 @@ def test_a_job_with_a_volume_uses_the_volume_and_no_cache_of_github(
     assert steps[tools]["with"]["cache"] == "${{ %s }}" % WITHOUT_VOLUME
     assert steps[rust]["if"] == WITHOUT_VOLUME
     assert not [step for step in steps if step.get("uses", "").startswith("actions/cache")]
+
+
+def test_the_file_times_come_from_the_volume_before_a_build(steps: list[dict[str, Any]]) -> None:
+    """The times are in `target`, and the checkout sets a new time for each file."""
+    commands = [step["run"] for step in steps if "run" in step]
+    times = next(n for n, step in enumerate(steps) if step.get("run") == "mise run ci:file-times")
+
+    assert steps[times]["if"] == WITH_VOLUME
+    assert place(steps, "namespacelabs/nscloud-cache-action") < times
+    assert commands.index("mise run ci:file-times") < commands.index("mise run check")
 
 
 def test_the_rust_cache_of_github_keys_on_the_system(steps: list[dict[str, Any]]) -> None:
