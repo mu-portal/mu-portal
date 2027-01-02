@@ -23,6 +23,11 @@ mu-portal is one Rust binary, `mu`, with a server and terminal clients for MUSH 
 - The page `contributing/review.md` says which pull request gets the label `review-ready`, and when. The label starts a review that can cost money, so read the page before you add it.
 - After you archive a change, run the project skill `tracking-audit` and repair each gap with the owner's consent.
 
+## Handoffs
+
+- When you write a handoff for the next session, name the trail of your branch and the id of your session in Entire. `entire trail show` prints the trail, and `entire session intents` lists the sessions with their ids.
+- If you start from a handoff that names a trail, read that trail first. It shows the pull request of the work and its open findings.
+
 ## Project skills
 
 - `tracking-audit`: audit and repair the board, the labels, the milestones and the OpenSpec folders.
