@@ -276,6 +276,7 @@ The owner decided these points on 2027-01-02:
 5. No OpenSpec proposal comes now. The cut-over needs one small change, because the spec `developer-workflow` names the tracking of today.
 6. GitHub stays the primary host of the repository. The move to Entire waits for the pilot and for a test on a scratch repository.
 7. A plugin `entire-beads` for the Entire CLI is wanted, and its build waits.
+8. The Macs reach the server through Tailscale, and beads logs in with a user and a password, for now. `phase-0-brief.md` lists the login methods of Dolt and which of them beads can use.
 
 These points are open:
 
