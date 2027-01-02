@@ -3,7 +3,8 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Close each bead that a merged commit names with the trailer `Closes: mu-<id>`.
+"""Close each bead that a merged commit names with the trailer `Closes: <bead id>`,
+such as `Closes: gh-907` or `Closes: mu-kcj`.
 
 It reads the commits of a range of git in the current directory, such as
 `ORIG_HEAD..origin/main`. Without `--apply` it only prints what it would close.
@@ -23,7 +24,7 @@ import re
 import subprocess
 import sys
 
-CLOSES = re.compile(r"^Closes: (mu-[a-z0-9]+(?:\.\d+)*)\s*$", re.IGNORECASE | re.MULTILINE)
+CLOSES = re.compile(r"^Closes: ((?:mu|gh)-[a-z0-9]+(?:\.\d+)*)\s*$", re.IGNORECASE | re.MULTILINE)
 
 
 def run(*args: str) -> str:

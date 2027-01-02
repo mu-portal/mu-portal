@@ -26,12 +26,13 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+from to_beads import GITHUB_PREFIX, PREFIX
 from views import blockers, deps, load, next_change, open_phases, plan_order
 
 WORK = {"in_progress", "in_review"}
 DRAFT_FILES = {"proposal.md", ".openspec.yaml"}
-BEAD = r"mu-[a-z0-9]+(?:\.\d+)*"
-# The first line of the intent of a trail. `#12` is the old form of `mu-12`.
+BEAD = rf"(?:{PREFIX}|{GITHUB_PREFIX})-[a-z0-9]+(?:\.\d+)*"
+# The first line of the intent of a trail. `#12` is the old form of `gh-12`.
 INTENT = re.compile(rf"^Issue: (?:#(\d+)|({BEAD}))\s*$")
 TRACKED_BY = re.compile(rf"tracked by (?:issue #(\d+)|bead ({BEAD}))", re.IGNORECASE)
 TRAILER = re.compile(rf"^(Closes|Part of): (none\b.*|{BEAD})\s*$", re.IGNORECASE | re.MULTILINE)
@@ -41,7 +42,7 @@ ENDED = {"complete", "closed"}
 
 
 def bead_of(match: re.Match) -> str:
-    return f"mu-{match[1]}" if match[1] else match[2]
+    return f"{GITHUB_PREFIX}-{match[1]}" if match[1] else match[2]
 
 
 def bead_gaps(beads: dict[str, dict]) -> list[str]:

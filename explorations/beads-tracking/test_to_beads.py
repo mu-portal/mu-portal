@@ -46,11 +46,11 @@ def rows(*issues):
     [("Parked", "deferred"), ("Next", "open"), ("In progress", "in_progress"), ("In review", "in_review")],
 )
 def test_the_status_of_the_project_decides_the_status_of_an_open_bead(status, expected):
-    assert rows(issue(7, status=status))["mu-7"]["status"] == expected
+    assert rows(issue(7, status=status))["gh-7"]["status"] == expected
 
 
 def test_a_closed_issue_is_a_closed_bead_with_its_reason():
-    row = rows(issue(7, state="CLOSED", status="Done"))["mu-7"]
+    row = rows(issue(7, state="CLOSED", status="Done"))["gh-7"]
     assert (row["status"], row["close_reason"], row["closed_at"]) == ("closed", "completed", "2026-12-03T00:00:00Z")
 
 
@@ -60,22 +60,22 @@ def test_a_plan_is_an_open_epic_and_its_children_keep_their_order():
         issue(20, labels=["kind:change"], parent=1),
         issue(30, labels=["kind:change"], parent=1, blocked=[20]),
     )
-    assert (got["mu-1"]["issue_type"], got["mu-1"]["status"]) == ("epic", "open")
-    assert (got["mu-30"]["metadata"]["order"], got["mu-20"]["metadata"]["order"]) == (1, 2)
-    assert {(d["depends_on_id"], d["type"]) for d in got["mu-30"]["dependencies"]} == {
-        ("mu-1", "parent-child"),
-        ("mu-20", "blocks"),
+    assert (got["gh-1"]["issue_type"], got["gh-1"]["status"]) == ("epic", "open")
+    assert (got["gh-30"]["metadata"]["order"], got["gh-20"]["metadata"]["order"]) == (1, 2)
+    assert {(d["depends_on_id"], d["type"]) for d in got["gh-30"]["dependencies"]} == {
+        ("gh-1", "parent-child"),
+        ("gh-20", "blocks"),
     }
 
 
 def test_an_issue_with_no_priority_takes_the_priority_of_its_parent_or_the_last_one():
     got = rows(issue(1, priority="P1", subs=[2]), issue(2, parent=1), issue(3))
-    assert (got["mu-2"]["priority"], got["mu-3"]["priority"]) == (1, 4)
-    assert got["mu-2"]["metadata"]["gh"]["priority"] is None
+    assert (got["gh-2"]["priority"], got["gh-3"]["priority"]) == (1, 4)
+    assert got["gh-2"]["metadata"]["gh"]["priority"] is None
 
 
 def test_the_milestone_becomes_a_label_and_one_bead_of_its_own():
     got = rows(issue(7, labels=["bug", "kind:followup"], milestone="Phase 2: Beyond"))
-    assert got["mu-7"]["labels"] == ["bug", "kind:followup", "phase:2"]
-    assert got["mu-7"]["issue_type"] == "bug"
+    assert got["gh-7"]["labels"] == ["bug", "kind:followup", "phase:2"]
+    assert got["gh-7"]["issue_type"] == "bug"
     assert (got["mu-phase-2"]["issue_type"], got["mu-phase-2"]["status"]) == ("milestone", "pinned")

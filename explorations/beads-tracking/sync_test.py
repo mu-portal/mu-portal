@@ -134,59 +134,59 @@ def main() -> int:
         run.failed += 1
 
     run.heading("5. Eight agents claim one item at the same time on one machine")
-    run.sh("mac1", "owner", "bd undefer mu-645")
-    claims = parallel(run, 8, 8, ["bd", "update", "mu-645", "--claim"], ["mac1", "mac1-wt"])
-    run.say(f"exit codes {dict(Counter(c for c, _, _ in claims))}\n" + run.field("mac1", "mu-645", "assignee", "status"))
+    run.sh("mac1", "owner", "bd undefer gh-645")
+    claims = parallel(run, 8, 8, ["bd", "update", "gh-645", "--claim"], ["mac1", "mac1-wt"])
+    run.say(f"exit codes {dict(Counter(c for c, _, _ in claims))}\n" + run.field("mac1", "gh-645", "assignee", "status"))
     if Counter(c for c, _, _ in claims) != Counter({0: 1, 1: 7}):
         run.failed += 1
     run.sh("mac1", "owner", "bd sync", keep=4)
     run.sh("mac2", "owner", "bd sync", keep=4)
 
     run.heading("6. Two machines change other fields of one item", "Both changes stay.")
-    run.sh("mac1", "agent-a", "bd priority mu-378 0")
-    run.sh("mac2", "agent-b", 'bd update mu-378 --notes "a note from mac2"')
+    run.sh("mac1", "agent-a", "bd priority gh-378 0")
+    run.sh("mac2", "agent-b", 'bd update gh-378 --notes "a note from mac2"')
 
     run.heading("7. Two machines change the same field of one item", "The later change wins. The sync prints a notice on the machine that syncs second.")
-    run.sh("mac1", "agent-a", 'bd update mu-346 --title "title from mac1"')
+    run.sh("mac1", "agent-a", 'bd update gh-346 --title "title from mac1"')
     time.sleep(1.1)
-    run.sh("mac2", "agent-b", 'bd update mu-346 --title "title from mac2"')
+    run.sh("mac2", "agent-b", 'bd update gh-346 --title "title from mac2"')
 
     run.heading("8. Two machines claim the same item before they sync")
-    run.sh("mac1", "owner", "bd undefer mu-449")
-    run.sh("mac2", "owner", "bd undefer mu-449")
-    run.sh("mac1", "agent-a", "bd update mu-449 --claim")
+    run.sh("mac1", "owner", "bd undefer gh-449")
+    run.sh("mac2", "owner", "bd undefer gh-449")
+    run.sh("mac1", "agent-a", "bd update gh-449 --claim")
     time.sleep(1.1)
-    run.sh("mac2", "agent-b", "bd update mu-449 --claim")
+    run.sh("mac2", "agent-b", "bd update gh-449 --claim")
     run.sh("mac1", "agent-a", "bd sync", keep=6)
     run.sh("mac2", "agent-b", "bd sync", keep=6)
-    run.say(run.field("mac1", "mu-449", "assignee", "status") + "\n" + run.field("mac2", "mu-449", "assignee", "status"))
+    run.say(run.field("mac1", "gh-449", "assignee", "status") + "\n" + run.field("mac2", "gh-449", "assignee", "status"))
     run.text.append("The first machine syncs again. It gets no notice that it lost the claim.\n")
     run.sh("mac1", "agent-a", "bd sync", keep=6)
     run.say(
         "\n".join(
             [
-                run.field("mac1", "mu-449", "assignee", "status"),
-                run.field("mac1", "mu-378", "priority", "notes"),
-                run.field("mac2", "mu-378", "priority", "notes"),
-                run.field("mac1", "mu-346", "title"),
+                run.field("mac1", "gh-449", "assignee", "status"),
+                run.field("mac1", "gh-378", "priority", "notes"),
+                run.field("mac2", "gh-378", "priority", "notes"),
+                run.field("mac1", "gh-346", "title"),
             ]
         )
     )
     run.text.append("The agent that lost the claim finds out only from a command that checks the holder.\n")
-    run.sh("mac1", "agent-a", "bd heartbeat mu-449", expected=1)
-    run.sh("mac1", "agent-a", "bd update mu-449 --status in_review --if-assignee agent-a", expected=13)
-    run.sh("mac1", "agent-a", "bd update mu-449 --status in_review")
+    run.sh("mac1", "agent-a", "bd heartbeat gh-449", expected=1)
+    run.sh("mac1", "agent-a", "bd update gh-449 --status in_review --if-assignee agent-a", expected=13)
+    run.sh("mac1", "agent-a", "bd update gh-449 --status in_review")
 
     run.heading(
         "9. A sync before and after the claim closes the gap",
         "The second machine syncs first, so it sees the claim and is refused.",
     )
-    run.sh("mac1", "owner", "bd undefer mu-907")
+    run.sh("mac1", "owner", "bd undefer gh-907")
     run.sh("mac1", "agent-a", "bd sync", keep=2)
-    run.sh("mac1", "agent-a", "bd update mu-907 --claim")
+    run.sh("mac1", "agent-a", "bd update gh-907 --claim")
     run.sh("mac1", "agent-a", "bd sync", keep=2)
     run.sh("mac2", "agent-b", "bd sync", keep=2)
-    run.sh("mac2", "agent-b", "bd update mu-907 --claim", expected=1)
+    run.sh("mac2", "agent-b", "bd update gh-907 --claim", expected=1)
 
     run.heading(
         "10. What a commit message closes",
@@ -194,27 +194,27 @@ def main() -> int:
     )
     (work / "mac1-wt" / "code.txt").write_text("x\n")
     subprocess.run(["git", "add", "code.txt"], cwd=work / "mac1-wt", check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "feat: the id of a block (mu-907)"], cwd=work / "mac1-wt", check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "feat: the id of a block (gh-907)"], cwd=work / "mac1-wt", check=True)
     (work / "mac1-wt" / "code.txt").write_text("x\ny\n")
     subprocess.run(
-        ["git", "commit", "-q", "-a", "-m", "fix: the world tabs", "-m", "Closes: mu-645"], cwd=work / "mac1-wt", check=True
+        ["git", "commit", "-q", "-a", "-m", "fix: the world tabs", "-m", "Closes: gh-645"], cwd=work / "mac1-wt", check=True
     )
     run.sh("mac1-wt", "owner", "git log --format=%s%n%b -2")
     run.sh("mac1-wt", "owner", "bd orphans")
     run.text.append("With the custom status `in_review`, the same bead is no longer listed.\n")
-    run.sh("mac1-wt", "agent-a", "bd update mu-907 --status in_review")
+    run.sh("mac1-wt", "agent-a", "bd update gh-907 --status in_review")
     run.sh("mac1-wt", "owner", "bd orphans")
-    run.say(run.field("mac1", "mu-907", "status") + "  (the status did not follow the branch: each worktree and `main` see it)")
+    run.say(run.field("mac1", "gh-907", "status") + "  (the status did not follow the branch: each worktree and `main` see it)")
 
     run.heading(
         "11. The step that closes a bead after a merge",
-        "`close_merged.py` reads the trailer `Closes: mu-<id>` of each commit in a range.",
+        "`close_merged.py` reads the trailer `Closes: <bead id>` of each commit in a range.",
     )
     tool = Path(__file__).resolve().parent / "close_merged.py"
     shutil.copy(tool, work / "close_merged.py")
     run.sh("mac1-wt", "owner", "uv run --script ../close_merged.py main..lane-x")
     run.sh("mac1-wt", "owner", "uv run --script ../close_merged.py main..lane-x --apply")
-    run.say(run.field("mac1", "mu-645", "status", "close_reason"))
+    run.say(run.field("mac1", "gh-645", "status", "close_reason"))
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("\n".join(run.text))

@@ -65,17 +65,17 @@ def main() -> int:
     run = Run(work, "Epics, formulas, molecules, custom types and custom fields", "features_test.py")
 
     run.heading("1. An imported plan is an epic, and beads reads an epic with children as a molecule")
-    run.sh("repo", "owner", "bd mol progress mu-549")
+    run.sh("repo", "owner", "bd mol progress gh-549")
     run.sh("repo", "owner", "bd epic status --eligible-only")
     run.sh("repo", "owner", "bd mol stale")
     run.heading(
         "2. The waves of a plan",
         "The analysis reads only the blockers. It does not read the status, so it also lists a deferred item.",
     )
-    run.sh("repo", "owner", "bd swarm validate mu-549", keep=40)
+    run.sh("repo", "owner", "bd swarm validate gh-549", keep=40)
     run.heading("3. Ready work of one plan")
-    run.sh("repo", "owner", "bd undefer mu-907 mu-449 mu-645")
-    run.sh("repo", "owner", "bd ready --parent mu-549 --plain")
+    run.sh("repo", "owner", "bd undefer gh-907 gh-449 gh-645")
+    run.sh("repo", "owner", "bd ready --parent gh-549 --plain")
 
     run.heading(
         "4. The epic views read only the type epic",
@@ -98,29 +98,29 @@ def main() -> int:
     run.sh("repo", "owner", "bd formula show mu-change", keep=16)
     run.sh("repo", "owner", "bd mol pour mu-change --var change=Block_ID --dry-run", expected=1)
     run.heading("6. The formula becomes steps under the imported change", "The steps get ids that a person can read.")
-    run.sh("repo", "owner", "bd mol bond mu-change mu-907 --ref life --type parallel --var change=block-id")
-    run.sh("repo", "owner", "bd children mu-907", keep=14)
+    run.sh("repo", "owner", "bd mol bond mu-change gh-907 --ref life --type parallel --var change=block-id")
+    run.sh("repo", "owner", "bd children gh-907", keep=14)
     run.sh("repo", "owner", "bd ready --plain --exclude-type epic")
     run.heading("7. An agent works through the steps", "A step with an open gate cannot be claimed.")
-    run.sh("repo", "agent-a", "bd update mu-907.life.propose --claim", keep=1)
-    run.sh("repo", "agent-a", 'bd close mu-907.life.propose --reason "the proposal is written"', keep=1)
-    run.sh("repo", "agent-a", 'bd close mu-907.life.plan-review --reason "the plan review passed"', keep=1)
-    run.sh("repo", "agent-a", f'bd close mu-907.life.apply --reason "pull request {args.pr} is open"', keep=1)
-    run.sh("repo", "agent-a", "bd update mu-907.life.merge --claim", expected=1)
+    run.sh("repo", "agent-a", "bd update gh-907.life.propose --claim", keep=1)
+    run.sh("repo", "agent-a", 'bd close gh-907.life.propose --reason "the proposal is written"', keep=1)
+    run.sh("repo", "agent-a", 'bd close gh-907.life.plan-review --reason "the plan review passed"', keep=1)
+    run.sh("repo", "agent-a", f'bd close gh-907.life.apply --reason "pull request {args.pr} is open"', keep=1)
+    run.sh("repo", "agent-a", "bd update gh-907.life.merge --claim", expected=1)
     run.heading(
         "8. The gate reads the pull request",
         "`bd gate check` runs `gh pr view` one time for each open gate of this type. It closes the gate after the merge.",
     )
-    run.sh("repo", "agent-a", f"bd update mu-907.life.gate-merge --await-id {args.pr} --set-metadata repo={args.repo}", keep=1)
+    run.sh("repo", "agent-a", f"bd update gh-907.life.gate-merge --await-id {args.pr} --set-metadata repo={args.repo}", keep=1)
     run.sh("repo", "owner", "bd gate check --type gh:pr")
     run.sh("repo", "owner", "bd mol ready --gated", keep=8)
-    run.sh("repo", "owner", "bd mol current mu-907", keep=16)
+    run.sh("repo", "owner", "bd mol current gh-907", keep=16)
     run.heading("9. The change cannot close while a step is open")
-    run.sh("repo", "owner", "bd close mu-907 --reason early", expected=1)
-    run.sh("repo", "agent-a", "bd close mu-907.life.merge mu-907.life.archive --reason done", keep=2)
-    run.sh("repo", "agent-a", 'bd close mu-907.life.audit --reason "no gaps"', keep=1)
-    run.sh("repo", "agent-a", 'bd close mu-907.life --reason "each step is done"', keep=1)
-    run.sh("repo", "owner", f'bd close mu-907 --reason "merged: pull request {args.pr}"', keep=1)
+    run.sh("repo", "owner", "bd close gh-907 --reason early", expected=1)
+    run.sh("repo", "agent-a", "bd close gh-907.life.merge gh-907.life.archive --reason done", keep=2)
+    run.sh("repo", "agent-a", 'bd close gh-907.life.audit --reason "no gaps"', keep=1)
+    run.sh("repo", "agent-a", 'bd close gh-907.life --reason "each step is done"', keep=1)
+    run.sh("repo", "owner", f'bd close gh-907 --reason "merged: pull request {args.pr}"', keep=1)
 
     run.heading("10. A wisp is a molecule that does not sync", "The export for the views does not hold it.")
     run.sh("repo", "owner", "bd mol wisp mu-change --var change=audit-round", keep=6)
@@ -130,7 +130,7 @@ def main() -> int:
         run.failed += 1
 
     run.heading("11. A formula from a plan that exists")
-    run.sh("repo", "owner", "bd mol distill mu-1210 phase-plan --dry-run")
+    run.sh("repo", "owner", "bd mol distill gh-1210 phase-plan --dry-run")
 
     run.heading(
         "12. A schema for the custom fields",
@@ -138,9 +138,9 @@ def main() -> int:
     )
     with (repo / ".beads" / "config.yaml").open("a") as config:
         config.write(SCHEMA)
-    run.sh("repo", "owner", "bd update mu-449 --set-metadata order=abc", expected=1)
-    run.sh("repo", "owner", "bd update mu-449 --set-metadata surface=phone", expected=1)
-    run.sh("repo", "owner", "bd update mu-449 --set-metadata surface=tui --set-metadata pr=1300", keep=1)
+    run.sh("repo", "owner", "bd update gh-449 --set-metadata order=abc", expected=1)
+    run.sh("repo", "owner", "bd update gh-449 --set-metadata surface=phone", expected=1)
+    run.sh("repo", "owner", "bd update gh-449 --set-metadata surface=tui --set-metadata pr=1300", keep=1)
     run.sh("repo", "owner", "bd list --metadata-field surface=tui --flat")
     run.say(
         "A filter reads only a key of the top level.\n"
@@ -149,11 +149,11 @@ def main() -> int:
         f"items with order=1: {count(repo, 'list', '--metadata-field', 'order=1', '--status', 'all', '--limit', '0')}"
     )
     run.heading("13. The link of an item to its OpenSpec change")
-    run.sh("repo", "owner", "bd update mu-449 --spec-id openspec/changes/world-tabs", keep=1)
+    run.sh("repo", "owner", "bd update gh-449 --spec-id openspec/changes/world-tabs", keep=1)
     run.sh("repo", "owner", "bd list --spec openspec/changes/ --flat")
     run.heading("14. Required sections for a custom type")
     run.sh("repo", "owner", 'bd config set lint.sections.change "Why, What Changes"', keep=1)
-    run.sh("repo", "owner", "bd lint mu-449 mu-645", expected=None, keep=9)
+    run.sh("repo", "owner", "bd lint gh-449 gh-645", expected=None, keep=9)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("\n".join(run.text))

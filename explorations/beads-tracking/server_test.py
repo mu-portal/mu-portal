@@ -73,11 +73,11 @@ def store(run: Run, trial: Path) -> None:
     (work / "a2" / ".beads").chmod(0o700)
     run.sh("a2", "owner", "bd bootstrap --yes", keep=1)
     run.sh("a2", "owner", "bd count --status all")
-    run.sh("a2", "agent-b", "bd undefer mu-907", keep=1)
-    run.sh("a2", "agent-b", "bd update mu-907 --claim", keep=1)
+    run.sh("a2", "agent-b", "bd undefer gh-907", keep=1)
+    run.sh("a2", "agent-b", "bd update gh-907 --claim", keep=1)
     run.sh("a2", "agent-b", "bd sync", keep=2)
     run.sh("a1", "owner", "bd sync", keep=2)
-    run.say(run.field("a1", "mu-907", "assignee", "status"))
+    run.say(run.field("a1", "gh-907", "assignee", "status"))
     run.sh("a1", "owner", "git ls-remote origin")
 
 
@@ -105,6 +105,7 @@ def server(run: Run, rows: Path) -> None:
         run.sh("b1", "owner", f"{INIT} --server --external --server-host 127.0.0.1 --server-port {port}", keep=2)
         run.sh("b1", "owner", 'bd config set types.custom "change,idea"', keep=1)
         run.sh("b1", "owner", 'bd config set status.custom "in_review:wip"', keep=1)
+        run.sh("b1", "owner", 'bd config set allowed_prefixes "gh"', keep=1)
         start = time.monotonic()
         shutil.copy(rows, work / "rows.jsonl")
         run.sh("b1", "owner", "bd import ../rows.jsonl", keep=1)
@@ -121,14 +122,14 @@ def server(run: Run, rows: Path) -> None:
         run.sh("b2", "owner", "bd count --status all", keep=1)
 
         run.heading("B3. Two clones claim the same item, with no sync", "The server refuses the second claim at once.")
-        run.sh("b1", "owner", "bd undefer mu-907 mu-449", keep=2)
-        run.sh("b1", "agent-a", "bd update mu-907 --claim", keep=1)
-        run.sh("b2", "agent-b", "bd update mu-907 --claim", expected=1, keep=1)
-        run.say(run.field("b2", "mu-907", "assignee", "status"))
+        run.sh("b1", "owner", "bd undefer gh-907 gh-449", keep=2)
+        run.sh("b1", "agent-a", "bd update gh-907 --claim", keep=1)
+        run.sh("b2", "agent-b", "bd update gh-907 --claim", expected=1, keep=1)
+        run.say(run.field("b2", "gh-907", "assignee", "status"))
 
         run.heading("B4. Eight agents in two clones claim one item at the same time")
-        claims = parallel(run, 8, 8, ["bd", "update", "mu-449", "--claim"], ["b1", "b2"])
-        run.say(f"exit codes {dict(Counter(c for c, _, _ in claims))}\n" + run.field("b1", "mu-449", "assignee", "status"))
+        claims = parallel(run, 8, 8, ["bd", "update", "gh-449", "--claim"], ["b1", "b2"])
+        run.say(f"exit codes {dict(Counter(c for c, _, _ in claims))}\n" + run.field("b1", "gh-449", "assignee", "status"))
         if Counter(c for c, _, _ in claims) != Counter({0: 1, 1: 7}):
             run.failed += 1
 

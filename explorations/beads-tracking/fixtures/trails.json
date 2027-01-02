@@ -5,14 +5,14 @@
    "status": "open",
    "phase": "building",
    "title": "feat: the world tabs of a surface",
-   "body": "Issue: mu-449\nKeep, drop and order the world tabs of a surface."
+   "body": "Issue: gh-449\nKeep, drop and order the world tabs of a surface."
   },
   {
    "number": 102,
    "status": "open",
    "phase": "building",
    "title": "feat: world form in the terminal client",
-   "body": "Issue: #347\nThe old form of the first line names the same bead, mu-347."
+   "body": "Issue: #347\nThe old form of the first line names the same bead, gh-347."
   },
   {
    "number": 103,

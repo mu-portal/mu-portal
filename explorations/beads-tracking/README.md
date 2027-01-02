@@ -2,7 +2,7 @@
 
 This folder holds the prototype of the exploration of issue #1253. It is evidence for a decision, and it is not the migration. No script here writes to GitHub.
 
-`REPORT.md` holds the result. The folder `evidence/` holds four recorded runs, and `formulas/` holds the formula of the feature test.
+`REPORT.md` holds the result, and `phase-0-brief.md` holds what the first phase of the plan needs from a Dolt server. The folder `evidence/` holds four recorded runs, and `formulas/` holds the formula of the feature test.
 
 ## The scripts
 
@@ -18,7 +18,7 @@ Each script is Python with inline metadata, and `uv run --script <file> --help` 
 | `sync_test.py` | Builds a bare remote, two clones and a linked worktree, runs the sync cases and writes `evidence/sync.md` |
 | `features_test.py` | Tests the epics, a formula, molecules, a gate, custom types and custom fields, and writes `evidence/features.md`. It reads one pull request with `gh pr view` |
 | `server_test.py` | Tests a store that is not the git remote, and one Dolt server for two clones, and writes `evidence/server.md`. It starts and stops a `dolt sql-server` on a loopback port |
-| `close_merged.py` | Closes each bead that a commit names with the trailer `Closes: mu-<id>` |
+| `close_merged.py` | Closes each bead that a commit names with the trailer `Closes: <bead id>` |
 | `audit_beads.py` | The prototype of the tracking audit on beads, with the OpenSpec folders, the commits and the trails of Entire |
 
 ## Run it again

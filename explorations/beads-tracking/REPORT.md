@@ -9,7 +9,7 @@ Date: 2027-01-02. Tools: `bd` 1.5.1, `dolt` 2.6.0, Entire CLI 0.14.1. The protot
 3. Two machines are the weak point of the default setup, where each machine has a database of its own and a sync. Two agents on two machines can claim the same item before they sync, and beads settles that with no message to the agent that lost. One Dolt server for both machines removes that fault: it refused the second claim at once in the test.
 4. Beads has more than a flat list. An imported plan is an epic, and beads reads it as a molecule with progress and waves. A formula makes the steps of a change into items, and a gate of beads reads the merge of a pull request. A schema checks the custom fields.
 5. Beads does not free the repository from GitHub. CI on Namespace runners, Renovate, CodeRabbit and cargo-dist each need GitHub, and Entire documents no mirror from Entire to GitHub. The switch of the system of record is not possible now.
-6. Recommendation: the mixed form. Beads holds the work, GitHub Issues stays as the public intake, and the pull requests stay on GitHub. The live data is on one Dolt server that both machines reach, with a copy in a store that is not the git remote of the code. Enter it through a pilot that has a way back. The reason is the flow of the agents, and not the switch to Entire.
+6. Recommendation: the mixed form. Beads holds the work, GitHub Issues stays as the public intake, and the work goes through the trails of Entire, whose pull requests stay on GitHub. The live data is on one Dolt server that both machines reach, with a copy in a store that is not the git remote of the code. Enter it through a pilot that has a way back. The reason is the flow of the agents, and not the switch to Entire.
 
 ## 1. The trial import
 
@@ -19,7 +19,7 @@ The data of today: 247 open and 343 closed issues, 284 issues with a parent, 26 
 
 | What | In beads | Result |
 |---|---|---|
-| Number | The id `mu-<number>`, and `external_ref` `gh-<number>` | Clean. #1253 is `mu-1253` |
+| Number | The id `gh-<number>`, and the same value in `external_ref` | Clean. #1253 is `gh-1253` |
 | Title, body, author, dates, comments | The same fields | Clean |
 | Closed, with the reason | `closed`, with `close_reason` `completed` or `not planned` | Clean |
 | `blocked_by` | A dependency of the type `blocks` | Clean. `bd ready` and `bd blocked` use it |
@@ -45,13 +45,13 @@ The data of today: 247 open and 343 closed issues, 284 issues with a parent, 26 
 
 | Step | Command | What the run shows |
 |---|---|---|
-| What is next | `views.py next` | Phase 2 has 19 of 103 changes left. The next one in the order of the plans is `mu-907` |
-| The owner chooses | `bd undefer mu-907`, `bd priority mu-907 1` | `bd ready` then lists only the chosen items with no open blocker |
-| An agent claims | `bd update mu-907 --claim` | Status `in_progress` and the holder. A second agent gets `issue already claimed by agent-a` and exit status 1 |
-| The pull request opens | `bd update mu-907 --status in_review --set-metadata pr=1300` | The custom status |
-| A review defers a row | `bd create ... -l kind:followup -s deferred --deps discovered-from:mu-907` | The follow-up names the bead that it comes from |
-| The merge | `bd close mu-907 --reason ...` | `views.py next` moves to the next change |
-| A blocker | `bd update mu-347 --claim` | Refused: `mu-347 is blocked by [mu-346]` |
+| What is next | `views.py next` | Phase 2 has 19 of 103 changes left. The next one in the order of the plans is `gh-907` |
+| The owner chooses | `bd undefer gh-907`, `bd priority gh-907 1` | `bd ready` then lists only the chosen items with no open blocker |
+| An agent claims | `bd update gh-907 --claim` | Status `in_progress` and the holder. A second agent gets `issue already claimed by agent-a` and exit status 1 |
+| The pull request opens | `bd update gh-907 --status in_review --set-metadata pr=1300` | The custom status |
+| A review defers a row | `bd create ... -l kind:followup -s deferred --deps discovered-from:gh-907` | The follow-up names the bead that it comes from |
+| The merge | `bd close gh-907 --reason ...` | `views.py next` moves to the next change |
+| A blocker | `bd update gh-347 --claim` | Refused: `gh-347 is blocked by [gh-346]` |
 | Overview and triage | `views.py overview`, `views.py triage`, `bd epic status` | Counts by status, type and phase, the items in work with their holders, and the parents whose children are all closed |
 
 The overview reads the whole database in one call of `bd export`, in less than a second. The same read from GitHub needs 12 calls and the rate limit.
@@ -62,17 +62,17 @@ The overview reads the whole database in one call of `bd export`, in less than a
 
 Epics and molecules. The import makes each plan and each themed parent an epic. Beads reads an epic with children as a molecule, so these commands work on the imported data with no more work:
 
-- `bd mol progress mu-549` prints 81 of 100 for the plan of Phase 2.
-- `bd ready --parent mu-549` lists the ready work of one plan.
+- `bd mol progress gh-549` prints 81 of 100 for the plan of Phase 2.
+- `bd ready --parent gh-549` lists the ready work of one plan.
 - `bd epic status --eligible-only` and `bd mol stale` list the parents whose children are all closed. They found #1210 and #192.
-- `bd swarm validate mu-549` sorts the open items of the plan into waves by their blockers. It found 18 items in the first wave and 1 in the second. So the order of the plan is mostly a choice of the owner and not a dependency. Beads has no field for such a choice, and the metadata field `order` keeps it.
+- `bd swarm validate gh-549` sorts the open items of the plan into waves by their blockers. It found 18 items in the first wave and 1 in the second. So the order of the plan is mostly a choice of the owner and not a dependency. Beads has no field for such a choice, and the metadata field `order` keeps it.
 
 The epic views read only the type `epic`. In the test, a parent of the custom type `change` with one closed child was not in `bd mol stale`, and the same parent as an epic was. The audit of the prototype reports such a parent for each type.
 
 Formulas. A formula is a TOML file under `.beads/formulas/` that names steps, their order, variables and gates. It is a file in the tree of git, so a pull request reviews it. The prototype has one, `formulas/mu-change.formula.toml`, for the life of one change: propose, review the plan, apply, merge, archive, audit. The test shows this:
 
 - A variable with a pattern or a list of values refuses a wrong value before beads writes an item.
-- `bd mol bond mu-change mu-907 --ref life` puts the steps under the imported change. The ids are readable, such as `mu-907.life.apply`.
+- `bd mol bond mu-change gh-907 --ref life` puts the steps under the imported change. The ids are readable, such as `gh-907.life.apply`.
 - `bd ready` lists only the step whose earlier steps are closed.
 - The change cannot close while a step is open. So a change cannot lose its archive or its audit.
 - `bd mol distill` writes a formula from an epic that exists. The test ran it as a dry run on #1210.
@@ -130,11 +130,11 @@ The answer to question 4 of the issue follows from this. An agent cannot set a s
 
 ### The line of a pull request, and what sets each status
 
-The repository squashes with the body of the pull request as the commit message. So a trailer in the body reaches `main`. `close_merged.py` reads `Closes: mu-<id>` from a range of commits and closes each bead. The test closed `mu-645` from such a commit.
+The repository squashes with the body of the pull request as the commit message. So a trailer in the body reaches `main`. `close_merged.py` reads `Closes: <bead id>` from a range of commits and closes each bead. The test closed `gh-645` from such a commit.
 
 The gate of beads is a second way to the same event, as the part about formulas shows. The trailer needs no call to GitHub and works for each host of the repository. The gate needs `gh` and a poll. Both can run together.
 
-`bd orphans` cannot do this work. In the test it found only the form `(mu-907)` in a subject, it did not find the trailer, and it skipped a bead with the custom status `in_review`.
+`bd orphans` cannot do this work. In the test it found only the form `(gh-907)` in a subject, it did not find the trailer, and it skipped a bead with the custom status `in_review`.
 
 | Event | Status | What sets it |
 |---|---|---|
@@ -145,17 +145,19 @@ The gate of beads is a second way to the same event, as the part about formulas 
 | The merge | `closed` | `close_merged.py --apply`, in the step after the merge or in a job on `main` |
 | The work opens again | `open` | `bd reopen` |
 
-A pull request writes `Closes: mu-<id>` for the item that it finishes, `Part of: mu-<id>` for an archive or a follow-up, and `Closes: none` with the reason for a trivial fix. A proposal writes "tracked by bead mu-<id>".
+A pull request writes `Closes: <bead id>` for the item that it finishes, `Part of: <bead id>` for an archive or a follow-up, and `Closes: none` with the reason for a trivial fix. A bead id is `gh-907` or `mu-kcj`. A proposal writes "tracked by bead <bead id>".
 
 ### A person outside the project
 
-Beads gives such a person nothing. There is no page, and a write needs push access to the ref. So GitHub Issues stays open with the two templates that exist. A maintainer or an agent imports a report with the same mapping, and the bead gets the id `mu-<number>`. The pull request for it writes `Closes: mu-<number>` and also `Closes #<number>`, so GitHub closes the public issue at the merge. The public view of the backlog and of the milestones goes away, unless the site gets a page that a script makes from the export. That page is not built.
+Beads gives such a person nothing. There is no page, and a write needs push access to the ref. So GitHub Issues stays open with the two templates that exist. A maintainer or an agent imports a report with the same mapping, and the bead gets the id `gh-<number>`. The pull request for it writes `Closes: gh-<number>` and also `Closes #<number>`, so GitHub closes the public issue at the merge. The public view of the backlog and of the milestones goes away, unless the site gets a page that a script makes from the export. That page is not built.
 
 ### The old numbers
 
-An imported bead keeps its number, so a reader finds #1253 as `mu-1253`. The repository holds 2,109 `#<number>` references to issues and 308 issue links in 524 files of archived changes, and the history of `main` holds 132 `Closes #` and 181 `Part of #` lines. The changelog, the change notes and the pages hold none. All of them keep their meaning while the old issues stay on GitHub as a closed archive. Do not delete or transfer an issue.
+A bead that comes from GitHub keeps the number of its issue under the prefix `gh`, so a reader finds #1253 as `gh-1253`. The repository holds 2,109 `#<number>` references to issues and 308 issue links in 524 files of archived changes, and the history of `main` holds 132 `Closes #` and 181 `Part of #` lines. The changelog, the change notes and the pages hold none. All of them keep their meaning while the old issues stay on GitHub as a closed archive. Do not delete or transfer an issue.
 
-A new bead gets a short id of letters and digits, such as `mu-gn7w`. Such an id can be all digits. An import of a later public issue with the same number then writes over that bead, because the import updates a row with a known id. The importer needs a rule that refuses this. The prototype does not have it.
+A bead that starts in beads gets a short id of letters and digits under the prefix `mu`, such as `mu-gn7w`. The two prefixes keep the two kinds apart. So the id says where an item comes from, and an import of a later public issue cannot write over a bead that started in beads. The setting `allowed_prefixes` of beads names the second prefix. The import, a claim, the children of a plan and the blockers all worked with both prefixes.
+
+The first proposal was `mu-<number>` for an imported item. A test showed its fault. With the counter of beads on, the first two new items got the ids `mu-1290` and `mu-1291`, and GitHub already gave out both numbers.
 
 ### The audit
 
@@ -170,7 +172,7 @@ Against the trial database and the live trails it reported one gap that is real 
 
 ### The first line of the intent of a trail
 
-The line becomes `Issue: mu-<id>`. The audit also reads the old form `Issue: #<number>` as `mu-<number>`, so no trail needs an edit. Of the 50 trails of today, 5 have the line, 3 run, and those 3 are pull requests of Renovate with no intent.
+The line becomes `Issue: <bead id>`. The audit also reads the old form `Issue: #<number>` as `gh-<number>`, so no trail needs an edit. Of the 50 trails of today, 5 have the line, 3 run, and those 3 are pull requests of Renovate with no intent.
 
 ## 4. The system of record
 
@@ -179,15 +181,14 @@ The facts come from the help of the Entire CLI and from docs.entire.com, read on
 Known:
 
 - Entire can host a repository with no GitHub origin. The way in is one copy: "The GitHub repository stays live but is no longer synced with Entire." Issues, pull requests and releases do not move.
-- A public repository on Entire "can be cloned by anyone signed in to Entire". That is not a read with no login.
+- A public repository on Entire "can be cloned by anyone signed in to Entire". Git reaches it through an `entire://` remote with a helper program, or over plain HTTPS with a token. A read of the public mirror over HTTPS with no token got the answer 401, and the same read with the login token of the CLI worked.
 - Entire merges a change of a repository that it hosts, with gates and branch rules.
-- The CI vendors of Entire are Depot, Buildkite, Dagger, RWX and Pulumi. Namespace is not one of them, and the decision of 2027-01-01 keeps CI on Namespace runners. The gate that reads the checks of GitHub works only for a mirror of GitHub.
+- The CI vendors of Entire are Depot, Buildkite, Dagger, RWX and Pulumi. Namespace is not one of them, and the decision of 2027-01-01 keeps CI on Namespace runners. Namespace runs the jobs of Buildkite on a queue of its own, so Buildkite is a path that keeps the compute on Namespace. That path is not tested. The gate that reads the checks of GitHub works only for a mirror of GitHub.
 - Renovate and CodeRabbit have no support for Entire as a platform. cargo-dist supports only GitHub as its CI, and its release starts from a tag on GitHub.
 - The mirror of today holds only branches and tags.
 
 The documentation of Entire gives no answer to these questions:
 
-- Whether a person with no login can read or clone a repository that Entire hosts.
 - How a push to Entire reaches GitHub. No command and no page describes a mirror in that direction.
 - Whether Entire accepts and keeps `refs/dolt/data`. The migration page gives no list of the namespaces that Entire supports.
 - Whether Entire can squash, and what the message of its merge commit is.
@@ -195,6 +196,8 @@ The documentation of Entire gives no answer to these questions:
 - How a person with no write role sends a change.
 
 So beads removes one of the four ties, and each of the other three keeps GitHub as the system of record. In its default setup, beads also adds a tie of its own, because its sync uses a ref on the git remote. A store of its own or a Dolt server removes that tie.
+
+The owner decided on 2027-01-02 that GitHub stays the primary host for now. The beads pilot comes first. After it, a test on a scratch repository of Entire answers the open questions, with a run of CI on Buildkite and Namespace.
 
 ## 5. The options
 
@@ -215,10 +218,10 @@ Recommendation: the mixed form. If the only goal is a status that no person sets
 
 | Phase | What happens | Done when | The way back |
 |---|---|---|---|
-| 0. Prove the place of the data | Run a Dolt server on a host that both Macs reach, with TLS and a password, and a store for its copy. Repeat the claim test from both Macs. Decide the open points below. Write the OpenSpec change | A claim on one Mac is refused on the other, and the copy restores on a clean machine | Stop the server and delete the store |
+| 0. Prove the place of the data | Run a Dolt server on a host that both Macs reach, with TLS and a password, and a store for its copy. Repeat the claim test from both Macs. Decide the open points below | A claim on one Mac is refused on the other, and the copy restores on a clean machine | Stop the server and delete the store |
 | 1. Shadow | `.beads/` comes to `main` with `bd init --skip-agents --skip-hooks --server --external`. A one-way import from GitHub runs on request. Agents can read `bd ready` and the views. GitHub stays the record | Both audits agree for one week | Delete `.beads/`, the database and the store |
 | 2. Pilot | The follow-ups and one plan are tracked in beads. Their issues get one comment that names the bead. The claim runs with a sync before and after. `close_merged.py` runs after each merge | One plan closes with no double claim that the audit missed | A script writes the status of each pilot bead back to its issue |
-| 3. Cut-over | A last import. The Project and its workflows go off. The rule files change in one pull request. The open issues stay as they are for one phase, with a pinned notice | The audit on beads has no gap | Turn the Project on again, and write the status back from the export |
+| 3. Cut-over | A last import. The Project and its workflows go off. The rule files change in one pull request, with one OpenSpec change for the spec `developer-workflow`. The open issues stay as they are for one phase, with a pinned notice | The audit on beads has no gap | Turn the Project on again, and write the status back from the export |
 | 4. Clean up | Close the old open issues with a comment that names the bead. Remove the GitHub parts of the audit | No open issue on GitHub is a work item | Not cheap. This is the point of no return |
 
 The files whose rules change:
@@ -248,12 +251,20 @@ The files whose rules change:
 - An upgrade of `bd` with a change of the schema, and the growth of the Dolt history over months.
 - `bd github push`, because it writes to GitHub.
 
-## Decisions for the owner
+## Decisions
 
-1. The direction: the mixed form, through the pilot. Recommended: yes.
-2. The ids: an imported item keeps its number as `mu-<number>`, and a new item gets the short id of beads. Recommended: yes.
-3. The place of the data. Recommended: one Dolt server that both Macs reach, with a copy in a store of its own. It removes the double claim, and it costs a service to run. The second choice is a database in each checkout with a store of its own, and a sync before and after each claim. The third is the ref on the git remote of the code, which needs no other place and puts a ref and a helper branch on the public repository.
-4. The host of the server and the place of the store for phase 0. This needs a decision of the owner, because it is new infrastructure.
-5. Whether the public loses the view of the backlog, or the site gets a page from the export. Recommended: decide after the pilot.
-6. How much of a change a formula holds. Recommended: a short formula for the tail, which is merge, archive and audit, with the gate for the pull request. Try it on one plan in the pilot.
-7. The type of a change. Recommended: keep the custom type `change`, and let the audit report a parent whose children are all closed. The other choice is the type `epic` with the label `kind:change`, which the epic views of beads read.
+The owner decided these points on 2027-01-02:
+
+1. The direction is the mixed form, entered through the pilot. The work goes through the trails of Entire.
+2. A bead that comes from GitHub has the id `gh-<number>`. A bead that starts in beads has the short id of beads under the prefix `mu`.
+3. The data is on one Dolt server, and the homelab runs it.
+4. A change keeps the custom type `change`. The audit reports a parent whose children are all closed.
+5. No OpenSpec proposal comes now. The cut-over needs one small change, because the spec `developer-workflow` names the tracking of today.
+6. GitHub stays the primary host of the repository. The move to Entire waits for the pilot and for a test on a scratch repository.
+7. A plugin `entire-beads` for the Entire CLI is wanted, and its build waits.
+
+These points are open:
+
+1. The place of the copy of the data. Recommended: a store of its own, which is not the git remote of the code.
+2. Whether the public loses the view of the backlog, or the site gets a page from the export. Recommended: decide after the pilot.
+3. How much of a change a formula holds. Recommended: a short formula for the tail, which is merge, archive and audit, with the gate for the pull request. Try it on one plan in the pilot.

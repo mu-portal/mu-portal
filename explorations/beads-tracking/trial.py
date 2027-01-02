@@ -21,7 +21,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from to_beads import CUSTOM_STATUSES, CUSTOM_TYPES, PREFIX
+from to_beads import CUSTOM_STATUSES, CUSTOM_TYPES, GITHUB_PREFIX, PREFIX
 
 PLAIN = [
     "title",
@@ -69,6 +69,7 @@ def build(directory: Path, rows_file: Path) -> None:
     )
     run(directory, "bd", "config", "set", "types.custom", ",".join(CUSTOM_TYPES))
     run(directory, "bd", "config", "set", "status.custom", ",".join(CUSTOM_STATUSES))
+    run(directory, "bd", "config", "set", "allowed_prefixes", GITHUB_PREFIX)
     print(run(directory, "bd", "import", str(rows_file.resolve())).strip())
 
 

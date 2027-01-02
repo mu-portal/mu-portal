@@ -6,7 +6,8 @@
 """Turn the captured GitHub issues into the JSONL that `bd import` reads.
 
 It reads the file of `capture.py` and writes one row for each issue and one row
-for each milestone. It starts no program and changes nothing outside `--out`.
+for each milestone. The row of issue 12 gets the id `gh-12`. A bead that starts in
+beads gets an id under the prefix `mu`. It starts no program and changes nothing outside `--out`.
 
 Exit status: 0 the file is written, 1 an issue has a value that the mapping does
 not know.
@@ -21,6 +22,8 @@ import sys
 from pathlib import Path
 
 PREFIX = "mu"
+# The prefix of a bead that comes from a GitHub issue. Its id holds the number of the issue.
+GITHUB_PREFIX = "gh"
 
 # The status of the Project for an open issue, and the status of beads.
 STATUS = {
@@ -52,7 +55,7 @@ PHASE = re.compile(r"^Phase (\d+)")
 
 
 def bead_id(number: int) -> str:
-    return f"{PREFIX}-{number}"
+    return f"{GITHUB_PREFIX}-{number}"
 
 
 def phase_of(milestone: dict | None) -> str | None:

@@ -21,14 +21,14 @@ Push complete.
 
 ```console
 [a1 owner]$ git ls-remote origin
-1af1541a7624ba397677812d980777ea813fa0cd	HEAD
-1af1541a7624ba397677812d980777ea813fa0cd	refs/heads/main
+1a4c4a870c879ca2f4c2c26a933494a7cc3fbb64	HEAD
+1a4c4a870c879ca2f4c2c26a933494a7cc3fbb64	refs/heads/main
 [exit 0]
 ```
 
 ```console
 [a1 owner]$ git log --oneline -1
-1af1541 (HEAD -> main, origin/main) bd: update sync.remote
+1a4c4a8 (HEAD -> main, origin/main) bd: update sync.remote
 [exit 0]
 ```
 
@@ -52,14 +52,14 @@ Synced database from file://<work>/beads-store
 ```
 
 ```console
-[a2 agent-b]$ bd undefer mu-907
-* Undeferred mu-907 (now open)
+[a2 agent-b]$ bd undefer gh-907
+* Undeferred gh-907 (now open)
 [exit 0]
 ```
 
 ```console
-[a2 agent-b]$ bd update mu-907 --claim
-✓ Updated issue: mu-907 — Change: the id of a block
+[a2 agent-b]$ bd update gh-907 --claim
+✓ Updated issue: gh-907 — Change: the id of a block
 [exit 0]
 ```
 
@@ -78,23 +78,23 @@ Sync complete.
 ```
 
 ```text
-a1 mu-907: assignee='agent-b', status='in_progress'
+a1 gh-907: assignee='agent-b', status='in_progress'
 ```
 
 ```console
 [a1 owner]$ git ls-remote origin
-1af1541a7624ba397677812d980777ea813fa0cd	HEAD
-1af1541a7624ba397677812d980777ea813fa0cd	refs/heads/main
+1a4c4a870c879ca2f4c2c26a933494a7cc3fbb64	HEAD
+1a4c4a870c879ca2f4c2c26a933494a7cc3fbb64	refs/heads/main
 [exit 0]
 ```
 
 
 ## B1. One Dolt server holds the database
 
-The test starts `dolt sql-server -H 127.0.0.1 -P 49363` with a data directory of its own. It has no password, because it listens only on the loopback address.
+The test starts `dolt sql-server -H 127.0.0.1 -P 59804` with a data directory of its own. It has no password, because it listens only on the loopback address.
 
 ```console
-[b1 owner]$ bd init --prefix mu --non-interactive --no-adopt --skip-agents --skip-hooks --role maintainer --quiet --server --external --server-host 127.0.0.1 --server-port 49363
+[b1 owner]$ bd init --prefix mu --non-interactive --no-adopt --skip-agents --skip-hooks --role maintainer --quiet --server --external --server-host 127.0.0.1 --server-port 59804
 
 [exit 0]
 ```
@@ -112,13 +112,19 @@ Set status.custom = in_review:wip
 ```
 
 ```console
+[b1 owner]$ bd config set allowed_prefixes "gh"
+Run 'bd config --help' for valid namespaces.
+[exit 0]
+```
+
+```console
 [b1 owner]$ bd import ../rows.jsonl
 Imported 596 issues from ../rows.jsonl
 [exit 0]
 ```
 
 ```text
-the import took 1.5 s
+the import took 1.6 s
 ```
 
 ```console
@@ -136,8 +142,8 @@ Backend:
   type:         dolt
   mode:         server
   database:     mu
-  server:       127.0.0.1:49363
-  project id:   33c1532a-a6e4-4ee1-b873-fc013aef63db
+  server:       127.0.0.1:59804
+  project id:   8e8714f8-48ce-4bc0-ac38-af1a6164d927
 [exit 0]
 ```
 
@@ -158,34 +164,34 @@ The file `.beads/metadata.json` is in git and names the server. So a clone needs
 The server refuses the second claim at once.
 
 ```console
-[b1 owner]$ bd undefer mu-907 mu-449
-* Undeferred mu-907 (now open)
-* Undeferred mu-449 (now open)
+[b1 owner]$ bd undefer gh-907 gh-449
+* Undeferred gh-907 (now open)
+* Undeferred gh-449 (now open)
 [exit 0]
 ```
 
 ```console
-[b1 agent-a]$ bd update mu-907 --claim
-✓ Updated issue: mu-907 — Change: the id of a block
+[b1 agent-a]$ bd update gh-907 --claim
+✓ Updated issue: gh-907 — Change: the id of a block
 [exit 0]
 ```
 
 ```console
-[b2 agent-b]$ bd update mu-907 --claim
-Error updating mu-907: issue already claimed by agent-a
+[b2 agent-b]$ bd update gh-907 --claim
+Error updating gh-907: issue already claimed by agent-a
 [exit 1]
 ```
 
 ```text
-b2 mu-907: assignee='agent-a', status='in_progress'
+b2 gh-907: assignee='agent-a', status='in_progress'
 ```
 
 
 ## B4. Eight agents in two clones claim one item at the same time
 
 ```text
-exit codes {1: 7, 0: 1}
-b1 mu-449: assignee='agent-1', status='in_progress'
+exit codes {0: 1, 1: 7}
+b1 gh-449: assignee='agent-0', status='in_progress'
 ```
 
 
@@ -225,8 +231,8 @@ No command of beads works, not even a read.
 
 ```console
 [b2 agent-b]$ bd ready
-Error: failed to open database: Dolt server unreachable at 127.0.0.1:49363: dial tcp 127.0.0.1:49363: connect: connection refused
-dolt_server_port in <work>/b2/.beads/metadata.json declares the Dolt server at 127.0.0.1:49363 externally managed, so bd did not start one.
+Error: failed to open database: Dolt server unreachable at 127.0.0.1:59804: dial tcp 127.0.0.1:59804: connect: connection refused
+dolt_server_port in <work>/b2/.beads/metadata.json declares the Dolt server at 127.0.0.1:59804 externally managed, so bd did not start one.
 Start that server, or point bd at the right endpoint.
 [exit 1]
 ```
