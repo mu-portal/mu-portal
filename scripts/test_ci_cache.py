@@ -112,7 +112,6 @@ def checkout(stand_ins: Callable[[], StandIns]) -> StandIns:
     tools = stand_ins()
     tools.write("Cargo.toml", "")
     tools.write("crates/mu/lib.rs", "")
-    tools.tool("bin/protoc", "echo 'libprotoc 2'")
     tools.tool(
         "bin/timelord",
         """find "$3" -type f -exec env TZ=UTC0 touch -t 197001010000.01 {} +
@@ -131,20 +130,6 @@ def test_the_task_gives_the_files_of_the_checkout_their_times(
         assert (checkout.path / file).stat().st_mtime == 1, file
     assert not list(checkout.path.glob("file-times.*"))
     assert (checkout.path / "target/file-times/list").exists()
-
-
-@pytest.mark.parametrize(("earlier", "kept"), [("libprotoc 2", True), ("libprotoc 1", False)])
-def test_the_task_drops_the_times_of_another_protoc(
-    checkout: StandIns, task_script: Callable[[str], str], earlier: str, kept: bool
-) -> None:
-    checkout.write("target/file-times/protoc", f"{earlier}\n")
-    old = checkout.write("target/file-times/old", "")
-
-    run = checkout.run(task_script("ci:file-times"))
-
-    assert run.returncode == 0, run
-    assert old.exists() == kept
-    assert (checkout.path / "target/file-times/protoc").read_text() == "libprotoc 2\n"
 
 
 def test_the_rust_cache_of_github_keys_on_the_system(steps: list[dict[str, Any]]) -> None:

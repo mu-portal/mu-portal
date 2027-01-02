@@ -28,6 +28,8 @@ entire = "latest"
 "github:nextest-rs/nextest" = { version = "0.9.155", version_prefix = "cargo-nextest-", attestations_since = "0.9.154" }
 gitleaks = "8.30.1"
 hk = "2.19.0"
+# mbx, which the wrapper of cargo below runs.
+mr-boxington = "2.7.2"
 node = "26.15.1"
 "npm:@fission-ai/openspec" = "2.5.0"
 pnpm = "12.31.0"
@@ -41,6 +43,15 @@ uv = "0.14.0"
 yq = "4.55.1"
 zig = "0.17.1"
 zizmor = "1.34.0"
+
+# On the machine of a developer, mbx shares the build output of the worktrees. CI and the release
+# build run cargo itself, so no shared output gets into a release.
+[wrappers.cargo]
+command = "{% if env.CI is defined %}cargo{% else %}mbx{% endif %}"
+# Without the second variable, mbx moves `target/` into its store. The build script of mu-proto
+# reads the third one, because neither Cargo nor mbx knows the release of protoc. `protoc` is not
+# defined in a run that leaves it out.
+env = { MBX_CARGO_SHIM_MODE = "1", MBX_TARGET_VIEWS = "0", PROTOC_RELEASE = "{% if tools.protoc is defined %}{{ tools.protoc.version }}{% endif %}" }
 
 [tasks.build]
 description = "Build mu, sign it on macOS and put it at target/local/mu, unless that file is up to date"
@@ -285,22 +296,15 @@ description = "Give each source file that did not change the time of its last bu
 # because they are true only for the build output beside them. Clippy also reads the time of
 # Cargo.toml. The task walks links to the files, because timelord takes one directory and the
 # root holds `target`.
-# Cargo does not know the release of protoc, which makes the code of mu-proto. So with another
-# release, the task drops the times, and Cargo builds everything again.
 # mise installs timelord for this task only. renovate.json finds the release by the exact text of
 # the next line.
 tools = { "cargo:timelord-cli" = "3.0.1" }
 run = '''
 set -eu
-protoc="$(protoc --version)"
-if [ "$(cat target/file-times/protoc 2> /dev/null)" != "$protoc" ]; then
-  rm -rf target/file-times
-fi
 links="$(mktemp -d ./file-times.XXXXXX)"
 trap 'rm -rf "$links"' EXIT
 cp -Rl Cargo.toml crates "$links/"
 timelord sync --source-dir "$links" --cache-dir target/file-times
-printf '%s\n' "$protoc" > target/file-times/protoc
 '''
 
 [tasks.doc]

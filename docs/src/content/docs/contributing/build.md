@@ -68,6 +68,20 @@ This task runs the formatting check, the lints, the tests, the documentation bui
 
 The build writes the binary to `target/debug/mu`. The checks do not sign it.
 
+### The shared build output
+
+On your machine, `mise` runs `cargo` through [mbx](https://mr-boxington.jdx.dev), a cache for the output of the compiler. If another worktree already compiled a crate from the same files, mbx takes the output from its store and does not compile the crate again. `mise install` installs mbx. The wrapper works in each task of `mise`, in `mise exec`, and in a shell where `mise` is active. Each worktree keeps its own `target/`.
+
+CI and the release build run `cargo` itself, because `mise.toml` turns the wrapper off when the variable `CI` is set.
+
+All worktrees trust the one store. So for each build of a branch that you did not read, set `MBX_DISABLE=1`. Then `cargo` does not read the store and puts nothing into it. This does not protect you from harmful code, because a build runs code of the branch with the rights of your account. Build such code only in CI or in a virtual machine.
+
+The same variable shows whether mbx causes a fault:
+
+```sh
+MBX_DISABLE=1 mise run check
+```
+
 ### The first check in a new worktree
 
 A new Git worktree has no `target/` directory, so its first check compiles every dependency. If you make the worktree with [worktrunk](https://worktrunk.dev), this is not necessary. The file `.config/wt.toml` tells worktrunk to copy `target/debug/` from the main checkout into the new worktree. If the build there is current, the first check then compiles only the crates of this project again.
@@ -130,7 +144,7 @@ Other builds keep only the file names and line numbers of the crates of the proj
 
 With no identity, the task says on stderr that `mu` is not signed, and puts the copy in place. That build works, but it cannot read the Keychain items of another build. If `MU_SIGN_IDENTITY` names an identity that does not exist, the task fails.
 
-Each build that you sign can read all Keychain items of mu, also a build of a branch from another person. Read the code of such a branch before you run `mise run build` on it. To build a branch that you did not read, run `MU_SIGN_IDENTITY=- mise run build`. The build is then unsigned.
+Each build that you sign can read all Keychain items of mu, also a build of a branch from another person. Read the code of such a branch before you run `mise run build` on it. To build a branch that you did not read, run `MBX_DISABLE=1 MU_SIGN_IDENTITY=- mise run build`. The build is then unsigned, and [the shared store](#the-shared-build-output) gets none of its output.
 
 The [decision about the code signature](/decisions/code-signature/) gives the identifier and the kind of the certificate.
 
@@ -281,7 +295,7 @@ A runner of [Namespace](https://namespace.so) can keep a cache volume, a disk th
 
 With a cache volume, the job mounts it with `namespacelabs/nscloud-cache-action`, and it reads and writes no cache of GitHub. It also turns off the incremental builds of `cargo`, as `Swatinem/rust-cache` does, so that `target/` stays small. No step removes old build output from the volume.
 
-Cargo builds a crate again if the time of one of its files is newer than the last build. A checkout gives every file a new time, so without more steps each run builds every crate of the workspace again. The task `ci:file-times` prevents this. It compares the content of each file with a list in `target/file-times/`, and it gives a file that did not change its earlier time. The list stays in the volume with the build output. The program that does this work is [timelord](https://github.com/fasterthanlime/timelord). If the release of `protoc` is another one, the task drops the list, because Cargo does not know that release. Then the run builds every crate again.
+Cargo builds a crate again if the time of one of its files is newer than the last build. A checkout gives every file a new time, so without more steps each run builds every crate of the workspace again. The task `ci:file-times` prevents this. It compares the content of each file with a list in `target/file-times/`, and it gives a file that did not change its earlier time. The list stays in the volume with the build output. The program that does this work is [timelord](https://github.com/fasterthanlime/timelord).
 
 Each run that writes to the volume must run this task before its build. If a run without the task writes to it, the list no longer fits the build output, and a later run can test old code and pass. This can occur if you start an old run of `main` again that does not have the task, or if you remove the task and add it again later. In such a case, clear the volume in the settings of Namespace.
 

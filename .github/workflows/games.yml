@@ -38,6 +38,10 @@ on:
 permissions:
   contents: read
 
+# mbx shares build output between worktrees, so CI has no use for it.
+env:
+  MISE_DISABLE_TOOLS: mr-boxington
+
 concurrency:
   group: games-${{ github.ref }}
   cancel-in-progress: true

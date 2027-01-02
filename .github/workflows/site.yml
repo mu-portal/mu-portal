@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+# mbx shares build output between worktrees, so CI has no use for it.
+env:
+  MISE_DISABLE_TOOLS: mr-boxington
+
 # One run of a branch publishes at a time. A newer run waits, and no run is cancelled while it
 # publishes. Each branch has its own group, so a run of another branch never replaces a waiting
 # run of main.

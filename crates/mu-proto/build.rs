@@ -21,6 +21,8 @@ const UNBUILT: &str = "__cel_runtime_error__";
 
 fn main() {
     println!("cargo:rerun-if-changed=proto/{IMPORTED}");
+    // mise.toml sets it to the release of `protoc`.
+    println!("cargo:rerun-if-env-changed=PROTOC_RELEASE");
     let out = PathBuf::from(env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
     connectrpc_build::Config::new()
         .files(&[format!("proto/{SCHEMA}")])
