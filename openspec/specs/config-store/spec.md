@@ -149,7 +149,7 @@ The resolution SHALL skip each bad layer, as for a layer with no file. It SHALL 
 - **AND** stdout binds no key `alt+n`
 
 ### Requirement: GetClientConfig resolves one client
-The call `GetClientConfig` SHALL take a kind, an OS, and at most one of the name of a device and the id of a surface. With neither, it SHALL use the device of the caller. It SHALL return the resolved configuration, its revision, the source of each field and of each binding, and one notice for each bad layer that applies. A source SHALL be a file path relative to the configuration directory, or `default`. A notice SHALL name the file and the reason. A bad name SHALL be an error that names it.
+The call `GetClientConfig` SHALL take a kind, an OS, and at most one of the name of a device and the id of a surface. With neither, it SHALL use the device of the caller. It SHALL return the resolved configuration, its revision, the source of each field and of each binding, and one notice for each bad layer that applies. A source SHALL be a file path relative to the configuration directory, or `default`. A notice about a layer SHALL name the file and the reason. A bad name SHALL be an error that names it.
 
 #### Scenario: A notice for a bad layer that applies
 - **GIVEN** `clients/devices/<id of laptop>.toml` holds `echo = "loud"`, and a server serves that directory on `<dir>/s.sock`

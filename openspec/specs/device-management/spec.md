@@ -291,7 +291,7 @@ IF the named device is the host, or is the device that the verb runs on, THEN `m
 - **THEN** the exit status of the edit is 0, and `mu device show phone` prints `echo = "hide"`
 
 ### Requirement: A device with the scope owner manages the devices
-A caller on the Unix socket and a paired device with the scope `owner` SHALL be able to run `mu device list`, `show`, `rename`, `edit` and `revoke`. For a paired device with the scope `read` or `play`, the server SHALL refuse each of them with the code `permission_denied`. The calls of a pairing SHALL work only on the Unix socket.
+A caller on the Unix socket and a paired device with the scope `owner` SHALL be able to run each verb of `mu device`. For a paired device with the scope `read` or `play`, the server SHALL refuse each of them with the code `permission_denied`. The calls of a pairing SHALL work only on the Unix socket.
 
 #### Scenario: A revoke from another device
 - **GIVEN** the devices `tablet` with the scope `owner` and `laptop` with the scope `play` are paired
@@ -325,7 +325,7 @@ WHEN the server opens a presence file of the format 1 or 2, it SHALL keep a copy
 - **THEN** the position of the person is 10, and no device has a last use
 
 ### Requirement: A client on the host works with no device file
-IF the server cannot read its device file, THEN a client on the Unix socket SHALL still run, with the shared settings and no settings of a device. The server SHALL log one warning that names the file. `mu device list`, `show`, `rename`, `edit` and `revoke` SHALL exit with status 1 and name the file.
+IF the server cannot read its device file, THEN a client on the Unix socket SHALL still run, with the shared settings and no settings of a device. The server SHALL log one warning that names the file. Each verb of `mu device` SHALL exit with status 1 and name the file.
 
 #### Scenario: A damaged device file
 - **GIVEN** `<journal>.devices` holds the text `not a database`, and `clients/global.toml` holds `echo = "show"`
