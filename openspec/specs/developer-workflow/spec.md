@@ -393,14 +393,6 @@ The Rust source of `mu-tui` SHALL name the module `view` only in `src/run.rs` an
 - **WHEN** the test of the source rules scans it
 - **THEN** the test reports no hit of this rule
 
-### Requirement: The Rust job has no skipped file
-The job `rust` SHALL check out the repository without the files under the skipped paths. So a Rust test that opens a skipped file by its path fails in that job.
-
-#### Scenario: The checkout leaves the skipped paths out
-- **WHEN** a reader reads the checkout step of the job `rust`
-- **THEN** its sparse checkout takes each file and then leaves out each skipped path, and it holds no other pattern
-- **AND** the cone mode is off
-
 ### Requirement: Each commit on main keeps its own check
 WHILE the CI workflow checks a commit of `main`, a later push SHALL NOT cancel that run and SHALL NOT take its place. WHEN a pull request gets a new commit, the workflow SHALL cancel the older run of that pull request.
 
@@ -410,7 +402,7 @@ WHILE the CI workflow checks a commit of `main`, a later push SHALL NOT cancel t
 - **AND** for a pull request the group holds its ref, and a new run cancels the run in progress, except a run for an edit that keeps the base branch
 
 ### Requirement: CI skips the Rust job for a change of only skipped paths
-WHEN each file that a pull request or a push to `main` changes is under a skipped path, the CI workflow SHALL skip the job `rust`. For each other pull request and push, and for each decision that is uncertain, the workflow SHALL run the job, unless an edit reuses a passed Rust result.
+WHEN each file that a pull request or a push to `main` changes is under a skipped path, the CI workflow SHALL skip the job `rust`. For each other pull request and push, and for each decision that is uncertain, the workflow SHALL run the job, unless an edit reuses a passed Rust result. The filter `rust` of `.github/workflows/ci.yml` SHALL name the skipped paths.
 
 #### Scenario: The decision is to run unless the answer is no
 - **WHEN** a reader reads the output of the job `affected` in `.github/workflows/ci.yml`
@@ -445,14 +437,6 @@ WHEN each file that a pull request or a push to `main` changes is under a skippe
 - **THEN** the job `affected` answers that the job `rust` does not run
 - **AND** the job `rust` runs neither on Linux nor on macOS
 - **AND** the check `ci-ok` passes if every other job of the workflow succeeded
-
-### Requirement: One list of paths has no exceptions
-The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/`, `architecture/`, `docs/`, `.changes/`, `scripts/`, `packaging/`, `.github/rulesets/`, each workflow except `ci.yml`, each file whose name ends in `.md`, and the files `.github/zizmor.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml` and `pytest.toml`. It SHALL have no exceptions, and its two copies in the CI workflow SHALL be equal.
-
-#### Scenario: The copies of the list are equal
-- **WHEN** a reader compares the filter `rust` of the job `affected` with the sparse checkout of the job `rust`, both in `.github/workflows/ci.yml`
-- **THEN** the filter holds `**`, then each of `openspec/**`, `architecture/**`, `docs/**`, `.changes/**`, `scripts/**`, `packaging/**`, `.github/rulesets/**`, `.github/workflows/games*.yml`, `.github/workflows/release*.yml`, `.github/workflows/site.yml`, `.github/zizmor.yml`, `hk.pkl`, `renovate.json`, `dist-workspace.toml`, `.changie.yaml`, `pytest.toml` and `**/*.md` with `!` in front, and no other pattern
-- **AND** the sparse checkout holds `/*`, then the same patterns with `!` in front, and no other pattern
 
 ### Requirement: An edit of a pull request keeps the run in progress
 WHEN a pull request is edited and its base branch stays the same, the CI workflow SHALL NOT cancel the run in progress. WHEN a commit is pushed to the pull request, or its base branch changes, the workflow SHALL cancel the run in progress.
@@ -726,3 +710,21 @@ The repository SHALL provide git hooks through `hk`. The hook before a commit SH
 #### Scenario: The explicit hook keeps the top-level steps
 - **WHEN** a contributor runs `hk run pre-commit --all --plan`
 - **THEN** the plan holds the steps `fmt`, `toml`, `yaml`, `merge-conflict` and `secrets`, and no other
+
+### Requirement: The build task gives the development version
+The task `build` SHALL build `mu` with `MU_VERSION` set to the number of the next release, as Changie gives it from the unreleased change notes, with `-dev` at its end and no `v` at its start. With no unreleased note, the number SHALL be the next patch version. IF Changie fails, THEN the task SHALL fail with the message of Changie.
+
+#### Scenario: No note
+- **GIVEN** the newest release 0.2.0 and no unreleased note
+- **WHEN** a developer runs `mise run build` and then `target/local/mu version`
+- **THEN** the version is `0.2.1-dev`
+
+#### Scenario: A note that raises the minor number
+- **GIVEN** the newest release 0.2.0 and one unreleased note of the kind `Added`
+- **WHEN** a developer runs `mise run build` and then `target/local/mu version`
+- **THEN** the version is `0.3.0-dev`
+
+#### Scenario: A bad note
+- **GIVEN** an unreleased note with a kind that Changie does not know
+- **WHEN** a developer runs `mise run build`
+- **THEN** the task fails, and the message names the kind
