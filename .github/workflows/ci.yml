@@ -43,7 +43,7 @@ jobs:
           fetch-depth: 2
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: v2026.12.21
+          version: v2027.1.1
           install_args: uv
       # The base that the event of a pull request records can be older than the commit of the base
       # branch in the test merge. This step names that commit, or nothing in each case of doubt. It
@@ -181,7 +181,7 @@ jobs:
       # With a volume, this job reads and writes no cache of GitHub.
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: v2026.12.21
+          version: v2027.1.1
           cache: ${{ steps.cache.outputs.kind != 'namespace' }}
       # The cache below does not key on the release of the system, and build scripts of a newer
       # system can fail on an older one.
@@ -215,7 +215,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: v2026.12.21
+          version: v2027.1.1
       - run: mise run docs:check
 
   hooks:
@@ -227,7 +227,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: v2026.12.21
+          version: v2027.1.1
       # The checks that the jobs `rust` and `docs` do not hold. CI runs tasks and not the git hooks.
       # The task `lint:files` reads its three steps from hk.pkl.
       - run: mise run lint:files
@@ -253,7 +253,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          version: v2026.12.21
+          version: v2027.1.1
       - run: mise run lint:pr-title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
