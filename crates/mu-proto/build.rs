@@ -11,6 +11,8 @@ use protoc_gen_protovalidate_buffa::{emit, scan};
 
 /// The schema, by its path under `proto/`.
 const SCHEMA: &str = "mu/v1/portal.proto";
+/// The file that the schema imports. `connectrpc-build` names only the schema to Cargo.
+const IMPORTED: &str = "buf/validate/validate.proto";
 /// The file of the descriptor set in `OUT_DIR`.
 const DESCRIPTORS: &str = "portal.binpb";
 /// The text that the generator writes for a CEL rule that it cannot build, and for one that can
@@ -18,6 +20,7 @@ const DESCRIPTORS: &str = "portal.binpb";
 const UNBUILT: &str = "__cel_runtime_error__";
 
 fn main() {
+    println!("cargo:rerun-if-changed=proto/{IMPORTED}");
     let out = PathBuf::from(env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
     connectrpc_build::Config::new()
         .files(&[format!("proto/{SCHEMA}")])

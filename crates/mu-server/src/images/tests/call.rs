@@ -23,12 +23,12 @@ struct Api {
 impl Api {
     /// An API with `images` for a world whose pictures are on, and a journal that keeps the last
     /// `limit` events.
-    fn new(images: Images, limit: usize) -> Self {
-        Self::with_mode(images, limit, ImagesMode::Fetch)
+    async fn new(images: Images, limit: usize) -> Self {
+        Self::with_mode(images, limit, ImagesMode::Fetch).await
     }
 
-    fn with_mode(images: Images, limit: usize, mode: ImagesMode) -> Self {
-        let served = TestApi::serve(Parts::new(mode, limit), images, Some(Scope::Read));
+    async fn with_mode(images: Images, limit: usize, mode: ImagesMode) -> Self {
+        let served = TestApi::serve(Parts::new(mode, limit).await, images, Some(Scope::Read));
         let client = served.client(proto::ViewServiceClient::new);
         Self { served, client }
     }
@@ -71,7 +71,7 @@ impl Api {
 #[tokio::test]
 async fn a_call_gives_the_picture() {
     let (host, images) = host(|_| ready(photo(300, 200, exif(1, "")).into_response()));
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     let image = api.picture(&host.url("/a.jpg")).await;
     let shown = image::load_from_memory_with_format(&image.png, ImageFormat::Png).unwrap();
     assert_eq!(
@@ -84,7 +84,7 @@ async fn a_call_gives_the_picture() {
 #[tokio::test]
 async fn the_worst_case_fits_one_answer() {
     let (host, images) = host(|_| ready(noise(1).into_response()));
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     let image = api.picture(&host.url("/a.png")).await;
     assert_eq!((image.width, image.height), (960, 960));
     // Else this is not the worst case.
@@ -94,7 +94,7 @@ async fn the_worst_case_fits_one_answer() {
 #[tokio::test]
 async fn an_unknown_url_is_not_found() {
     let (host, images) = host(small);
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     let seq = api.record(&line(&host.url("/a.png")));
     assert_eq!(
         api.call(seq, &host.url("/b.png")).await,
@@ -106,7 +106,7 @@ async fn an_unknown_url_is_not_found() {
 #[tokio::test]
 async fn an_unknown_event_is_not_found() {
     let (host, images) = host(small);
-    let api = Api::new(images, 4);
+    let api = Api::new(images, 4).await;
     let url = host.url("/a.png");
     let last = (0..6).map(|_| api.record(&line(&url))).last().unwrap();
     // The journal holds the last 4 events, and each one names the URL.
@@ -122,7 +122,7 @@ async fn an_unknown_event_is_not_found() {
 #[tokio::test]
 async fn a_url_of_a_sent_line_is_not_found() {
     let (host, images) = host(small);
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     let url = host.url("/a.png");
     let sent = api.record(&NewEvent {
         kind: EventKind::Input,
@@ -156,7 +156,7 @@ async fn each_failure_says_if_a_later_call_can_work() {
                 .into_response(),
         }
     });
-    let api = Api::new(images, 100);
+    let api = Api::new(images, 100).await;
     let status = |status| format!("the host answered with the status {status}");
     for (path, reason, can_retry) in [
         ("/404.png", status(404), false),
@@ -210,7 +210,7 @@ async fn each_failure_says_if_a_later_call_can_work() {
 async fn a_certificate_of_another_authority_cannot_work_later() {
     let host = Host::start(&Authority::new(), small);
     let images = Images::with_rules(rules_for(&Authority::new(), host.port), None);
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     assert_eq!(
         api.failure(&host.url("/a.png")).await,
         ("the certificate of the host is not valid".to_owned(), false)
@@ -232,7 +232,7 @@ async fn after_the_hello(answer: &'static [u8]) -> (String, bool) {
         stream.write_all(answer).await.unwrap();
     };
     let images = Images::with_rules(rules_for(&Authority::new(), port), None);
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     let url = format!("https://localhost:{port}/a.png");
     tokio::join!(api.failure(&url), host).0
 }
@@ -268,7 +268,7 @@ async fn after_the_request(answer: &str, end: Step) -> (String, bool) {
         .await
         .unwrap();
     let port = listening.addr().port();
-    let api = Api::new(Images::with_rules(rules_for(&authority, port), None), 16);
+    let api = Api::new(Images::with_rules(rules_for(&authority, port), None), 16).await;
     api.failure(&format!("https://localhost:{port}/a.png"))
         .await
 }
@@ -313,7 +313,7 @@ async fn an_answer_that_ends_too_early_can_work_later() {
 async fn a_name_that_fits_no_certificate_cannot_work_later() {
     // A label of more than 63 letters.
     let url = format!("https://{}.example.org/a.png", "a".repeat(64));
-    let api = Api::new(Images::new(None), 16);
+    let api = Api::new(Images::new(None), 16).await;
     assert_eq!(
         api.failure(&url).await,
         (
@@ -327,7 +327,7 @@ async fn a_name_that_fits_no_certificate_cannot_work_later() {
 async fn a_server_with_no_client_cannot_work_later() {
     let (host, images) = host(small);
     images.client.set(None).unwrap();
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     assert_eq!(
         api.failure(&host.url("/a.png")).await,
         (
@@ -340,7 +340,7 @@ async fn a_server_with_no_client_cannot_work_later() {
 #[tokio::test]
 async fn a_call_with_the_mode_off_asks_no_host() {
     let (host, images) = host(small);
-    let api = Api::with_mode(images, 16, ImagesMode::Off);
+    let api = Api::with_mode(images, 16, ImagesMode::Off).await;
     let url = host.url("/a.png");
     let answer = api.call(api.record(&line(&url)), &url).await;
     assert_eq!(
@@ -368,7 +368,7 @@ async fn a_closed_port_can_work_later() {
     let refused = mu_fake_server::RefusedPort::new().unwrap();
     let port = refused.port();
     let images = Images::with_rules(rules_for(&Authority::new(), port), None);
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     let url = format!("https://localhost:{port}/a.png");
     assert_eq!(
         api.failure(&url).await,
@@ -378,7 +378,7 @@ async fn a_closed_port_can_work_later() {
 
 #[tokio::test]
 async fn a_refused_address_cannot_work_later() {
-    let api = Api::new(Images::new(None), 16);
+    let api = Api::new(Images::new(None), 16).await;
     assert_eq!(
         api.failure("https://localhost/a.png").await,
         (Failure::Address.to_string(), false)
@@ -388,7 +388,7 @@ async fn a_refused_address_cannot_work_later() {
 #[tokio::test]
 async fn a_slow_host_can_work_later() {
     let (host, images) = host(|_| std::future::pending::<Response>());
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     let url = host.url("/a.png");
     let (failure, ()) = tokio::join!(api.failure(&url), async {
         host.got(1).await;
@@ -403,7 +403,7 @@ async fn a_slow_host_can_work_later() {
 #[tokio::test]
 async fn a_stop_of_the_server_ends_a_call() {
     let (host, images) = host(|_| futures::future::pending());
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     let url = host.url("/a.png");
     let call = api.call(api.record(&line(&url)), &url);
     let stop = async {
@@ -421,7 +421,7 @@ async fn a_stop_of_the_server_ends_a_call() {
 #[tokio::test]
 async fn a_line_alone_causes_no_fetch() {
     let (host, images) = host(small);
-    let api = Api::new(images, 16);
+    let api = Api::new(images, 16).await;
     let url = host.url("/a.png");
     api.record(&line(&url));
     let request = proto::SubscribeRequest::default();

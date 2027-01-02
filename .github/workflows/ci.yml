@@ -74,8 +74,7 @@ jobs:
           predicate-quantifier: some-with-excludes
           # The output `rust_files` holds the changed files outside the skipped paths.
           list-files: json
-          # `rust` is each file outside the skipped paths. The checkout of the job rust holds the
-          # same paths.
+          # `rust` is each file outside the skipped paths.
           filters: |
             rust:
               - '**'
@@ -147,10 +146,15 @@ jobs:
         include:
           - os: ubuntu-latest
             slow: true
+    env:
+      # No step reads the commit of the program. With the stamp, each new commit builds `mu-cli` and
+      # its test programs again.
+      MU_NO_COMMIT_STAMP: "1"
     steps:
       # A runner of Namespace with a cache volume sets NSC_CACHE_PATH, which an `if:` cannot read.
       # This script runs before `mise` is installed, so it cannot be a task. It also turns off
       # incremental builds with a volume, as Swatinem/rust-cache does, so that `target` stays small.
+      # Many tests wait for a server, so the job runs two tests for each processor.
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         id: cache
         with:
@@ -159,33 +163,14 @@ jobs:
             const kind = volume ? 'namespace' : 'github'
             core.info(`Cache kind: ${kind}`)
             core.setOutput('kind', kind)
-            if (volume) core.exportVariable('CARGO_INCREMENTAL', '0')
-      # The skipped files are not here, so a Rust test that opens one of them fails. Write such a
-      # test in Python in scripts/, because the list has no exceptions. A test that lists a directory
-      # with skipped files can pass without the missing files.
+            if (volume) {
+              core.exportVariable('CARGO_INCREMENTAL', '0')
+              const processors = require('node:os').availableParallelism()
+              core.exportVariable('NEXTEST_TEST_THREADS', String(2 * processors))
+            }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !openspec/**
-            !architecture/**
-            !docs/**
-            !.changes/**
-            !scripts/**
-            !packaging/**
-            !.github/rulesets/**
-            !.github/workflows/games*.yml
-            !.github/workflows/release*.yml
-            !.github/workflows/site.yml
-            !.github/zizmor.yml
-            !hk.pkl
-            !renovate.json
-            !dist-workspace.toml
-            !.changie.yaml
-            !pytest.toml
-            !**/*.md
       # The volume holds the Rust files, with `target`, and the tools of mise. It comes after the
       # checkout, which would remove `target`, and before the tool install.
       - uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
@@ -213,6 +198,9 @@ jobs:
           key: ${{ steps.system.outputs.version }}
           # Both Linux jobs have one key. The job of the slow connect builds less, so it only reads.
           save-if: ${{ !matrix.slow }}
+      # Without this step, each run builds every crate of the workspace again.
+      - run: mise run ci:file-times
+        if: steps.cache.outputs.kind == 'namespace'
       # Each job makes one build: the job of a system runs the check and the build for use, and
       # the job of the slow connect runs only its tests.
       - if: ${{ !matrix.slow }}

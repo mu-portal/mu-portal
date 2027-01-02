@@ -37,6 +37,18 @@ fn recorded(value: Option<&str>) -> Option<&str> {
     value.filter(|value| !value.is_empty() && !PLACEHOLDERS.contains(value))
 }
 
+/// `value`, the version that the build was given, or the version of `Cargo.toml` without one.
+fn version_of(value: Option<&str>) -> &str {
+    recorded(value).unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+/// The version of this build. `Cargo.toml` holds the last release, so the task `build` of mise
+/// gives the number of the next release in `MU_VERSION`.
+#[must_use]
+pub fn version() -> &'static str {
+    version_of(option_env!("MU_VERSION"))
+}
+
 impl Build<'_> {
     fn dirty_mark(&self) -> bool {
         recorded(self.dirty) == Some("true")
@@ -87,14 +99,14 @@ impl Build<'_> {
 /// The version of this build as `mu version` shows it after the name.
 #[must_use]
 pub fn version_line() -> &'static str {
-    static LINE: LazyLock<String> = LazyLock::new(|| THIS.line(env!("CARGO_PKG_VERSION")));
+    static LINE: LazyLock<String> = LazyLock::new(|| THIS.line(version()));
     &LINE
 }
 
 /// The text of `mu version --verbose`.
 #[must_use]
 pub fn verbose() -> String {
-    format!("mu {}\n{}", env!("CARGO_PKG_VERSION"), THIS.details())
+    format!("mu {}\n{}", version(), THIS.details())
 }
 
 /// The size of the binary file of this process in bytes, and its modification time in
@@ -126,6 +138,18 @@ mod tests {
         target: None,
         rustc: None,
     };
+
+    #[test]
+    fn version_with_a_value() {
+        assert_eq!(version_of(Some("0.3.0-dev")), "0.3.0-dev");
+    }
+
+    #[test]
+    fn version_without_a_value() {
+        for value in [None, Some("")] {
+            assert_eq!(version_of(value), env!("CARGO_PKG_VERSION"), "{value:?}");
+        }
+    }
 
     #[test]
     fn dirty_build_line() {

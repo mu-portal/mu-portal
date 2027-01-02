@@ -474,7 +474,7 @@ The configuration migration step `command-names` SHALL find a client layer whose
 - **THEN** stderr is empty
 
 ### Requirement: An arrange keymap with no key to leave the mode is refused
-IF, after the layers merge, no key and no wheel step of the arrange context runs `arrange-save`, `arrange-cancel` or `client-quit`, THEN the client SHALL refuse each binding of `[keys.arrange]`, and arrange mode SHALL use its default keys. The client SHALL show a warning notice that names `keys.arrange` and the three entries. The server SHALL NOT make a layer bad for this.
+IF, after the layers merge, no key and no wheel step of the arrange context runs `arrange-save`, `arrange-cancel` or `client-quit`, THEN the server SHALL leave out each binding of `[keys.arrange]`, and send the default keys of arrange mode. It SHALL send a notice that names `keys.arrange` and the three entries, and the client SHALL show it as a warning notice. The server SHALL NOT make a layer bad for this.
 
 #### Scenario: No key leaves the mode
 - **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"ctrl+s" = "none"`, `"esc" = "none"`, `"ctrl+c" = "none"`, `"ctrl+d" = "none"` and `"x" = "arrange-hide"`
@@ -502,8 +502,8 @@ IF, after the layers merge, no key and no wheel step of the arrange context runs
 #### Scenario: The layer stays good
 - **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"ctrl+s" = "none"`, `"esc" = "none"`, `"ctrl+c" = "none"` and `"ctrl+d" = "none"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** the exit status is 0, and stdout holds `keys.arrange.ctrl+s` with the value `none`
-- **AND** stderr does not contain `clients/global.toml`
+- **THEN** the exit status is 0, and stdout holds the line `"ctrl+s" = "arrange-save" # default` in the table `[keys.arrange]`
+- **AND** stderr contains `keys.arrange`, and does not contain `clients/global.toml`
 
 #### Scenario: A new configuration with a good keymap
 - **GIVEN** the client of the scenario "No key leaves the mode"
@@ -868,7 +868,7 @@ IF a binding of `[keys.confirm]` names an entry other than `modal-run` or `modal
 - **THEN** stderr contains `clients/global.toml` and `wheel-down`
 
 ### Requirement: A confirm keymap with no answer is refused
-IF, after the layers merge, no key of the confirm context runs `modal-run`, or none runs `modal-close`, THEN the client SHALL refuse each binding of `[keys.confirm]`, and the confirm box SHALL use its default keys. The client SHALL show a warning notice that names `keys.confirm`, `modal-run` and `modal-close`. The server SHALL NOT make a layer bad for this.
+IF, after the layers merge, no key of the confirm context runs `modal-run`, or none runs `modal-close`, THEN the server SHALL leave out each binding of `[keys.confirm]`, and send the default keys of the confirm box. It SHALL send a notice that names `keys.confirm`, `modal-run` and `modal-close`, and the client SHALL show it as a warning notice. The server SHALL NOT make a layer bad for this.
 
 #### Scenario: No key cancels
 - **GIVEN** `clients/global.toml` holds `[keys.confirm]` with `"esc" = "none"` and `"y" = "modal-run"`, and a server serves that directory with the fake world `alpha/aria`
@@ -890,7 +890,8 @@ IF, after the layers merge, no key of the confirm context runs `modal-run`, or n
 #### Scenario: The layer stays good
 - **GIVEN** `clients/global.toml` holds `[keys.confirm]` with `"esc" = "none"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
-- **THEN** the exit status is 0, stdout holds `keys.confirm.esc` with the value `none`, and stderr does not contain `clients/global.toml`
+- **THEN** the exit status is 0, and stdout holds the line `"esc" = "modal-close" # default` in the table `[keys.confirm]`
+- **AND** stderr contains `keys.confirm`, and does not contain `clients/global.toml`
 
 ### Requirement: The table notify turns each way off
 `[notify]` SHALL hold `notice`, `bell` and `desktop`, each true or false. Each SHALL be optional, and the default of each SHALL be true. Each field SHALL come from the last layer that sets it. Another value or an unknown field SHALL make the layer bad. A running client SHALL use new values after a reload.
@@ -933,3 +934,21 @@ IF, after the layers merge, no key of the confirm context runs `modal-run`, or n
 - **GIVEN** `clients/global.toml` holds `[editor-target]` with `label = "reply"`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr holds one line that contains `clients/global.toml` and `editor-target.label`
+
+### Requirement: The server sends each key in effect
+The configuration that the server sends to a client SHALL hold each key that the client has in each key context, also each default key. A default key SHALL have the source `default`. The server SHALL leave out a default key that clashes with a key of a layer. `mu config show` SHALL print these keys.
+
+#### Scenario: The default keys show
+- **GIVEN** no client layer exists, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stdout holds the line `"alt+right" = "world-next" # default` in the table `[keys]`, and the line `"esc" = "arrange-cancel" # default` in the table `[keys.arrange]`
+
+#### Scenario: A layer binds a default key
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+right" = "none"`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stdout holds the line `"alt+right" = "none" # clients/global.toml`, and no other line for `alt+right` in the table `[keys]`
+
+#### Scenario: A default key that clashes
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"ctrl+g x" = "world-next"`, whose first step is the default key `ctrl+g`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** the table `[keys]` of stdout holds `"ctrl+g x"`, and no line that starts with `"ctrl+g" =`

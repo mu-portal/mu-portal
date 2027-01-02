@@ -64,21 +64,6 @@ def test_mise_names_no_identity(repo: Path, mise: dict[str, Any]) -> None:
     assert re.findall(r"^.*\bMU_SIGN_IDENTITY\b[\"']?\s*=.*", text, re.MULTILINE) == []
 
 
-def test_one_path_list_decides_the_skip(ci: Workflow) -> None:
-    filters = step_using(ci["jobs"]["affected"], "dorny/paths-filter")["with"]["filters"]
-    rust = yaml.safe_load(filters)
-    assert list(rust) == ["rust"]
-    every, *excluded = rust["rust"]
-    assert every == "**"
-    assert excluded
-    assert all(pattern.startswith("!") for pattern in excluded)
-
-    checkout = step_using(ci["jobs"]["rust"], "actions/checkout")["with"]
-    assert checkout["sparse-checkout"].splitlines() == ["/*", *excluded]
-    # In the other mode, git reads the patterns as directories.
-    assert checkout["sparse-checkout-cone-mode"] == "false"
-
-
 def test_ci_skips_rust_by_the_decision_only(ci: Workflow) -> None:
     """A missing answer is empty, so each `!=` keeps the job and macOS for it. The condition after
     `||` can only add macOS."""
@@ -113,7 +98,8 @@ def test_the_slow_connect_run_is_a_job_of_its_own(repo: Path) -> None:
     system, connect = ["mise run check", "mise run build"], "mise run test:slow-connect"
     # No step removes the build output, because no entry makes two builds. A second step with the
     # same command would run with a condition of its own.
-    assert [step["run"] for step in commands] == ["mise run ci:system-version", *system, connect]
+    setup_runs = ["mise run ci:system-version", "mise run ci:file-times"]
+    assert [step["run"] for step in commands] == [*setup_runs, *system, connect]
     runs = {step["run"]: step for step in commands}
     assert [runs[run]["if"] for run in system] == ["${{ !matrix.slow }}"] * 2
     assert runs[connect]["if"] == "matrix.slow"

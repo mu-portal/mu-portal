@@ -101,7 +101,7 @@ The rule in `refusal` of `crates/mu-tui/src/config.rs` moves to `crates/mu-confi
 
 ## Risks / Trade-offs
 
-- A client of this build and a server of an older one: the client has no rule for a table with no way out, so arrange mode can have no key that ends it. The server and the client are one binary, and the player can correct the table.
+- A client of this build and a server of an older one: the client has no rule for a table with no way out, so arrange mode can have no key that ends it, and the confirm box no key that answers it. The server and the client are one binary, and the player can correct the table.
 - `mu config show` prints many more lines. Each has its source, so a search for `# default` tells them apart.
 
 - A client of this build and a server of an older one: `get` works, and `set` and `unset` end with the error for a call that the server does not know.
@@ -159,4 +159,4 @@ The rule in `refusal` of `crates/mu-tui/src/config.rs` moves to `crates/mu-confi
 - A comment at the end of a line that `unset` removes. It is about the value, and goes with it.
 - The line ends of a file with CRLF, when `set` adds an entry. `toml_edit` writes each one as LF, as in each other edit of the server. A changed value and a removal keep them.
 - An answer of an older server. It holds no default keys, so `get` says that such a key has no value.
-- A comment inside a list that `set` replaces. It belongs to the old value and goes with it.
+- A comment inside a list that `set` replaces or `unset` removes. It belongs to the old value and goes with it.

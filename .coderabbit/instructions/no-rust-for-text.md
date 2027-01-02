@@ -7,7 +7,7 @@ paths:
 
 Apply the part "Changes that skip the Rust check" of `docs/src/content/docs/contributing/build.md`. A change of only skipped paths, such as a page, a script or a workflow of a release, starts no Rust build. Flag a change that does one of these things:
 
-- It adds an exception to the skipped paths, or changes one of the two copies of the list in `ci.yml` and not the other.
+- It adds an exception to the skipped paths.
 - It adds a job, a step, a workflow or a trigger path that starts a Rust build for a change of only skipped paths.
 - It lets the job `affected` skip the job `rust` for an answer that is missing or uncertain.
 - It gives the filter step an input `ref`, an input `base` other than the output of the step that runs `mise run ci:merged-base`, or a condition that leaves out a push to `main`.
