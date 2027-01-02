@@ -126,6 +126,8 @@ def server(run: Run, rows: Path) -> None:
         run.sh("b1", "agent-a", "bd update gh-907 --claim", keep=1)
         run.sh("b2", "agent-b", "bd update gh-907 --claim", expected=1, keep=1)
         run.say(run.field("b2", "gh-907", "assignee", "status"))
+        run.say("With no Dolt remote, `bd sync` stops. It offers to take the git remote of the code as the Dolt remote, which puts the data on that remote.")
+        run.sh("b2", "agent-b", "bd sync", expected=1, keep=6)
 
         run.heading("B4. Eight agents in two clones claim one item at the same time")
         claims = parallel(run, 8, 8, ["bd", "update", "gh-449", "--claim"], ["b1", "b2"])
@@ -149,12 +151,22 @@ def server(run: Run, rows: Path) -> None:
         (work / "backup").mkdir()
         run.sh("b1", "owner", f"bd dolt remote add origin file://{work}/backup", keep=1)
         run.sh("b1", "owner", "bd dolt push --no-adopt", keep=1)
+
+        run.heading(
+            "B7. With a store, `bd sync` only renews the copy",
+            "It pulls from the store and pushes to it. It changes nothing for the other clone, which reads the "
+            "server, and it changes no file of git. A job with no access to the server reads the copy with Dolt.",
+        )
+        run.sh("b2", "agent-b", "bd sync", keep=8)
+        run.sh("b2", "agent-b", "git status --short", keep=3)
+        run.sh("b2", "ci", f"dolt clone file://{work}/backup {work}/copy", keep=1)
+        run.sh("copy", "ci", "dolt sql -r csv -q \"select id, status, assignee from issues where id = 'gh-907'\"", keep=3)
     finally:
         dolt.terminate()
         dolt.wait(timeout=20)
         log.close()
 
-    run.heading("B7. The server is down", "No command of beads works, not even a read.")
+    run.heading("B8. The server is down", "No command of beads works, not even a read.")
     run.sh("b2", "agent-b", "bd ready", expected=None, keep=4)
 
 

@@ -124,6 +124,13 @@ One Dolt server for all checkouts. Beads can use a `dolt sql-server` in place of
 - The server pushed a copy to a store with `bd dolt push`. That copy is the backup, and it is what a job with no access to the server reads.
 - With the server down, no command of beads works, not even `bd ready`. So there is no work offline.
 
+An agent runs no sync with the server. Each command reads and writes the one database, so the other clone sees a change at once.
+
+- With no store, `bd sync` stops with an error. It offers to take the git remote of the code as the Dolt remote, and `bd sync --yes` accepts that. On a public repository that publishes the tracking data. So the setup names the store as the Dolt remote, or it sets `BD_NO_REMOTE_ADOPT=1`.
+- With a store, `bd sync` pulls from the store and pushes to it. That only renews the copy. It changed no file of git in the test. So the copy is a job with a schedule on a machine that reaches the server, and it is no step of an agent.
+- A job with no access to the server reads the copy. In the test, `dolt clone` of the store and one query gave the status and the holder of an item. The copy is as old as its last push.
+- `close_merged.py` writes, so it needs the server. A job of CI on GitHub cannot reach a server in the homelab. So the close runs in the step after the merge on a Mac, or in a job in the homelab. The audit reads, so it can run on a Mac against the server, or in CI against the copy. The prototype of the audit reads only through `bd export`, so the read of a copy is not built.
+
 The cost is a service that both machines reach, with TLS and a password. Beads reads the password from `BEADS_DOLT_PASSWORD` or from a credentials file, and never from a file in git. The host and the port are in `.beads/metadata.json`, which is public in a public repository. Beads can also read them from environment variables or from a file in the home directory. The test did not cover that, and it did not cover TLS, a password or a server on another host.
 
 The answer to question 4 of the issue follows from this. An agent cannot set a status in the commit of its work. It sets the status with a command, and the status holds at once.
@@ -140,10 +147,12 @@ The gate of beads is a second way to the same event, as the part about formulas 
 |---|---|---|
 | A new item | `deferred` | `bd create -s deferred` |
 | The owner chooses it | `open` | `bd undefer`, and `bd priority` |
-| The work starts | `in_progress`, with the holder | `bd sync`, `bd update --claim`, `bd sync`, by the agent |
+| The work starts | `in_progress`, with the holder | `bd update --claim`, by the agent |
 | The pull request opens | `in_review` | `bd update --status in_review`, by the agent |
 | The merge | `closed` | `close_merged.py --apply`, in the step after the merge or in a job on `main` |
 | The work opens again | `open` | `bd reopen` |
+
+The table shows the steps with one Dolt server. With a database in each checkout, which is the second choice, the agent also runs `bd sync` before and after the claim.
 
 A pull request writes `Closes: <bead id>` for the item that it finishes, `Part of: <bead id>` for an archive or a follow-up, and `Closes: none` with the reason for a trivial fix. A bead id is `gh-907` or `mu-kcj`. A proposal writes "tracked by bead <bead id>".
 
@@ -220,7 +229,7 @@ Recommendation: the mixed form. If the only goal is a status that no person sets
 |---|---|---|---|
 | 0. Prove the place of the data | Run a Dolt server on a host that both Macs reach, with TLS and a password, and a store for its copy. Repeat the claim test from both Macs. Decide the open points below | A claim on one Mac is refused on the other, and the copy restores on a clean machine | Stop the server and delete the store |
 | 1. Shadow | `.beads/` comes to `main` with `bd init --skip-agents --skip-hooks --server --external`. A one-way import from GitHub runs on request. Agents can read `bd ready` and the views. GitHub stays the record | Both audits agree for one week | Delete `.beads/`, the database and the store |
-| 2. Pilot | The follow-ups and one plan are tracked in beads. Their issues get one comment that names the bead. The claim runs with a sync before and after. `close_merged.py` runs after each merge | One plan closes with no double claim that the audit missed | A script writes the status of each pilot bead back to its issue |
+| 2. Pilot | The follow-ups and one plan are tracked in beads. Their issues get one comment that names the bead. A claim is one command, and the server refuses a second one. `close_merged.py` runs after each merge, on a machine that reaches the server | One plan closes with no double claim that the audit missed | A script writes the status of each pilot bead back to its issue |
 | 3. Cut-over | A last import. The Project and its workflows go off. The rule files change in one pull request, with one OpenSpec change for the spec `developer-workflow`. The open issues stay as they are for one phase, with a pinned notice | The audit on beads has no gap | Turn the Project on again, and write the status back from the export |
 | 4. Clean up | Close the old open issues with a comment that names the bead. Remove the GitHub parts of the audit | No open issue on GitHub is a work item | Not cheap. This is the point of no return |
 

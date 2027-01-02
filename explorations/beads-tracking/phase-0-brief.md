@@ -23,11 +23,14 @@ With a database in each checkout, two agents on two Macs can claim the same item
 6. A copy of the database in a store that is not the git remote of the code. In the test, `bd dolt push` wrote the copy to a Dolt remote with the name `origin`. The store can be a bucket, a directory on another disk or a private git repository.
 7. A health check with a restart. With the server down, no command of beads works, not even a read.
 
+An agent runs no sync with the server. The copy is a job with a schedule on a machine that reaches the server. In the test, `bd sync` with a store pulled from the store and pushed to it, and it did nothing else. With no store, `bd sync` offers to take the git remote of the code as the Dolt remote. Set `BD_NO_REMOTE_ADOPT=1` on each machine, so that no agent accepts that on the public repository.
+
 ## What stays out of the public repository
 
 mu-portal is public. Beads keeps the file `.beads/metadata.json` in git, and that file holds the mode, the host, the port, the name of the database and the id of the project.
 
 - The password never goes into a file in git.
+- Beads 1.5.1 warns that the port in `metadata.json` is deprecated, and it names the file `.beads/dolt-server.port` as the first source of the port.
 - The host and the port must not show a private address to the public. Beads can read them from `BEADS_DOLT_SERVER_HOST` and `BEADS_DOLT_SERVER_PORT` on each machine. The other way is a name in `metadata.json` that resolves only inside the private network. The test of the exploration covered neither way, so phase 0 tests the one that the owner chooses.
 - A second checkout must be a clone of git that holds the tracked `metadata.json`. A checkout that runs `bd init` again gets another project id, and the server refuses each of its writes.
 
