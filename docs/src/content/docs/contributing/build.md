@@ -86,7 +86,7 @@ MBX_DISABLE=1 mise run check
 
 A new Git worktree has no `target/` directory. Its first check takes the output of most crates from the store of mbx, so it compiles only a small part of them. You do not need to copy `target/` from another worktree, because the copy takes longer than it saves.
 
-If no worktree compiled the crates before, the first check compiles all of them. This occurs on a new machine, and after a change of the Rust release or of the build profiles in `Cargo.toml`. After a change of `Cargo.lock`, it compiles only the dependencies that changed and the crates that use them.
+If no worktree compiled the crates before, the first check compiles all of them. This occurs on a new machine, and after a change of the Rust release or of the build profiles in `Cargo.toml`. It also occurs if you set `MBX_DISABLE=1`. After a change of `Cargo.lock`, it compiles only the dependencies that changed and the crates that use them.
 
 ## Build a mu to use
 
