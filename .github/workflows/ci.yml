@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+# mbx shares build output between worktrees, so CI has no use for it.
+env:
+  MISE_DISABLE_TOOLS: mr-boxington
+
 # Each commit on main has a group of its own, so a later push does not cancel or replace its run.
 # A new commit or a new base of a pull request cancels the older run. An edit of the title or the
 # description waits for it, and then reads its result.
