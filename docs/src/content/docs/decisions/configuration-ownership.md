@@ -19,7 +19,7 @@ A client needs one value before a server answers. This value is the bootstrap va
 
 The server URL is `unix://` and an absolute path. Its query holds only connection options. The one option is `connect_wait`, the longest wait in seconds for an answer of the server. An empty variable counts as unset. The guide [The client configuration](/guides/client/) gives the rules of the value.
 
-The client sends no name of its device. The server knows a paired device from its key, and each client on the Unix socket runs on the host. So the server picks the settings of the device, and `mu client` cannot get the settings of another device by a wrong name. Only `mu config show` asks for the configuration of another device or of its surface, to show it.
+The client sends no name of its device. The server knows a paired device from its key, and each client on the Unix socket runs on the host. So the server picks the settings of the device, and `mu client` cannot get the settings of another device by a wrong name. Only `mu config show`, `mu device get` and `mu surface get` ask for the configuration of another device or of its surface, to show it.
 
 The client also brings the name of its [surface](/decisions/surfaces/#the-identity-of-a-surface), from the flag `--surface` or else `default`. The server finds the surface of that name on the device of the connection, so a name never reaches a surface of another device. The call `OpenSurface` gives the id of the surface, and `GetClientConfig` takes that id.
 
@@ -82,7 +82,7 @@ A command in the client that chooses a layout writes the choice into the setting
 
 `mu device edit` gets the settings of a device with the call `GetDeviceSettings` and writes them with `SaveDeviceSettings`. The save follows the rule of a layout: it names the version that it started from, and the server refuses it if the file holds another version. The server also refuses a text that is a bad client layer. `mu surface edit` does the same with `GetSurfaceSettings` and `SaveSurfaceSettings`.
 
-`mu device set` and `mu device unset` change one field with the call `SetDeviceField`, and `mu surface set` and `mu surface unset` use `SetSurfaceField`. These calls name no version. The server reads the settings, changes the one field and writes them under one lock, so two changes at the same time both stay. It keeps each comment and each other field, and it refuses a change of settings that are a bad client layer before or after the change.
+`mu device set` and `mu device unset` change one field with the call `SetDeviceField`, and `mu surface set` and `mu surface unset` use `SetSurfaceField`. These calls name no version. The server reads the settings, changes the one field and writes them under one lock, so two changes at the same time both stay. It keeps each other field and each comment outside the value, and a comment on a line that it removes goes with the line. It refuses a change of settings that are a bad client layer before or after the change.
 
 A revoke of a device deletes its settings and the settings of its surfaces, and `mu surface remove` deletes the settings of one surface.
 

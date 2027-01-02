@@ -1,3 +1,3 @@
 kind: Added
-body: '`mu device get`, `mu device set` and `mu device unset` print, set or remove one setting of a device, such as `mu device set laptop echo hide`. `mu surface get`, `mu surface set` and `mu surface unset` do the same for a surface. Each comment and each other setting stays. With `--json`, `get` also names the source of the value.'
+body: '`mu device get`, `mu device set` and `mu device unset` print, set or remove one setting of a device, such as `mu device set laptop echo hide`. `mu surface get`, `mu surface set` and `mu surface unset` do the same for a surface. Each other setting and each comment outside the value stays. With `--json`, `get` also names the source of the value.'
 time: 2027-01-01T16:25:17.553237-05:00

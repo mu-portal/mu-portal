@@ -202,8 +202,8 @@ The calls of this table SHALL need the scope `owner`. They SHALL work for a call
 
 | Service | Calls |
 |---|---|
-| `mu.v1.DeviceService` | `ListDevices`, `RenameDevice`, `GetDeviceSettings`, `SaveDeviceSettings`, `RevokeDevice` |
-| `mu.v1.SurfaceService` | `ListSurfaces`, `RenameSurface`, `GetSurfaceSettings`, `SaveSurfaceSettings`, `RemoveSurface` |
+| `mu.v1.DeviceService` | `ListDevices`, `RenameDevice`, `GetDeviceSettings`, `SaveDeviceSettings`, `SetDeviceField`, `RevokeDevice` |
+| `mu.v1.SurfaceService` | `ListSurfaces`, `RenameSurface`, `GetSurfaceSettings`, `SaveSurfaceSettings`, `SetSurfaceField`, `RemoveSurface` |
 
 #### Scenario: A paired device with the scope owner
 - **GIVEN** a device that is paired with the scope `owner`
