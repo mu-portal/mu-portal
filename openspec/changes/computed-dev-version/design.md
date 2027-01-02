@@ -6,7 +6,7 @@ See proposal.md, part Why. `crates/mu-cli/src/build_info.rs` builds the version 
 
 ## Goals / Non-Goals
 
-**Goals:** the number comes from `changie next`, and a release shows its plain version.
+**Goals:** the number comes from `changie next`, a release shows its plain version, and the job `rust` can run the build.
 
 **Non-Goals:** see proposal.md, part Not in this change.
 
@@ -14,7 +14,7 @@ See proposal.md, part Why. `crates/mu-cli/src/build_info.rs` builds the version 
 
 ### D1: The entry is in the `env` of the task `build`
 
-mise evaluates the `env` of a task only when that task runs. Tested with mise 2026.12.23: with a bad note, `mise run` of another task passed. So no other command or CI job needs Changie, and no release job sets the variable. An `[env]` entry was the other choice. mise evaluates it for each command, so about ten CI jobs that install few tools or none would need Changie, among them the signing job. It also needs a watched path to stay current in a shell. A build script that computes the number would copy the rule of Changie. direnv with mise is unsupported by mise.
+mise evaluates the `env` of a task only when that task runs. Tested with mise 2026.12.23: with a bad note, `mise run` of another task passed. So no other command needs Changie, and no release job sets the variable. Of the CI jobs, only `rust` runs the task, and D6 gives it the files of Changie. An `[env]` entry was the other choice. mise evaluates it for each command, so about ten CI jobs that install few tools or none would need Changie, among them the signing job. It also needs a watched path to stay current in a shell. A computation in the `run` script of the task was the other choice. A test of it with a stand-in for `changie` would only read the command back, and the `env` stops the task before `cargo` runs. A build script that computes the number would copy the rule of Changie. direnv with mise is unsupported by mise.
 
 ### D2: The command asks only whether a note exists
 
@@ -22,7 +22,7 @@ If `.changes/unreleased/` holds a `.yaml` file, hidden or not, the command runs 
 
 ### D3: One function gives the version of the build
 
-`build_info` gets a public function that returns the value of `option_env!("MU_VERSION")`, or `env!("CARGO_PKG_VERSION")` with no value or an empty one. It uses the helper `recorded`. The version line and the verbose text call it. The test of the built binary calls it too, so the test passes with and without the variable. Cargo builds `mu-cli` again when the variable changes, which a probe crate showed, so `build.rs` needs no change.
+`build_info` gets a private function that takes the value as `Option<&str>` and returns it, or `env!("CARGO_PKG_VERSION")` with no value or an empty one. It uses the helper `recorded`, and the unit tests pass it each case. A public function gives it `option_env!("MU_VERSION")`. The version line and the verbose text call the public function. The test of the built binary calls it too, so the test passes with and without the variable. Cargo builds `mu-cli` again when the variable changes, which a probe crate showed, so `build.rs` needs no change.
 
 ### D4: `lint:changes` checks no version
 
@@ -37,10 +37,19 @@ The owner removed the check. `changie merge` writes the version, and `dist` refu
 
 Enforcement: a unit test holds the choice of D3. The task of D2 depends on Changie and mise, so review alone enforces its scenarios, with one run by hand in the pull request.
 
+### D6: The job `rust` checks out the whole repository
+
+The build needs `.changie.yaml` and `.changes/`, which the filtered checkout left out. An empty `MU_VERSION` where Changie has no settings was one other choice, and it hides a failure. Two lines that add those files back were the other, and they keep a second list that breaks when a step needs another file. The skip decision of the job `affected` stays.
+
+### D7: Only `ci.yml` names the skipped paths
+
+The spec states what makes a path safe to skip, and the filter `rust` holds the paths. The test `test_one_path_list_decides_the_skip` compares the two lists, so it goes with the second list. The page `contributing/build` points to `ci.yml`.
+
 ## Risks / Trade-offs
 
 - [A release shows `-dev`] → Only `build` sets the variable, and `release:verify` compares `mu version --verbose` with the tag.
 - [A wrong hand edit of `Cargo.toml` reaches `main`] → `dist` refuses the tag. Accepted by the owner.
+- [A Rust test reads a file under a skipped path] → The page `contributing/build` keeps the rule, and a review agent of Entire flags such a test. Accepted by the owner.
 
 ## Requirement map
 
@@ -52,6 +61,7 @@ Enforcement: a unit test holds the choice of D3. The task of D2 depends on Chang
 | Version output | D3 |
 | Verbose version output | D3 |
 | The build task gives the development version | D1, D2 |
+| CI skips the Rust job for a change of only skipped paths | D6, D7 |
 
 ## Reuse
 
@@ -61,7 +71,7 @@ Enforcement: a unit test holds the choice of D3. The task of D2 depends on Chang
 ## Invariants
 
 - I1: With no `MU_VERSION`, or an empty one, the version is the version of `Cargo.toml`. Enforced: `crates/mu-cli/src/build_info.rs`. Test: `version_without_a_value`.
-- I2: The version line, the flag and the verbose text show the same version. Enforced: `crates/mu-cli/src/build_info.rs`. Test: `version_verb`, `version_flag_matches_verb`.
+- I2: The version line, the flag and the verbose text show the same version. Enforced: `crates/mu-cli/src/build_info.rs`. Test: `version_verb`, `version_flag_matches_verb`, `version_verbose_labels`.
 - I3: Only the task `build` sets `MU_VERSION`. Enforced: `mise.toml`. Test: none: a test would read the setting back, and `release:verify` stops a release with another version.
 
 ## Not covered
