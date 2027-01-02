@@ -52,7 +52,7 @@ A note is for a user of `mu`. This work needs none:
 
 | When | Task | What it refuses |
 |---|---|---|
-| In CI | `lint:changes` | A bad note, a `CHANGELOG.md` that differs from the version files, and a wrong version in `Cargo.toml` |
+| In CI | `lint:changes` | A bad note, and a `CHANGELOG.md` that differs from the version files |
 | In CI, for a pull request | `lint:change-note` | A pull request that needs a note and has none |
 
 A note is bad if it has no body or an unknown kind. A file holds one note. A file in `.changes/unreleased/` that does not end in `.yaml` is bad too, because Changie does not read it.
@@ -90,8 +90,8 @@ A version follows [Semantic Versioning](https://semver.org), and its tag is `v<v
 The kinds of the unreleased change notes decide the number of the next release. If all notes are `Fixed` or `Security`, the release raises the patch number. A note of another kind raises the minor number. To see the number, run `changie next auto`. The owner can choose another number.
 
 - Before the first major release, a minor release can change any behavior.
-- Between two releases, `Cargo.toml` holds a development version. This is the next version with `-dev` at its end, `<version>-dev`. So `mu version` shows that a build is not a release. It is only a forecast, because a later note can raise another number.
-- A release commit replaces the development version, so it always changes `Cargo.toml`. For that reason, CI runs the job `rust` of a release commit [on Linux and on macOS](/contributing/build/#when-the-rust-job-runs-on-macos).
+- `Cargo.toml` holds the version of the newest release. Only a release commit changes it, so CI runs the job `rust` of that commit [on Linux and on macOS](/contributing/build/#when-the-rust-job-runs-on-macos).
+- `mise run build` gives `mu` the number of the next release with `-dev` at its end, such as `<version>-dev`. So `mu version` shows that the build is not a release. Changie computes the number from the unreleased notes, and with no note it is the next patch number. The number is only a forecast, because a later note can raise another one. The page [Build and test](/contributing/build/#the-version-of-a-build) says which builds show it.
 - A test version has a part after a hyphen, such as `v<version>-rc.1`. It tests the release itself, and GitHub marks it as a pre-release.
 
 ## Try a release without publishing
@@ -139,9 +139,6 @@ The page [The signature of a release](/contributing/release-signing/) tells how 
 4. Open a pull request with the title `chore(release): v<version>`, and merge it.
 5. Wait until the check `ci-ok` of the merge commit passes. Its job `rust` runs on Linux and on macOS.
 6. Tag the merge commit `v<version>`, and push the tag. Do not tag a later commit, because its check can leave macOS out. The pushed tag starts the release.
-7. In a new pull request, set the next development version in `Cargo.toml`, and run the two commands of step 3. `changie next patch --prerelease dev` prints the version. Write it without the `v`. No check finds a forgotten development version, so do this step at once.
-
-`changie merge` always writes the newest released version to `Cargo.toml`. If you run it between two releases, for example after a fix in a version file, set the development version in `Cargo.toml` back before you commit.
 
 ## What stops a release
 

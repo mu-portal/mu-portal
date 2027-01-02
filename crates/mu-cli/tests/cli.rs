@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::process::Output;
 
+use mu_cli::build_info;
 use proptest::prelude::*;
 
 use support::{mu, stderr, stdout};
@@ -147,8 +148,11 @@ fn no_verb_equals_client() {
 fn version_verb() {
     let output = mu(&["version"]);
     let line = stdout(&output);
-    let start = concat!("mu ", env!("CARGO_PKG_VERSION"), " (");
-    assert!(line.starts_with(start) && line.ends_with(")\n"), "{line:?}");
+    let start = format!("mu {} (", build_info::version());
+    assert!(
+        line.starts_with(&start) && line.ends_with(")\n"),
+        "{line:?}"
+    );
     assert_eq!(line.lines().count(), 1);
     support::succeeded(&output);
 }

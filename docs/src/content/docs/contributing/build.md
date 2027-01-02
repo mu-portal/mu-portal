@@ -49,7 +49,7 @@ Before you mark a pull request ready, run the tasks for the files that you chang
 | Another workflow, `hk.pkl` or `Cargo.lock` | `mise run test:config` |
 | A workflow or `.github/zizmor.yml` | `mise run lint:actions` |
 | The release workflow, `dist-workspace.toml` or `crates/mu-cli/dist.toml` | `mise run lint:release` |
-| A file under `.changes/`, `.changie.yaml`, `CHANGELOG.md` or `Cargo.toml` | `mise run lint:changes` |
+| A file under `.changes/`, `.changie.yaml` or `CHANGELOG.md` | `mise run lint:changes` |
 | A file under `openspec/` | `mise run lint:specs` |
 | A file under `.agents/skills/tracking-audit/` | `mise run test:audit` |
 | A file under `docs/` or `architecture/`, or `crates/mu-config/src/default-keys.toml` | `mise run docs:check` |
@@ -94,6 +94,12 @@ This task builds `mu` and puts a copy at `target/local/mu`. Run your server and 
 
 If a step fails, the older file stays at `target/local/mu`. A server that runs from the older file continues to run it. To run the new file, use `mu server restart`.
 
+### The version of a build
+
+`Cargo.toml` holds the version of the newest release. `mise run build` asks Changie for the number of the next release and gives it to `mu`, which shows it with `-dev` at its end. The task fails if Changie cannot read a note.
+
+Another build, such as `cargo build` or `cargo install`, shows the version of `Cargo.toml` with no `-dev` mark. So use `mise run build` if you must tell your build from a release. If you build a release commit with the task, it shows the next patch number with `-dev`, because no note is left. The binaries of a release show the plain version.
+
 ### A build that did not change
 
 The task always runs `cargo build`. Then it compares the new binary, the signing identity and the file at `target/local/mu` with the last copy that it put there. If all three are the same, it says that `target/local/mu` is up to date, and it does not copy or sign again. So the file keeps its time, and a running server still reports the same build.
@@ -134,7 +140,7 @@ The [decision about the code signature](/decisions/code-signature/) gives the id
 mise run client
 ```
 
-This task runs `mise run build` first, so it builds `mu` only if the source changed. Then it starts the client from `target/local/mu`. The arguments after the task name go to the client, for example `mise run client --server unix:///tmp/mu/s.sock`.
+This task runs `mise run build` first, so it builds `mu` only if the source or [the version of the build](#the-version-of-a-build) changed. Then it starts the client from `target/local/mu`. The arguments after the task name go to the client, for example `mise run client --server unix:///tmp/mu/s.sock`.
 
 If your machine joined one server with `mu join`, a client with no `--server` goes to that server, and the new build of the server does not run. To use the server of this machine, give the task the URL of its socket.
 
@@ -213,11 +219,11 @@ Write a test that forces the order that fails. Such a test fails each time befor
 
 ## What the tests cover
 
-The project tests what it owns: its code, its configuration and its requirements. A test does not prove that a tool works. For example, a test makes sure that the copies of the list of the skipped paths are the same. No test proves that Git or GitHub reads such a list correctly.
+The project tests what it owns: its code, its configuration and its requirements. A test does not prove that a tool works. For example, a test makes sure that the job `rust` runs only on the decision of the job `affected`. No test proves that GitHub reads that condition correctly.
 
 A test of a workflow, a task or a setting is Python, and it stands in `scripts/`. The page [Scripts and their tests](/contributing/scripts/) shows how to write one. Only the tests of the task `build` are Rust.
 
-A Rust test opens no file in a skipped path. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) lists these paths. These rules hold for a text that people write, such as a page, a note or a spec:
+A Rust test opens no file in a skipped path. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) says where to find these paths. These rules hold for a text that people write, such as a page, a note or a spec:
 
 - No test proves that the text holds a word, a heading, a link or a table. A review checks it.
 - No Rust test compares the text with the code. If a text must follow the code, a script writes that part of the text, and `mise run docs:check` compares it.
@@ -230,35 +236,17 @@ For a pull request, CI also checks the title, and asks for a change note where t
 
 ### Changes that skip the Rust check
 
-The Rust check takes minutes, and a change of a page, a script or a workflow of a release cannot break it. So CI skips the job `rust` for a change of only files in these skipped paths:
+The Rust check takes minutes, and a change of a page, a script or a workflow of a release cannot break it. So CI skips the job `rust` for a change of only files in the skipped paths. The filter `rust` of the job `affected` in `.github/workflows/ci.yml` names them.
 
-- `openspec/`
-- `architecture/`
-- `docs/`
-- `.changes/`
-- `scripts/`
-- `packaging/`
-- `.github/rulesets/`
-- the workflows in `.github/workflows/` whose names start with `games` or `release`, and `site.yml` there
-- `.github/zizmor.yml`
-- `hk.pkl`
-- `renovate.json`
-- `dist-workspace.toml`
-- `.changie.yaml`
-- `pytest.toml`
-- each file whose name ends in `.md`
+A change of any other file runs the job, also a change of `ci.yml`. The job also runs if the decision is not certain, for example if Git cannot compare the commits of a push.
 
-The list has no exceptions. A change of any other file runs the job, also a change of `ci.yml` or of a new workflow with another name. The job also runs if the decision is not certain, for example if Git cannot compare the commits of a push.
-
-A push to `main` uses the same list. Each commit on `main` keeps its own run, so a later push does not cancel the check of an earlier commit. In a pull request, a new commit cancels the older run, and so does a new base branch.
+A push to `main` uses the same filter. Each commit on `main` keeps its own run, so a later push does not cancel the check of an earlier commit. In a pull request, a new commit cancels the older run, and so does a new base branch.
 
 An edit of the title or the description of a pull request runs CI again, for the checks of these texts. It does not cancel a run in progress, but waits for it. Then it skips the job `rust` if three things are true. The newest result of each system and of the job with a slow connect passed, with macOS among them if the pull request needs it. The newest attempt of no run failed the Rust check. No newer run was cancelled. In each case of doubt, the changed files decide if the job runs, and it then runs on Linux and on macOS. The same holds if a person runs the run of an edit again. That is also the case after two edits while a run is in progress, because the first one is cancelled while it waits. `scripts/earlier_rust.py` holds this rule. Until the second run ends its check of the title, the pull request can show the green `ci-ok` of the first run.
 
 In CI, the job `affected` makes the decision. For a pull request, CI checks out the test merge, which is the merge of the branch into its base branch. The job compares it with the commit of the base branch in that merge. So a commit that the base branch got later does not start the Rust job. `scripts/merged_base.py` names that commit. In case of doubt, or after a change of the base branch, the job has no such commit. It then compares with the base that the event of the pull request records, which can be older. For a push to `main`, the job compares the pushed commit with the commit that `main` had before the push, so each commit of the push counts. The check `ci-ok` accepts a skipped `rust` job only if `affected` decided it. If `affected` fails, `ci-ok` fails.
 
-The job `rust` checks out the repository without the skipped files. A Rust test that opens one of them passes on your machine, and it fails in CI because the file is missing. If the test is about a text, remove it, because a review covers the text. If it is about a script, a workflow, a task or a setting, write it in Python, as the page [Scripts and their tests](/contributing/scripts/) says. A Rust test that only lists a directory with skipped files can pass in CI, so a review must find it.
-
-Two places hold the list, both in `.github/workflows/ci.yml`: the job `affected` and the job `rust`. A test makes sure that they are the same.
+A Rust test that opens a file in a skipped path is a mistake, because a later change of only that file does not run the test. No job finds this, so a review must. If the test is about a text, remove it, because a review covers the text. If it is about a script, a workflow, a task or a setting, write it in Python, as the page [Scripts and their tests](/contributing/scripts/) says.
 
 ### The runners of the Rust job
 

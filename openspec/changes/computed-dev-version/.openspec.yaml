@@ -1,0 +1,4 @@
+schema: spec-driven-reviewed
+created: 2027-01-01
+goal: |-
+  After this change, `Cargo.toml` always holds the last released version. The build gets the development version from an environment variable that mise computes with Changie. A build of `main` prints `0.2.1-dev` while no unreleased note raises the minor number, and `0.3.0-dev` after the first note that raises it. A release prints its plain version.
