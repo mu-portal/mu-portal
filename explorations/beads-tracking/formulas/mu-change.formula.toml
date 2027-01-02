@@ -1,0 +1,58 @@
+formula = "mu-change"
+description = "The life of one OpenSpec change, from the proposal to the archive"
+version = 1
+type = "workflow"
+phase = "liquid"
+pour = true
+
+[vars.change]
+description = "The name of the OpenSpec change folder"
+required = true
+pattern = "^[a-z0-9-]+$"
+
+[vars.phase]
+description = "The number of the phase"
+default = "2"
+enum = ["0", "1", "2", "3", "4", "5"]
+
+[[steps]]
+id = "propose"
+title = "Propose {{change}}"
+description = "Write the proposal, the design, the specs and the tasks in openspec/changes/{{change}}."
+labels = ["phase:{{phase}}"]
+[steps.metadata]
+change = "{{change}}"
+
+[[steps]]
+id = "plan-review"
+title = "Review the plan of {{change}}"
+needs = ["propose"]
+labels = ["phase:{{phase}}"]
+
+[[steps]]
+id = "apply"
+title = "Apply {{change}}"
+needs = ["plan-review"]
+labels = ["phase:{{phase}}"]
+
+[[steps]]
+id = "merge"
+title = "Merge the pull request of {{change}}"
+needs = ["apply"]
+labels = ["phase:{{phase}}"]
+[steps.gate]
+type = "gh:pr"
+timeout = "168h"
+
+[[steps]]
+id = "archive"
+title = "Archive {{change}}"
+needs = ["merge"]
+labels = ["phase:{{phase}}"]
+
+[[steps]]
+id = "audit"
+title = "Run the tracking audit after the archive of {{change}}"
+type = "chore"
+needs = ["archive"]
+labels = ["phase:{{phase}}"]
