@@ -122,7 +122,7 @@ Entire compares the paths with the whole change of the pull request, and not onl
 
 Neither text lists a rule. Each one points to the page [Review and merge](/contributing/review/), which holds the lists.
 
-Each text tells its agent to report a change to the text itself or to a file that it names. Such a finding is no defect to correct. Ask the owner to read that part of the change. After the owner agrees, dismiss the finding with that reason.
+Each text tells its agent to report an edit of its rules. The rules of an agent are its text, and the part of the page [Review and merge](/contributing/review/) that the agent applies. For the Project rules agent, they are also the texts in `.coderabbit/instructions/`. An agent can see such an edit in the change, but it cannot see that the owner agreed to it. So the finding has the severity Low, and it says which rule changed. It is no defect to correct. Leave it open, and name the files in [the ready report](#the-ready-report).
 
 You do not start these agents. If the owner asks for an agent on a pull request that its paths leave out, start it by hand:
 
@@ -163,12 +163,13 @@ The table lists the gates that the rules of this page need. The owner can turn o
 
 ## The ready report
 
-After you handled the findings of CodeRabbit, wait until the review agents are done with the last push. The page of the trail shows each run. Then handle the findings of Entire one more time, because a push can start the agents again. The pull request has the label now, and the consent in advance of the owner covers only a fix for a finding of CodeRabbit. So ask the owner before you push a fix for a finding of Entire. Then give the owner a report with four lines:
+After you handled the findings of CodeRabbit, wait until the review agents are done with the last push. The page of the trail shows each run. Then handle the findings of Entire one more time, because a push can start the agents again. The pull request has the label now, and the consent in advance of the owner covers only a fix for a finding of CodeRabbit. So ask the owner before you push a fix for a finding of Entire. Then give the owner a report with these lines:
 
 1. The pull request.
 2. The state of `ci-ok` on the latest commit.
 3. The number of open findings of Medium or higher on the trail.
 4. The state of the CodeRabbit review.
+5. The files of the review rules that the change edits, or that it edits none. These files are the texts in `.agents/review/` and in `.coderabbit/instructions/`, and the page [Review and merge](/contributing/review/) if the change edits one of its rule tables. The owner reads that part of the change before the merge.
 
 The owner arms the auto-merge of GitHub after this report, or merges by hand. An agent never does either.
 
