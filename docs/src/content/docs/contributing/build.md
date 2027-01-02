@@ -84,19 +84,9 @@ MBX_DISABLE=1 mise run check
 
 ### The first check in a new worktree
 
-A new Git worktree has no `target/` directory, so its first check compiles every dependency. If you make the worktree with [worktrunk](https://worktrunk.dev), this is not necessary. The file `.config/wt.toml` tells worktrunk to copy `target/debug/` from the main checkout into the new worktree. If the build there is current, the first check then compiles only the crates of this project again.
+A new Git worktree has no `target/` directory. Its first check takes the output of most crates from the store of mbx, so it compiles only a small part of them. You do not need to copy `target/` from another worktree, because the copy takes longer than it saves.
 
-An old build in the main checkout helps little, because `cargo` compiles each dependency that changed, and each crate that uses it. So run `mise run check` in the main checkout after a change of `Cargo.lock`, of the build profiles in `Cargo.toml` or of the Rust release.
-
-The copy shares its blocks on the disk with the original, so it is fast and needs almost no space. If the file system cannot share blocks, worktrunk copies nothing.
-
-Worktrunk runs the hook of a repository only after you approve it. Approve it once in the main checkout:
-
-```sh
-wt config approvals add
-```
-
-If you make the worktree in another way, or if the main checkout has no build, the first check is a full build.
+If no worktree compiled the crates before, the first check compiles all of them. This occurs on a new machine, and after a change of the Rust release or of the build profiles in `Cargo.toml`. It also occurs if you set `MBX_DISABLE=1`. After a change of `Cargo.lock`, it compiles only the dependencies that changed and the crates that use them.
 
 ## Build a mu to use
 
